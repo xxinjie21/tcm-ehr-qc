@@ -1041,7 +1041,7 @@ const handleSubmit = async () => {
   margin-top: var(--sp-3);
   padding: var(--sp-3);
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--ochre-surface);
 }
 .as-head {
@@ -1074,7 +1074,7 @@ const handleSubmit = async () => {
   margin-bottom: var(--sp-3);
   border-left: 3px solid var(--ochre);
   background: var(--ochre-surface);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 .rh-title {
   font-size: var(--fs-base);
@@ -1311,7 +1311,7 @@ const handleSubmit = async () => {
   margin-top: var(--sp-2);
   padding: var(--sp-2) var(--sp-3);
   background: var(--ink-light);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-size: var(--fs-base);
 }
 /* 格式示例：给可照抄的表 */
@@ -1357,7 +1357,7 @@ const handleSubmit = async () => {
   margin: 0;
   padding: var(--sp-3);
   background: var(--surface-sub);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-size: var(--fs-xs);
   line-height: 1.7;
   overflow-x: auto;

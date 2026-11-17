@@ -825,7 +825,7 @@ onMounted(async () => {
 .records-tabs :deep(.el-tabs__nav-wrap::after) {
   display: none;
 }
-.tip { line-height: 1.7; margin-bottom: 14px; }
+.tip { line-height: 1.7; margin-bottom: var(--sp-3); }
 .tip-inline {
   font-size: var(--fs-xs);
   color: var(--text-sub-strong);
@@ -851,7 +851,7 @@ onMounted(async () => {
 .up-title { font-size: var(--fs-base); color: var(--ink); }
 .up-title em { color: var(--ink-mid); font-style: normal; font-weight: bold; }
 .up-sub { font-size: var(--fs-xs); color: var(--text-sub-strong); margin-top: var(--sp-1); }
-.actions { margin-top: 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.actions { margin-top: var(--sp-3); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 /* 28.19-06：右侧 danger 区 —— 与左侧主操作/统计信息用分隔线隔开，并推到行尾 */
 .danger-zone {
   margin-left: auto;
@@ -865,7 +865,7 @@ onMounted(async () => {
   font-size: var(--fs-xs);
   color: var(--text-sub-strong);
 }
-.result { margin-top: var(--sp-4); border-top: 1px dashed var(--line-soft); padding-top: 14px; }
+.result { margin-top: var(--sp-4); border-top: 1px dashed var(--line-soft); padding-top: var(--sp-3); }
 /* 失败清单标题行：左侧说明、右侧「编辑并重传」入口 */
 .fail-head {
   display: flex;
@@ -889,21 +889,21 @@ onMounted(async () => {
 .retry-row .rr-field { display: flex; flex-direction: column; gap: 2px; }
 .retry-row .rr-field label { font-size: var(--fs-xs); color: var(--text-sub-strong); }
 .import-failed {
-  margin-top: 14px;
+  margin-top: var(--sp-3);
   padding: var(--sp-2) var(--sp-3);
   background: var(--danger-surface);
   border: 1px solid var(--danger-border-soft);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-size: var(--fs-xs);
   color: var(--danger);
 }
 /* 逐文件导入进度*/
 .import-progress {
-  margin-top: 14px;
+  margin-top: var(--sp-3);
   padding: var(--sp-3) var(--sp-4);
   background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 .ip-hd {
   font-size: var(--fs-xs);
@@ -923,7 +923,7 @@ onMounted(async () => {
 /* 等高：grid 默认 stretch 把三张卡拉到同一行高；卡内大数字+小字簇改为纵列弹性容器并垂直居中 ——
    当某张卡的 label 换行变高（其余两张被拉平）时，簇居中而非顶在卡头、卡底留一大块空白。
    不收缩矮栏：矮栏照样被拉到等高，只是把它内部的簇居中，不是把它压回去。 */
-.stat-item { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: var(--sp-3) var(--sp-4); text-align: center; display: flex; flex-direction: column; justify-content: center; }
+.stat-item { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--sp-3) var(--sp-4); text-align: center; display: flex; flex-direction: column; justify-content: center; }
 .stat-item .num { font-size: var(--fs-xl); font-weight: bold; color: var(--ink); }
 .stat-item .lbl { font-size: var(--fs-xs); color: var(--text-sub-strong); margin-top: var(--sp-1); }
 .stat-item.green .num { color: var(--ink-mid); }

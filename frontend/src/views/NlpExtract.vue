@@ -712,11 +712,11 @@ onMounted(() => {
   flex-wrap: wrap;
   background: var(--ink-light);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   padding: var(--sp-2) var(--sp-4);
   font-size: var(--fs-xs);
   color: var(--text-sub-strong);
-  margin-bottom: 14px;
+  margin-bottom: var(--sp-3);
 }
 .loaded-bar b { color: var(--ink); }
 /* 左栏（原文）给 1.25 份宽（第九轮实测校准，原为 1.5）。
@@ -936,7 +936,7 @@ onMounted(() => {
   color: var(--text-sub-strong);
   background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   padding: var(--sp-2) var(--sp-3);
   margin-bottom: 10px;
   line-height: 1.7;
@@ -953,7 +953,7 @@ onMounted(() => {
   color: var(--text-sub-strong);
   background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   padding: var(--sp-2) var(--sp-3);
   margin-bottom: 10px;
   line-height: 1.8;
@@ -978,7 +978,7 @@ onMounted(() => {
 .ns-legend b { color: var(--ink); }
 /* 图例上的小圆点：实心＝实体来源标签，空心＝归一标签，与卡片上的两种描边风格对应；
    none 只占位对齐，第三行没有对应标签 */
-.dot { flex: 0 0 auto; width: 9px; height: 9px; border-radius: 2px; margin-top: 5px; }
+.dot { flex: 0 0 auto; width: 9px; height: 9px; border-radius: var(--radius-xs); margin-top: 5px; }
 .dot.solid { background: var(--ink-mid); }
 .dot.hollow { background: transparent; border: 1px solid var(--ochre); }
 .dot.none { background: transparent; }
@@ -987,7 +987,7 @@ onMounted(() => {
   background: var(--danger-surface);
   border: 1px solid var(--danger-border-soft);
   border-left: 3px solid var(--danger);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   padding: var(--sp-2) var(--sp-3);
   margin-bottom: var(--sp-3);
   font-size: var(--fs-xs);
@@ -1036,13 +1036,13 @@ onMounted(() => {
 /* 28.17：点结果实体后命中的字段高亮，与下方原文片段标记同一色系 */
 .form-grid :deep(.el-form-item.src-hit) {
   background: var(--ochre-light);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   box-shadow: 0 0 0 1px var(--ochre);
 }
 /* 整段文本只读对照：默认收起，不占填写区版面 */
 .composed-panel {
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   padding: 0 var(--sp-3);
   margin-bottom: 10px;
 }
@@ -1069,7 +1069,7 @@ onMounted(() => {
 .composed {
   background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   padding: var(--sp-3) var(--sp-3);
   font-size: var(--fs-xs);
   line-height: 1.9;
@@ -1086,7 +1086,7 @@ onMounted(() => {
   background: var(--ochre-light);
   color: var(--ochre-text);
   font-weight: 600;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   padding: 0 var(--sp-1);
 }
 :deep(.row-active) td { background: var(--ink-light) !important; }

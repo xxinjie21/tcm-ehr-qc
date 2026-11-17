@@ -178,7 +178,7 @@
       v-model="layerDialog"
       class="layer-dialog"
       title="词典范围与归一"
-      width="min(1020px, 96vw)"
+      width="min(1000px, 94vw)"
       top="6vh"
     >
       <!-- 一、先回答用户真正的问题：归一到底拿的是哪份 -->
@@ -676,7 +676,7 @@ onMounted(() => {
   padding: var(--sp-2) var(--sp-3);
   background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   text-align: left;
   line-height: 1.8;
 }
@@ -688,7 +688,7 @@ onMounted(() => {
 .import-result {
   display: flex;
   gap: var(--sp-3);
-  margin-top: 14px;
+  margin-top: var(--sp-3);
   align-items: flex-start;
 }
 /* 失败明细占满剩余宽度 */
@@ -704,7 +704,7 @@ onMounted(() => {
 /* 单条失败项：浅 ochre 底条，与正文区分 */
 .ded-item {
   background: var(--ochre-light);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   padding: var(--sp-2) var(--sp-3);
   margin-bottom: 6px;
   font-size: var(--fs-xs);
@@ -746,7 +746,7 @@ onMounted(() => {
   margin-top: var(--sp-3);
   padding: var(--sp-3);
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--ochre-surface);
 }
 .as-head {
@@ -782,7 +782,7 @@ onMounted(() => {
   margin-bottom: var(--sp-3);
   padding: var(--sp-2) var(--sp-3);
   background: var(--surface-sub);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-size: var(--fs-xs);
   color: var(--text-sub-strong);
 }
@@ -818,7 +818,7 @@ onMounted(() => {
   margin-top: var(--sp-2);
   padding: var(--sp-2) var(--sp-3);
   background: var(--surface-sub);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-size: var(--fs-xs);
   color: var(--text-sub-strong);
 }

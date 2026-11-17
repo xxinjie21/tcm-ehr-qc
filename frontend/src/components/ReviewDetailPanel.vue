@@ -539,9 +539,9 @@ defineExpose({ open: openReview, close: closeReview })
   background: var(--surface);
   border: 1px solid var(--line);
   border-left: 4px solid var(--ochre);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   padding: var(--sp-3) var(--sp-4);
-  margin-bottom: 14px;
+  margin-bottom: var(--sp-3);
 }
 .task-id {
   font-size: var(--fs-title);
@@ -552,7 +552,7 @@ defineExpose({ open: openReview, close: closeReview })
   display: inline-block;
   padding: var(--sp-1) var(--sp-2);
   font-size: var(--fs-xs);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   line-height: 20px;
 }
 .tag-score {
@@ -583,8 +583,8 @@ defineExpose({ open: openReview, close: closeReview })
 .raw-panel {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 6px;
-  margin-bottom: 14px;
+  border-radius: var(--radius-md);
+  margin-bottom: var(--sp-3);
 }
 .raw-panel summary {
   padding: var(--sp-3) var(--sp-4);
@@ -647,8 +647,8 @@ defineExpose({ open: openReview, close: closeReview })
 .compare {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 14px;
-  margin-bottom: 14px;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-3);
 }
 .compare .panel {
   margin-bottom: 0;
@@ -656,7 +656,7 @@ defineExpose({ open: openReview, close: closeReview })
      原先漏了 .panel 的外框，左右对比区看起来没有边界，与病历数据页不一致 */
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   overflow: hidden;
 }
 
@@ -703,7 +703,7 @@ defineExpose({ open: openReview, close: closeReview })
   font-size: var(--fs-xs);
   color: var(--text-sub-strong);
   border: 1px solid var(--line);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   padding: 0 var(--sp-2);
   line-height: 18px;
 }
@@ -723,7 +723,7 @@ defineExpose({ open: openReview, close: closeReview })
 /* 修正过的字段整行高亮，与原型一致 */
 .field-row.fixed {
   background: var(--el-color-primary-light-9);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   padding-left: var(--sp-2);
   padding-right: var(--sp-2);
   margin: 0 -8px;
@@ -744,7 +744,7 @@ defineExpose({ open: openReview, close: closeReview })
   color: var(--danger);
   background: var(--danger-surface);
   padding: var(--sp-1) var(--sp-3);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   font-size: var(--fs-xs);
   display: inline-block;
 }
@@ -763,7 +763,7 @@ defineExpose({ open: openReview, close: closeReview })
   justify-content: space-between;
   gap: 10px;
   background: var(--ochre-light);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   padding: var(--sp-2) var(--sp-3);
   margin-bottom: 6px;
   font-size: var(--fs-xs);
@@ -785,7 +785,7 @@ defineExpose({ open: openReview, close: closeReview })
 .ai-box {
   background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   padding: var(--sp-3) var(--sp-3);
   font-size: var(--fs-xs);
   line-height: 1.8;
@@ -804,7 +804,7 @@ defineExpose({ open: openReview, close: closeReview })
   margin-top: var(--sp-3);
   background: var(--ink-light);
   border: 1px solid var(--cmp-review-ok-border);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   padding: var(--sp-2) var(--sp-4);
   font-size: var(--fs-base);
   color: var(--ink-mid);
@@ -820,7 +820,7 @@ defineExpose({ open: openReview, close: closeReview })
   color: var(--ink-mid);
   background: var(--surface);
   border: 1px solid var(--ink-mid);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   padding: var(--sp-1) var(--sp-2);
   font-size: var(--fs-xs);
 }
@@ -837,9 +837,9 @@ defineExpose({ open: openReview, close: closeReview })
   background: var(--surface);
   border: 1px solid var(--line);
   border-left: 4px solid var(--ink-mid);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   padding: var(--sp-3) var(--sp-4);
-  margin-bottom: 14px;
+  margin-bottom: var(--sp-3);
   flex-wrap: wrap;
 }
 .result-bar .rk {
@@ -869,7 +869,7 @@ defineExpose({ open: openReview, close: closeReview })
   gap: var(--sp-4);
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   padding: var(--sp-3) 20px;
   flex-wrap: wrap;
   /* 吸底：对照区很长，关闭 / 提交入口始终可见，不必滚到底 */
@@ -877,7 +877,7 @@ defineExpose({ open: openReview, close: closeReview })
   bottom: 0;
   margin-top: auto;
   z-index: 3;
-  box-shadow: 0 -2px 8px rgba(47, 70, 57, 0.06);
+  box-shadow: var(--shadow-hover-up);
 }
 .footer-bar .tip {
   flex: 1;

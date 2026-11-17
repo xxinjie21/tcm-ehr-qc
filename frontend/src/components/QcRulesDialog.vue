@@ -5,7 +5,7 @@
   <el-dialog
     :model-value="modelValue"
     title="规则配置（改完点保存即生效）"
-    width="min(1000px, 96vw)"
+    width="min(1000px, 94vw)"
     top="6vh"
     :close-on-click-modal="false"
     @update:model-value="(v) => emit('update:modelValue', v)"
@@ -387,7 +387,7 @@ const resetRules = async () => {
   gap: 6px;
   padding: var(--sp-1) var(--sp-3);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   font-size: var(--fs-xs);
   color: var(--text-sub-strong);
 }
@@ -441,7 +441,7 @@ const resetRules = async () => {
 /* 一致性规则卡片 */
 .rc-block {
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   padding: var(--sp-2) var(--sp-3);
   margin-bottom: var(--sp-2);
   background: var(--paper);

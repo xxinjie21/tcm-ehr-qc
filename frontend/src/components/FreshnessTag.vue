@@ -41,7 +41,7 @@ defineProps({
   color: var(--ochre-text);
   background: var(--ochre-surface);
   border: 1px solid var(--ochre-light);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   padding: var(--sp-1) var(--sp-2);
 }
 .fresh-tag .why { color: var(--ochre-text); }

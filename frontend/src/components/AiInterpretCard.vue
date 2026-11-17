@@ -138,10 +138,10 @@ watch(() => props.recordId, () => {
 <style scoped>
 /* 卡片容器：浅纸色底 + 细边框，与详情弹窗内其他分区保持同一视觉层级 */
 .ai-interpret {
-  margin-top: 14px;
+  margin-top: var(--sp-3);
   background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   padding: var(--sp-4) var(--sp-4);
 }
 /* 标题行：标题 + 来源标签 + 右侧按钮 */
@@ -169,7 +169,7 @@ watch(() => props.recordId, () => {
 /* 骨架屏：纯色 + opacity 呼吸（项目硬规则禁渐变）；行宽由模板按序号递减，模拟段落长短不一 */
 .aii-skeleton .sk-line {
   height: 12px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   margin-bottom: var(--sp-2);
   background: var(--cmp-aii-skeleton);
   animation: sk 1.2s ease-in-out infinite;
@@ -182,7 +182,7 @@ watch(() => props.recordId, () => {
 }
 .aii-skeleton .sk-box {
   height: 40px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--cmp-aii-skeleton);
   animation: sk 1.2s ease-in-out infinite;
 }
@@ -209,7 +209,7 @@ watch(() => props.recordId, () => {
 .sum-item {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   padding: var(--sp-2) var(--sp-3);
   display: flex;
   gap: var(--sp-2);
@@ -232,7 +232,7 @@ watch(() => props.recordId, () => {
   color: var(--ink);
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   padding: var(--sp-3) var(--sp-3);
   margin-bottom: var(--sp-3);
 }
@@ -245,7 +245,7 @@ watch(() => props.recordId, () => {
 .aii-block {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   padding: var(--sp-3) var(--sp-3);
 }
 .blk-title {
@@ -268,7 +268,7 @@ watch(() => props.recordId, () => {
 .chip {
   font-size: var(--fs-xs);
   padding: var(--sp-1) var(--sp-2);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   border: 1px solid var(--line);
   background: var(--paper);
   color: var(--ink);

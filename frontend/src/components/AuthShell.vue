@@ -80,7 +80,7 @@
   letter-spacing: 2px;
 }
 .auth-brand .en {
-  margin-top: 14px;
+  margin-top: var(--sp-3);
   font-size: var(--fs-xs);
   line-height: 1.75;
   color: var(--ochre-text);

@@ -6,7 +6,7 @@
     v-model="visible"
     class="llm-dialog"
     title="我的 LLM"
-    width="min(900px, 94vw)"
+    width="min(960px, 94vw)"
     top="6vh"
     :close-on-click-modal="false"
     @open="loadConfig"
@@ -284,7 +284,7 @@ async function handleSave() {
 <style scoped>
 /* 顶部提示条：左竖线 + 浅色底；提示用 ochre、告警用 danger，两者一眼可辨 */
 .llm-tip {
-  margin: 0 0 14px;
+  margin: 0 0 var(--sp-3);
   padding: var(--sp-2) var(--sp-3);
   border: 1px solid var(--line);
   border-left: 3px solid var(--ochre);
@@ -353,7 +353,7 @@ async function handleSave() {
 }
 
 .llm-form :deep(.el-form-item) {
-  margin-bottom: 14px;
+  margin-bottom: var(--sp-3);
 }
 .llm-form :deep(.el-form-item__label) {
   font-size: var(--fs-xs);

@@ -120,6 +120,21 @@
      两档都用墨绿的透明投影而非中性黑，落在宣纸底上不发灰。 */
   --shadow-pop: 0 2px 8px rgba(47, 70, 57, 0.12);
   --shadow-dialog: 0 8px 28px rgba(47, 70, 57, 0.18);
+  /* 2026-11-17 UI 精修：hover 档阴影此前在 4 个组件里各写了一套近似值
+     （0.08 / 0.06 / 0.1 / rgb(0 0 0 / 6%)），观感几乎无差却让「卡片被选中」的
+     反馈强度随页面漂移。收敛成两档（正向 / 底部锚定面板向上），组件一律引用。 */
+  --shadow-hover: 0 2px 8px rgba(47, 70, 57, 0.08);
+  --shadow-hover-up: 0 -2px 8px rgba(47, 70, 57, 0.08);
+
+  /* ===== 圆角阶梯（2026-11-17 UI 精修）=====
+     全站此前并存 2 / 3 / 4 / 6 / 8px 五档（99 处），层级关系靠记忆维持。
+     定三档：小控件/标签 2、内嵌块与骨架/滚动条 4、卡片与弹窗 6（8px 并入 6）。 */
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  /* hover 时卡片边框需比常态 --line 更深才看得出「被指向」（StatCard 原先引用了更浅的
+     --line-soft，方向反了）；这里补一档暗于 --line 的描边色 */
+  --line-strong: #cfc7b6;
 
   /* ===== 动效令牌（切换过渡统一收口）=====
      此前全站动效「各自为政」：7 处 `0.15s ease` 字面量、2 个各写各的具名过渡
@@ -260,7 +275,7 @@ body {
   gap: var(--sp-3);
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   padding: var(--sp-4) var(--sp-5);
   margin-bottom: var(--sp-3);
 }
@@ -307,12 +322,12 @@ body {
 .el-table .el-scrollbar__bar.is-horizontal .el-scrollbar__thumb {
   height: 8px;
   background: #c9c3b4;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 .el-table .el-scrollbar__bar.is-vertical .el-scrollbar__thumb {
   width: 8px;
   background: #c9c3b4;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 /* ===== 分页：窄容器下不溢出（全局一处修）=====
@@ -403,12 +418,26 @@ body {
 
 /* ===== 标签（原型 tag 风格：小圆角方标签） ===== */
 .el-tag {
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
 }
 
 /* ===== 弹窗/消息圆角统一收紧 ===== */
 .el-dialog {
-  border-radius: 6px;
+  border-radius: var(--radius-md);
+}
+/* 弹窗内边距统一（2026-11-17 UI 精修）：EP 默认 header/body/footer 三处 padding
+   互不相等，同一份「标题 + 正文 + 按钮」在不同弹窗里上下留白会不一致。
+   统一到 --sp 网格：header 上 16 / 侧 24 / 下 12，body 侧 24，footer 侧 24 / 下 16。
+   两个自行封顶 body 高度的弹窗（词典范围、合并预览）只覆盖 max-height 与
+   overflow，内边距仍走本条，不会冲突。 */
+.el-dialog__header {
+  padding: var(--sp-4) var(--sp-5) var(--sp-3);
+}
+.el-dialog__body {
+  padding: var(--sp-4) var(--sp-5);
+}
+.el-dialog__footer {
+  padding: 0 var(--sp-5) var(--sp-4);
 }
 
 /* 28.19-12：浮层与弹窗各加一档阴影表达层级（卡片保持描边，不加阴影）。
@@ -427,7 +456,7 @@ body {
   box-shadow: var(--shadow-dialog);
 }
 .el-message {
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
 }
 
 /* ===== 紧凑表单 =====
@@ -452,7 +481,7 @@ body {
    ③ 校验红字占位（默认是浮层，行距收紧后会压住下一行）。
    横向宽度仍由各页的 3 列栅格压缩，整体高度比原始紧凑版增加约 35%。 */
 .compact-form .el-form-item {
-  margin-bottom: 14px;
+  margin-bottom: var(--sp-3);
 }
 .compact-form .el-form-item__label {
   font-size: var(--fs-base);
@@ -622,14 +651,14 @@ body {
 }
 .load-skel__row {
   height: 14px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--line-soft);
   animation: sk 1.2s ease-in-out infinite;
 }
 /* 变体只改行高：表格行更高、图表块更厚，占位形状贴近真实内容 */
 .load-skel--table .load-skel__row { height: 18px; }
 .load-skel--chart .load-skel__row { height: 22px; }
-.load-skel--form .load-skel__row { height: 32px; border-radius: 6px; }
+.load-skel--form .load-skel__row { height: 32px; border-radius: var(--radius-md); }
 @keyframes sk {
   0%,
   100% { opacity: 1; }
@@ -670,7 +699,7 @@ aside :focus-visible,
 }
 ::-webkit-scrollbar-thumb {
   background: #c9c3b4;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 ::-webkit-scrollbar-track {
   background: transparent;
@@ -840,6 +869,40 @@ aside :focus-visible,
 @keyframes tab-pane-in {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+
+/* ===== 全局交互反馈（2026-11-17 UI 精修）=====
+   审计结论：23 个组件里只有 5 个写了 :hover、2 个写了 :active，其余反馈全靠
+   Element Plus 默认态，且时长各写各的。这里补一层全局兜底 —— 统一时长
+   （--dur-fast）与曲线，方向一致：hover 让元素更明确（加深/描边/阴影），不是变淡。
+   只动颜色/描边/阴影，不给容器加减 transform（transform 会成为 position:fixed
+   后代的包含块，面板里的弹层会被裁在方框内 —— PanelCard 注释记录的既有故障）。 */
+.el-button,
+.el-tag,
+.el-checkbox__inner,
+.el-radio__inner,
+.el-input__wrapper,
+.el-select__wrapper,
+.el-textarea__inner {
+  transition: background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+/* 实心按钮按压反馈：下沉 1px。link / text 按钮不做位移 —— 它们与正文同基线，
+   位移会让整行文字跟着抖。按钮内部没有 fixed 后代，位移安全。 */
+:root:root .el-button:not(.is-link):not(.is-text):not(.is-disabled):active {
+  transform: translateY(1px);
+}
+:root:root .el-button.is-disabled,
+:root:root .el-button.is-disabled:hover {
+  cursor: not-allowed;
+}
+/* 圆角的单一入口：卡片与筛选条 6、内嵌块/骨架 4、标签 2（与 --el-border-radius-base 一致）
+   .el-dialog 的圆角已在上面「弹窗/消息圆角统一收紧」一条里，不重复声明 */
+.el-card,
+.scope-bar {
+  border-radius: var(--radius-md);
 }
 
 /* 动效退出开关（无障碍）

@@ -126,7 +126,7 @@ const missedCount = computed(() =>
   font-size: var(--fs-base);
   font-weight: bold;
   color: var(--ink);
-  margin: 14px 0 var(--sp-2);
+  margin: var(--sp-3) 0 var(--sp-2);
 }
 /* 扣分明细弹窗的内容列 */
 .ded-col {
@@ -148,7 +148,7 @@ const missedCount = computed(() =>
 /* ===== 评分构成瀑布 ===== */
 .wf {
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   padding: var(--sp-2) var(--sp-3);
   margin-bottom: var(--sp-2);
   background: var(--paper);
@@ -186,7 +186,7 @@ const missedCount = computed(() =>
 .wf-grade {
   font-size: var(--fs-xs);
   padding: var(--sp-1) var(--sp-2);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
 }
 .wf-grade.is-ok {
   background: var(--ink-light);

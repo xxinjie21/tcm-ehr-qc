@@ -93,7 +93,7 @@ const FIELDS = fieldsWithWide([
   display: inline-block;
   margin-left: 4px;
   padding: 0 var(--sp-2);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   font-size: var(--fs-xs);
   background: var(--line-soft);
   color: var(--text-sub-strong);

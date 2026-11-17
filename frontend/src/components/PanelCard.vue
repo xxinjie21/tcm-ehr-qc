@@ -21,7 +21,7 @@ defineProps({
 .panel {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   /* P2-2（标准化质量报告审查）：原 14px 不在 4/8/12/16/24 五档内 ——
      收敛到 --sp-3，与页面级区块间距（.kpi-row 等）同一档 */
   margin-bottom: var(--sp-3);
@@ -34,7 +34,7 @@ defineProps({
  * 包含块随之变化 → 弹层跳位 → 看起来就是闪屏。
  * box-shadow 不参与布局，也不会创建包含块，纯绘制，安全。 */
 .panel:hover {
-  box-shadow: 0 2px 8px rgba(47, 70, 57, 0.08);
+  box-shadow: var(--shadow-hover);
 }
 .panel-hd {
   margin: 0;

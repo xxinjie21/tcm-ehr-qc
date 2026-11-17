@@ -108,7 +108,7 @@ const CHART_BASE = {
   labelColor: CHART.labelStrong,
   labelFontSize: 13,
   // 浮层投影统一成全站的墨绿投影（C3：ECharts 默认是冷灰投影，与页面浮层不是一个色系）
-  tooltipCss: 'box-shadow: 0 2px 8px rgba(47,70,57,.12); border-radius: 2px;',
+  tooltipCss: 'box-shadow: var(--shadow-pop); border-radius: var(--radius-xs);',
   tooltipFontSize: 13,
   // 条厚占行高比：两图共用。行数不同（左 7 / 右 10）时固定像素会导致
   // 条占行高比相差 19pp（A4 要求 ≤10pp），按比例取厚则两图观感一致。
@@ -342,7 +342,7 @@ onBeforeUnmount(() => {
   height: 320px;
   margin-top: var(--sp-2);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--surface-sub);
 }
 /* P0-4：失败态与空态文案彻底分开，且自带重试出口 */
@@ -354,7 +354,7 @@ onBeforeUnmount(() => {
   height: 320px;
   margin-top: var(--sp-2);
   border: 1px dashed var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   font-size: var(--fs-xs);
   color: var(--text-sub-strong);
 }

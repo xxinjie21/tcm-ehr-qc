@@ -281,7 +281,7 @@ const confirmMerge = () => {
   margin-top: var(--sp-3);
   padding: var(--sp-2) var(--sp-3);
   background: var(--surface-sub);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-size: var(--fs-xs);
   color: var(--text-sub-strong);
 }

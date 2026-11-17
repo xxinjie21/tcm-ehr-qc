@@ -562,25 +562,25 @@ onBeforeUnmount(stopPoll)
 .tip { line-height: 1.7; }
 .actions { margin-top: var(--sp-3); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .batch-filter {
-  margin: 14px 0 var(--sp-1);
+  margin: var(--sp-3) 0 var(--sp-1);
   padding: var(--sp-3) var(--sp-4);
   background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
 }
 .bf-title { font-size: var(--fs-xs); color: var(--text-sub-strong); margin-bottom: var(--sp-2); }
-.batch-row { display: flex; align-items: center; gap: 10px; margin: 14px 0 var(--sp-1); }
+.batch-row { display: flex; align-items: center; gap: 10px; margin: var(--sp-3) 0 var(--sp-1); }
 .batch-progress {
-  margin-top: 14px;
+  margin-top: var(--sp-3);
   padding: var(--sp-3) var(--sp-4);
   background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
 }
 .bp-hd { font-size: var(--fs-xs); color: var(--text); margin-bottom: var(--sp-2); }
 .bp-hd b { color: var(--ink); }
 .bp-sub { margin-top: var(--sp-2); font-size: var(--fs-xs); color: var(--text-sub-strong); }
-.batch-failures { margin-top: 14px; border-top: 1px dashed var(--line-soft); padding-top: var(--sp-3); }
+.batch-failures { margin-top: var(--sp-3); border-top: 1px dashed var(--line-soft); padding-top: var(--sp-3); }
 /* 折叠面板默认自带上下边框，会与外层虚线分隔叠成双线 —— 去掉其顶边 */
 .batch-failures :deep(.el-collapse) { border-top: none; }
 .batch-list { margin-top: var(--sp-4); border-top: 1px dashed var(--line-soft); padding-top: var(--sp-3); }

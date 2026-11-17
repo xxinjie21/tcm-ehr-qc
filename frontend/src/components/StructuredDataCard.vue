@@ -301,7 +301,7 @@ const levelDesc = (level, raw, name) => {
   margin-top: var(--sp-2);
   padding: var(--sp-2) var(--sp-3);
   border: 1px solid var(--ochre);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--ochre-surface, var(--ochre-light));
   color: var(--text);
   font-size: var(--fs-xs);
@@ -321,7 +321,7 @@ const levelDesc = (level, raw, name) => {
   padding: var(--sp-2) var(--sp-3);
   border: 1px solid var(--danger-border-soft);
   border-left: 3px solid var(--danger);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--danger-surface);
   color: var(--el-color-danger-dark-2);
   font-size: var(--fs-xs);
@@ -345,20 +345,20 @@ const levelDesc = (level, raw, name) => {
 .sd-item {
   background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   padding: var(--sp-1) var(--sp-3);
   color: var(--ink);
 }
 .sd-item .src { font-size: var(--fs-xs); color: var(--text-sub-strong); margin-left: 6px; }
 .sd-item.clickable { cursor: pointer; transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
-.sd-item.clickable:hover { border-color: var(--ink-mid); box-shadow: 0 1px 4px rgba(47, 70, 57, 0.12); }
+.sd-item.clickable:hover { border-color: var(--ink-mid); box-shadow: var(--shadow-hover); }
 .sd-item .dosage { color: var(--ochre-text); margin-left: var(--sp-1); }
 .sd-item .tag {
   font-style: normal;
   font-size: var(--fs-xs);
   margin-left: 6px;
   padding: 0 var(--sp-1);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   color: var(--surface);
   background: var(--ink-mid);
 }

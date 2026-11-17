@@ -333,7 +333,7 @@ const renderTrend = () => {
     tooltip: {
       trigger: 'axis',
       textStyle: { fontSize: 13 },
-      extraCssText: 'box-shadow: 0 2px 8px rgba(47,70,57,.12); border-radius: 2px;',
+      extraCssText: 'box-shadow: var(--shadow-pop); border-radius: var(--radius-xs);',
       formatter: (params) => {
         const list = Array.isArray(params) ? params : [params]
         const rows = list.map((p) =>
@@ -399,7 +399,7 @@ const renderDist = () => {
     tooltip: {
       trigger: 'axis',
       textStyle: { fontSize: 13 },
-      extraCssText: 'box-shadow: 0 2px 8px rgba(47,70,57,.12); border-radius: 2px;',
+      extraCssText: 'box-shadow: var(--shadow-pop); border-radius: var(--radius-xs);',
       formatter: (params) => {
         const list = Array.isArray(params) ? params : [params]
         return list.map((p) =>
@@ -545,7 +545,7 @@ onBeforeUnmount(() => {
 .todo {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   padding: var(--sp-2) var(--sp-4);
   cursor: pointer;
   /* 微反馈只过渡阴影，不做位移 —— transform 会劫持 position:fixed 后代的包含块（红线），
@@ -565,7 +565,7 @@ onBeforeUnmount(() => {
   gap: var(--sp-3);
 }
 .todo:hover {
-  box-shadow: 0 2px 8px rgba(47, 70, 57, 0.1);
+  box-shadow: var(--shadow-hover);
 }
 /* 无权限卡片：置灰、取消悬浮反馈，并标注原因*/
 .todo.readonly {
@@ -592,7 +592,7 @@ onBeforeUnmount(() => {
   font-size: var(--fs-xs);
   color: var(--text-sub-strong);
   border: 1px solid var(--line);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   padding: 0 var(--sp-1);
   margin-left: var(--sp-1);
 }
@@ -693,7 +693,7 @@ onBeforeUnmount(() => {
   flex: 1;
   height: 13px;
   background: var(--cmp-dash-tile-bg);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   overflow: hidden;
 }
 .rate-fill {
@@ -732,7 +732,7 @@ onBeforeUnmount(() => {
   padding: var(--sp-2) var(--sp-3);
   background: var(--ink-light);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   font-size: var(--fs-xs);
   line-height: 1.6;
   color: var(--text-sub-strong);

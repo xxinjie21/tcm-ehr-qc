@@ -766,7 +766,7 @@ onMounted(() => {
    用不了整块 v-loading 遮罩，所以走 .spin-inline */
 .gs-group.is-loading .gs b {
   opacity: 0.4;
-  transition: opacity 0.2s ease;
+  transition: opacity var(--dur-base) var(--ease-out);
 }
 .gs-loading {
   display: inline-flex;
@@ -780,7 +780,7 @@ onMounted(() => {
 .scope-bar {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   padding: var(--sp-4) var(--sp-5);
   margin-bottom: 20px;
   /* 批次16 · 16.4：筛选区压成一行。
@@ -824,7 +824,7 @@ onMounted(() => {
 .flow-tip {
   background: var(--ink-light);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   padding: var(--sp-3) var(--sp-4);
   font-size: var(--fs-xs);
   color: var(--ink-mid);
@@ -855,7 +855,7 @@ onMounted(() => {
   flex: 1;
   background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   padding: var(--sp-4) var(--sp-3);
   text-align: center;
   transition: transform var(--dur-fast) var(--ease-out),
@@ -874,7 +874,7 @@ onMounted(() => {
 }
 .step-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 3px 10px rgba(47, 70, 57, 0.12);
+  box-shadow: var(--shadow-pop);
 }
 .step-card.active {
   border-color: var(--ochre);
@@ -886,7 +886,7 @@ onMounted(() => {
   background: var(--surface);
   border: 1px solid var(--line);
   border-left: 3px solid var(--ochre);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   padding: var(--sp-2) var(--sp-3);
 }
 .sd-hd {
@@ -1023,7 +1023,7 @@ onMounted(() => {
   font-size: var(--fs-base);
   font-weight: bold;
   color: var(--ink);
-  margin-bottom: 14px;
+  margin-bottom: var(--sp-3);
 }
 .clean-stats {
   display: grid;
@@ -1035,7 +1035,7 @@ onMounted(() => {
 .stat-item {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   padding: var(--sp-4) var(--sp-4);
   text-align: center;
   /* 等高对称：某张卡 label 换行变高时，其余卡被拉平，大数字+小字簇垂直居中，
@@ -1068,7 +1068,7 @@ onMounted(() => {
   color: var(--ink);
 }
 .level-dist .ld-lbl { color: var(--text-sub-strong); font-size: var(--fs-xs); }
-.level-dist .ld { padding: var(--sp-1) var(--sp-3); border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.level-dist .ld { padding: var(--sp-1) var(--sp-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
 .level-dist .ld.exact { color: var(--ink-mid); }
 .level-dist .ld.contain { color: var(--ochre-text); }
 .level-dist .ld.fuzzy { color: var(--danger); }

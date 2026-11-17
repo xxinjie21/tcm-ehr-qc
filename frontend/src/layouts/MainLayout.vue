@@ -509,7 +509,7 @@ const handleLogout = async () => {
   padding: 0 var(--sp-2);
   margin: -4px 0;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--nav-text);
   font-size: var(--fs-base);
@@ -551,7 +551,7 @@ const handleLogout = async () => {
   height: 32px;
   padding: 0;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--nav-text);
   cursor: pointer;
@@ -582,7 +582,7 @@ const handleLogout = async () => {
   width: 100%;
   padding: var(--sp-2);
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: transparent;
   text-align: left;
   cursor: pointer;
@@ -641,7 +641,7 @@ const handleLogout = async () => {
 .user-role {
   padding: var(--sp-1) var(--sp-2);
   border: 1px solid rgba(255, 255, 255, 0.28);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   font-size: var(--fs-xs);
   color: var(--nav-text-strong);          /* 徽标比用户名弱一档，与 --surface(var(--surface)) 区分 */
 }

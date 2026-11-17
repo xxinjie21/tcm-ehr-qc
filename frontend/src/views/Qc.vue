@@ -886,7 +886,7 @@ onMounted(() => {
 }
 /* 扣分构成与 AI 预检左右并排（写法照抄 Dashboard 的 .grid-2）：
    四张卡纵向堆到 1235px、第 4 块落在屏外（审查报告 L2）。
-   面板自带 14px 下边距，网格内改由 gap 供间距（:deep 置 0），避免双重留白；
+   面板自带 var(--sp-3) 下边距，网格内改由 gap 供间距（:deep 置 0），避免双重留白；
    容器自己补 14px，与卡间节奏一致 */
 .grid-2 {
   display: grid;
@@ -896,7 +896,7 @@ onMounted(() => {
      承接（滚动条已全局放开，可见可拖）。 */
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
   gap: var(--sp-3);
-  margin-bottom: 14px;
+  margin-bottom: var(--sp-3);
 }
 .grid-2 :deep(.panel) {
   margin-bottom: 0;
@@ -911,7 +911,7 @@ onMounted(() => {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
   gap: var(--sp-3);
-  margin-bottom: 14px;
+  margin-bottom: var(--sp-3);
   align-items: start;
 }
 .task-std-row :deep(.panel) {
@@ -1112,7 +1112,7 @@ onMounted(() => {
   background: var(--ochre-surface);
   border: 1px solid var(--cmp-qc-warn-border);
   color: var(--ochre-text);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   padding: var(--sp-2) var(--sp-3);
   font-size: var(--fs-xs);
   margin-bottom: var(--sp-2);
@@ -1188,7 +1188,7 @@ onMounted(() => {
 }
 .std-grade {
   padding: var(--sp-2) var(--sp-3);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-size: var(--fs-xs);
   margin-bottom: 6px;
 }
@@ -1212,7 +1212,7 @@ onMounted(() => {
   margin-bottom: 6px;
   border: 1px solid var(--line);
   border-left: 3px solid var(--ink-mid);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--paper);
   font-size: var(--fs-xs);
   color: var(--ink);
@@ -1242,7 +1242,7 @@ onMounted(() => {
   flex: 1 1 auto;
   height: 12px;
   background: var(--paper);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   overflow: hidden;
 }
 .dist-row .dr-bar i {
@@ -1265,7 +1265,7 @@ onMounted(() => {
   font-size: var(--fs-xs);
   padding: var(--sp-1) var(--sp-3);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   color: var(--ink);
 }
 
@@ -1310,7 +1310,7 @@ onMounted(() => {
   padding: 0 var(--sp-2);
   font-size: var(--fs-xs);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--ink-light);
   color: var(--ink);
 }

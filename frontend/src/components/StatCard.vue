@@ -75,7 +75,7 @@ const display = computed(() => {
   flex: 1;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   padding: var(--sp-4) var(--sp-4);
   /* V1：纵向排「数字行 + 口径说明行」；数字行内部再横向两端对齐 */
   display: flex;
@@ -151,8 +151,10 @@ const display = computed(() => {
     box-shadow var(--dur-fast) var(--ease-out);
 }
 .stat.clickable:hover {
-  border-color: var(--line-soft);
-  box-shadow: 0 2px 8px rgb(0 0 0 / 6%);
+  /* hover 方向修正：原先引用 --line-soft（比常态 --line 更浅）—— 鼠标移上去边框
+     反而变淡，反馈是反的。改用暗于 --line 的 --line-strong，并统一到 --shadow-hover */
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-hover);
 }
 .stat.clickable:focus-visible {
   outline: 2px solid var(--ochre);
