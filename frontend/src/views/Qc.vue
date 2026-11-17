@@ -114,7 +114,7 @@
          与右侧「AI 预检列表」并排；两卡底边由 grid 行拉平（等高），
          卡内要「吃满剩余高度」的表格由 CSS 弹性 + 百分比高度决定，不再用 JS 量像素 -->
     <div class="grid-2">
-      <PanelCard title="本范围扣分构成">
+      <PanelCard title="本范围扣分构成" class="ded-card">
         <div>
           <!-- P0-3：原 v-loading 整块遮罩会把卡内已有文字（数字、表头）一起盖住 ——
                改为「还没有聚合结果时用骨架占位、已有结果时保持可见」，不再挂遮罩。
@@ -907,6 +907,24 @@ onMounted(() => {
 }
 .grid-2 :deep(.panel) {
   margin-bottom: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* 2026-11-18（用户：「这种边框也要对齐」）：左卡内 Top 扣分项表格到卡片中部就截断，
+   下面到「分级分布」之间空出 300+px，表格边框与右侧 AI 预检表的边框完全错位。
+   原因是 .panel-bd 与它的内层 div 一直是普通 block，.fill-table--left 的 flex:1
+   没处生效，表格只按内容高排。
+   补上纵向弹性链（panel-bd → 内层 div → .fill-table--left），表格 height:100%
+   随之拉到底，「分级分布」被推到卡底，两卡内部边框、卡片外框都与右卡对齐。 */
+.ded-card :deep(.panel-bd) {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ded-card :deep(.panel-bd) > div {
+  flex: 1 1 auto;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
