@@ -91,7 +91,8 @@
 // LLM 未启用时仍出规则部分，由标题旁的来源标签标明。
 import { ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { aiInterpret, runAiAsync } from '@/api/ai'
+import { runAiCached } from '@/api/ai'
+import { getAiCache } from '@/utils/aiCache'
 import { LEVEL_TINY } from '@/utils/structured'
 
 const props = defineProps({
@@ -104,22 +105,25 @@ const loading = ref(false)
 const result = ref(null)
 
 // 生成解读：请求规则预检 + LLM 叙述。无 recordId 时直接拦下；
-// 骨架屏与请求并行（至少展示 1 秒），切换病历会清空旧结果避免新旧同屏
+// 2026-11-17：接入会话缓存 —— 同一病历重复打开直接显示上次结果（零请求），
+// 按钮变成「重新生成」时才跳过缓存重跑（这次是用户主动要新结论）。
 const run = async () => {
   if (!props.recordId) {
     ElMessage.warning('缺少病历ID')
     return
   }
-  // 1. 进入加载态并清空上一次结果，避免新旧解读同屏
+  // 已有结果 → 用户点的是「重新生成」，此时才允许重跑模型
+  const force = !!result.value
+  // 1. 进入加载态；重新生成时清空旧结果，避免新旧解读同屏
   loading.value = true
-  result.value = null
+  if (force) result.value = null
   try {
     // 请求走异步路（15.1）：提交拿任务号再轮询，LLM 生成期间不占请求线程；
-    // runAiAsync 返回的是 reply 本体（不是 axios 响应），所以下面直接用 res。
+    // runAiCached 命中缓存时不会提交任何任务，返回的是 reply 本体（不是 axios 响应）。
     // ⚠️ 这里原先还有一个 new Promise(r => setTimeout(r, 1000))，注释写着「骨架屏至少展示 1 秒
     //    （模拟分析过程）」。那 1 秒是**凭空加的等待**：解读本来就要等模型，再叠一秒等于让用户
     //    白等；而且「模拟分析过程」这个说法本身就是在演 —— 骨架屏该跟真实请求走。
-    const res = await runAiAsync('interpret', { recordId: props.recordId })
+    const res = await runAiCached('interpret', { recordId: props.recordId }, { force })
     result.value = res
   } catch {
     // 拦截器已提示
@@ -129,10 +133,12 @@ const run = async () => {
   }
 }
 
-// 切换到另一条病历详情时重置，避免展示上一条的解读
-watch(() => props.recordId, () => {
-  result.value = null
-})
+// 切换到另一条病历详情时，先看有没有会话缓存：
+// 命中就直接展示（不再让用户重复点按钮、重复计费），未命中才回到「点击生成解读」的初始态。
+// immediate 覆盖「卡片挂载时就带着 recordId」的情形，watch 覆盖「在详情弹窗里切换病历」。
+watch(() => props.recordId, (id) => {
+  result.value = id ? getAiCache('interpret', id) : null
+}, { immediate: true })
 </script>
 
 <style scoped>

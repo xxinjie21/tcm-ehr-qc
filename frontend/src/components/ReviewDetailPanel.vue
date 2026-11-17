@@ -64,16 +64,35 @@
             </div>
             <div v-if="!deductions.length && precheck" class="ok">无扣分项</div>
 
-            <template v-if="aiLines.length || aiLoading">
-              <p class="ded-hd">AI 预检建议</p>
-              <div class="ai-box">
-                <p v-if="aiLoading" class="ai-src">正在生成 AI 预检建议…</p>
-                <template v-else>
-                  <p v-for="(l, i) in aiLines" :key="i">{{ l }}</p>
-                  <span class="ai-src">{{ aiSource === 'rule' ? '规则预检（LLM 未启用）' : 'AI 建议' }}</span>
-                </template>
-              </div>
-            </template>
+            <!-- AI 预检建议改为**按需生成**（2026-11-17 用户指令：进复核就自动跑、白烧 token）。
+                 命中会话缓存时直接显示上次结论（零请求，并标注「本次会话已缓存」）；
+                 没缓存时只给一颗入口按钮；有结论后可点「重新生成」主动重跑一次。 -->
+            <p class="ded-hd">
+              AI 预检建议
+              <el-button
+                v-if="aiLines.length && !aiLoading"
+                class="ai-regen"
+                link
+                type="primary"
+                size="small"
+                @click="regenerateAi"
+              >重新生成</el-button>
+            </p>
+            <div v-if="aiLoading" class="ai-box">
+              <p class="ai-src">正在生成 AI 预检建议…</p>
+            </div>
+            <div v-else-if="aiLines.length" class="ai-box">
+              <p v-for="(l, i) in aiLines" :key="i">{{ l }}</p>
+              <span class="ai-src">
+                {{ aiSource === 'rule' ? '规则预检（LLM 未启用）' : 'AI 建议' }}{{ aiFromCache ? ' · 本次会话已缓存，不再重复请求' : '' }}
+              </span>
+            </div>
+            <div v-else class="ai-entry">
+              <el-button size="small" plain :disabled="!current?.recordId" @click="requestAi">
+                生成 AI 预检建议
+              </el-button>
+              <span class="ai-src">按需生成：会消耗一次模型调用；生成后在本标签页内不再重复请求</span>
+            </div>
           </div>
         </section>
 
@@ -166,7 +185,8 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import TermInput from '@/components/TermInput.vue'
 import { getRawRecord, submitReview } from '@/api/records'
-import { runAiAsync } from '@/api/ai'
+import { runAiCached } from '@/api/ai'
+import { getAiCache } from '@/utils/aiCache'
 import { qcScore, getQcRules } from '@/api/qc'
 import { fmtDateTime, fieldOf } from '@/utils/format'
 import { fieldsWithWide } from '@/utils/recordFields'
@@ -231,6 +251,9 @@ const aiSource = ref('')
 // AI 预检建议独立加载态（AI-19）：原来它与「读取复核详情」共用 detailLoading，
 // LLM 慢时复核员要等最长 150s 才能看到左侧扣分明细。现在详情先出、建议异步补入。
 const aiLoading = ref(false)
+// 这份建议是否来自会话缓存（2026-11-17）：界面上明确标注「本次会话已缓存」，
+// 让人知道再进来不会重新计费，也免得以为系统没生成过
+const aiFromCache = ref(false)
 const remark = ref('')
 const submitting = ref(false)
 const result = ref(null)
@@ -406,6 +429,7 @@ const openReview = async (row) => {
   aiAnswer.value = ''
   aiSource.value = ''
   aiLoading.value = false
+  aiFromCache.value = false
   result.value = null
   remark.value = ''
   Object.keys(editValues).forEach((k) => delete editValues[k])
@@ -429,26 +453,39 @@ const openReview = async (row) => {
     //    不再被 LLM 生成时长拖住
     detailLoading.value = false
   }
-  // 7. AI 预检建议独立加载，不阻塞详情（LLM 慢时也只是右侧建议晚几秒出现）
-  loadAiSuggestion(row.recordId)
+  // 7. AI 预检建议**不再进页即生成**（2026-11-17 用户指令：进入复核就自动跑，白烧 token）。
+  //    这里只读会话缓存：命中就把上次结论直接补进面板（零请求），没命中就留给复核员点按钮。
+  const cachedAi = getAiCache('review', row.recordId)
+  if (cachedAi) {
+    aiAnswer.value = cachedAi.answer || ''
+    aiSource.value = cachedAi.source || ''
+    aiFromCache.value = true
+  }
 }
 
 /**
- * 取 AI 预检建议（AI-19）。
+ * 取 AI 预检建议（AI-19 → 2026-11-17 改为「按需触发 + 会话缓存」）。
  *
- * <p>独立于 {@link openReview} 的详情加载：走异步路（15.1），提交拿任务号再轮询；
- * 失败不影响复核，仅提示以扣分明细为准。写回前校验「当前任务仍是发起时那条」——
- * 用户可能在生成期间切走或关闭详情，否则会把上一条病历的建议写到当前面板上。</p>
+ * <p>不再由 {@link openReview} 自动触发：进入复核就自动跑一次模型，复核员只是翻一眼也要计费。
+ * 现在只有两条入口 —— {@link requestAi}（首次，先读缓存、命中则零请求）与
+ * {@link regenerateAi}（用户主动要新结论，force 跳过缓存）。</p>
+ *
+ * <p>写回前校验「当前任务仍是发起时那条」—— 用户可能在生成期间切走或关闭详情，
+ * 否则会把上一条病历的建议写到当前面板上。</p>
  *
  * @param {string} recordId 发起时的病历 ID
+ * @param {{force?: boolean}} [opts] force=true 时跳过缓存重新生成
  */
-const loadAiSuggestion = async (recordId) => {
+const loadAiSuggestion = async (recordId, { force = false } = {}) => {
+  if (!recordId) return
   aiLoading.value = true
+  aiFromCache.value = false
   try {
-    const ai = await runAiAsync('review', { recordId })
+    const ai = await runAiCached('review', { recordId }, { force })
     if (current.value?.recordId !== recordId) return
     aiAnswer.value = ai?.answer || ''
     aiSource.value = ai?.source || ''
+    aiFromCache.value = !force
   } catch {
     if (current.value?.recordId !== recordId) return
     aiAnswer.value = '（AI 预检不可用，请以左侧扣分明细为准）'
@@ -459,6 +496,26 @@ const loadAiSuggestion = async (recordId) => {
   }
 }
 
+/** 首次生成入口：先查会话缓存，命中即展示（不产生任何请求） */
+const requestAi = () => {
+  const id = current.value?.recordId
+  if (!id) return
+  const cached = getAiCache('review', id)
+  if (cached) {
+    aiAnswer.value = cached.answer || ''
+    aiSource.value = cached.source || ''
+    aiFromCache.value = true
+    return
+  }
+  loadAiSuggestion(id)
+}
+
+/** 「重新生成」：用户明确要新结论时才跳过缓存重跑 —— 这次计费是主动选择 */
+const regenerateAi = () => {
+  const id = current.value?.recordId
+  if (id) loadAiSuggestion(id, { force: true })
+}
+
 const exitDetail = () => {
   current.value = null
   record.value = null
@@ -466,6 +523,7 @@ const exitDetail = () => {
   aiAnswer.value = ''
   aiSource.value = ''
   aiLoading.value = false
+  aiFromCache.value = false
   remark.value = ''
   Object.keys(editValues).forEach((k) => delete editValues[k])
   originalMap.value = {}
@@ -793,6 +851,24 @@ defineExpose({ open: openReview, close: closeReview })
 }
 .ai-box p {
   margin: 0 0 var(--sp-1);
+}
+/* 「生成 AI 预检建议」入口（2026-11-17）：未生成时的占位块。
+   与 .ai-box 同一左边距与字号，视觉上仍是「建议区」而不是多出来的一个按钮条；
+   说明文字弱化成一行小字，让人一眼看见「这个动作会花钱」。 */
+.ai-entry {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  padding: var(--sp-2) 0 0;
+}
+.ai-entry .ai-src {
+  margin-top: 0;
+}
+/* 「重新生成」贴着区块标题右侧：只有已出结论时出现，避免误点 */
+.ai-regen {
+  margin-left: var(--sp-2);
+  vertical-align: baseline;
 }
 .ai-src {
   display: inline-block;

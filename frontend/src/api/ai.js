@@ -1,5 +1,6 @@
 import request from '@/utils/request'
 import { pollAsyncTask } from '@/utils/asyncPoll'
+import { getAiCache, setAiCache } from '@/utils/aiCache'
 
 // AI 质控解读：规则出结论 + LLM 叙述；LLM 不可用降级模板
 export function aiInterpret(data) {
@@ -42,6 +43,29 @@ export async function runAiAsync(kind, data, onState) {
   // 轮询而不是长连接：用户离开页面再回来时，组件重新挂载会重新提交一次；
   // 任务号没有持久化到 localStorage，是因为 AI 结论与组织数据域绑定，跨会话保留反而有泄露风险。
   return pollAsyncTask(() => aiResult(taskId), { timeoutMs: POLL_TIMEOUT_MS, onState })
+}
+
+/**
+ * 带会话缓存的 AI 生成（2026-11-17）。
+ *
+ * <p>同 kind + 同一病历，在一次标签页生命周期内只真正跑一次模型。用户反馈的两类浪费
+ * 都来自「每次进页面都重新提交」：复核页进页即自动生成 AI 预检建议、病历详情里关掉再打开
+ * 又要重新点「生成解读」。缓存命中直接返回上一次的回复本体（结构与 runAiAsync 一致）。</p>
+ *
+ * @param {'interpret'|'review'|'termsuggest'} kind
+ * @param {object} data 请求体
+ * @param {{force?: boolean}} [opts] force=true 时不读缓存（用户明确点「重新生成」时才该这么调）
+ */
+export async function runAiCached(kind, data, { force = false } = {}) {
+  const id = data?.recordId || ''
+  if (!force && id) {
+    const hit = getAiCache(kind, id)
+    if (hit) return hit
+  }
+  const res = await runAiAsync(kind, data)
+  // 只有带病历 ID 的请求才值得缓存；termsuggest 之类按文本批处理的不落缓存
+  if (id) setAiCache(kind, id, res)
+  return res
 }
 
 /**
