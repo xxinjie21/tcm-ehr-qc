@@ -186,7 +186,7 @@
               :rows="precheckRows"
               :loading="precheckLoading"
               loading-text="正在预检待复核项…"
-              :height="790"
+              :height="'100%'"
               :action-width="100"
               :row-class-name="precheckRowClass"
               @sort-change="onPrecheckSortChange"
@@ -1094,6 +1094,20 @@ onMounted(() => {
 }
 .fill-table--right {
   min-height: 420px;
+}
+/* 2026-11-18（用户：「表格的外边距太大了导致，还是没解决」——他在 DevTools 里选中
+   右表的 ::after 右边框线，发现那条线只有 790px 高、比卡片短一截）。
+   根因不在 padding：右表原来写死 height=790，而卡片被左侧内容拉高后，表格下方空出
+   一段（并排实测表格底 1148、卡底 1248，空 100px），看上去就是「表格没撑满、外面留白」。
+   现在改成 height="100%" + 纵向弹性链，表格随卡高撑满、分页沉底，右表底边与左表齐。 */
+.grid-2 > :deep(.panel:last-child) :deep(.panel-bd) {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.fill-table--right {
+  flex: 1 1 auto;
 }
 /* 2026-10-18 用户反馈「空数据时把 el-table__empty-block 长度调大、左右要对称」：
    有数据时右表由 .fill-table flex:1 撑高（现状不回归）；空态时表内容少、el-table 只按
