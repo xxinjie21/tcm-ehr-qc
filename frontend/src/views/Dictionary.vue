@@ -67,8 +67,11 @@
       <div class="fill-table">
         <el-table :data="terms" border stripe height="100%">
           <!-- 空态解释「为什么空、怎么才有内容」：走下方 #empty 插槽；:empty-text 是死代码已删 -->
-          <el-table-column prop="standardTerm" label="标准术语" min-width="240" />
-        <el-table-column label="别名">
+          <!-- 2026-11-17：术语列与别名列比例调整。原来术语列只有 min-width 240、别名列没设宽度，
+               el-table 把多余宽度全给了术语列（实测术语 670 / 别名 230），一条标准词占半屏，
+               而需要横向铺开的别名标签被挤成三行。现术语收窄到 220、别名给足 320。 -->
+          <el-table-column prop="standardTerm" label="标准术语" min-width="220" />
+        <el-table-column label="别名" min-width="320">
           <template #default="{ row }">
             <el-tag
               v-for="a in row.aliases"

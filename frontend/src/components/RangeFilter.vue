@@ -5,7 +5,7 @@
   <div class="range-filter">
     <div class="rf-item">
       <label>科室</label>
-      <el-select v-model="inner.department" aria-label="科室" placeholder="全部科室" clearable style="width: 140px">
+      <el-select v-model="inner.department" aria-label="科室" placeholder="全部科室" clearable style="width: 150px">
         <el-option v-for="d in departments" :key="d" :label="d" :value="d" />
       </el-select>
     </div>
@@ -48,7 +48,7 @@
     </div>
     <div v-if="showGrade" class="rf-item">
       <label>分级</label>
-      <el-select v-model="inner.grade" aria-label="分级" placeholder="全部" clearable style="width: 110px">
+      <el-select v-model="inner.grade" aria-label="分级" placeholder="全部" clearable style="width: 130px">
         <el-option label="合格" value="合格" />
         <el-option label="待复核" value="待复核" />
         <el-option label="无效" value="无效" />
@@ -112,8 +112,9 @@ onMounted(reload)
 <style scoped>
 /* 单行筛选条：与页首 .scope-bar 同构（控件底对齐、窄屏逐项换行），视觉令牌来自 theme.css */
 .range-filter { display: flex; gap: var(--sp-4); align-items: flex-end; flex-wrap: wrap; }
-/* 标签压在各自控件上方 */
-.rf-item label { display: block; font-size: var(--fs-xs); color: var(--text-sub-strong); margin-bottom: 3px; }
+/* 标签压在各自控件上方。2026-11-17：与控件的间距从 3px 提到 4px（--sp-1），
+   label 与控件贴得太近时，视觉上会读成「标签属于上一个控件」 */
+.rf-item label { display: block; font-size: var(--fs-xs); color: var(--text-sub-strong); margin-bottom: var(--sp-1); }
 /* 导入时间：日期区间与「今天」按钮同一行，按钮与 32px 输入框同高（不再用 size="small"，
    否则 24px 的按钮混在同页 32px 控件里，与「控件大小必须一致」的口径冲突），按控件底边对齐 */
 .rf-import { display: flex; align-items: flex-end; gap: var(--sp-2); }

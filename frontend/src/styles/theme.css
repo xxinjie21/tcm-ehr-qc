@@ -531,6 +531,48 @@ body {
   box-shadow: 0 0 0 2px var(--ink-mid) inset;
 }
 
+/* ===== 输入控件统一美化（2026-11-17）=====
+   EP 默认控件是「1px 灰线 + 纯白底 + 4px 圆角」，全站几十个并排使用时观感偏硬，
+   与卡片的 6px 圆角、纸白底色也不是一套。
+   统一为：白底 + --line 细线 + 悬停加深到 --line-strong + 聚焦墨绿 2px 内描边 +
+   圆角对齐卡片（--radius-md）。只动外观，不动尺寸、内边距与布局。
+   :root:root 是为了压过 EP 运行期后注入的同名规则（见 P4.1 的注入顺序问题）。 */
+:root:root .el-input__wrapper,
+:root:root .el-select__wrapper,
+:root:root .el-textarea__inner {
+  background-color: var(--surface);
+  box-shadow: 0 0 0 1px var(--line) inset;
+  border-radius: var(--radius-md);
+}
+:root:root .el-input__wrapper:hover,
+:root:root .el-select__wrapper:hover,
+:root:root .el-textarea__inner:hover {
+  box-shadow: 0 0 0 1px var(--line-strong) inset;
+}
+:root:root .el-input__wrapper.is-focus,
+:root:root .el-select__wrapper.is-focused,
+:root:root .el-textarea__inner:focus {
+  box-shadow: 0 0 0 2px var(--ink-mid) inset;
+}
+/* 占位符再弱一档，与真正填写的内容拉开层次 */
+:root:root .el-input__inner::placeholder,
+:root:root .el-textarea__inner::placeholder {
+  color: var(--text-sub);
+}
+/* 禁用态：底色退到纸色、描边回最浅，一眼看出不可编辑 */
+:root:root .el-input.is-disabled .el-input__wrapper,
+:root:root .el-select.is-disabled .el-select__wrapper,
+:root:root .el-textarea.is-disabled .el-textarea__inner {
+  background-color: var(--surface-sub);
+  box-shadow: 0 0 0 1px var(--line) inset;
+  cursor: not-allowed;
+}
+/* 输入框内的后缀按钮（清除、密码眼睛、字数统计）不再贴右边框 */
+:root:root .el-input__count,
+:root:root .el-input__suffix {
+  color: var(--text-sub);
+}
+
 /* ===== 短内容页撑满（审查报告 V6）=====
    我的组织 / 组织管理 / 日志审计三页内容少，最后一个模块在 900px 高的视口里
    只占到 300~740px，下半屏裸露纸底 —— 观感像「没加载完」。

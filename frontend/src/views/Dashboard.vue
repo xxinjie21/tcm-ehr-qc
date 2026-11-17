@@ -616,11 +616,29 @@ onBeforeUnmount(() => {
 /* 28.19-08：描述性指标统一等宽栅格。
    原先用 flex + flex:1，最后一张卡被剩余空间拉伸、与其余卡不等宽；
    改成 auto-fit 等分栅格，宽屏各占一份，窄屏自动收列。 */
+/* 2026-11-17：指标卡改成「3 + 2」两行满铺。
+   auto-fit 在 1200 宽度只排 4 列，第 5 张掉到下一行左侧、右边三个空槽；
+   硬写 5 列又太窄（实测每张 177px，卡内「34,182 病历总数」被截断成「病」）。
+   做法：容器切 6 等分轨道，前三张各占 2 格（一行 3 张，每张 1/3），
+   后两张各占 3 格（一行 2 张，每张 1/2）—— 两种宽度都够放数字与标签，且整块不留空槽。
+   超宽屏（内容 >1500）恢复 5 张一行；窄屏退 2 列。 */
 .stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: var(--sp-3);
   margin-bottom: 10px;
+}
+.stats > * { grid-column: span 2; }
+.stats > *:nth-child(n + 4) { grid-column: span 3; }
+@media (min-width: 1521px) {
+  .stats { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .stats > *,
+  .stats > *:nth-child(n + 4) { grid-column: span 1; }
+}
+@media (max-width: 1100px) {
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stats > *,
+  .stats > *:nth-child(n + 4) { grid-column: span 1; }
 }
 /* 下方两块面板并排（窄屏收单列） */
 .grid-2 {
