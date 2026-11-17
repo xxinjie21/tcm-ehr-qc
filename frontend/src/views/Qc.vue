@@ -134,10 +134,15 @@
                     表格自身 height:100%），不再用 JS 量卡片像素反算 —— 见本文件样式段 -->
               <div class="fill-table fill-table--left">
                 <el-table :data="dedStats.byItem" border size="small" height="100%">
-                  <el-table-column prop="type" label="类型" width="130" />
-                  <el-table-column prop="item" label="项" width="110" />
-                  <el-table-column prop="count" label="受影响病历数" width="110" />
-                  <el-table-column prop="points" label="合计扣分" width="100" />
+                  <!-- 2026-11-17 用户指令：「Top 项 4 列要直接自适应所在 div 宽度」——
+                       原 4 列写死 130/110/110/100（合计 450），卡片变宽时右侧留白。
+                       实测：写 min-width 也会被 EP 当固定列宽（总 350 vs 容器 983，右侧留白 633）。
+                       故 4 列一律不设 width/min-width，交给 el-table 的 fit（默认 true）
+                       按容器宽度平均撑满 —— 卡片多宽、4 列就各占四分之一。 -->
+                  <el-table-column prop="type" label="类型" />
+                  <el-table-column prop="item" label="项" />
+                  <el-table-column prop="count" label="受影响病历数" />
+                  <el-table-column prop="points" label="合计扣分" />
                 </el-table>
               </div>
               <!-- P5.2：明细被截断时告知，避免「为什么只看到 20 条」的隔屏疑问 -->
@@ -212,7 +217,9 @@
          点「查看」拉详情（含失败明细）。截断标记由后端下发，不足上限时不出现。
          它是**任务监控**、不是哪张结果卡的内容 —— 所以拿出来单独成卡（原挂在
          「本范围扣分构成」卡尾，会把该卡撑到比右栏高出一截），且放在结果区之后。 -->
-    <PanelCard v-if="taskList.length" title="最近重算任务">
+    <!-- 2026-11-17 用户指令：最近重算任务 与 质控评分标准 由上下排列改为左右同一行 -->
+    <div class="task-std-row" :class="{ 'task-std-row--taskless': !taskList.length }">
+    <PanelCard v-if="taskList.length" title="最近重算任务" class="task-std-row__task">
       <div class="rt-hd">
         最多 {{ taskListLimit }} 条<span v-if="taskListTruncated" class="rt-trunc">已省略更早的任务</span>
         <el-checkbox v-model="onlyFailedTasks" size="small" style="margin-left: var(--sp-3)">只看有失败的</el-checkbox>
@@ -224,16 +231,18 @@
         size="small"
         max-height="360"
       >
-        <el-table-column label="提交时间" width="170">
+        <!-- 2026-11-17：与 Top 表同改法 —— 移除 6 列固定 width（原 170/150/90/90/90/90），
+             列宽交给样式段里按容器比例的 colgroup 规则，否则 EP 会把固定宽写进 th、CSS 白改 -->
+        <el-table-column label="提交时间">
           <template #default="{ row }">{{ fmtDateTime(row.createTime) }}</template>
         </el-table-column>
-        <el-table-column label="状态" width="150">
+        <el-table-column label="状态">
           <template #default="{ row }">{{ taskStatusText(row) }}</template>
         </el-table-column>
-        <el-table-column prop="total" label="条数" width="90" />
-        <el-table-column prop="success" label="成功" width="90" />
-        <el-table-column prop="failed" label="失败" width="90" />
-        <el-table-column label="操作" width="90">
+        <el-table-column prop="total" label="条数" />
+        <el-table-column prop="success" label="成功" />
+        <el-table-column prop="failed" label="失败" />
+        <el-table-column label="操作">
           <template #default="{ row }">
             <el-button link type="primary" @click="viewTask(row.id)">查看</el-button>
           </template>
@@ -245,7 +254,7 @@
          此前它占首屏 332px（y282~614），把承载结论的「AI 预检列表 / 扣分明细」推到 y≈989、
          首条扣分 y≈1095（1366×768 视口只有 716px）。收起时摘要行保留关键口径，
          规则配置入口仍在卡头，不因收起而找不到。 -->
-    <PanelCard title="质控评分标准">
+    <PanelCard title="质控评分标准" class="task-std-row__std">
       <template #header>
         <span>质控评分标准</span>
         <!-- 无写权限时不隐藏按钮，而是禁用并常驻写明原因：
@@ -253,12 +262,17 @@
         <el-button link type="primary" class="hd-action" :disabled="!canWriteRules" @click="openRules">规则配置</el-button>
         <span v-if="!canWriteRules" class="tip">需管理员、组织所有者或被授权成员才能改规则</span>
       </template>
-      <details class="std-panel">
-        <summary class="std-sum">
+      <!-- 2026-11-17 用户指令「不需要收起功能」：评分标准常开。
+           原 <details> 已换成普通 div —— Chrome 的 details 内部不给子元素做 flex 布局，
+           std-grid 无法吃满卡内高度（卡 480 / 正文 425，grid 只有 209，下部留白）。 -->
+      <div class="std-panel">
+        <div class="std-sum">
           <span v-if="rules">合格 ≥ {{ rules.thresholds.reviewUpper }} 分 · 无效 &lt; {{ rules.thresholds.invalid }} 分 · 病历应包含 {{ rules.completeness.elements.length }} 项</span>
           <span v-else>标准加载中…</span>
           <span class="tip">展开查看完整评分口径</span>
-        </summary>
+        </div>
+        <!-- 内容区：吃满卡内剩余高度，标准项在其中均匀分布（常开，不再可收起） -->
+        <div class="std-body">
       <div v-if="rules" class="std-grid">
         <div class="st">
           <span class="st-k">病历应包含</span>
@@ -309,8 +323,10 @@
       </el-collapse>
       <div v-if="ruleWarnings.length" class="trunc-hint">规则告警：{{ ruleWarnings.join('；') }}</div>
       <EmptyState v-if="!rules" text="标准加载中…" :image-size="60" />
-      </details>
+        </div>
+      </div>
     </PanelCard>
+    </div>
 
     <QcDeductionDialog
       v-model="detailVisible"
@@ -887,6 +903,110 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
 }
+/* 2026-11-17 用户指令升级：两卡列宽要与上方 .grid-2 的两列**对齐** ——
+   最近重算任务 = 本范围扣分构成（第 1 列），质控评分标准 = AI 预检列表 / 扣分明细（第 2 列）。
+   所以不复用 flex 自定义比例，直接照抄 .grid-2 的列模板（minmax(0,1fr) / minmax(0,1.45fr)）
+   与同一个 gap，两行卡才会逐像素对齐。 */
+.task-std-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
+  gap: var(--sp-3);
+  margin-bottom: 14px;
+  align-items: start;
+}
+.task-std-row :deep(.panel) {
+  margin-bottom: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* 2026-11-17 用户指令：评分标准卡的高度与左侧「最近重算任务」一致，内容超出走上下滚动条
+   （点开「查看完整规则说明」之后同理，只在卡内滚，不撑高整行）。
+   左卡高度是稳定的 479（卡头 + 提示行 + 表格 max-height 360），两卡统一取 480；
+   正文层各自 overflow-y:auto —— 环断在这里（不给 .panel-bd 定高 + 滚动）的话，
+   右卡会被内容（尤其是折叠区展开后）顶高，行高跟着变，两卡就不等长了。 */
+.task-std-row__task,
+.task-std-row__std {
+  height: 480px;
+  min-height: 0;
+}
+.task-std-row__task :deep(.panel-bd),
+.task-std-row__std :deep(.panel-bd) {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+/* 右卡正文层改成纵向 flex：滚动容器里百分比高度不可靠（实测 details 只到 355px，
+   下部仍空 120px），改用「父 flex + 子 flex:1」把 details 拉到正文层高度 */
+.task-std-row__std :deep(.panel-bd) {
+  display: flex;
+  flex-direction: column;
+}
+/* 任务清单为空（卡被 v-if 摘掉）时只剩评分标准：单列占满整行，
+   否则它会落进第 1 列的窄位、展开内容被挤 */
+.task-std-row--taskless {
+  grid-template-columns: minmax(0, 1fr);
+}
+.task-std-row__task {
+  min-width: 0;
+}
+/* 任务清单表与 Top 表同病：6 列写死 170/150/90/90/90/90（合计 680），
+   卡片与第 1 列对齐后更窄（≈538），固定宽会横滚。
+   按容器比例分配：提交时间权重最大（19 字符日期串必须单行，实测 26% 会折成两行 → 33%），
+   其余按内容收紧。 */
+.task-std-row__task :deep(.el-table colgroup col:nth-child(1)) { width: 33% !important; }
+.task-std-row__task :deep(.el-table colgroup col:nth-child(2)) { width: 15% !important; }
+.task-std-row__task :deep(.el-table colgroup col:nth-child(3)) { width: 12% !important; }
+.task-std-row__task :deep(.el-table colgroup col:nth-child(4)) { width: 12% !important; }
+.task-std-row__task :deep(.el-table colgroup col:nth-child(5)) { width: 12% !important; }
+.task-std-row__task :deep(.el-table colgroup col:nth-child(6)) { width: 16% !important; }
+/* 单元格不换行：日期/状态被折成两行会让行高翻倍、表格看着发虚 */
+.task-std-row__task :deep(.el-table .cell) {
+  white-space: nowrap;
+}
+.task-std-row__std {
+  min-width: 0;
+  overflow: hidden;
+}
+/* 摘要行（▸ / 关键口径 / 「展开查看完整评分口径」）在窄卡里曾把 ▸ 挤成孤立一行；
+   卡宽回到第 2 列（宽屏 ≈960px）后仍是一行，这里只留「可收缩」兜底 */
+.task-std-row__std .std-sum {
+  row-gap: 2px;
+}
+/* 2026-11-17 用户反馈「下部显得空白」：卡高对齐到 480 后，标准项本身只有 ~350 高，
+   底部空一大截。让 details 在卡内撑满、std-grid 的行在可用高度里均匀分布（而不是全挤在顶部），
+   「查看完整规则说明」沉到底边 —— 展开折叠时才由 .panel-bd 的滚动条接手。 */
+.task-std-row__std .std-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+.task-std-row__std .std-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* 标准项在撑满后的可用高度里均匀铺开（space-between：首行顶、末行贴折叠条、中间等分），
+   文字行本身保持紧凑，避免「上部挤成一团、下部一片空」 */
+.task-std-row__std .std-grid {
+  flex: 1 1 auto;
+  align-content: space-between;
+  row-gap: var(--sp-3);
+}
+.task-std-row__std .st {
+  align-items: center;
+  min-height: 26px;
+}
+.task-std-row__std .std-detail {
+  margin-top: auto;
+  flex: 0 0 auto;
+}
+.task-std-row__std .std-sum span {
+  min-width: 0;
+}
 /* ===== P0-2：两卡等高 + 卡内表格吃满剩余高度，全部交给布局本身 =====
    等高：.grid-2 是 grid，行内两项默认 align-items: stretch，行高取两者较大的
         内容高，矮的那张被拉平 —— 不需要任何 JS 参与。
@@ -936,6 +1056,13 @@ onMounted(() => {
   flex: 1 1 auto;
   min-height: 200px;
 }
+/* 2026-11-17 用户指令：「Top 项 4 列要直接自适应所在 div 宽度」。
+   EP 对「不设 width」的列一律按默认 80px 排布、不随容器拉伸（实测 4 列合计 320 /
+   容器 983，右侧空出 663），min-width 也被当成固定列宽。这里直接改 colgroup 的列宽为
+   25%：header 与 body 两段 colgroup 同步，4 列随卡片宽度等比伸缩，永远撑满正文区。 */
+.fill-table--left :deep(.el-table colgroup col) {
+  width: 25% !important;
+}
 .fill-table--right {
   min-height: 420px;
 }
@@ -977,6 +1104,8 @@ onMounted(() => {
   .grid-2 {
     grid-template-columns: 1fr;
   }
+  /* 2026-11-17 用户指令是「左右排列」，因此 .task-std-row 不跟 .grid-2 一起退回纵向：
+     两卡始终同一行，宽度靠 .task-std-row__std 的 flex-shrink 自行让位 */
 }
 /* 截断 / 告警提示条：浅黄底，与错误红区分 */
 .trunc-hint {
@@ -1190,8 +1319,8 @@ onMounted(() => {
   margin-top: var(--sp-2);
   border-top: 1px dashed var(--line);
 }
-/* M20：评分标准默认收起（低频阅读），摘要行只保留关键口径；
-   展开后 .std-grid 与「完整规则说明」才有内容 —— 展开状态不写死，用户点一次即可 */
+/* 2026-11-17 用户指令「不需要收起功能」：评分标准常开，摘要行只作关键口径说明，
+   不再有 ▸/▾ 三角、不再可点击收起（M20「默认收起」策略随之作废） */
 .std-panel {
   border-top: 1px dashed var(--line);
   padding-top: var(--sp-2);
@@ -1201,26 +1330,9 @@ onMounted(() => {
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--sp-2);
-  list-style: none;
-  cursor: pointer;
+  margin-bottom: var(--sp-2);
   font-size: var(--fs-xs);
   color: var(--text-sub-strong);
-}
-.std-sum::-webkit-details-marker {
-  display: none;
-}
-.std-sum::before {
-  content: '▸ ';
-  color: var(--ink-mid);
-}
-.std-panel[open] .std-sum::before {
-  content: '▾ ';
-}
-.std-panel[open] .std-sum {
-  margin-bottom: var(--sp-2);
-}
-.std-sum:hover {
-  color: var(--ink);
 }
 /* 28.12：预检列表的缺陷行（分级非「合格」）整行浅赭石底。
    RecordTable 是本组件的子组件，行 DOM 在其内部，故用 :deep 穿透。 */
