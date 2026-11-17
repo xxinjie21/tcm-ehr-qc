@@ -53,7 +53,7 @@
     <!-- 归档（前提成员数为 0） -->
     <el-dialog v-if="archiveVisible" v-model="archiveVisible" title="归档组织" width="min(480px, 94vw)" top="6vh" :close-on-click-modal="false">
       <p class="tip">归档后该组织不再出现在生效列表；仅当成员数为 0 时允许。</p>
-      <el-input v-model="archiveReason" v-autoheight type="textarea" :rows="3" placeholder="归档原因（必填）" />
+      <el-input v-model="archiveReason" v-autoheight type="textarea" :rows="1" placeholder="归档原因（必填）" />
       <template #footer>
         <el-button @click="archiveVisible = false">取消</el-button>
         <el-button type="primary" :disabled="!archiveReason.trim()" @click="doArchive">确认归档</el-button>

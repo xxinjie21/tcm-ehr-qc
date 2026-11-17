@@ -16,7 +16,7 @@
           <el-input v-model="form.orgName" placeholder="名称最长 100 字" size="large" />
         </el-form-item>
         <el-form-item v-if="form.orgOpen" label="用途说明（可选）">
-          <el-input v-model="form.orgPurpose" v-autoheight type="textarea" :rows="2" placeholder="可选" />
+          <el-input v-model="form.orgPurpose" v-autoheight type="textarea" :rows="1" placeholder="可选" />
         </el-form-item>
       </el-collapse-item>
     </el-collapse>

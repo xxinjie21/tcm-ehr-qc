@@ -23,7 +23,7 @@
  * <p>注意高度只由这个值决定 —— Element Plus 的 autosize 会写<b>行内</b>
  * {@code style="height:…px"}，所以在 CSS 里写 min-height 会被它压掉（此前白写过）。</p>
  */
-export const MULTI_AUTOSIZE = { minRows: 3, maxRows: 30 }
+export const MULTI_AUTOSIZE = { minRows: 1, maxRows: 30 }
 
 // 病历 21 原始字段（含表单属性 max / multi）
 const RECORD_FIELDS = [

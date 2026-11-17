@@ -510,11 +510,9 @@ body {
   line-height: 1.5;
   padding-bottom: 2px;
 }
-/* 文本域只调行高；**高度不设 min-height** ——
-   Element Plus 的 autosize 会给 textarea 写行内 style="height:…px"，
-   行内样式优先于本文件任何 class 规则，写了 min-height 也是白写
-   （曾经就是这么白写了一次，用户反馈「输入框还是太小」）。
-   多行字段的高度由 autosize 的 minRows 给，见 Records.vue。 */
+/* 文本域只调行高。高度（含「一行起步」时的最小 40px）统一由 v-autoheight 指令写行内
+   height 处理 —— 试过在这里写 min-height: var(--ctl-h-lg)，实测计算值仍是 22px（被
+   EP textarea 自身的尺寸链路盖过），既没生效又容易让人误以为兜住了，故不在此处设。 */
 .compact-form .el-textarea__inner {
   line-height: 1.6;
 }

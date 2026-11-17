@@ -102,7 +102,7 @@
             <el-input v-model="createForm.code" placeholder="可留空；大写字母/数字/连字符，2~50" />
           </el-form-item>
           <el-form-item label="用途说明">
-            <el-input v-model="createForm.purpose" v-autoheight type="textarea" :rows="2" maxlength="500" />
+            <el-input v-model="createForm.purpose" v-autoheight type="textarea" :rows="1" maxlength="500" />
           </el-form-item>
         </el-form>
         <template #footer>

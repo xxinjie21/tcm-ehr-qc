@@ -203,7 +203,7 @@
                         v-model="fields[f.key]"
                         v-autoheight
                         :type="f.multi ? 'textarea' : 'text'"
-                        :rows="f.multi ? 2 : undefined"
+                        :rows="f.multi ? 1 : undefined"
                         clearable
                       />
                     </el-form-item>

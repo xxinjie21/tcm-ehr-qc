@@ -128,7 +128,7 @@
             <div class="field-row">
               <div class="flabel">复核备注</div>
               <div class="fvalue">
-                <el-input v-model="remark" type="textarea" :rows="3" placeholder="留痕用，例如：已对照原文补充脉象" v-autoheight />
+                <el-input v-model="remark" type="textarea" :rows="1" placeholder="留痕用，例如：已对照原文补充脉象" v-autoheight />
               </div>
             </div>
 

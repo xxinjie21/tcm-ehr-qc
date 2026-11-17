@@ -207,7 +207,7 @@
                     v-model="form[f.key]"
                     v-autoheight
                     :type="f.multi ? 'textarea' : 'text'"
-                    :rows="f.multi ? 2 : undefined"
+                    :rows="f.multi ? 1 : undefined"
                     :maxlength="f.max"
                     :show-word-limit="!!f.max"
                     clearable

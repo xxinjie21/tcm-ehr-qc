@@ -117,11 +117,13 @@
             <div class="paste-d">
               每行一条，标准词与别名之间用 Tab 分隔（从 Excel 复制即 Tab）；也可直接粘「A、B、C」这样的一串标准词。
             </div>
+            <!-- 初始一行（2026-11-17 用户指令：像对话式输入框一样一行起步、随内容自适应）；
+                 粘贴多行后由 v-autoheight 撑开，不再一上来就占 4 行空白 -->
             <el-input
               v-model="pastedText"
               type="textarea"
               v-autoheight
-              :rows="4"
+              :rows="1"
               placeholder="神疲乏力&#10;食少纳呆&#10;恶风&#9;平时也怕风"
             />
             <div class="paste-foot">
