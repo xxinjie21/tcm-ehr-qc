@@ -15,6 +15,18 @@
       <span class="dg-item"><b>归档版本</b>历史快照，可回滚</span>
       <!-- 词典范围与「我的词典」是全站唯一入口，就在这一行末尾：点开可对 9 类术语词典各选一层。
            按钮文字带当前层名，所以它同时是状态显示，页面上不再另摆一排 radio。 -->
+      <!-- 术语类型筛选器（2026-11-17 用户指令「上下两行合并一下」）：
+           原为引导条下方独占一行（约 40px），把「范围」与「类型」拆成两层读。
+           类型是**全局过滤**（切类型后三个页签的数据都跟着换）、不是页面导航，
+           因此仍用 radio-group 而不是页签，只把这一行并回引导条内、与右侧按钮组一起靠右。 -->
+      <div class="dg-types">
+        <span class="dh-label">术语类型</span>
+        <el-radio-group v-model="typeKey" size="small" aria-label="术语类型">
+          <el-radio-button v-for="t in TYPE_OPTIONS" :key="t.value" :value="t.value">
+            {{ t.label }}
+          </el-radio-button>
+        </el-radio-group>
+      </div>
       <el-button class="dg-action" size="small" plain
         @click="$router.push({ path: '/dictionary/mine', query: { type: typeKey } })">
         我的词典
@@ -22,17 +34,6 @@
       <el-button class="dg-action" size="small" plain @click="openLayerDialog">
         词典范围：{{ scopeLabel }}
       </el-button>
-    </div>
-
-    <!-- 术语类型筛选器。类型是**全局过滤**（切类型后三个页签的数据都跟着换），
-         不是页面导航 —— 所以用 radio-group 而不是页签。 -->
-    <div class="dict-head">
-      <span class="dh-label">术语类型</span>
-      <el-radio-group v-model="typeKey" size="small" aria-label="术语类型">
-        <el-radio-button v-for="t in TYPE_OPTIONS" :key="t.value" :value="t.value">
-          {{ t.label }}
-        </el-radio-button>
-      </el-radio-group>
     </div>
 
     <!-- 术语查询：按当前类型 + 关键字模糊匹配（标准词与别名都参与匹配） -->
@@ -796,11 +797,14 @@ onMounted(() => {
   align-self: center;
 }
 /* ===== 词典范围：页面上只有一颗按钮（就在页头引导条那一行） ===== */
-.dict-head {
+/* 术语类型：已并入引导条同一行（2026-11-17），margin-left:auto 与右侧两颗按钮一起靠右；
+   前者吃掉全部剩余空间，后面 .dg-action 的 auto 便不再产生空隙。
+   窄屏 wrap 时它自成一个块，仍按行内顺序排。 */
+.dg-types {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  margin-bottom: var(--sp-3);
+  margin-left: auto;
 }
 .dh-label {
   font-size: var(--fs-xs);
