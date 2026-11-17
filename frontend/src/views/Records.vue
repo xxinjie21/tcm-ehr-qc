@@ -6,7 +6,11 @@
       <!-- ============ 病历查询 ============ -->
       <el-tab-pane label="病历查询" name="query">
         <PanelCard title="病历查询">
-          <FreshnessTag :time="loadedAt" reason="数据为本次页面读取时刻；解析/质控更新后请刷新" />
+          <!-- 数据时间提到标题行末（2026-11-17，与「选择病历」卡同一口径）：正文第一行让给筛选 -->
+          <template #header>
+            <span>病历查询</span>
+            <FreshnessTag :time="loadedAt" reason="数据为本次页面读取时刻；解析/质控更新后请刷新" />
+          </template>
           <RangeFilter v-model="query" />
           <div class="actions">
             <el-button type="primary" :loading="searching" @click="handleSearch">查 询</el-button>

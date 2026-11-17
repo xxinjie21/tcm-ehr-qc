@@ -39,12 +39,17 @@
     <!-- 原「全部病历」页签已删：复核页只留任务队列；要浏览全部病历请用「病历数据」页。
          范围查询在页首（RangeFilter），对统计卡与本列表同时生效。 -->
     <PanelCard title="待复核任务列表">
+      <!-- 数据时间从 .rv-bar 提到标题行末（2026-11-17，与「选择病历」卡同一口径）：
+           它反映的是这份列表的加载时刻，和标题同属卡级信息；.rv-bar 只留列表自身的动作与说明 -->
+      <template #header>
+        <span>待复核任务列表</span>
+        <FreshnessTag :time="loadedAt" reason="数据为本次页面读取时刻；解析/质控更新后请刷新" />
+      </template>
       <div class="rv-bar">
         <!-- P0-1：状态下拉与「只看超期」已上移到页首 ScopeBar（与范围同轴），
              卡片里只保留列表自身的动作与说明 -->
         <el-button size="small" @click="load()">刷新</el-button>
         <span class="tip">超时仅视觉提醒、不自动流转；点击「进入复核」在下方展开对照</span>
-        <FreshnessTag :time="loadedAt" reason="数据为本次页面读取时刻；解析/质控更新后请刷新" />
       </div>
 
       <el-table

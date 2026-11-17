@@ -286,6 +286,16 @@ body {
   margin-left: var(--sp-1);
 }
 
+/* ===== 面板标题行末的附属信息（2026-11-17）=====
+   数据时间徽标这类「属于这张卡、但不属于标题」的内容，放进 PanelCard 的 #header 插槽后
+   需要推到行末，并且不能继承 h2 的粗体与大字号（.panel-hd 本身是 flex + --fs-title + bold）。
+   放全局而不是每页各写一份：同一件事已有三个页面重复过。 */
+.panel-hd > .fresh-tag {
+  margin-left: auto;
+  font-weight: normal;
+  font-size: var(--fs-xs);
+}
+
 /* ===== 表格（原型表格风格） =====
    ⚠️ 选择器必须带 `:root:root` 提特异性（同前文 EP 变量覆盖的坑）：
    Element Plus 的组件样式由 unplugin 按需注入、**晚于本文件**，同为单类 (0,1,0)

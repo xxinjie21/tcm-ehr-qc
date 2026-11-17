@@ -14,7 +14,13 @@
     <!-- ① 选择病历：看板式列表，常驻可见-->
     <div class="pane">
     <PanelCard title="选择病历">
-      <FreshnessTag :time="loadedAt" reason="数据为本次页面读取时刻；解析/质控更新后请刷新" />
+      <!-- 数据时间从正文第一行提到标题行末（2026-11-17 用户指令：放到「选择病历」同一行）。
+           它属于这张卡、不属于标题，所以走 #header 插槽；行末定位与字重由
+           theme.css 的 .panel-hd > .fresh-tag 统一处理，三个页面同一口径。 -->
+      <template #header>
+        <span>选择病历</span>
+        <FreshnessTag :time="loadedAt" reason="数据为本次页面读取时刻；解析/质控更新后请刷新" />
+      </template>
       <RangeFilter v-model="query" />
       <div class="actions">
         <el-button type="primary" :loading="listLoading" @click="search(1)">查 询</el-button>

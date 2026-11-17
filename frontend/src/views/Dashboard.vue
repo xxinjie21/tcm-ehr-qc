@@ -96,7 +96,11 @@
 
       <!-- 质控趋势（跨整行） -->
       <PanelCard title="质控趋势（按月）" class="mb">
-        <FreshnessTag :time="loadedAt" reason="数据为本次页面读取时刻；解析/质控更新后请刷新" />
+        <!-- 数据时间提到标题行末（2026-11-17，与「选择病历」卡同一口径）：图表前的正文从图开始 -->
+        <template #header>
+          <span>质控趋势（按月）</span>
+          <FreshnessTag :time="loadedAt" reason="数据为本次页面读取时刻；解析/质控更新后请刷新" />
+        </template>
         <div
           v-if="extra.trend.length"
           ref="trendRef"
