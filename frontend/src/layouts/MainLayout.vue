@@ -241,8 +241,23 @@ const ALL_MENUS = [
 
 const GROUP_ORDER = ['数据处理', '系统配置']
 
-/** 侧栏高亮：精确匹配当前路径 */
-const isActive = (node) => route.path === node.path
+/**
+ * 侧栏高亮：当前路径落在该菜单项的范围里。
+ *
+ * <p>原先只做 `route.path === node.path` 精确匹配：侧栏只有 10 个菜单项，而部分页面
+ * 是某个菜单的**子孙路径**却不在菜单里 —— 例如「我的词典」/dictionary/mine 明明属于
+ * 「术语词典」，进去之后侧栏一条都不亮，用户看不出自己在哪个模块（2026-11-17 用户反馈）。
+ * 现在改成「精确命中，或命中其子孙路径」。</p>
+ *
+ * <p>父子不双亮：子孙路径如果恰好是某个子菜单项（如 /dictionary/import），只亮子项、
+ * 不再亮父项 —— 否则同一时刻两处高亮，反而分不清当前页。</p>
+ */
+const isActive = (node) => {
+  if (route.path === node.path) return true
+  if (!route.path.startsWith(node.path + '/')) return false
+  const kids = node.children || []
+  return kids.length === 0 || !kids.some((k) => route.path === k.path)
+}
 
 /**
  * 菜单由登录响应的 menus 决定（与 AuthServiceImpl.menusOf 一致）；空分组不渲染。
