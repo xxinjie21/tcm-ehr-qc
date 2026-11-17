@@ -85,7 +85,7 @@
       />
     </PanelCard>
     </div>
-    <!-- ② 工作区：高度跟随左卡自然高度（pickerPaneH），内部滚动，底边与左卡齐 -->
+    <!-- ② 工作区：高度跟随左卡实测值（pickerPaneH），内部滚动，底边与左卡齐 -->
     <div class="pane" :style="pickerPaneH ? { height: pickerPaneH } : null">
 
     <!-- 服务状态预报（25.7）：加载时先探一次，用户点「执行抽取」之前就知道这次抽不抽得出东西
@@ -370,17 +370,17 @@ const { status: nlpStatus, loading: nlpProbing, probeNlp } = useNlpStatus()
 const activeTab = ref('single')
 
 // 两栏底边对齐（2026-11-18，用户「底部没有对齐」）：
-// 右栏内容（原文表单 + 抽取结果）远长于左栏「选择病历」，高度写死会在左栏因筛选项
-// 换行而变高/变矮时与左卡底边错开；而完全交给 grid stretch 又会让右栏把整行撑高、
-// 内部滚动条随之消失（4999848 就是这么被回滚的）。折中：只把左卡的**自然高度**
-// 写到右栏，右栏仍然是固定高度 + 内部滚动 —— 底边对得齐，滚动条也留着。
+// 右栏内容（原文表单 + 抽取结果）远长于左栏「选择病历」，高度写死 1066 会与左卡错开
+// （左栏高度随筛选项换行在 1029~1144 之间浮动，窄一档就多一行）；而完全交给 grid
+// stretch 又会让右栏把整行顶高、内部滚动条消失（4999848 因此被回滚）。
+// 折中：只把左卡的**自然高度**写到右栏，右栏仍是固定高度 + 内部滚动 —— 底边齐、滚动条在。
 const pickerPaneRef = ref(null)
 const pickerPaneH = ref('')
 let pickerRO = null
 
 function syncPickerPaneHeight() {
   const el = pickerPaneRef.value
-  // 读左卡自身高度（不是 pane）：pane 会被 grid 拉伸到行高，不能代表自然高度
+  // 读左卡自身高度（不是 pane，也不是整个 split）：卡片才是「底边」的参照物
   const card = el && el.firstElementChild
   if (card) pickerPaneH.value = card.offsetHeight + 'px'
 }
@@ -730,19 +730,23 @@ onMounted(() => {
   search(1)
   // 先探一次服务状态：探测失败（后端连不上）不提示、不阻塞首屏，探测自身也不抛
   probeNlp()
-  // 左栏高度随筛选行换行、表格分页变化 —— 挂载时量一次，之后靠 ResizeObserver 续量
+  // 左栏高度随筛选行换行、表格分页变化 —— 挂载后量一次，之后 RO 续量、resize 补量
   nextTick(() => {
     syncPickerPaneHeight()
-    const el = pickerPaneRef.value
-    const card = el && el.firstElementChild
-    if (card && typeof ResizeObserver !== 'undefined') {
+    if (typeof ResizeObserver !== 'undefined' && pickerPaneRef.value) {
       pickerRO = new ResizeObserver(() => syncPickerPaneHeight())
-      pickerRO.observe(card)
+      pickerRO.observe(pickerPaneRef.value)
     }
   })
+  window.addEventListener('resize', onPickerResize)
 })
 
+function onPickerResize() {
+  nextTick(() => syncPickerPaneHeight())
+}
+
 onBeforeUnmount(() => {
+  window.removeEventListener('resize', onPickerResize)
   if (pickerRO) { pickerRO.disconnect(); pickerRO = null }
 })
 </script>
@@ -810,6 +814,23 @@ onBeforeUnmount(() => {
 .split-picker {
   grid-template-columns: minmax(460px, 1fr) minmax(0, 1.6fr);
 }
+/* 2026-11-18（用户「底部没有对齐」）：只有并排（>1200px）才需要「两卡底边齐」。
+   上面那条写死的 height:1066 有两个毛病：左栏高度随筛选项换行在 1029~1144 之间浮，
+   写死值必然错开；而删掉高度交给 grid stretch，右栏又会把整行顶高、内部滚动条消失
+   （4999848 就因此被回滚）。
+   这里给右栏加 contain:size —— 它**不再参与网格行高的计算**，行高只由左卡决定，
+   stretch 再把右栏拉到同一高度，内部仍按该高度排版、内容超高由 .panel-bd 内滚承接。
+   单列（≤1200px）时两栏上下堆叠、没有齐底边这回事，故只在并排档启用。 */
+@media (min-width: 1201px) {
+  /* 内层「原文 / 抽取结果」：行高必须吃满卡片正文。
+     只写 align-items:start 时行高＝内容高（实测 463，而容器 837），下半截全是裸空白，
+     .pane-actions 的 sticky 便停在半空，右侧「执行抽取」与左卡分页行差出一大截。
+     minmax(0,1fr) + stretch 后两栏都等于容器高，超高内容由各自 overflow-y:auto 内滚承接。 */
+  .split-compare {
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+  }
+}
 /* 内层「原文 / 抽取结果」保持**左右并排**（这是本页的核心：对着原文核实体）。
    比例给原文略多（1.15 : 1）：原文里长文本字段多，实体侧是标签云，同样宽度下原文更吃紧。
    原先的问题不是"该不该左右"，而是外层没给工作区足够宽 —— 见 .split-picker。 */
@@ -855,6 +876,13 @@ onBeforeUnmount(() => {
    钉在滚动视口底边 —— 长表单滚动时「执行抽取 / 写回」按钮恒可见，交互不受影响。 */
 .split-compare > .pane:first-child .pane-actions {
   flex: 0 0 auto;
+  /* 2026-11-18（用户「没有对齐」）：.actions 通用规则带 8px margin-bottom，
+     操作条是列内末项，这 8px 让它整体比左侧分页行高出一截。
+     这里清零，两栏的「最后一行」同落在卡片正文的下内边距上。 */
+  margin-bottom: 0;
+  /* 自身 padding-bottom 同理：留着会让操作条比左卡分页再多压 8px，
+     靠 sticky 吸底时这一档直接决定底边是否同线。卡内边距已有 16px，不挤。 */
+  padding-bottom: 0;
 }
 /* V4：空态（尚未抽取）在列内垂直居中。
    margin:auto 上下均分剩余空间 —— flex 列布局中 auto 边距先于 justify-content
@@ -943,11 +971,8 @@ onBeforeUnmount(() => {
 .split-picker > .pane:last-child {
   display: flex;
   flex-direction: column;
-  /* 1111 → 1066（2026-11-17）：原值里含 45px 标签行；标签行提到页顶后不再占本栏高度。
-     1066 = 366（上游非表格块）+ 700（左栏表高锚定），两栏仍等高。
-     2026-11-18：这条只作**首帧兜底** —— 左栏的 366 会随筛选项换行而变（窄一档就多一行，
-     实测 1029~1144 都出现过），写死值必然与左卡底边错开。真实高度由 script 里的
-     pickerPaneH 跟随左卡量出来、以内联 style 覆盖本值；JS 没跑起来时仍是 1066。 */
+  /* 详见下方 @media (min-width:1201px)：两栏时靠 contain:size 让本栏脱开行高计算；
+     单列（≤1200px，两栏上下堆叠）时没有「齐底边」这回事，用固定高度保证内部滚动。 */
   height: 1066px;
 }
 .split-picker > .pane:last-child .nlp-tabs {
