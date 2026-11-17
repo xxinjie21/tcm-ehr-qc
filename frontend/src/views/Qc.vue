@@ -10,38 +10,58 @@
       @saved="applyRules"
     />
 
-    <!-- 页面动作区（P0-1）：业务**动作**与筛选彻底分离。
-         「质控评分计算 / 取消重算」原先挤在筛选条里，用户第一眼分不清
-         「这是查询还是操作」；现固定在内容区右上，反馈（进度条 / 失败清单）紧随其后，
-         筛选条只留筛选。动作口径仍是「按页首范围查询的范围」重算。 -->
-    <div class="page-actions">
-      <span class="tip">「质控评分计算」按页首「范围查询」的范围重算评分与分级</span>
-      <!-- 重算是异步任务（§七 L5）：提交后按钮立刻解锁，进度单独显示，别让按钮一直转圈 -->
-      <el-button
-        type="warning"
-        size="default"
-        :loading="recomputing"
-        :disabled="isActiveTask(recomputeProgress)"
-        @click="handleRecompute"
-      >
-        {{ recomputeButtonText }}
-      </el-button>
-      <!-- 28.3：cancelQcBatch 后端早已就绪，前端却一直没入口 ——
-            一旦提交就只剩等，想停只能刷新页面（任务仍在后台跑）。
-            只在运行中出现，避免常态多一个永远点不到的按钮 -->
-      <el-button
-        v-if="isActiveTask(recomputeProgress)"
-        size="default"
-        :loading="cancelling"
-        @click="handleCancelRecompute"
-      >
-        取消重算
-      </el-button>
-    </div>
+    <!-- 2026-11-17 用户指令：「这个按钮应该和下方的 div 融合」——
+         原 .page-actions 独占页首一行（右侧只有一句说明 + 一个按钮），与下方范围查询条
+         各占一块、中间还空一格，读作两个互不相关的区块。现把「质控评分计算 / 取消重算」
+         整体并入 .scope-bar 条内右端（见下方 .bar-actions）；进度条与失败清单仍紧随动作
+         之后显示（它们是这个动作的反馈，不属于筛选条）。 -->
+    <!-- 动作反馈块（进度条 / 失败清单）已下移到范围条之后 —— 它们属于条内的重算动作，
+         留在条上方会读成「上一次查询的残留」。见 </ScopeBar> 之后那段。 -->
 
-    <!-- 动作反馈：进度与失败清单属于「上面这个动作」，不属于筛选条 ——
-         原先它们夹在筛选条里（进度条甚至把筛选条撑成两行），现跟随动作区。 -->
-    <!-- I7：批量重算此前只有按钮文案（「重算中 1234/40000…」），看不出推进快慢。
+    <!-- 范围查询（整页口径 · 共享）：一次「查询」同时刷新下方「本范围扣分构成」与
+         「AI 预检列表 / 扣分明细」两块数据。
+         此前它被并进「本范围扣分构成」卡内当工具条（审查报告 L2 为省掉一张 137px 高的空卡
+         所改）。但那两张卡吃的都是这一个范围 —— 挂在其中一张卡里，会被读成
+         「只作用于那张卡」。这里保留「不占一张空卡」的结论，只把它放回两张卡的共同上方：
+         去卡壳的细工具栏，形态与语义对齐「清洗与导出」页的 .scope-bar。
+         P0-1：壳子改用共享 ScopeBar 组件（外形与位置全站一份定义）。 -->
+    <ScopeBar>
+      <RangeFilter v-model="filters" />
+      <!-- F7：与同排 RangeFilter 的 32px 输入框等高，按钮 default 档；
+           底对齐后不会再出现 24px 与 32px 混排 -->
+      <el-button type="primary" size="default" :loading="queryLoading" @click="applyFilters">查 询</el-button>
+      <el-button size="default" :disabled="queryLoading" @click="resetFilters">重置</el-button>
+      <span class="tip">范围对下方「扣分构成」与「AI 预检列表」同时生效</span>
+      <!-- 业务动作并入本条（2026-11-17 用户指令）：margin-left:auto 推到右端；
+           与筛选控件同一底边（.scope-bar 的 align-items:flex-end，32px 控件自动齐底）。
+           重算是异步任务（§七 L5）：提交后按钮立刻解锁，进度单独显示，别让它一直转圈 -->
+      <div class="bar-actions">
+        <span class="tip">「质控评分计算」按本条范围重算评分与分级</span>
+        <el-button
+          type="warning"
+          size="default"
+          :loading="recomputing"
+          :disabled="isActiveTask(recomputeProgress)"
+          @click="handleRecompute"
+        >
+          {{ recomputeButtonText }}
+        </el-button>
+        <!-- 28.3：cancelQcBatch 后端早已就绪，前端却一直没入口 ——
+             一旦提交就只剩等，想停只能刷新页面（任务仍在后台跑）。
+             只在运行中出现，避免常态多一个永远点不到的按钮 -->
+        <el-button
+          v-if="isActiveTask(recomputeProgress)"
+          size="default"
+          :loading="cancelling"
+          @click="handleCancelRecompute"
+        >
+          取消重算
+        </el-button>
+      </div>
+    </ScopeBar>
+
+    <!-- 动作反馈：进度条 / 失败清单紧跟在条内「质控评分计算」之后（2026-11-17 随动作一起下移）。
+         I7：批量重算此前只有按钮文案（「重算中 1234/40000…」），看不出推进快慢；
          数据早已在 recomputeProgress 里，补一条进度条：只在任务运行时渲染，
          终态由 v-if 自动移除，不留占位 -->
     <el-progress
@@ -89,22 +109,6 @@
         </el-button>
       </div>
     </div>
-
-    <!-- 范围查询（整页口径 · 共享）：一次「查询」同时刷新下方「本范围扣分构成」与
-         「AI 预检列表 / 扣分明细」两块数据。
-         此前它被并进「本范围扣分构成」卡内当工具条（审查报告 L2 为省掉一张 137px 高的空卡
-         所改）。但那两张卡吃的都是这一个范围 —— 挂在其中一张卡里，会被读成
-         「只作用于那张卡」。这里保留「不占一张空卡」的结论，只把它放回两张卡的共同上方：
-         去卡壳的细工具栏，形态与语义对齐「清洗与导出」页的 .scope-bar。
-         P0-1：壳子改用共享 ScopeBar 组件（外形与位置全站一份定义）。 -->
-    <ScopeBar>
-      <RangeFilter v-model="filters" />
-      <!-- F7：与同排 RangeFilter 的 32px 输入框等高，按钮 default 档；
-           底对齐后不会再出现 24px 与 32px 混排 -->
-      <el-button type="primary" size="default" :loading="queryLoading" @click="applyFilters">查 询</el-button>
-      <el-button size="default" :disabled="queryLoading" @click="resetFilters">重置</el-button>
-      <span class="tip">范围对下方「扣分构成」与「AI 预检列表」同时生效</span>
-    </ScopeBar>
 
     <!-- 本范围扣分构成：范围内各病历扣分明细聚合（只放聚合结果，范围查询已提到页首共享），
          与右侧「AI 预检列表」并排；两卡底边由 grid 行拉平（等高），
@@ -845,15 +849,18 @@ onMounted(() => {
 </script>
 
 <style scoped>
-/* 页面动作区（P0-1）：业务动作不混进筛选条，固定在内容区右上。
-   与下方筛选条（.scope-bar，基类在 theme.css）同一水平内边距，视觉上仍属同一条动线。 */
-.page-actions {
+/* 条内右端动作组（2026-11-17 用户指令「这个按钮应该和下方的 div 融合」）。
+   原 .page-actions 独占页首一行，与 .scope-bar 各占一块、中间空一格，读作两个区块。
+   现在 margin-left:auto 推到条右端，窄屏换行后仍贴右；
+   垂直方向 align-items:center 让说明文字与按钮中线对齐，
+   底边由 .scope-bar 的 align-items:flex-end 与同排 32px 控件自动齐平。 */
+.bar-actions {
+  margin-left: auto;
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: var(--sp-3);
   flex-wrap: wrap;
-  margin-bottom: var(--sp-2);
 }
 /* 重算进度条：贴在按钮行下方，限宽避免横贯整块面板 */
 .recompute-progress {
