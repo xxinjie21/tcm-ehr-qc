@@ -189,6 +189,7 @@
               :height="'100%'"
               :action-width="100"
               :row-class-name="precheckRowClass"
+              flush
               @sort-change="onPrecheckSortChange"
             >
               <template #action="{ row }">
@@ -1116,11 +1117,9 @@ onMounted(() => {
 .grid-2 > :deep(.panel:last-child) .el-table {
   min-height: 420px;
   /* 2026-11-18（用户：右表上边框要与左侧第一行「核心字段缺失」同线）：
-     RecordTable 自带 style="margin-top: var(--sp-3)"，那是给「表格上方还有筛选行」的
-     页面用的；本卡上方只有卡头，这 12px 等于把表头整体下压一格，与左卡首行错开。
-     右卡单独清零，两卡正文首行从同一个 padding 起点开始。
-     注意：那 12px 是**行内 style**，普通声明优先级不够，必须 !important。 */
-  margin-top: 0 !important;
+     顶边距原来写在 RecordTable 的行内 style 上（12px），那是给「表格上方还有
+     筛选行」的页面准备的；本卡上方只有卡头，多出的 12px 会把表头整体压低一格。
+     现在由 RecordTable 的 flush prop 统一管（模板传 flush），这里不再需要 !important。 */
 }
 /* 返工第2次（2026-10-18 实测）：el-table 根 420 是 min-height 撑出来的、并非确定高度，
    百分比 height:100% 对无确定高度父级不生效（被当 auto），inner-wrapper 仍按内容高 299 缩起、

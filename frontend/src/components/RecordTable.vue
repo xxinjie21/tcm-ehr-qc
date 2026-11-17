@@ -20,7 +20,7 @@
     :data="rows"
     border
     size="small"
-    style="margin-top: var(--sp-3)"
+    :class="{ 'rt-mt': !flush }"
     :max-height="height ? undefined : maxHeight"
     :height="height || undefined"
     :row-class-name="rowClassName"
@@ -161,7 +161,15 @@ defineProps({
    * 被省略的信息（评分/分级/来源/接诊时间/年龄·性别）在该页右侧详情区可见，
    * 列表只承担「挑一份」的职责。默认 false，共用本组件的其它页面不受影响。
    */
-  slim: { type: Boolean, default: false }
+  slim: { type: Boolean, default: false },
+  /**
+   * 顶边距清零：表格是卡片正文的第一个内容时传 true。
+   * <p>原实现把这 12px 写在行内 style 上，导致「卡内首行表格」的表头比同卡
+   * 其它内容、以及并排卡片的首行低一格（质控页实测：右表表头 463、左卡首行 435）。
+   * 行内样式外部 CSS 盖不动，只能靠 !important；改成 class 后由本组件统一管，
+   * 需要贴齐的页面传 flush 即可，不必再写 !important。
+   */
+  flush: { type: Boolean, default: false }
 })
 
 const emit = defineEmits(['selection-change', 'row-click', 'sort-change'])
@@ -194,6 +202,9 @@ const scoreClass = (grade) => SCORE_CLASS[gradeClass(grade)] || 'score-mid'
 </script>
 
 <style scoped>
+/* 表格与上方内容（筛选行 / 操作行）的固定间距。放在 class 而不是行内 style 上：
+   行内样式外部无法覆盖，卡内首行场景只能靠 !important 硬顶（见 flush prop 注释）。 */
+.rt-mt { margin-top: var(--sp-3); }
 .score-ok { color: var(--ink-mid); font-weight: 600; }
 .score-mid { color: var(--ochre-text); }
 .score-low { color: var(--danger); }
