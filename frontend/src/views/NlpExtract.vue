@@ -887,9 +887,13 @@ onMounted(() => {
    这里**不能**写 margin-top:auto —— 自动外边距会被 getComputedStyle 解析成一个具体像素值，
    早先那版 JS 定高会把它算进「表格下方的占位」，可用高度于是恒等于当前表格高度、
    表格永远停在最小值上；改成 CSS 定高后这个坑不再成立，但分页紧贴表格仍是本页口径。 */
+/* 2026-11-17：表格与分页贴得太近（用户截图「载入」那一行直接咬住页码行）。
+   原来这里用 padding-top 撑 12px 且把 margin 清零，与全局 .el-pagination 的口径不一致；
+   改为「全局那档 margin 12 + 自身 padding 4」，视觉落 16px —— 本页页码是两行结构
+   （页码行 / 每页条数行），第一行天然离表格更近，留多一点才不显挤。 */
 .split-picker > .pane:first-child :deep(.panel-bd) > .picker-pager {
-  margin-top: 0;
-  padding-top: var(--sp-3);
+  margin-top: var(--sp-3);
+  padding-top: var(--sp-1);
   justify-content: flex-end;
 }
 /* 2026-10-18 用户最终方案「固定一边 + 滚动条」：右 pane 补等高链，穿透 el-tabs 两层。

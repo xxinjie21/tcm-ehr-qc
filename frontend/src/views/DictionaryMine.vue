@@ -557,7 +557,8 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  margin-top: var(--sp-2);
+  /* 2026-11-17：与 .el-pagination 同口径，表格到分页统一留 --sp-3 */
+  margin-top: var(--sp-3);
 }
 .rv-add {
   display: flex;
