@@ -894,7 +894,10 @@ onMounted(() => {
 }
 /* 28.18：点开的步骤详述 */
 .step-detail {
-  margin-top: var(--sp-3);
+  /* 2026-11-17：补下间距。原来只写 margin-top，展开详述后「执行数据清洗」按钮直接咬在
+     详述块底边上（用户截图反馈「没有上下间隔挨在一起」）。
+     .panel-bd 是普通 block，与 .flow-wrapper 的 margin-bottom 会折叠，上下都落在 --sp-3。 */
+  margin: var(--sp-3) 0;
   background: var(--surface);
   border: 1px solid var(--line);
   border-left: 3px solid var(--ochre);
