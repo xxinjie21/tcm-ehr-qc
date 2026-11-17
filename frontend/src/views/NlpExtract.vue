@@ -912,9 +912,13 @@ onMounted(() => {
 .split-picker > .pane:last-child {
   display: flex;
   flex-direction: column;
-  /* 1111 → 1066（2026-11-17）：原值里含 45px 标签行；标签行提到页顶后不再占本栏高度。
-     1066 = 366（上游非表格块）+ 700（左栏表高锚定），两栏仍等高。 */
-  height: 1066px;
+  /* 2026-11-17（用户反馈「同一行的组件、边框应该对齐」）：
+     原 height: 1066px 是按「左栏 366 上游块 + 700 表高」手算出来的固定值，
+     左栏内容一变（分页间距、输入框高度几次调整）就对不上 —— 实测左栏 1131px、
+     右栏 1066px，两卡底边差 65px，右边露出一截空白。
+     改回交给父级 .split-picker 的 align-items: stretch：右栏恒等于左栏高度。
+     内容超高仍由下面几条 flex:1 + min-height:0 + overflow:auto 在卡内滚动承接。 */
+  min-height: 0;
 }
 .split-picker > .pane:last-child .nlp-tabs {
   flex: 1;
