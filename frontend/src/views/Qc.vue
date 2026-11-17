@@ -1115,6 +1115,12 @@ onMounted(() => {
    空态 empty-block（height:100%）撑满居中、表与分页间空隙消失；内容高于 420 时下限不生效。 */
 .grid-2 > :deep(.panel:last-child) .el-table {
   min-height: 420px;
+  /* 2026-11-18（用户：右表上边框要与左侧第一行「核心字段缺失」同线）：
+     RecordTable 自带 style="margin-top: var(--sp-3)"，那是给「表格上方还有筛选行」的
+     页面用的；本卡上方只有卡头，这 12px 等于把表头整体下压一格，与左卡首行错开。
+     右卡单独清零，两卡正文首行从同一个 padding 起点开始。
+     注意：那 12px 是**行内 style**，普通声明优先级不够，必须 !important。 */
+  margin-top: 0 !important;
 }
 /* 返工第2次（2026-10-18 实测）：el-table 根 420 是 min-height 撑出来的、并非确定高度，
    百分比 height:100% 对无确定高度父级不生效（被当 auto），inner-wrapper 仍按内容高 299 缩起、
