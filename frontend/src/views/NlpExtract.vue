@@ -718,7 +718,9 @@ onMounted(() => {
 
 <style scoped>
 .tip { line-height: 1.7; }
-.actions { margin-top: var(--sp-3); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+/* 2026-11-17：补下间距 —— 原来只有 margin-top，查询/重置这一行与下方病历表直接贴在一起
+   （页面实测两者 gap=0）。上间距保持 --sp-3 与筛选行统一，下间距取 --sp-2（表头自带分隔感） */
+.actions { margin: var(--sp-3) 0 var(--sp-2); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .nlp-tabs :deep(.el-tabs__header) { margin-bottom: var(--sp-3); }
 .nlp-tabs :deep(.el-tabs__nav-wrap::after) { display: none; }
 /* 「换病历」入口：选择病历卡收起后挂在载入条右侧 */

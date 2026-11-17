@@ -1002,6 +1002,10 @@ onMounted(() => {
   flex: 1 1 auto;
   align-content: space-between;
   row-gap: var(--sp-3);
+  /* 2026-11-17：补下内边距。std-grid 是 flex:1 撑满的，撑到极限时最后一组指标与下方
+     「查看完整规则说明」那条虚线（.std-detail 的 border-top）零距离贴合（实测 gap=0）。
+     放进 padding 而不是 margin：不改变「贴底」的布局意图，只让内容与分隔线之间留一档。 */
+  padding-bottom: var(--sp-2);
 }
 .task-std-row__std .st {
   align-items: center;
