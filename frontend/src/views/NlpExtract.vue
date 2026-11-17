@@ -1,4 +1,15 @@
 <template>
+  <div class="nlp-page">
+    <!-- 页级视图切换（2026-11-17 用户指令「单条解析 / 批量解析放到左侧去和其他页面一样的位置」）：
+         原先切换器长在右栏内部（.pane:last-child），视觉落在页面中间偏右，与词典页 .dict-tabs 的
+         位置口径不一致。现在提到整页顶部、左对齐；下方右栏的 el-tabs 退化为纯内容容器
+         （其 header 已隐藏），`> .pane:last-child .nlp-tabs …` 那套等高链全部沿用，布局不重建。
+         两个 el-tabs 共用同一个 activeTab，切换任一处都生效；页级这只不进 lazy，无额外请求。 -->
+    <el-tabs v-model="activeTab" class="nlp-tabs-top">
+      <el-tab-pane label="单条解析" name="single" />
+      <el-tab-pane label="批量解析" name="batch" />
+    </el-tabs>
+
   <div class="split split-picker">
     <!-- ① 选择病历：看板式列表，常驻可见-->
     <div class="pane">
@@ -314,6 +325,7 @@
       </el-tab-pane>
     </el-tabs>
     </div>
+  </div>
   </div>
 </template>
 
@@ -734,6 +746,13 @@ onMounted(() => {
      1366 下两栏高度差 808 → 429px；1600 下 404 → 381px；两档 sd-card 均落在 701px 地板值。
    注意：右栏比左栏高是内容量差异（9 类实体分区 + 归一汇总，对 12 个字段的表单），
    不可能靠比例抹平；这里只把「因宽度不足而白折的行」消掉。 */
+/* 页级切换器（2026-11-17）：位置与词典页 .dict-tabs 同一口径 —— 内容区左上。
+   header 的下边距单给一份（右栏那只 el-tabs 已隐藏 header，不能共用 .nlp-tabs 的规则）。
+   空 pane 不渲染任何内容，故把它的 content 区隐藏，少一层 0 高容器。 */
+.nlp-tabs-top :deep(.el-tabs__header) { margin: 0 0 var(--sp-3); }
+.nlp-tabs-top :deep(.el-tabs__nav-wrap::after) { display: none; }
+.nlp-tabs-top :deep(.el-tabs__content) { display: none; }
+
 .split {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
@@ -803,14 +822,11 @@ onMounted(() => {
    吸收空隙，故留白上下对称而不是全堆在底部。
    .empty-center 挂在 EmptyState 组件上，Vue 会把它透传到 el-empty 根节点。 */
 .split-compare > .pane:last-child .empty-center { margin: auto 0; }
-/* 批次3 收尾（2026-10-05）：右栏顶部是标签行「单条解析 / 批量解析」，左栏顶部是卡片标题条 ——
-   两者高度不同，直接并排时左栏会明显「高出一截」（1264×569 实拍对比可见：左卡起 y≈105，右卡起 y≈150）。
-   这里让左栏下移一个标签行的高度，使两栏内容同线起点。
-   45px 为实拍测量值；只此一处，若调整 Element 标签主题需同步改这里。
-   连带修正：原先写的是 `.split > .pane:first-child`，会把内层 .split-compare 的
-   左栏（原文）也下移 45px —— 但内层两栏同在一张卡片里、表头本就同线，
-   那 45px 是误伤（V4 拉伸对齐时会放大成肉眼可见的错位）。收窄到 .split-picker 才是原意。 */
-.split-picker > .pane:first-child { margin-top: 45px; }
+/* 2026-11-17：原先左栏靠 `margin-top: 45px` 去对齐右栏那只 el-tabs 的标签行。
+   标签行已提到整页顶部（.nlp-tabs-top）、右栏 header 隐藏，这笔补偿随之删除 ——
+   两栏现在天然同线起点（都从 split 顶部开始），左栏还多出 45px 给表格。
+   历史：45px 为实拍测量值，用于修「左卡起 y≈105、右卡起 y≈150」的错位；
+   当年还刻意收窄到 .split-picker，避免误伤内层 .split-compare 的原文栏。 */
 /* V5（2026-10-17）：外层左栏「选择病历」也拉到与右栏工作区**等高**并让卡内内容撑满。
    此前外层沿用 .split 的 align-items:start，左栏只有自身内容高（1680 下 652px），
    右栏 949px —— 297px 空白整块裸露在左卡下方的页面底上（用户反馈的「两栏不齐、
@@ -884,13 +900,20 @@ onMounted(() => {
 .split-picker > .pane:last-child {
   display: flex;
   flex-direction: column;
-  height: 1111px;
+  /* 1111 → 1066（2026-11-17）：原值里含 45px 标签行；标签行提到页顶后不再占本栏高度。
+     1066 = 366（上游非表格块）+ 700（左栏表高锚定），两栏仍等高。 */
+  height: 1066px;
 }
 .split-picker > .pane:last-child .nlp-tabs {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
+}
+/* 本栏只留内容：标签行已由页级 .nlp-tabs-top 承担，这里隐藏 header，
+   等高链从 .el-tabs__content 起算（见下几条）。 */
+.split-picker > .pane:last-child .nlp-tabs :deep(.el-tabs__header) {
+  display: none;
 }
 .split-picker > .pane:last-child .nlp-tabs :deep(.el-tabs__content) {
   flex: 1;
