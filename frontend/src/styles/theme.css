@@ -559,6 +559,11 @@ body {
 :root:root .el-textarea__inner::placeholder {
   color: var(--text-sub);
 }
+/* 2026-11-17（用户：输入框不要能手动调整大小，只能根据文字自适应）：
+   多行输入框去掉右下角原生 resize 手柄。高度只由 utils/autoheight.js 按
+   scrollHeight 写行内 height —— 手动拖高后高度脱离文本量，下一次输入时 fit()
+   又会改回去，两套高度互相打架。 */
+:root:root .el-textarea__inner { resize: none; }
 /* 禁用态：底色退到纸色、描边回最浅，一眼看出不可编辑 */
 :root:root .el-input.is-disabled .el-input__wrapper,
 :root:root .el-select.is-disabled .el-select__wrapper,
