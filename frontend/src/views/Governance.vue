@@ -59,8 +59,17 @@
                  步骤卡只剩序号与标题，用户看不出每步到底做什么 -->
             <div class="step-desc">{{ s.desc }}</div>
           </button>
-          <!-- 末步留占位箭头，保证 5 张卡片等宽-->
-          <div class="step-arrow" :class="{ ghost: i === STEPS.length - 1 }" aria-hidden="true">→</div>
+          <!-- 末步留占位箭头，保证 5 张卡片等宽。
+               2026-11-17：字形「→」换成内联 SVG —— 字符箭头吃字体基线，
+               在等高 flex 行里会贴在 div 顶部、不同字体下粗细与倾角还会漂；
+               SVG 走 stroke 1.6 + currentColor，与站内其它图标同一套线条语言。 -->
+          <div class="step-arrow" :class="{ ghost: i === STEPS.length - 1 }" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+                 stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4.5 12h13" />
+              <path d="m12.8 7 5.2 5-5.2 5" />
+            </svg>
+          </div>
         </div>
       </div>
 
@@ -871,6 +880,9 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
+  /* 2026-11-17：内容整组垂直居中。原来数字圆贴顶、说明靠 margin-top:auto 沉底，
+     卡片被 stretch 拉高后中段空一大块，观感是「内容都偏上」 */
+  justify-content: center;
 }
 .step-card:hover {
   transform: translateY(-2px);
@@ -945,22 +957,35 @@ onMounted(() => {
 }
 /* 每步的一句话解释：卡内常显，不再收进折叠区 */
 .step-desc {
-  /* 2026-10-18：margin-top:auto 把说明沉底锚定卡底（一行/两行说明的卡，数字与名称位置完全一致）；
-     padding-top:6px 保留原视觉间距 */
-  margin-top: auto;
-  padding-top: 6px;
+  /* 2026-11-17：改固定上间距 + 两行最小高度。
+     原来靠 margin-top:auto 沉底：五张卡虽然等高，但内容是「顶部对齐 + 说明贴底」，
+     中段留白全挤在数字圆与说明之间，观感上上下都不居中。
+     现在说明固定占两行高度（本组文案最长就是两行），五张卡的内容块等高，
+     配合 .step-card 的 justify-content:center 把整组落在卡片中线。 */
+  margin-top: var(--sp-2);
+  min-height: calc(1.6em * 2);
   font-size: var(--fs-xs);
   line-height: 1.6;
   color: var(--text-sub-strong);
 }
-/* 箭头定宽，末步用同宽占位，保证 5 张卡片等宽*/
+/* 箭头定宽，末步用同宽占位，保证 5 张卡片等宽。
+   2026-11-17：改 flex 居中 —— 此前只有 text-align:center（只管水平），
+   .flow-step 是 align-items:stretch，箭头 div 被拉到与卡片等高，
+   单行字符按 line-height 顶在上沿，看起来悬在卡片上方；
+   现在两轴居中，箭头落在卡片的垂直中线上。 */
 .step-arrow {
-  width: 20px;
+  width: 22px;
   flex-shrink: 0;
-  text-align: center;
-  font-size: var(--fs-page);
+  display: flex;
+  align-items: center;
+  justify-content: center;
   color: var(--ochre-text);
-  font-weight: bold;
+  opacity: 0.85;
+}
+.step-arrow svg {
+  width: 18px;
+  height: 18px;
+  display: block;
 }
 .step-arrow.ghost {
   visibility: hidden;
@@ -983,13 +1008,23 @@ onMounted(() => {
 
 /* 归一开关行：次级视觉 —— 小字、次要色，与主按钮拉开层级，不抢注意力 */
 .clean-actions .ca-opt {
-  display: flex;
+  /* 2026-11-17：flex → 两列网格。「复选框 + 说明」原先靠 gap 连排，
+     第一列宽度随复选文案长度浮动（「执行术语归一」6 字 /「只清洗未清洗的」7 字），
+     两行的说明文字起点差了约一个字；两行总宽也不同，居中后左边缘还会错开。
+     改成定宽首列 + 两行等宽（max-width 420 与下方进度条同宽）：
+     复选框左对齐、说明文字统一左对齐到同一列。 */
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
   align-items: center;
-  gap: var(--sp-2);
+  column-gap: var(--sp-2);
+  width: 100%;
+  max-width: 420px;
+  min-height: 24px;
 }
 
 .clean-actions .ca-opt-hint {
   font-size: var(--fs-xs);
+  line-height: 1.5;
   color: var(--text-sub);
 }
 
