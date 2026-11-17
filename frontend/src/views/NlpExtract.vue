@@ -12,7 +12,7 @@
 
   <div class="split split-picker">
     <!-- ① 选择病历：看板式列表，常驻可见-->
-    <div class="pane">
+    <div class="pane" ref="pickerPaneRef">
     <PanelCard title="选择病历">
       <!-- 数据时间从正文第一行提到标题行末（2026-11-17 用户指令：放到「选择病历」同一行）。
            它属于这张卡、不属于标题，所以走 #header 插槽；行末定位与字重由
@@ -85,7 +85,8 @@
       />
     </PanelCard>
     </div>
-    <div class="pane">
+    <!-- ② 工作区：高度跟随左卡自然高度（pickerPaneH），内部滚动，底边与左卡齐 -->
+    <div class="pane" :style="pickerPaneH ? { height: pickerPaneH } : null">
 
     <!-- 服务状态预报（25.7）：加载时先探一次，用户点「执行抽取」之前就知道这次抽不抽得出东西
          —— 原先只能先点、拿到空结果再猜。已有抽取结果时不显示：结果自带的 emptyReason
@@ -343,7 +344,7 @@ import VisitTimeCell from '@/components/cells/VisitTimeCell.vue'
 import FreshnessTag from '@/components/FreshnessTag.vue'
 import RecordTable from '@/components/RecordTable.vue'
 import AgeGenderCell from '@/components/cells/AgeGenderCell.vue'
-import { computed, reactive, ref, nextTick, onMounted } from 'vue'
+import { computed, reactive, ref, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import EmptyState from '@/components/EmptyState.vue'
 import { usePagedList } from '@/composables/usePagedList'
@@ -367,6 +368,22 @@ import { PAGE_SIZES_STANDARD } from '@/utils/constants'
 const { status: nlpStatus, loading: nlpProbing, probeNlp } = useNlpStatus()
 
 const activeTab = ref('single')
+
+// 两栏底边对齐（2026-11-18，用户「底部没有对齐」）：
+// 右栏内容（原文表单 + 抽取结果）远长于左栏「选择病历」，高度写死会在左栏因筛选项
+// 换行而变高/变矮时与左卡底边错开；而完全交给 grid stretch 又会让右栏把整行撑高、
+// 内部滚动条随之消失（4999848 就是这么被回滚的）。折中：只把左卡的**自然高度**
+// 写到右栏，右栏仍然是固定高度 + 内部滚动 —— 底边对得齐，滚动条也留着。
+const pickerPaneRef = ref(null)
+const pickerPaneH = ref('')
+let pickerRO = null
+
+function syncPickerPaneHeight() {
+  const el = pickerPaneRef.value
+  // 读左卡自身高度（不是 pane）：pane 会被 grid 拉伸到行高，不能代表自然高度
+  const card = el && el.firstElementChild
+  if (card) pickerPaneH.value = card.offsetHeight + 'px'
+}
 
 // P0-2：左栏「选择病历」表格不再由 JS 定高 —— 左栏与右侧工作区等高（见 .split-picker 样式），
 // 表格填满卡片剩余高度这件事由 CSS 完成（外层 .fill-table 吃剩余空间 + 表格 height="100%"）。
@@ -713,6 +730,20 @@ onMounted(() => {
   search(1)
   // 先探一次服务状态：探测失败（后端连不上）不提示、不阻塞首屏，探测自身也不抛
   probeNlp()
+  // 左栏高度随筛选行换行、表格分页变化 —— 挂载时量一次，之后靠 ResizeObserver 续量
+  nextTick(() => {
+    syncPickerPaneHeight()
+    const el = pickerPaneRef.value
+    const card = el && el.firstElementChild
+    if (card && typeof ResizeObserver !== 'undefined') {
+      pickerRO = new ResizeObserver(() => syncPickerPaneHeight())
+      pickerRO.observe(card)
+    }
+  })
+})
+
+onBeforeUnmount(() => {
+  if (pickerRO) { pickerRO.disconnect(); pickerRO = null }
 })
 </script>
 
@@ -913,7 +944,10 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   /* 1111 → 1066（2026-11-17）：原值里含 45px 标签行；标签行提到页顶后不再占本栏高度。
-     1066 = 366（上游非表格块）+ 700（左栏表高锚定），两栏仍等高。 */
+     1066 = 366（上游非表格块）+ 700（左栏表高锚定），两栏仍等高。
+     2026-11-18：这条只作**首帧兜底** —— 左栏的 366 会随筛选项换行而变（窄一档就多一行，
+     实测 1029~1144 都出现过），写死值必然与左卡底边错开。真实高度由 script 里的
+     pickerPaneH 跟随左卡量出来、以内联 style 覆盖本值；JS 没跑起来时仍是 1066。 */
   height: 1066px;
 }
 .split-picker > .pane:last-child .nlp-tabs {
