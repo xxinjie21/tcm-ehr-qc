@@ -326,6 +326,18 @@ body {
 :root:root .el-table .el-scrollbar__bar {
   display: block !important;
 }
+/* 2026-11-17 追加「静止隐形」：bar 仍常驻 DOM（保证有滚动能力、悬停即可拖），
+   但未悬停时 **thumb 不着色** —— 表格里不再一直挂着一条灰条。
+   注意控制的是 thumb 而不是 bar：EP 的 thumb 自带 opacity .3 + 背景色，bar 本身是透明的，
+   单压 bar 的 opacity 挡不住 thumb；而 bar 上还挂着 EP 的 el-scrollbar-fade 过渡类，
+   压它反而会和过渡态互相覆盖。 */
+:root:root .el-table .el-scrollbar__thumb {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+:root:root .el-table:hover .el-scrollbar__thumb {
+  opacity: 1;
+}
 :root:root .el-table__header-wrapper {
   overflow-x: hidden;
 }
@@ -703,16 +715,31 @@ aside :focus-visible,
 /* ===== 滚动条 ===== */
 /* 不预留滚动条槽位（scrollbar-gutter）——保留全宽通栏；长页出现滚动条时右边缘被占用约 8px，
    属经典滚动条正常行为，不再用常驻槽位换取左右不跳动（第七轮确认：通栏优先） */
+/* 静止隐形、悬停所在容器才显形（2026-11-17 用户指令：只有当鼠标处于该组件/页面上
+   才显示滑动条，全站统一）：
+   - 只把 thumb 变透明，**不动 width / display** —— 滚动条槽照旧占 8px，隐藏时不会引起
+     布局跳动（改宽度会让所有长页在显隐之间来回抖一列）；
+   - 用 `*:hover::-webkit-scrollbar-thumb` 上色：`:hover` 沿祖先链传播，所以鼠标进入
+     某个滚动容器时，它（以及它所在的页面容器）的滚动条才显形，移出即消失；
+   - 不写 Firefox 的 scrollbar-color：那边没有 hover 态，设成透明会变成「永远看不见的
+     滚动条」，反而更差，保持系统默认即可。 */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 ::-webkit-scrollbar-thumb {
-  background: #c9c3b4;
+  background: transparent;
   border-radius: var(--radius-sm);
 }
 ::-webkit-scrollbar-track {
   background: transparent;
+}
+*:hover::-webkit-scrollbar-thumb {
+  background: #c9c3b4;
+}
+/* 一旦显形，指针压到条上再加深一档，给「抓得住」的反馈 */
+::-webkit-scrollbar-thumb:hover {
+  background: var(--line-strong, #b9b2a1);
 }
 
 /* ============================================================
