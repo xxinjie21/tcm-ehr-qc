@@ -16,11 +16,18 @@ import request from '@/utils/request'
  * 批量导入（合并语义）。params: { type, target: 'org'|'base', orgId?, expectedVersion? }
  *
  * ⚠️ `type` 必须随请求发出（后端 @RequestParam 必填），只放文件进 FormData 不够。
+ *
+ * 兼容两种调用方式：
+ *   新：importDict(formData, { type, target, expectedVersion })
+ *   旧：importDict(formData, type, target)   ← 批量导入页历史调用，保留以免改动过多
  */
-export function importDict(formData, params) {
+export function importDict(formData, params, target) {
+  const p = typeof params === 'string'
+    ? { type: params, ...(target ? { target } : {}) }
+    : (params || {})
   return request.post('/dictionary/import', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
-    params,
+    params: p,
     timeout: 120000
   })
 }
