@@ -913,11 +913,11 @@ onMounted(() => {
   /* 2026-11-18（用户：「本范围扣分构成和 ai 预检列表的长度调整一下，调小一点」）：
      两卡原先是「内容有多高就多高」，并排后整页被拉到 1000px 上下，屏幕装不下。
      这里给两卡一个统一高度，卡内该滚的滚：
-       · 左卡 Top 表 .fill-table--left 是 flex:1（min 200），会自己缩到 580 里；
-       · 右表 .fill-table--right 同理（min 420），行多时表体内滚、分页沉底。
-     580 = 卡头 53 + 正文内边距 32 + 右表 420 下限 + 分页 56 之外再留一点余量，
-     是「两卡仍然等高对齐」前提下还能压到的最小值；再小会顶着右表 420 的下限。 */
-  height: 580px;
+       · 左卡 Top 表 .fill-table--left 是 flex:1（min 200），会自己缩到本高度里；
+       · 右表 .fill-table--right 同理（min 360，见下方），行多时表体内滚、分页沉底。
+     2026-11-18 二轮（「再调小一点点」）：580 → 520，右表下限同步 420 → 360，
+     否则表格顶着 420 的下限缩不下来、580 就是实际最小可达值。 */
+  height: 520px;
 }
 /* 2026-11-18（用户：「这种边框也要对齐」）：左卡内 Top 扣分项表格到卡片中部就截断，
    下面到「分级分布」之间空出 300+px，表格边框与右侧 AI 预检表的边框完全错位。
@@ -1102,7 +1102,7 @@ onMounted(() => {
   width: 25% !important;
 }
 .fill-table--right {
-  min-height: 420px;
+  min-height: 360px;
 }
 /* 2026-11-18（用户：「表格的外边距太大了导致，还是没解决」——他在 DevTools 里选中
    右表的 ::after 右边框线，发现那条线只有 790px 高、比卡片短一截）。
@@ -1120,10 +1120,11 @@ onMounted(() => {
 }
 /* 2026-10-18 用户反馈「空数据时把 el-table__empty-block 长度调大、左右要对称」：
    有数据时右表由 .fill-table flex:1 撑高（现状不回归）；空态时表内容少、el-table 只按
-   内容高 299px 缩起，表底与分页之间留 121px 空白。这里给右卡 el-table 一个 420px 下限，
-   空态 empty-block（height:100%）撑满居中、表与分页间空隙消失；内容高于 420 时下限不生效。 */
+   内容高缩起，表底与分页之间留空白。这里给右卡 el-table 一个下限，
+   空态 empty-block（height:100%）撑满居中、表与分页间空隙消失；内容高于下限时下限不生效。
+   2026-11-18：420 → 360（两卡统一压到 520 高，表格必须能缩下来，否则顶住下限缩不动）。 */
 .grid-2 > :deep(.panel:last-child) .el-table {
-  min-height: 420px;
+  min-height: 360px;
   /* 2026-11-18（用户：右表上边框要与左侧第一行「核心字段缺失」同线）：
      顶边距原来写在 RecordTable 的行内 style 上（12px），那是给「表格上方还有
      筛选行」的页面准备的；本卡上方只有卡头，多出的 12px 会把表头整体压低一格。
@@ -1138,15 +1139,16 @@ onMounted(() => {
    el-table 根的 min-height:420 保留（两者叠加根仍 420、表底与分页 12px 空隙、左右卡等高 563 不变）；
    有数据态（20 行 ~740px）内容高于 420，min-height 不绑定、无回归。 */
 .grid-2 > :deep(.panel:last-child) .el-table__inner-wrapper {
-  min-height: 420px;
+  min-height: 360px;
 }
 /* 返工第3次（2026-10-18 实测）：根/inner/body-wrapper 全由 min-height/flex 撑出、均为非确定高度，
    empty-block 的 inline height:100% 逐级解析失败、停在内容高 267（文本上方对齐、下方露 121px 空）。
-   直接对 empty-block 下确定高度绕开百分比级联：定高 388（=body-wrapper 420 - 表头 ~32）撑满，
+   直接对 empty-block 下确定高度绕开百分比级联：定高 = 表体下限 - 表头 ~32 撑满，
    el-empty 在其中垂直居中；!important 必须，用于覆盖 EP 的 inline height:100%。
-   空态专属节点，有数据态不存在、零影响。 */
+   空态专属节点，有数据态不存在、零影响。
+   2026-11-18：388 → 328，随表体下限 420 → 360 同步下移。 */
 .grid-2 > :deep(.panel:last-child) .el-table__empty-block {
-  height: 388px !important;
+  height: 328px !important;
 }
 /* 空态左卡：显示「本范围内没有扣分项」(.ok) 时，紧随其后的「分级分布」标题(.sub-hd)原本
    悬在卡中部（.grade-chips 为空 h=0）。用 margin-top:auto 把它连同空 chips 一起推到卡底，
