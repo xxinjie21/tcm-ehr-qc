@@ -2,7 +2,8 @@
   <!-- 词典管理页：按术语类型（疾病 / 证候 / 症状 / 中药 / 方剂 / 舌象 / 脉象 / 病因）查看与维护。
        页签：词典查询（组内 / 系统默认两档，组员只读）/ 归档版本（组长可回滚）。
        2026-11-18 精简方案：提案域整体下线 —— 组员只读，组长与管理员在本页
-       单条增删改（或走「词典维护」页批量导入），每次写入都会留一份归档快照。 -->
+       单条增删改（含 AI 补词建议），批量写入走页头「批量导入」；原「词典维护」
+       中间页已融合进本页与导入页，每次写入都会留一份归档快照。 -->
   <div class="dict-page">
     <!-- 页头：一句话交代两个页签各自管什么，避免新用户对着名词猜。
          页签划分依据是「谁能改」：词典查询=浏览 + 单条维护；归档版本=历史与回滚。 -->
@@ -23,11 +24,12 @@
           </el-radio-button>
         </el-radio-group>
       </div>
-      <!-- 词典维护：批量导入 + 历史版本 + 草稿迁移都在那一页；组员没有写权限，
-           所以这颗按钮对组员根本不显示（不给"点了才发现没权限"的入口）。 -->
+      <!-- 批量导入：文件解析预检 + 合并/整层替换都在那一页（2026-11-18 融合：
+           原「词典维护」中间页已撤 —— 查看/单条增删改/导出/归档回滚本页都有，
+           它只剩批量导入一个独有入口，没必要多一层跳转）。组员没有写权限，不显示。 -->
       <el-button v-if="canWrite" class="dg-action" size="small" plain
-        @click="$router.push({ path: '/dictionary/manage', query: { type: typeKey } })">
-        词典维护
+        @click="$router.push({ path: '/dictionary/import', query: { type: typeKey } })">
+        批量导入
       </el-button>
       <el-button class="dg-action" size="small" plain @click="openLayerDialog">
         词典范围：{{ scopeLabel }}
@@ -128,7 +130,61 @@
           style="width: 230px" size="small" @keyup.enter="addTermInline" />
         <el-button size="small" :loading="adding" :disabled="!newTerm.trim()"
           @click="addTermInline">加入词典</el-button>
+        <!-- AI 补词建议（原「词典维护」页功能，融合进本页）：拿不准一个词该
+             「新建标准词」还是「挂到已有标准词当别名」时先让 AI 判一遍。
+             采纳后只回填输入框，不直接入库 —— 仍由人工核对。 -->
+        <el-button size="small" type="primary" plain :loading="suggestLoading"
+          :disabled="!addSuggestWords.length" @click="askAddSuggest">AI 建议</el-button>
         <span class="tip">加入后立即生效（写入组内词典并同步索引）</span>
+      </div>
+
+      <!-- AI 建议结果：只出候选、不落库。字段与批量导入页的建议面板一致
+           （原文 / 建议动作 / 标准词 / 依据），采用后回填输入框，人工核对再入库。 -->
+      <div v-if="canWrite && viewScope === 'org' && suggestions.length" class="ai-suggest">
+        <div class="as-head">
+          <span class="as-title">AI 补词建议（{{ suggestions.length }} 条）</span>
+          <span class="tip">{{ suggestNote }}</span>
+        </div>
+        <el-table :data="suggestions" border size="small" max-height="320">
+          <el-table-column prop="original" label="原文" min-width="120" />
+          <el-table-column label="建议动作" width="120">
+            <template #default="{ row }">
+              <el-select v-model="row.action" size="small">
+                <el-option label="挂别名" value="alias" />
+                <el-option label="新建标准词" value="new" />
+                <el-option label="忽略" value="ignore" />
+                <el-option label="待判断" value="unknown" />
+              </el-select>
+            </template>
+          </el-table-column>
+          <el-table-column label="标准词" min-width="150">
+            <template #default="{ row }">
+              <el-input
+                v-model="row.standardTerm"
+                size="small"
+                :disabled="row.action === 'ignore' || row.action === 'unknown'"
+                placeholder="填标准词"
+              />
+            </template>
+          </el-table-column>
+          <el-table-column label="依据" min-width="220">
+            <template #default="{ row }">
+              <span class="as-reason">{{ row.reason || '—' }}</span>
+              <el-tag v-if="row.source === 'model'" size="small" type="warning"
+                effect="plain" class="as-tag">AI 生成</el-tag>
+              <el-tag v-else-if="row.source === 'dict'" size="small" effect="plain" class="as-tag">
+                词表命中
+              </el-tag>
+            </template>
+          </el-table-column>
+        </el-table>
+        <div class="as-foot">
+          <el-button size="small" type="primary" :disabled="!confirmable.length" @click="applyAddSuggest">
+            采用结果（{{ confirmable.length }} 条）
+          </el-button>
+          <el-button size="small" @click="suggestions = []">关闭</el-button>
+          <span class="tip">采用后会填回上方输入框，核对无误再点「加入词典」</span>
+        </div>
       </div>
     </PanelCard>
 
@@ -143,6 +199,10 @@
     <PanelCard title="归档版本" class="arch-card">
       <div class="rv-row">
         <el-button size="small" :loading="archivesLoading" @click="loadArchives">刷新归档</el-button>
+        <!-- 本地草稿迁移（原「词典维护」页功能，融合进本页）：旧版 dict.local.* 草稿
+             只写归档快照留痕，不覆盖当前词典。没有草稿时不显示这颗按钮。 -->
+        <el-button v-if="canWrite && draftCount" size="small" :loading="migrating"
+          @click="migrateDrafts">迁移本地草稿（{{ draftCount }}）</el-button>
         <span class="tip">
           每次写入（导入 / 单条编辑 / 草稿迁移）都会留一份快照。正式快照保留最近 {{ MAX_SNAPSHOTS }} 份，
           单条编辑与草稿迁移各保留 10 份且分开计数（不会互相挤掉）；版本元信息永久保留。
@@ -156,6 +216,10 @@
         <el-table :data="archives" border size="small" height="100%"
           empty-text="暂无归档版本。基线第一次变更后会自动生成">
         <el-table-column prop="versionNo" label="版本" width="80" />
+        <!-- 来源列（原「词典维护」页有、本页缺）：proposal_id 列在精简后承载来源标记 -->
+        <el-table-column label="来源" width="110">
+          <template #default="{ row }">{{ sourceLabel(row.proposalId) }}</template>
+        </el-table-column>
         <el-table-column label="词条数" width="90">
           <template #default="{ row }">{{ row.termCount ?? '—' }}</template>
         </el-table-column>
@@ -283,12 +347,15 @@
 <script setup>
 // 词典管理页：类型切换会同时刷新「词典查询」与「归档版本」两块数据。
 import { ref, reactive, computed, watch, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import EmptyState from '@/components/EmptyState.vue'
 import PanelCard from '@/components/PanelCard.vue'
 import {
-  getTerms, listArchives, rollbackArchive, createTerm, updateTerm, deleteTerm, exportTerms
+  getTerms, listArchives, rollbackArchive, createTerm, updateTerm, deleteTerm, exportTerms,
+  archiveDraft
 } from '@/api/dictionary'
+import { runTermSuggest } from '@/api/ai'
 import { confirmBox } from '@/utils/confirm'
 import { useUserStore } from '@/stores/user'
 import { PAGE_SIZES_WIDE } from '@/utils/constants'
@@ -367,9 +434,10 @@ const scopeLabel = computed(
 
 // ===== 布局：与其它页一致，不做整页缩放（表格内部滚动）=====
 /** 当前术语类型（页头 radio-group 的值，全局过滤）
- *  默认取列表首项（TYPE_OPTIONS[0] = disease 疾病），而非硬编码某一类 ——
- *  否则「点进去显示的类型」与「列表第一个」对不上（曾硬编码 herb 中药）。 */
-const typeKey = ref(TYPE_OPTIONS[0].value)
+ *  默认跟随来源 query.type（批量导入页返回时带上），缺失或非法回落列表首项。 */
+const route = useRoute()
+const qType = String(route.query.type || '')
+const typeKey = ref(TYPE_OPTIONS.some((t) => t.value === qType) ? qType : TYPE_OPTIONS[0].value)
 /** 当前任务页签：baseline 小组基线（只读查询）/ proposals 提案审核 / archives 归档版本
  *  （「我的词典」已摘出为独立页，入口在页头引导条行末） */
 const tab = ref('baseline')
@@ -428,30 +496,210 @@ const adding = ref(false)
 const addTermInline = async () => {
   const std = newTerm.value.trim()
   if (!std) return
-  // 1. 本层已有同标准词就别再调接口：后端会回 4093，提示不如这里直说
-  if (terms.value.some((t) => t.standardTerm === std)) {
-    ElMessage.warning(`「${std}」已在本层词典里，改别名请点该行的「编辑」`)
+  // 1. 归属预检（原「词典维护」页逻辑，融合进本页）：本页是分页视图，只查当前页
+  //    会漏掉别页的同名词，所以按关键词向后端要一次命中（标准词与别名都参与匹配）。
+  //    ① 同标准词已存在 → 拒绝；② 该词已是另一条的别名 → 问一句，同意后
+  //    先把它从原别名里摘出来（updateTerm 单条写），再提为独立标准词。
+  let owner = null
+  try {
+    const chk = await getTerms({
+      type: typeKey.value, keyword: std, page: 1, size: 50,
+      scope: viewScope.value
+    })
+    const hits = chk.data?.terms || []
+    if (hits.some((t) => t.standardTerm === std)) {
+      ElMessage.warning(`「${std}」已在本层词典里，改别名请点该行的「编辑」`)
+      return
+    }
+    owner = hits.find((t) => (t.aliases || []).includes(std)) || null
+  } catch {
+    // 预检失败不拦路：后端写入时仍会做同口径校验（4092/4093）
+  }
+  if (owner && !(await confirmBox(
+    `「${std}」当前是「${owner.standardTerm}」的别名。提为独立标准词吗？`
+    + '（会同时把它从原别名里移除，避免同一个词两边都要）',
+    '归属冲突', { type: 'warning', confirmButtonText: '提为标准词', cancelButtonText: '取消' }
+  ))) {
     return
   }
   adding.value = true
   try {
+    const layer = viewScope.value === 'base' ? 'base' : 'org'
+    // 2. 先把别名从原主词上摘掉，并接住返回的新版本 —— 否则下一步 create 会撞 4091
+    if (owner) {
+      const upd = await updateTerm(owner.standardTerm, {
+        type: typeKey.value,
+        layer,
+        standardTerm: owner.standardTerm,
+        aliases: (owner.aliases || []).filter((a) => a !== std),
+        expectedVersion: termVersion.value
+      })
+      termVersion.value = upd.data?.version || termVersion.value
+    }
     const res = await createTerm({
       type: typeKey.value,
-      layer: viewScope.value === 'base' ? 'base' : 'org',
+      layer,
       standardTerm: std,
-      aliases: splitAliases(newAliases.value),
+      aliases: splitAliases(newAliases.value).filter((a) => a !== std),
       expectedVersion: termVersion.value
     })
     termVersion.value = res.data?.version || termVersion.value
     ElMessage.success(`已新增「${std}」`)
     newTerm.value = ''
     newAliases.value = ''
+    suggestions.value = []
     loadTerms(false)
   } catch {
     // 拦截器已提示（含 4092/4093 冲突、4091 版本过期）
   } finally {
     adding.value = false
   }
+}
+
+// ---- AI 补词建议（原「词典维护」页功能，融合进本页；与批量导入页同一套口径）----
+// 复用后端 termsuggest：按字面相似度从现有词表召回候选，再让 LLM 判断
+// 「挂别名 / 新建标准词 / 忽略」。判定不进归一链路，只作人工录入前的参考。
+const suggestions = ref([])
+const suggestLoading = ref(false)
+const suggestNote = ref('')
+
+/** 送给 AI 的原文 = 标准词 + 别名，按输入顺序、去重去空 */
+const addSuggestWords = computed(() => {
+  const out = []
+  const push = (s) => {
+    const v = String(s || '').trim()
+    if (v && !out.includes(v)) out.push(v)
+  }
+  push(newTerm.value)
+  for (const a of splitAliases(newAliases.value)) push(a)
+  return out
+})
+
+/** 可采用的条目：动作是挂别名或新建，且标准词非空 */
+const confirmable = computed(() =>
+  suggestions.value.filter(
+    (s) => (s.action === 'alias' || s.action === 'new') && String(s.standardTerm || '').trim()
+  )
+)
+
+/** 向 AI 要建议；失败或不可用都不影响手动录入那条路 */
+const askAddSuggest = async () => {
+  const words = addSuggestWords.value
+  if (!words.length) return
+  suggestLoading.value = true
+  suggestions.value = []
+  try {
+    const reply = await runTermSuggest({ terms: words, termType: typeKey.value })
+    const list = reply?.termSuggestions || []
+    if (!list.length) {
+      ElMessage.warning('AI 没有返回建议，请稍后重试')
+      return
+    }
+    suggestions.value = list.map((s) => ({ ...s, aliases: s.aliases || [] }))
+    suggestNote.value = reply.llmAvailable
+      ? 'AI 建议仅供参考，标「AI 生成」的条目未经权威词表校验。'
+      : 'AI 不可用，以下是词表中字面相近的候选，需人工判断。'
+  } catch (e) {
+    ElMessage.warning(e?.message || 'AI 建议生成失败')
+  } finally {
+    suggestLoading.value = false
+  }
+}
+
+/**
+ * 采纳建议 → 回填「标准词 / 别名」输入框（**不直接入库**）。
+ * 主标准词优先取判为「新建」的那条；若全判成「挂别名」，取第一条命中的标准词。
+ */
+const applyAddSuggest = () => {
+  const rows = confirmable.value
+  if (!rows.length) return
+  const main = rows.find((r) => r.action === 'new') || rows[0]
+  const std = String(main.standardTerm || '').trim()
+  if (!std) return
+  const aliasSet = []
+  for (const r of rows) {
+    if (r !== main || r.action === 'alias') aliasSet.push(r.original)
+    for (const a of r.aliases || []) aliasSet.push(a)
+  }
+  const aliases = [...new Set(aliasSet.map((s) => String(s).trim()).filter((s) => s && s !== std))]
+  newTerm.value = std
+  newAliases.value = aliases.join('、')
+  suggestions.value = []
+  ElMessage.success('已把建议填回输入框，核对无误后点「加入词典」')
+}
+
+// ---- 本地草稿迁移（原「词典维护」页功能，融合进本页归档页签）----
+// 旧版个人词典存在 localStorage（dict.local.{org}.{type}），精简后不再参与归一；
+// 迁移只写归档快照留痕（DRAFT-MIGRATE 来源，独立限额 10 份），不覆盖当前词典。
+const DRAFT_PREFIX = 'dict.local.'
+const drafts = ref([])
+const draftCount = ref(0)
+const migrating = ref(false)
+
+const scanDrafts = () => {
+  const out = []
+  for (let i = 0; i < localStorage.length; i += 1) {
+    const key = localStorage.key(i)
+    if (!key || !key.startsWith(DRAFT_PREFIX)) continue
+    const rest = key.slice(DRAFT_PREFIX.length)
+    const dot = rest.lastIndexOf('.')
+    if (dot < 0) continue
+    try {
+      const obj = JSON.parse(localStorage.getItem(key) || '{}')
+      const terms = Array.isArray(obj.terms) ? obj.terms : []
+      if (!terms.length) continue
+      out.push({ key, org: rest.slice(0, dot) || 'base', type: rest.slice(dot + 1), terms })
+    } catch {
+      // 坏 JSON 跳过：迁不动，也不该因为它阻塞整页
+    }
+  }
+  drafts.value = out
+  draftCount.value = out.reduce((s, d) => s + d.terms.length, 0)
+}
+
+const migrateDrafts = async () => {
+  if (!(await confirmBox(
+    `把 ${drafts.value.length} 份本地草稿（共 ${draftCount.value} 条）迁移进归档？`
+    + '只写归档快照留痕，不会覆盖当前词典。',
+    '迁移本地草稿', { type: 'info' }))) {
+    return
+  }
+  migrating.value = true
+  try {
+    let ok = 0
+    for (const d of [...drafts.value]) {
+      try {
+        await archiveDraft({
+          type: d.type,
+          layer: d.org === 'base' ? 'base' : 'org',
+          orgId: d.org === 'base' ? '' : d.org,
+          note: '本地草稿迁移（术语词典页）',
+          entries: d.terms.map((t) => ({
+            standardTerm: t.standardTerm,
+            aliases: t.aliases || []
+          }))
+        })
+        localStorage.removeItem(d.key)
+        ok += d.terms.length
+      } catch {
+        // 单份失败不影响其余
+      }
+    }
+    ElMessage.success(`已迁移 ${ok} 条`)
+    scanDrafts()
+    loadArchives()
+  } finally {
+    migrating.value = false
+  }
+}
+
+/** proposal_id 列在精简后承载来源标记（NULL = 正式写入） */
+const sourceLabel = (pid) => {
+  if (!pid) return '正式写入'
+  if (pid === 'EDIT') return '单条编辑'
+  if (pid === 'DRAFT-MIGRATE') return '草稿迁移'
+  if (pid === 'PRE-ROLLBACK') return '回滚前'
+  return '历史提案'
 }
 
 const submitTerm = async () => {
@@ -559,7 +807,7 @@ const loadTerms = async (resetPage = true) => {
         && !autoFellBack[typeKey.value]) {
       autoFellBack[typeKey.value] = true
       scopeByType[typeKey.value] = 'base'
-      ElMessage.info('本组还没有该类词条，已先显示系统默认词典（要新增请到「词典维护」页或在「词典范围」切回组内）')
+      ElMessage.info('本组还没有该类词条，已先显示系统默认词典（要新增可在「词典范围」切回组内，用行内新增或批量导入）')
     }
   } catch {
     // 原来只有 try/finally：接口挂了列表还停在上一次的结果，用户会把旧数据当最新
@@ -586,7 +834,7 @@ const emptyText = computed(() => {
   }
   if (viewScope.value === 'org') {
     return canWrite.value
-      ? '组内词典为空：点页头的「新增词条」逐条添加，或到「词典维护」页批量导入文件'
+      ? '组内词典为空：在「词典范围」切回组内后，用表格下方行内新增逐条添加，或点页头「批量导入」导文件'
       : '组内词典为空：本组还没有自己的词条。需要补词请反馈给组长或管理员'
   }
   return '系统默认词典暂无该类型术语：确认系统已导入过词条'
@@ -713,6 +961,7 @@ const doRollback = async (row) => {
 const fmtTime = (t) => (t ? String(t).replace('T', ' ').slice(0, 16) : '—')
 
 onMounted(() => {
+  scanDrafts()
   loadArchives()
   loadTerms()
 })

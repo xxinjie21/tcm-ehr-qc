@@ -30,9 +30,10 @@ const routes = [
       // 术语批量导入：「术语词典」的子项。2026-11-18 精简后只剩"组长/管理员批量写入"一条路
       // （POST /dictionary/parse 只解析做预检，POST /dictionary/import 落库），组员只读词典。
       { path: 'dictionary/import', name: 'DictionaryImport', component: () => import('@/views/DictionaryImport.vue'), meta: { title: '术语批量导入' } },
-      // 词典维护：批量导入入口 + 归档历史 + 本地草稿迁移（只写归档，不覆盖当前层）。
-      // 入口是术语词典页页头那颗「词典维护」按钮，侧边栏不加菜单项。
-      { path: 'dictionary/manage', name: 'DictionaryManage', component: () => import('@/views/DictionaryManage.vue'), meta: { title: '词典维护' } },
+      // 2026-11-18 融合：「词典维护」中间页已撤 —— 查看/单条增删改/AI 补词/导出/归档回滚
+      // 都在术语词典页，批量导入（含整层替换）在导入页。旧路径重定向，收藏夹/旧链接不 404。
+      { path: 'dictionary/manage', redirect: '/dictionary' },
+      { path: 'dictionary/mine', redirect: '/dictionary' },
       { path: 'audit-log', name: 'AuditLog', component: () => import('@/views/AuditLog.vue'), meta: { title: '日志审计' } },
         // 标准化质量报告（批次 24）：只读，登录即可；甲类=标准符合度，乙类=数据集覆盖度
       // 组织管理（仅管理员）与我的组织（所有登录用户）

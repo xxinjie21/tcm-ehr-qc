@@ -10,11 +10,11 @@
     <!--
       批量导入词典。
 
-      **两种去向，按身份给最小选择**：
-        · 所有人 → 导入「本机个人词典」（localStorage，只存你这台浏览器，不碰小组词典）
-        · 组长 / 管理员 → 还可选择「直接生效」写进组内词典（写前自动归档，不走审核）
-      成员若想把本地词表推广给本组：把词表发给组长（或本人在「词典维护」页导入）。
-      2026-11-18：提案审核已下线，「直接生效」即最终生效。
+      **三种去向，按身份给最小选择**：
+        · 所有人 → 导入「本机个人词典」（localStorage，只存你这台浏览器，不碰组内词典）
+        · 组长 / 管理员 → 「合并进组内词典」（只增不删）或「整层替换」（以文件为准，可净删除）
+      成员若想把本地词表推广给本组：把词表发给组长。写前自动归档，可在「术语词典」页回滚。
+      2026-11-18：提案审核已下线；原「词典维护」中间页已撤，整层替换挪到本页。
     -->
     <!-- 导入后的重跑引导（批次 21）：
          词表改了不等于归一结果改了 —— structured_data 是解析时写下的快照。
@@ -275,15 +275,18 @@
                先「核对上面那份明细」，再「在下面选去向、点导入」；
                原先它们竖着堆成一长串，主操作跟在一堆说明后面，找不到落脚点。 -->
           <div class="confirm-area">
-            <!-- 管理员可选「直接生效」；其余身份只有本地一条路，不给选择避免困惑 -->
+            <!-- 组长/管理员可选写入口径；其余身份只有本地一条路，不给选择避免困惑。
+                 2026-11-18 融合：原「词典维护」页的「保存改动（整层覆盖）」挪到这里，
+                 成为第三种去向「整层替换」—— 合并只增不删，替换以文件为准（可净删除）。 -->
             <div v-if="canDirect" class="target-row">
               <el-radio-group v-model="mode" size="small">
                 <el-radio-button value="local">导入本机个人词典</el-radio-button>
-                <el-radio-button value="direct">直接生效到小组基线</el-radio-button>
+                <el-radio-button value="direct">合并进组内词典（只增不删）</el-radio-button>
+                <el-radio-button value="replace">整层替换（以文件为准）</el-radio-button>
               </el-radio-group>
             </div>
 
-            <div v-if="isAdmin && mode === 'direct'" class="target-row">
+            <div v-if="isAdmin && mode !== 'local'" class="target-row">
               <el-radio-group v-model="target" size="small">
                 <el-radio-button value="org">当前组织</el-radio-button>
                 <el-radio-button value="base">基础层（影响所有组织）</el-radio-button>
@@ -347,7 +350,7 @@
                用户只能自己去侧边栏找路（面包屑也不是链接）。 -->
           <div class="import-done-ops">
             <el-button type="primary" @click="goDictionary">{{ backLabel }}</el-button>
-            <span class="tip">在「词典维护」页可以核对刚导入的词条</span>
+            <span class="tip">在「术语词典」页可以核对刚导入的词条</span>
           </div>
         </div>
     </PanelCard>
@@ -400,7 +403,7 @@ import { ElMessage, genFileId } from 'element-plus'
 import PanelCard from '@/components/PanelCard.vue'
 import StatCard from '@/components/StatCard.vue'
 import DictMergeDialog from '@/components/DictMergeDialog.vue'
-import { importDict, parseDictFile } from '@/api/dictionary'
+import { importDict, parseDictFile, getTerms, saveTerms } from '@/api/dictionary'
 import { runTermSuggest } from '@/api/ai'
 import { getLlmConfig } from '@/api/llm'
 import { submitNlpNormalizeBatch } from '@/api/nlp'
@@ -429,7 +432,7 @@ const isAdmin = computed(() => userStore.role === '管理员')
 /**
  * 「直接生效到组内词典」的资格：管理员 + 组织所有者。
  *
- * 原来只有管理员能直写，精简后组长也能在「词典维护」页整层保存 ——
+ * 原来只有管理员能直写，精简后组长也能整层保存（本页「整层替换」）——
  * 导入页这条直写通道跟着放宽，否则组长导完还得去维护页再点一次保存。
  * 系统默认层（base）仍然只有管理员能写（后端 requireDictWrite 同口径）。
  */
@@ -440,19 +443,10 @@ const canDirect = computed(() => userStore.canManageDictionary)
 const router = useRouter()
 // 来源页（「术语词典」）会把当前选中的类型放进 query.type，下面用它决定默认值
 const route = useRoute()
-/** 返回去向跟随来源：从「词典维护」进入则回 /dictionary/manage 并保持类型，否则回术语词典
- *  （2026-11-18：原 /dictionary/mine 路由已随精简改为 /dictionary/manage） */
-const backPath = computed(() => {
-  const from = route.query.from
-  if (from === 'manage' || from === 'mine') {
-    return { path: '/dictionary/manage', query: { type: route.query.type } }
-  }
-  return '/dictionary'
-})
-const backLabel = computed(() => {
-  const from = route.query.from
-  return (from === 'manage' || from === 'mine') ? '返回词典维护' : '返回术语词典'
-})
+/** 返回去向：一律回术语词典并带上当前类型（2026-11-18 融合后「词典维护」中间页已撤，
+ *  旧链接的 from=manage / from=mine 也收口到这里，不再 404） */
+const backPath = computed(() => ({ path: '/dictionary', query: { type: type.value } }))
+const backLabel = computed(() => '返回术语词典')
 const goDictionary = () => router.push(backPath.value)
 
 const uploadRef = ref(null)
@@ -486,20 +480,25 @@ const mode = ref('local')
 const target = ref('org')
 
 const modeTip = computed(() => {
+  if (canDirect.value && mode.value === 'replace') {
+    return '用文件内容整份替换目标层：同标准词合并别名，文件里没有的词条会被删除（确认框会报净删除条数）。替换前自动归档，可从「术语词典」页回滚。'
+  }
   if (canDirect.value && mode.value === 'direct') {
     return '文件并入组内词典并生成归档版本：同标准词合并别名、不删除已有词条，不经过审核，立即对全组生效。仅在确信无误时使用。'
   }
   return '文件解析后并入你的本机个人词典（只存在你这台浏览器，不影响组内词典，也不影响其他成员）。'
 })
 
-const submitLabel = computed(() =>
-  canDirect.value && mode.value === 'direct' ? '直接导入' : '导入本地词典')
+const submitLabel = computed(() => {
+  if (canDirect.value && mode.value === 'replace') return '整层替换'
+  return canDirect.value && mode.value === 'direct' ? '直接导入' : '导入本地词典'
+})
 
 const nextStepText = computed(() => {
-  if (canDirect.value && mode.value === 'direct') {
-    return '已写入组内词典，可在「词典维护」页的「归档版本」查看这次的快照。'
+  if (canDirect.value && (mode.value === 'direct' || mode.value === 'replace')) {
+    return '已写入组内词典，可在「术语词典」页的「归档版本」查看这次的快照（整层替换可在那里回滚）。'
   }
-  return '本地词典只存在这台浏览器；要进组内词典，请到「词典维护」页导入（或把文件发给组长）。'
+  return '本地词典只存在这台浏览器；要进组内词典，请在本页选「合并进组内词典」（或把文件发给组长）。'
 })
 
 // 词表体检（批次 21）：优先取后端已排好序的 topIssues，没有就退回 errors+warnings。
@@ -878,6 +877,8 @@ const applySuggestions = () => {
 
 const handleSubmit = async () => {
   if (!importFile.value) return
+  // 整层替换走独立分支：确认框要在**解析之后**弹（得先知道文件里有多少条、净删几条）
+  if (canDirect.value && mode.value === 'replace') return doReplace()
   const direct = canDirect.value && mode.value === 'direct'
   const where = direct
     ? (target.value === 'base' ? '基础层（影响所有组织）' : '当前组织')
@@ -957,6 +958,74 @@ const handleSubmit = async () => {
     } catch (e) {
       // H2 / M6：失败留在页面里给「哪一步、怎么办」，拦截器那条通用 toast 之外再补上下文
       submitError.value = apiErrorMessage(e, '导入失败')
+    } finally {
+      submitting.value = false
+    }
+  }
+
+  /**
+   * 整层替换（2026-11-18 融合：原「词典维护」页的「保存改动」整层覆盖挪到这里）。
+   *
+   * 与「合并导入」的区别：合并不删词，替换以文件为准 —— 文件里没有的词条会被删掉。
+   * 所以确认框必须在解析之后弹，把「由 X 条变为 Y 条（净删除 Z 条）」摆给用户看。
+   * 写入走 POST /dictionary/terms/batch（整层覆盖 + 写前归档 + 版本对账 4091）。
+   */
+  const doReplace = async () => {
+    submitting.value = true
+    submitError.value = ''
+    try {
+      const form = new FormData()
+      form.append('file', importFile.value?.raw ?? importFile.value)
+      // 1. 只解析不落库：拿到完整词条与体检结果，替换前先看体检
+      const parsed = await parseDictFile(form, type.value)
+      lint.value = parsed.data?.lint ?? null
+      const entries = (parsed.data?.terms ?? []).map((t) => ({
+        standardTerm: t.standardTerm,
+        aliases: t.aliases || []
+      }))
+      if (!entries.length) {
+        ElMessage.warning('文件里没有解析出任何术语，整层替换至少需要 1 条')
+        return
+      }
+      // 2. 取目标层当前条数与版本：条数用来算净删除，版本用来对账（被别人改过会 4091）
+      const layer = target.value === 'base' ? 'base' : 'org'
+      let serverTotal = null
+      let ver = ''
+      try {
+        const r = await getTerms({ type: type.value, page: 1, size: 1, scope: layer })
+        serverTotal = r.data?.total ?? null
+        ver = r.data?.version || ''
+      } catch {
+        // 取不到就不硬算：确认框退化成只报本次条数，版本交由后端兜底校验
+      }
+      const shrink = serverTotal == null ? 0 : serverTotal - entries.length
+      const where = layer === 'base' ? '基础层（影响所有组织）' : '组内词典'
+      const head = serverTotal == null
+        ? `将把 ${entries.length} 条词条整份写入【${where}】的${typeLabel(type.value)}词典。`
+        : `【${where}】${typeLabel(type.value)}词典将由 ${serverTotal} 条变为 ${entries.length} 条`
+          + (shrink > 0 ? `（净删除 ${shrink} 条）` : '') + '。'
+      if (!(await confirmBox(
+        head + '文件里没有的词条会被删除；替换后立即生效并生成一份归档（可在「术语词典」页回滚）。',
+        '整层替换',
+        { type: 'warning', confirmButtonText: '确认替换', cancelButtonText: '取消' }
+      ))) {
+        return
+      }
+      // 3. 整层覆盖写入（后端写前自动归档为正式快照）
+      const res = await saveTerms({ type: type.value, layer, entries, expectedVersion: ver })
+      result.value = {
+        parsed: entries.length,
+        failed: (parsed.data?.failures ?? []).length,
+        failures: parsed.data?.failures ?? []
+      }
+      ElMessage.success(res.msg || `已整层替换为 ${entries.length} 条并立即生效`)
+      // 词表变了 ≠ 归一结果变了：与合并导入同口径，放出重跑引导
+      rerunHint.value = { mode: 'direct', at: new Date().toLocaleString() }
+      rerunDismissed.value = false
+      uploadRef.value?.clearFiles()
+      importFile.value = null
+    } catch (e) {
+      submitError.value = apiErrorMessage(e, '整层替换失败')
     } finally {
       submitting.value = false
     }
