@@ -391,7 +391,9 @@ const loadStats = async () => {
 const clean = reactive({
   loading: false, result: null, error: null, doNormalize: true,
   taskId: null,       // 当前任务 ID（用于轮询 / 取消）
-  onlyUncleaned: false, // 只清洗未清洗过的（governed=0）
+  // 默认「只清洗未清洗的」：范围一旦选大（例如忘了改导入时间、或范围条件失效），
+  // 全库重跑就是 3.4 万条 × 术语归一的数分钟重活。要重跑必须用户自己显式打开开关。
+  onlyUncleaned: true, // 只清洗未清洗过的（governed=0）
   percent: 0,         // 真实进度（后端 done/total）
   status: null        // QUEUED/RUNNING/COMPLETED/CANCELLED/FAILED
 })
@@ -414,7 +416,9 @@ const handleClean = async () => {
   // 2026-11-18 修「明明导入了却显示 0 条」：原来拿「导出预览」的条数当影响条数，
   // 而导出只统计「质控合格 且 已清洗」——刚导入、还没清洗的病历永远算 0，
   // 用户在清洗确认框里只看到 0，就以为范围内没数据。改用 /records/count 取范围总数。
-  const previewDone = countRecords(buildPayload())
+  // 注意入参层级：导出接口吃 {filters:{...}}，而 /records/count 吃扁平的筛选字段，
+  // 直接把整个 buildPayload() 传进去会让条件全部失效、退化成全库 3.4 万条（已踩过）。
+  const previewDone = countRecords(buildPayload().filters)
     .then((res) => { affectedRef.value = Number.isFinite(Number(res.data)) ? Number(res.data) : 0 })
     .catch(() => { affectedRef.value = -1 })
   // 给统计留一点时间：若很快回来就直接带上条数弹窗，避免闪一下统计中
