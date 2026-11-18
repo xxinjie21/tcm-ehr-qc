@@ -105,65 +105,92 @@
             </span>
           </div>
 
-          <!-- 没有现成文件时不必先去造一个：直接把词粘进来即可。
-               从「标准化质量报告」复制的「A、B、C」可直接粘（逐个当标准词入库）；
-               要带别名就每行一条，行内用 Tab / 逗号分隔「标准词」与「别名」。
-               解析结果包装成 JSON File 后走与上传完全相同的链路（预览 / 体检 / 提交），
-               不另起一套逻辑 —— 否则两条路会各自演化出不同的行为。 -->
-          <div class="paste-block">
-            <!-- 标题独占一行、说明另起一行 —— 与上方「步骤标题 + 步骤说明」同一套层级。
-                 原先这两句挤在同一行里，读起来像一句话被硬拆成两半，
-                 也让人分不清「或直接粘贴文本」是标题还是正文的一部分。 -->
-            <div class="paste-t">或直接粘贴文本</div>
-            <div class="paste-d">
-              每行一条，标准词与别名之间用 Tab 分隔（从 Excel 复制即 Tab）；也可直接粘「A、B、C」这样的一串标准词。
-              <b>粘完自动生成预览</b>，不用再点按钮；只补一个词也走这里，粘一行后直接选去向导入即可。
+          <!-- 没有现成文件时不必先去造一个：直接在这里录词即可。两个方式：
+               · 逐条填写（默认）—— 标准词 / 别名 各占一个输入框，列头写死标签，
+                 不再靠「Tab 分隔」这种看不见的约定来区分两列（2026-11-18 用户反馈：
+                 标准词与别名很难区分填写）；
+               · 批量粘贴 —— 整列粘进来（Excel 两列、或一串顿号分隔的标准词）。
+               两种方式共用一个出口：词条数组 → JSON File → 与上传完全相同的预览 / 提交链路。 -->
+          <div class="entry-block">
+            <div class="entry-head">
+              <div class="paste-t">手动录入词条</div>
+              <el-radio-group v-model="entryMode" size="small">
+                <el-radio-button value="rows">逐条填写</el-radio-button>
+                <el-radio-button value="paste">批量粘贴</el-radio-button>
+              </el-radio-group>
             </div>
-            <!-- 初始一行（2026-11-17 用户指令：像对话式输入框一样一行起步、随内容自适应）；
-                 粘贴多行后由 v-autoheight 撑开，不再一上来就占 4 行空白 -->
-            <el-input
-              v-model="pastedText"
-              type="textarea"
-              v-autoheight
-              :rows="1"
-              placeholder="神疲乏力&#10;食少纳呆&#10;恶风&#9;平时也怕风"
-            />
-            <div class="paste-foot">
-              <!-- 主路径是「粘完自动解析」，这颗按钮只在自动解析漏掉时兜底（比如粘完立刻切窗口回来） -->
-              <el-button size="small" :disabled="!parsedPasted.length" @click="usePastedText()">
-                立即解析（{{ parsedPasted.length }} 条）
-              </el-button>
-              <el-button
-                size="small"
-                type="primary"
-                plain
-                :loading="suggestLoading"
-                :disabled="!parsedPasted.length"
-                @click="askSuggest(parsedPasted)"
-              >AI 建议怎么补</el-button>
-              <el-button
-                v-if="pastedText.trim()"
-                size="small"
-                text
-                @click="pastedText = ''"
-              >清空</el-button>
-              <span v-if="!pastedText.trim()" class="tip">
-                粘进来就自动识别；AI 建议基于粘贴框里的词条
-              </span>
-              <span v-if="pastedText.trim() && !parsedPasted.length" class="paste-warn">
-                没解析出词条，请检查格式
-              </span>
-              <span v-if="pastedText.trim() && parsedPasted.length" class="paste-ok">
-                已识别 {{ parsedPasted.length }} 条{{ isPastedFile ? '，预览见下方第 3 步' : '' }}
-              </span>
+
+            <!-- 逐条填写：左框只收标准词、右框只收别名，列头写明各自是什么 -->
+            <div v-if="entryMode === 'rows'" class="rows-editor">
+              <div class="row-line row-head">
+                <span>标准词<span class="req">*</span></span>
+                <span>别名（可选，多个用「、」分隔）</span>
+                <span class="row-op-hd"></span>
+              </div>
+              <div v-for="(r, i) in manualRows" :key="i" class="row-line">
+                <el-input v-model="r.std" size="small" placeholder="标准词，如：神疲乏力" />
+                <el-input v-model="r.alias" size="small" placeholder="别名，如：乏力、疲乏（可留空）" />
+                <el-button text size="small" class="row-del" @click="removeRow(i)">删除</el-button>
+              </div>
+              <div class="row-foot">
+                <el-button size="small" @click="addRow">+ 添加一行</el-button>
+                <span class="tip">标准词必填；别名留空就是只要标准词。填完自动生成预览。</span>
+                <span v-if="manualTerms.length" class="paste-ok">已识别 {{ manualTerms.length }} 条</span>
+              </div>
             </div>
-            <!-- 已有真实文件时打字粘贴不会被自动顶掉，得说清楚，否则用户以为没生效 -->
-            <div v-if="pastedText.trim() && importFile && !isPastedFile" class="paste-warn">
-              当前已上传文件，粘贴内容不会自动替换它；要改用粘贴内容，请先点第 3 步的「撤回」。
+
+            <div v-else class="paste-block">
+              <div class="paste-d">
+                每行一条，标准词与别名之间用 Tab 分隔（从 Excel 复制即 Tab）；也可直接粘「A、B、C」这样的一串标准词。
+                <b>粘完自动生成预览</b>，不用再点按钮。
+              </div>
+              <!-- 初始一行（2026-11-17 用户指令：像对话式输入框一样一行起步、随内容自适应）；
+                   粘贴多行后由 v-autoheight 撑开，不再一上来就占 4 行空白 -->
+              <el-input
+                v-model="pastedText"
+                type="textarea"
+                v-autoheight
+                :rows="1"
+                placeholder="神疲乏力&#10;食少纳呆&#10;恶风&#9;平时也怕风"
+              />
+              <div class="paste-foot">
+                <!-- 主路径是「粘完自动解析」，这颗按钮只在自动解析漏掉时兜底（比如粘完立刻切窗口回来） -->
+                <el-button size="small" :disabled="!parsedPasted.length" @click="usePastedText()">
+                  立即解析（{{ parsedPasted.length }} 条）
+                </el-button>
+                <el-button
+                  size="small"
+                  type="primary"
+                  plain
+                  :loading="suggestLoading"
+                  :disabled="!parsedPasted.length"
+                  @click="askSuggest(parsedPasted)"
+                >AI 建议怎么补</el-button>
+                <el-button
+                  v-if="pastedText.trim()"
+                  size="small"
+                  text
+                  @click="pastedText = ''"
+                >清空</el-button>
+                <span v-if="!pastedText.trim()" class="tip">
+                  粘进来就自动识别；AI 建议基于粘贴框里的词条
+                </span>
+                <span v-if="pastedText.trim() && !parsedPasted.length" class="paste-warn">
+                  没解析出词条，请检查格式
+                </span>
+                <span v-if="pastedText.trim() && parsedPasted.length" class="paste-ok">
+                  已识别 {{ parsedPasted.length }} 条{{ isPastedFile ? '，预览见下方第 3 步' : '' }}
+                </span>
+              </div>
+            </div>
+
+            <!-- 已有真实文件时输入不会被自动顶掉，得说清楚，否则用户以为没生效 -->
+            <div v-if="hasEntryInput && importFile && !isPastedFile" class="paste-warn">
+              当前已上传文件，手动录入不会自动替换它；要改用手动录入，请先点第 3 步的「撤回」。
             </div>
             <!-- M3①（审查报告）：AI 不可用的前置提示 —— 先告诉用户会拿到什么，
                  而不是让他点完、等一次往返、再发现是张需要手工逐条填的空表。 -->
-            <div v-if="llmAvailable === false" class="ai-off">
+            <div v-if="llmAvailable === false && entryMode === 'paste'" class="ai-off">
               当前没有可用的模型：到右上角「导入 LLM」填入自己的 API Key 后，AI 建议才会真正产出结果。
               现在点「AI 建议怎么补」只会返回词表里字面相近的候选，需人工逐条判断。
             </div>
@@ -643,10 +670,11 @@ const isPastedFile = computed(() => String(importFile.value?.name || '').startsW
 const pastedFingerprint = ref('')
 /** 指纹 = 标准词 + 别名，顺序敏感（改一个别名也算变了） */
 const fingerprintOf = (terms) => JSON.stringify(terms.map((t) => [t.standardTerm, t.aliases || []]))
-/** 粘贴生成的待导入文件是否已因粘贴框被改动而失效 */
-const pastedStale = computed(
-  () => !!pastedFingerprint.value && fingerprintOf(parsedPasted.value) !== pastedFingerprint.value
-)
+/** 粘贴生成的待导入文件是否已因内容被改动而失效。
+ *  2026-11-18：两个入口（逐条填写 / 批量粘贴）共用一份指纹，比较对象必须跟着当前入口走，
+ *  否则在「逐条填写」下拿空粘贴框去比，会永远判成「已失效」、把导入按钮按死。 */
+const pastedStale = computed(() => !!pastedFingerprint.value
+  && fingerprintOf(entryMode.value === 'rows' ? manualTerms.value : parsedPasted.value) !== pastedFingerprint.value)
 /** 能否提交导入（H5：粘贴内容变了就不能再导旧文件） */
 const canImport = computed(() => !!importFile.value && !pastedStale.value)
 
@@ -665,42 +693,81 @@ const clearImportFile = () => {
   uploadRef.value?.clearFiles()
 }
 
-/** 用粘贴内容走与文件导入完全相同的链路（M5：按钮名与文案说清「这是导入前置闸门」）
- *  silent=true：由粘贴框自动触发（防抖），不再弹 toast —— 用户没点按钮，
- *  连打三行就弹三次「已生成待导入文件」只会干扰输入。*/
-const usePastedText = (silent = false) => {
-  const terms = parsedPasted.value
+/** 把「词条数组」交给与上传完全相同的链路（预览 / 体检 / 提交），并记指纹。
+ *  粘贴与逐条填写两个入口共用这一个出口，不各写一套。
+ *  预览在本地直接算：词条就是用户刚敲/刚粘进来的，再发一次解析请求既慢又没有新信息。 */
+const applyTerms = (terms, silent = true) => {
   if (!terms.length) return
   const blob = new Blob([JSON.stringify(terms)], { type: 'application/json' })
   // 文件名带条数，便于和真实上传文件区分；确认框里会改写成「粘贴的 N 条」
   const file = new File([blob], `pasted-${terms.length}-terms.json`, {
     type: 'application/json'
   })
-  onFileChange(file)
-  // H5：记下这一刻的内容指纹，之后粘贴框对不上即判失效
+  importFile.value = file
+  result.value = null
+  submitError.value = ''
+  lint.value = null
+  uploadSuggestOn.value = false
+  suggestions.value = []
+  previewLoading.value = false
+  preview.value = { count: terms.length, terms }
+  importTerms.value = terms
+  // H5：记下这一刻的内容指纹，之后内容对不上即判失效
   pastedFingerprint.value = fingerprintOf(terms)
-  if (silent !== true) ElMessage.success(`已生成待导入文件（${terms.length} 条），确认无误后点下方导入`)
+  if (silent !== true) ElMessage.success(`已准备 ${terms.length} 条，确认无误后点下方导入`)
 }
 
-// 2026-11-18 用户反馈「粘贴导入很难用」：原来粘完还得再点一次「生成待导入文件」，
-// 再往下滚到第三步才能提交，共三次动作。这里改成**粘完自动解析**（防抖 500ms），
-// 粘贴框就是输入，预览与待导入文件自己跟上；手动按钮降级为「立即解析」兜底。
-// 只在这三种情况才不动：已有真实上传文件（不拿粘贴内容顶掉它）、
-// 内容还没解析出词条（清空/格式不对）、内容与已生成的指纹一致（没必要重来）。
-let pasteTimer = null
-watch(pastedText, () => {
-  if (pasteTimer) clearTimeout(pasteTimer)
-  const terms = parsePastedTerms(pastedText.value)
+const usePastedText = (silent = false) => applyTerms(parsedPasted.value, silent)
+
+// ---- 逐条填写（2026-11-18 用户：标准词与别名很难区分填写）----
+// 粘贴框里「标准词 Tab 别名」全靠不可见的 Tab 分隔，肉眼分不清哪列是哪列，
+// 粘进来空格与 Tab 混用还会串列。所以把主路径改成**两列输入框**：
+// 左框只收标准词、右框只收别名，列头写死标签，格式不再靠约定。
+// 多条仍可用「批量粘贴」（那是 Excel 整列复制的场景），两个方式共用下面这条出口。
+const entryMode = ref('rows')
+const manualRows = ref([{ std: '', alias: '' }])
+const addRow = () => manualRows.value.push({ std: '', alias: '' })
+const removeRow = (i) => {
+  manualRows.value.splice(i, 1)
+  if (!manualRows.value.length) manualRows.value.push({ std: '', alias: '' })
+}
+/** 行式输入 → 词条数组（空行自动忽略，别名按与词典页同一套规则拆分） */
+const manualTerms = computed(() => manualRows.value
+  .map((r) => {
+    const std = String(r.std || '').trim()
+    return { standardTerm: std, aliases: splitAliases(r.alias, std) }
+  })
+  .filter((t) => t.standardTerm))
+
+/** 两个入口任一有内容即视为「手动录入了东西」（用于提示已上传文件时不被顶掉） */
+const hasEntryInput = computed(() => (entryMode.value === 'rows'
+  ? manualRows.value.some((r) => String(r.std || '').trim() || String(r.alias || '').trim())
+  : !!pastedText.value.trim()))
+
+/** 两个入口的内容都走同一次防抖同步：改完 700ms 自动生成预览，不用再点按钮 */
+let syncTimer = null
+const syncTermsNow = () => {
+  const terms = entryMode.value === 'rows' ? manualTerms.value : parsedPasted.value
   if (!terms.length) {
-    // 清空粘贴框：若当前这份文件正是粘贴生成的，一并撤回，别留着旧内容还能导
+    // 内容清空：若当前这份文件正是本地生成的，一并撤回，别留着旧内容还能导
     if (isPastedFile.value) clearImportFile()
     return
   }
-  pasteTimer = setTimeout(() => {
+  syncTimer = setTimeout(() => {
+    // 已有真实上传文件时不拿输入顶掉它
     if (importFile.value && !isPastedFile.value) return
-    if (fingerprintOf(parsedPasted.value) === pastedFingerprint.value) return
-    usePastedText(true)
-  }, 500)
+    const now = entryMode.value === 'rows' ? manualTerms.value : parsedPasted.value
+    if (fingerprintOf(now) === pastedFingerprint.value) return
+    applyTerms(now, true)
+  }, 700)
+}
+watch([entryMode, pastedText, manualTerms], () => {
+  if (syncTimer) clearTimeout(syncTimer)
+  // 换录入方式时，把上一种方式生成的文件撤掉，避免「看着 A 填的、导的是 B」
+  if (isPastedFile.value) {
+    clearImportFile()
+  }
+  syncTermsNow()
 })
 
 // ---- AI 补词建议 ----
@@ -992,6 +1059,41 @@ const handleSubmit = async () => {
   margin-top: var(--sp-3);
   padding-top: var(--sp-3);
   border-top: 1px dashed var(--line-soft);
+}
+/* 手动录入：标题与「逐条填写 / 批量粘贴」切换同一行（左标题、右切换），
+   一眼看出这是同一件事的两种填法，而不是两个独立入口 */
+.entry-block { margin-top: var(--sp-3); }
+.entry-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-2);
+}
+.entry-head .paste-t { margin-bottom: 0; }
+/* 逐条填写：两列固定比例，标准词窄一点、别名宽一点；
+   列头与输入框同一条网格，标签才真的对得上下面那一列 */
+.rows-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.row-line {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) minmax(220px, 1.5fr) 44px;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.row-head {
+  font-size: var(--fs-xs);
+  color: var(--text-sub-strong);
+}
+.row-head .req { color: var(--danger); margin-left: 2px; }
+.row-del { justify-self: end; }
+.row-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
 }
 /* 两条入口的标题与说明：与「步骤标题 + 步骤说明」同一套层级
    （标题 15px 墨色，说明 13px 次级灰）—— 同一页里同级的文字用同一种排版 */
