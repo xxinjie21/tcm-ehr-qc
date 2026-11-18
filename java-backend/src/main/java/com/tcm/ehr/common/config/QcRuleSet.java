@@ -3,7 +3,9 @@ package com.tcm.ehr.common.config;
 import lombok.Data;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 质控规则集。
@@ -175,6 +177,22 @@ public class QcRuleSet {
     public static class Normalization {
         /** 参与归一的术语类型：9 类有词典者（可在「规则配置」里增删；是否计分另由 standardization 决定） */
         private List<String> elementTypes = new ArrayList<>();
+
+        /**
+         * 每类术语归一时**用哪一层词典**（2026-11-18 新增）。
+         *
+         * <p>键 = 类型 key（disease / pattern / …），值 = {@code effective | base | org}：
+         * <ul>
+         *   <li>{@code effective}（默认）：基础层 ∪ 本组织，同标准词以本组为准 —— 出厂口径；</li>
+         *   <li>{@code base}：只用系统默认词典（组内自补词不参与归一）；</li>
+         *   <li>{@code org}：只用本组词典（系统默认词不参与归一，慎用）。</li>
+         * </ul>
+         * 缺键 → 按 effective 处理，所以老规则行（无该字段）行为完全不变。</p>
+         *
+         * <p>这是<b>归一取词口径</b>，不是「页面看哪一层」：改了之后需要重跑归一
+         * （已有 structured_data 不会自动重算）。</p>
+         */
+        private Map<String, String> dictScopes = new LinkedHashMap<>();
     }
 
     @Data

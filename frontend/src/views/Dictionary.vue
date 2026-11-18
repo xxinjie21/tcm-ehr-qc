@@ -8,9 +8,10 @@
     <!-- 页头：一句话交代两个页签各自管什么，避免新用户对着名词猜。
          页签划分依据是「谁能改」：词典查询=浏览 + 单条维护；归档版本=历史与回滚。 -->
     <div class="dict-guide">
-      <span class="dg-item"><b>词典查询</b>组内 / 系统默认两档，组长可直接改</span>
+      <span class="dg-item"><b>词典查询</b>按归一取词层显示；切成单层后可增删改</span>
       <span class="dg-item"><b>归档版本</b>历史快照，可回滚</span>
-      <!-- 词典范围与「我的词典」是全站唯一入口，就在这一行末尾：点开可对 9 类术语词典各选一层。
+      <!-- 归一词典层是全站唯一入口，就在这一行末尾：点开可对 8 类术语词典各选一层，
+           保存进组织规则集（normalization.dictScopes），刷新后保持。
            按钮文字带当前层名，所以它同时是状态显示，页面上不再另摆一排 radio。 -->
       <!-- 术语类型筛选器（2026-11-17 用户指令「上下两行合并一下」）：
            原为引导条下方独占一行（约 40px），把「范围」与「类型」拆成两层读。
@@ -32,7 +33,7 @@
         批量导入
       </el-button>
       <el-button class="dg-action" size="small" plain @click="openLayerDialog">
-        词典范围：{{ scopeLabel }}
+        归一词典层：{{ scopeLabel }}
       </el-button>
     </div>
 
@@ -56,7 +57,7 @@
         <span class="tip">
           共 {{ total }} 条<template v-if="versionLabel"> · 版本 {{ versionLabel }}</template>
         </span>
-        <!-- 导出只在"本组"档给：导系统默认层等于把全站的初始词典带走，没必要开放 -->
+        <!-- 导出只在"组内"档给：导系统默认层等于把全站的初始词典带走，没必要开放 -->
         <el-button v-if="canWrite && viewScope === 'org'" size="small" plain
           :loading="exporting" @click="doExport">导出本组</el-button>
       </div>
@@ -91,7 +92,7 @@
         </el-table-column>
         <!-- 单条维护：只有组长/管理员看得到。改一个词不再重建整层索引，
              也不再把改动变成一条待审核提案（提案域已下线）。 -->
-        <el-table-column v-if="canWrite && viewScope === 'org'" label="操作" width="120" fixed="right">
+        <el-table-column v-if="canEditHere" label="操作" width="120" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
             <el-button link type="danger" size="small" @click="removeTerm(row)">删除</el-button>
@@ -123,7 +124,7 @@
       />
       <!-- 行内新增：沿用原「我的词典」页的做法（标准词 + 别名 + 加入），
            差别只是"加入"当场写库（只写一条，不重建整层），不再攒在本地等保存。 -->
-      <div v-if="canWrite && viewScope === 'org'" class="rv-add">
+      <div v-if="canEditHere" class="rv-add">
         <el-input v-model="newTerm" placeholder="标准词" style="width: 150px" size="small"
           @keyup.enter="addTermInline" />
         <el-input v-model="newAliases" placeholder="别名，多个用「、」分隔（可选）"
@@ -140,7 +141,7 @@
 
       <!-- AI 建议结果：只出候选、不落库。字段与批量导入页的建议面板一致
            （原文 / 建议动作 / 标准词 / 依据），采用后回填输入框，人工核对再入库。 -->
-      <div v-if="canWrite && viewScope === 'org' && suggestions.length" class="ai-suggest">
+      <div v-if="canEditHere && suggestions.length" class="ai-suggest">
         <div class="as-head">
           <span class="as-title">AI 补词建议（{{ suggestions.length }} 条）</span>
           <span class="tip">{{ suggestNote }}</span>
@@ -251,24 +252,25 @@
     </el-tab-pane>
     </el-tabs>
 
-    <!-- 词典范围 —— 全站唯一入口（页头引导条那一行的那颗按钮）。
-         弹窗里对 9 类术语词典**逐个**选层，每类各记各的（scopeByType），互不影响。 -->
+    <!-- 归一词典层 —— 全站唯一入口（页头引导条那一行的那颗按钮）。
+         弹窗里对 8 类术语词典**逐个**选归一取词层，每类各记各的（scopeByType），互不影响；
+         保存写进组织规则集 normalization.dictScopes，刷新后保持。 -->
     <el-dialog
       v-model="layerDialog"
       class="layer-dialog"
-      title="词典范围与归一"
+      title="归一取词层（按术语类型设置）"
       width="min(1000px, 94vw)"
       top="6vh"
     >
-      <!-- 一、先回答用户真正的问题：归一到底拿的是哪份 -->
+      <!-- 一、先说清这份配置到底管什么 -->
       <div class="ld-answer">
-        归一与输入联想实际使用的是 <b>系统默认词典 ∪ 组内词典</b>，同一个标准词两边都有时
-        <b>以组内那条为准</b>。这里选的只是「页面上看哪一层」，<b>不会改变归一结果</b>。
+        这里选的是<b>归一实际使用哪份词典</b>（不只是查看）：保存后立即持久化，
+        新抽取/重跑的归一按新口径取词；已抽取的病历要重跑归一才会更新。
       </div>
-      <!-- 二、各类逐个调控。每一行的档位是独立的：把「症状」切到组内，不影响「中药」 -->
+      <!-- 二、各类逐个调控。每一行的档位是独立的：把「症状」切成仅组内，不影响「中药」 -->
       <div class="ld-note">
-        <b>只剩两档</b>：本地草稿已下线（可选"迁移进归档"保留历史）。
-        组员一律只读，组长与管理员才能在「组内词典」里增删改。
+        <b>三档口径</b>：并集（系统默认 ∪ 组内，默认）/ 仅系统默认 / 仅组内。
+        查看跟随归一档位——选「并集」时本页只看不改；要增删改某类词条，把该类切成「仅组内」或「仅系统默认」。
       </div>
       <el-table :data="layerRows" border size="small" class="ld-table">
         <el-table-column label="术语词典" min-width="110">
@@ -277,21 +279,18 @@
             <el-tag v-if="row.value === typeKey" size="small" effect="plain" class="ld-cur">当前</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="查看哪一层" min-width="300">
+        <el-table-column label="取词层（归一使用）" min-width="300">
           <template #default="{ row }">
-            <el-radio-group v-model="scopeDraft[row.value]" size="small" :aria-label="`${row.label}词典范围`">
-              <el-radio-button
-                v-for="s in SCOPE_OPTIONS"
-                :key="s.value"
-                :value="s.value"
-                :disabled="s.value === 'org' && !userStore.orgId"
-              >
+            <!-- 2026-11-18：这里就是「归一用哪份词典」的唯一入口，radio 直接改草稿，
+                 点 footer「保存」才写进组织规则集（后端 normalization.dictScopes） -->
+            <el-radio-group v-model="scopeDraft[row.value]" size="small" :aria-label="`${row.label}归一取词层`">
+              <el-radio-button v-for="s in SCOPE_OPTIONS" :key="s.value" :value="s.value">
                 {{ s.label }}
               </el-radio-button>
             </el-radio-group>
           </template>
         </el-table-column>
-        <el-table-column label="归一实际用（系统默认 ∪ 组内）" min-width="200">
+        <el-table-column label="该口径实际条数" min-width="140">
           <template #default="{ row }">
             <span v-if="row.effective === null" class="tip">—</span>
             <span v-else>{{ row.effective }} 条</span>
@@ -307,9 +306,9 @@
         条数读不到时显示「—」（可能未登录或服务不可用），上面的说明不受影响。
       </div>
       <template #footer>
-        <span class="tip ld-foot">改完点「保存」才对页面生效（只影响"看哪一层"，不改归一结果）</span>
+        <span class="tip ld-foot">保存会写进组织规则集，刷新后保持；归一取词层改了要重跑归一才对已有病历生效</span>
         <el-button @click="layerDialog = false">取消</el-button>
-        <el-button type="primary" @click="saveLayerScope">保存</el-button>
+        <el-button type="primary" :loading="savingScope" @click="saveLayerScope">保存</el-button>
       </template>
     </el-dialog>
 
@@ -356,6 +355,7 @@ import {
   archiveDraft
 } from '@/api/dictionary'
 import { runTermSuggest } from '@/api/ai'
+import { getQcRules, updateQcRules } from '@/api/qc'
 import { confirmBox } from '@/utils/confirm'
 import { useUserStore } from '@/stores/user'
 import { PAGE_SIZES_WIDE } from '@/utils/constants'
@@ -393,15 +393,30 @@ const TYPE_LABELS = {
 const TYPE_OPTIONS = Object.keys(TYPE_LABELS).map((v) => ({ value: v, label: TYPE_LABELS[v] }))
 const canWrite = computed(() => userStore.canManageDictionary)
 
-// ===== 词典范围（两档：组内 / 系统默认）=====
-// 两档对应两个数据源（不是同一份数据的两种视图）：
-//   组内词典   = 组织层（org_id = 本组），组长可增删改，默认停在这里
-//   系统默认词典 = 基础层（org_id = ''），随系统发布，全组织共享，仅管理员可改
-// 归一实际吃的是「系统默认 ∪ 组内」（同标准词以组内为准），弹窗里说明了这一点。
-// 2026-11-18 精简：本地词典档随 localStorage 草稿一起下线，只剩两档。
+/**
+ * 当前视图能不能直接改词条。
+ *
+ * <p>归一取词层把「并集」也开放给页面后，并集视图里的一行可能来自系统默认层、
+ * 也可能来自组内层 —— 在这种视图上删改，删的是哪一份说不清，所以并集一律只读。
+ * 要改先到「归一词典层」里把该类切成「仅组内」（组长/管理员）或「仅系统默认」（仅管理员）。</p>
+ */
+const canEditHere = computed(() => {
+  if (!canWrite.value) return false
+  if (viewScope.value === 'org') return true
+  return viewScope.value === 'base' && userStore.role === '管理员'
+})
+
+// ===== 归一词典层（三档，持久化在组织规则集 normalization.dictScopes）=====
+// 三档对应三种召回口径（不是同一份数据的三种视图）：
+//   effective（默认）= 系统默认 ∪ 组内，同标准词以组内为准 —— 出厂口径
+//   base            = 只用系统默认词典
+//   org             = 只用本组词典
+// 页面查询与后端归一**读同一份配置**：改完保存即持久（刷新不回退），
+// 归一取词层立刻按新值执行，但已抽取的 structured_data 要重跑归一才更新。
 const SCOPE_OPTIONS = [
-  { value: 'org', label: '组内词典' },
-  { value: 'base', label: '系统默认词典' }
+  { value: 'effective', label: '并集（系统默认 ∪ 组内）' },
+  { value: 'base', label: '仅系统默认' },
+  { value: 'org', label: '仅组内' }
 ]
 
 /**
@@ -412,15 +427,15 @@ const SCOPE_OPTIONS = [
  * 每切一次类型就得重选一次。</p>
  */
 const scopeByType = reactive(
-  Object.fromEntries(Object.keys(TYPE_LABELS).map((k) => [k, 'org']))
+  Object.fromEntries(Object.keys(TYPE_LABELS).map((k) => [k, 'effective']))
 )
 /**
- * 词典范围弹窗里的**临时选择**：改 radio 只动这份草稿，点「保存」才写回
- * scopeByType。原来 radio 直接绑 scopeByType，弹窗一关页面口径已经变了，
- * 用户点开弹窗想"先看看"也会把当前视图切走。
+ * 归一取词层弹窗里的**临时选择**：改 radio 只动这份草稿，点「保存」才写回
+ * 规则集并持久化。原来 radio 直接绑本地状态，弹窗一关页面口径已经变了，
+ * 而且刷新就还原 —— 因为它压根没存到后端。
  */
 const scopeDraft = reactive(
-  Object.fromEntries(Object.keys(TYPE_LABELS).map((k) => [k, 'org']))
+  Object.fromEntries(Object.keys(TYPE_LABELS).map((k) => [k, 'effective']))
 )
 /** 当前类型的查看层（按钮文字、查询请求、写入口径都用它） */
 const viewScope = computed(() => scopeByType[typeKey.value] || 'org')
@@ -807,7 +822,7 @@ const loadTerms = async (resetPage = true) => {
         && !autoFellBack[typeKey.value]) {
       autoFellBack[typeKey.value] = true
       scopeByType[typeKey.value] = 'base'
-      ElMessage.info('本组还没有该类词条，已先显示系统默认词典（要新增可在「词典范围」切回组内，用行内新增或批量导入）')
+      ElMessage.info('本组还没有该类词条，已先显示系统默认（要补词请用页头「批量导入」）')
     }
   } catch {
     // 原来只有 try/finally：接口挂了列表还停在上一次的结果，用户会把旧数据当最新
@@ -834,10 +849,13 @@ const emptyText = computed(() => {
   }
   if (viewScope.value === 'org') {
     return canWrite.value
-      ? '组内词典为空：在「词典范围」切回组内后，用表格下方行内新增逐条添加，或点页头「批量导入」导文件'
+      ? '组内词典为空：用表格下方行内新增逐条添加，或点页头「批量导入」导文件'
       : '组内词典为空：本组还没有自己的词条。需要补词请反馈给组长或管理员'
   }
-  return '系统默认词典暂无该类型术语：确认系统已导入过词条'
+  if (viewScope.value === 'base') {
+    return '系统默认词典暂无该类型术语：确认系统已导入过词条'
+  }
+  return '并集里没有该类型术语：系统默认与组内两层都为空，可在「归一词典层」切到某一层后导入'
 })
 
 // 切换词典类型：先清掉上一次的查询状态，再拉新类型的数据
@@ -859,6 +877,7 @@ watch(viewScope, () => {
 
 // ---- 词典范围弹窗：对 8 类术语词典逐个选层 ----
 const layerDialog = ref(false)
+const savingScope = ref(false)
 /** 各类词典「归一实际用」的条数（系统默认 ∪ 组内）；取不到时该行显 — */
 const effectiveCounts = reactive(
   Object.fromEntries(Object.keys(TYPE_LABELS).map((k) => [k, null]))
@@ -877,31 +896,65 @@ const layerRows = computed(() => TYPE_OPTIONS.map((t) => ({
  * 八条请求并行；任一条失败就整批退化成「—」，不因为一次读不到就卡住弹窗。</p>
  */
 const openLayerDialog = async () => {
-  // 1. 把当前生效的档位拷进草稿：弹窗里的改动在点「保存」前不影响页面
+  // 1. 先把当前生效的档位拷进草稿：弹窗里的改动在点「保存」前不影响页面
   for (const k of Object.keys(scopeDraft)) scopeDraft[k] = scopeByType[k]
   layerDialog.value = true
+  // 2. 从组织规则集读**持久化**的归一取词层（这是刷新后不还原的关键）
+  try {
+    const r = await getQcRules()
+    const saved = (r.data?.rules || r.data || {}).normalization?.dictScopes || {}
+    for (const k of Object.keys(scopeDraft)) {
+      const v = saved[k]
+      if (v === 'base' || v === 'org') scopeDraft[k] = v
+      else scopeDraft[k] = 'effective'
+    }
+  } catch {
+    // 读不到规则就沿用页面当前值（弹窗仍可看条数，只是不能确认后端口径）
+  }
+  // 3. 八类「当前实际用」的条数：每类只取 1 条，只要 total；任一条失败退化成「—」
   try {
     const res = await Promise.all(TYPE_OPTIONS.map((t) =>
-      getTerms({ type: t.value, page: 1, size: 1, scope: 'effective' })))
+      getTerms({ type: t.value, page: 1, size: 1, scope: scopeDraft[t.value] })))
     TYPE_OPTIONS.forEach((t, i) => {
       effectiveCounts[t.value] = res[i].data?.total ?? 0
     })
   } catch {
-    // 读不到就让各行显示「—」：上面那段归一说明不依赖条数，照常可看
     for (const k of Object.keys(effectiveCounts)) effectiveCounts[k] = null
   }
 }
 
 /**
- * 保存词典范围：把草稿写回 scopeByType 并关弹窗。
+ * 保存归一取词层：写回页面状态 **并持久化到组织规则集**（normalization.dictScopes）。
  *
- * 只改"页面看哪一层"，不影响归一结果（归一始终吃 系统默认 ∪ 组内）。
- * 当前类型的档位变了，watch(viewScope) 会自己重查一次，这里不再重复请求。
+ * 关键点：这是"归一实际用哪份词典"，不是页面视图开关 —— 所以必须存后端，
+ * 且保存后要提示「需重跑归一才对新数据生效」。
  */
-const saveLayerScope = () => {
-  for (const k of Object.keys(scopeDraft)) scopeByType[k] = scopeDraft[k]
-  layerDialog.value = false
-  ElMessage.success('词典范围已保存')
+const saveLayerScope = async () => {
+  savingScope.value = true
+  try {
+    // 1. 取当前规则集整份（PUT 是全量覆盖，不能只发 dictScopes 把别的规则抹掉）
+    const r = await getQcRules()
+    const rules = r.data?.rules || r.data || {}
+    const next = {
+      ...rules,
+      normalization: {
+        ...(rules.normalization || {}),
+        dictScopes: { ...scopeDraft }
+      }
+    }
+    await updateQcRules(next)
+    // 2. 落库成功才改页面状态：否则会出现"页面已变、后端没存"的假象
+    for (const k of Object.keys(scopeDraft)) scopeByType[k] = scopeDraft[k]
+    layerDialog.value = false
+    ElMessage.success('已保存：归一按新口径取词（已抽取的病历需重跑归一才更新）')
+    // 3. 当前类型口径变了，重查一次列表
+    keyword.value = ''
+    loadTerms()
+  } catch {
+    // 拦截器已提示；页面状态保持不变
+  } finally {
+    savingScope.value = false
+  }
 }
 
 /** 从弹窗里跳去看某一类：切类型 + 关弹窗（该类型的查看层已在表里选好） */
@@ -960,8 +1013,19 @@ const doRollback = async (row) => {
 
 const fmtTime = (t) => (t ? String(t).replace('T', ' ').slice(0, 16) : '—')
 
-onMounted(() => {
+onMounted(async () => {
   scanDrafts()
+  // 归一取词层是持久化在组织规则集里的：启动先把配置读回来，页面与归一保持同一口径
+  try {
+    const r = await getQcRules()
+    const saved = (r.data?.rules || r.data || {}).normalization?.dictScopes || {}
+    for (const k of Object.keys(scopeByType)) {
+      const v = saved[k]
+      scopeByType[k] = (v === 'base' || v === 'org') ? v : 'effective'
+    }
+  } catch {
+    // 读不到就按出厂并集显示；不影响页面其余功能
+  }
   loadArchives()
   loadTerms()
 })

@@ -10,11 +10,11 @@
     <!--
       批量导入词典。
 
-      **三种去向，按身份给最小选择**：
-        · 所有人 → 导入「本机个人词典」（localStorage，只存你这台浏览器，不碰组内词典）
-        · 组长 / 管理员 → 「合并进组内词典」（只增不删）或「整层替换」（以文件为准，可净删除）
-      成员若想把本地词表推广给本组：把词表发给组长。写前自动归档，可在「术语词典」页回滚。
-      2026-11-18：提案审核已下线；原「词典维护」中间页已撤，整层替换挪到本页。
+      **两种去向，都需要组长 / 管理员**：
+        · 「合并进组内词典」：只增不删，同标准词合并别名
+        · 「整层替换」：以文件为准，文件里没有的词条会被删除（确认框会报净删除条数）
+      组员只读词典，需要补词请把词表发给组长。写前自动归档，可在「术语词典」页回滚。
+      2026-11-18：提案审核与本机个人词典均已下线；原「词典维护」中间页已撤。
     -->
     <!-- 导入后的重跑引导（批次 21）：
          词表改了不等于归一结果改了 —— structured_data 是解析时写下的快照。
@@ -280,7 +280,6 @@
                  成为第三种去向「整层替换」—— 合并只增不删，替换以文件为准（可净删除）。 -->
             <div v-if="canDirect" class="target-row">
               <el-radio-group v-model="mode" size="small">
-                <el-radio-button value="local">导入本机个人词典</el-radio-button>
                 <el-radio-button value="direct">合并进组内词典（只增不删）</el-radio-button>
                 <el-radio-button value="replace">整层替换（以文件为准）</el-radio-button>
               </el-radio-group>
@@ -384,25 +383,16 @@
         </div>
       </div>
     </PanelCard>
-
-    <!-- 并入本机个人词典前的合并确认弹窗：与「词典」页「拉取组内词典」共用同一个组件 -->
-    <DictMergeDialog
-      v-model:visible="mergeVisible"
-      :result="mergeResult"
-      :type-key="type"
-      @confirm="applyMerge"
-    />
   </div>
 </template>
 
 <script setup>
-// 批量导入词典。所有人可导入本机个人词典；管理员可直写基线。
+// 批量导入词典（2026-11-18：本机个人词典已下线，只剩写组内/基础层两条路）。
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, genFileId } from 'element-plus'
 import PanelCard from '@/components/PanelCard.vue'
 import StatCard from '@/components/StatCard.vue'
-import DictMergeDialog from '@/components/DictMergeDialog.vue'
 import { importDict, parseDictFile, getTerms, saveTerms } from '@/api/dictionary'
 import { runTermSuggest } from '@/api/ai'
 import { getLlmConfig } from '@/api/llm'
@@ -412,7 +402,6 @@ import { confirmBox } from '@/utils/confirm'
 import { apiErrorMessage } from '@/utils/errorMessage'
 import { useUserStore } from '@/stores/user'
 import { splitAliases } from '@/utils/terms'
-import { mergeTermLists } from '@/utils/dictMerge'
 import { vAutoheight } from '@/utils/autoheight'
 
 const TYPES = [
@@ -473,33 +462,23 @@ const rerunDismissed = ref(false)
 // 页内下拉仍可自由改 —— 只是默认值跟着来源走。
 const qType = String(route.query.type || '')
 const type = ref(TYPES.some((t) => t.value === qType) ? qType : 'herb')
-// M4（审查报告）：默认落到更安全的「导入本机个人词典」——
-// 「直接生效到小组基线」是特权通道，不应作为默认可直接被「顺手点两下」触发。
-// 管理员若真要直写，选一次即可（确认框文案仍在兜底）。
-const mode = ref('local')
+// 2026-11-18：本机个人词典已整体下线（个人词典不参与归一，留着只会造成两套词表）。
+// 默认落到更安全的「合并进组内词典」——整层替换会删词，不该成为默认。
+const mode = ref('direct')
 const target = ref('org')
 
 const modeTip = computed(() => {
   if (canDirect.value && mode.value === 'replace') {
     return '用文件内容整份替换目标层：同标准词合并别名，文件里没有的词条会被删除（确认框会报净删除条数）。替换前自动归档，可从「术语词典」页回滚。'
   }
-  if (canDirect.value && mode.value === 'direct') {
-    return '文件并入组内词典并生成归档版本：同标准词合并别名、不删除已有词条，不经过审核，立即对全组生效。仅在确信无误时使用。'
-  }
-  return '文件解析后并入你的本机个人词典（只存在你这台浏览器，不影响组内词典，也不影响其他成员）。'
+  return '文件并入组内并生成归档版本：同标准词合并别名、不删除已有词条，立即对全组生效。'
 })
 
-const submitLabel = computed(() => {
-  if (canDirect.value && mode.value === 'replace') return '整层替换'
-  return canDirect.value && mode.value === 'direct' ? '直接导入' : '导入本地词典'
-})
+const submitLabel = computed(() =>
+  canDirect.value && mode.value === 'replace' ? '整层替换' : '合并导入')
 
-const nextStepText = computed(() => {
-  if (canDirect.value && (mode.value === 'direct' || mode.value === 'replace')) {
-    return '已写入组内词典，可在「术语词典」页的「归档版本」查看这次的快照（整层替换可在那里回滚）。'
-  }
-  return '本地词典只存在这台浏览器；要进组内词典，请在本页选「合并进组内词典」（或把文件发给组长）。'
-})
+const nextStepText = computed(() =>
+  '已写入组内词典，可在「术语词典」页的「归档版本」查看这次的快照（整层替换可在那里回滚）。')
 
 // 词表体检（批次 21）：优先取后端已排好序的 topIssues，没有就退回 errors+warnings。
 // 用 topIssues 是因为它按「影响条数」降序 —— 界面上第一条永远是覆盖面最大、
@@ -514,71 +493,9 @@ const lintIssues = computed(() => {
 const lintErrors = computed(() => lint.value?.errors?.length || 0)
 const lintWarnings = computed(() => lint.value?.warnings?.length || 0)
 
-// 个人词典在 localStorage，键与词典页「我的词典」保持一致
-const localKey = () => `dict.local.${userStore.orgId || 'base'}.${type.value}`
-
-/** 读本机个人词典（坏数据当空处理，不因为一条脏记录整份读不出来） */
-function readLocalTerms() {
-  try {
-    const obj = JSON.parse(localStorage.getItem(localKey()) || '{}') || {}
-    return Array.isArray(obj.terms) ? obj.terms : []
-  } catch (e) {
-    return []
-  }
-}
-
-/** 写本机个人词典；localStorage 满 / 隐私模式会抛，由调用方兜住并如实告知 */
-function writeLocalTerms(terms) {
-  localStorage.setItem(localKey(), JSON.stringify({
-    at: new Date().toLocaleString(),
-    terms
-  }))
-}
-
-// 合并确认弹窗（与「词典」页「拉取组内词典」共用同一个组件与同一套合并口径）
-const mergeVisible = ref(false)
-const mergeResult = ref(null)
-
-/**
- * 把解析出的词条并入本机个人词典。
- *
- * <p><b>并入而不是覆盖</b>：本地词典是持续累积的工作副本，导入只往里加。
- * 合并口径走 {@code utils/dictMerge.js}（同标准词别名取并集、剔除自指），
- * 与后端 {@code DictionaryServiceImpl.mergeEntries} 一致 ——
- * 本地这套若自己另立口径，会出现「本机 100 条、提交上去 98 条」的对不上。</p>
- *
- * <p><b>有歧义就交人工</b>：同名但别名不一致、或同一个词在两边归属不同，
- * 都返回 null 并打开弹窗，等用户选完再落盘。纯新增没有歧义，直接写。</p>
- *
- * @returns {number|null} 新增条数；返回 null 表示已打开弹窗、尚未落盘
- */
-function mergeIntoLocal(terms) {
-  const incoming = terms.map((t) => ({
-    standardTerm: t.standardTerm,
-    aliases: t.aliases || []
-  }))
-  const r = mergeTermLists(readLocalTerms(), incoming)
-  if (!r.sameTermDiff.length && !r.collisions.length) {
-    writeLocalTerms(r.merged)
-    return r.added
-  }
-  mergeResult.value = r
-  mergeVisible.value = true
-  return null
-}
-
-/** 弹窗里选完 → 落盘。失败（存储满）必须说出来，不能假装成功 */
-const applyMerge = (finalTerms) => {
-  const added = mergeResult.value?.added ?? null
-  try {
-    writeLocalTerms(finalTerms)
-    // 把「本地新增」卡片补上真实条数：弹窗路径下这件统计本来要到这一步才算得出来
-    if (result.value && added != null) result.value.added = added
-    ElMessage.success(`已并入本机个人词典（合计 ${finalTerms.length} 条）`)
-  } catch (e) {
-    ElMessage.warning('本机存储不可用或已满，导入未能保存')
-  }
-}
+// 2026-11-18：本机个人词典（localStorage 副本 + 合并确认弹窗）整体下线。
+// 理由：个人词典不参与归一，留着等于维护第二套词表；需要留痕的旧草稿可在
+// 「术语词典」页的「归档版本」里一键迁移成快照。
 
 /**
  * 批次 7：dry-run 预览 —— 调「只解析、不落库」的解析接口（后端 javadoc 明确如此），
@@ -880,18 +797,14 @@ const handleSubmit = async () => {
   // 整层替换走独立分支：确认框要在**解析之后**弹（得先知道文件里有多少条、净删几条）
   if (canDirect.value && mode.value === 'replace') return doReplace()
   const direct = canDirect.value && mode.value === 'direct'
-  const where = direct
-    ? (target.value === 'base' ? '基础层（影响所有组织）' : '当前组织')
-    : '本机个人词典'
+  const where = target.value === 'base' ? '基础层（影响所有组织）' : '当前组织'
   // 粘贴导入没有真实文件名，别让确认框显示「pasted-8-terms.json」这种内部产物名
   const isPasted = importFile.value.name.startsWith('pasted-')
   const src = isPasted ? `粘贴的 ${parsedPasted.value.length} 条` : `「${importFile.value.name}」`
   const ok = await confirmBox(
-    direct
-      ? `将把${src}并入【${where}】的${typeLabel(type.value)}词典（同标准词合并别名，不删除已有词条），立即生效。`
-      : `将把${src}解析后并入${where}（${typeLabel(type.value)}），不影响小组基线。`,
-    direct ? '确认直接导入' : '确认导入本地',
-    { type: 'warning', confirmButtonText: direct ? '直接导入' : '导入本地', cancelButtonText: '取消' }
+    `将把${src}并入【${where}】的${typeLabel(type.value)}词典（同标准词合并别名，不删除已有词条），立即生效。`,
+    '确认合并导入',
+    { type: 'warning', confirmButtonText: '合并导入', cancelButtonText: '取消' }
   )
   if (!ok) return
 
@@ -901,7 +814,7 @@ const handleSubmit = async () => {
     const form = new FormData()
     // H1 成因二：同一处理，取原生文件（upload 组件包裹对象的 .raw）
     form.append('file', importFile.value?.raw ?? importFile.value)
-    if (direct) {
+    {
       const res = await importDict(form, type.value, target.value)
       result.value = {
         parsed: res.data?.imported ?? 0,
@@ -915,46 +828,14 @@ const handleSubmit = async () => {
       if (res.data?.archiveWarning) {
         ElMessage.warning({ message: res.data.archiveWarning, duration: 8000, showClose: true })
       }
-      } else {
-        const res = await parseDictFile(form, type.value)
-        const terms = res.data?.terms ?? []
-        // 先把体检结果挂上：即便后面因为「没解析出词条」提前返回，
-        // 用户也能看到问题出在哪，而不是只得到一句「没有术语」
-        lint.value = res.data?.lint ?? null
-        if (!terms.length) {
-          ElMessage.warning('文件里没有解析出任何术语，请检查首列「标准术语」是否为空')
-          return
-        }
-        let added
-        try {
-          added = mergeIntoLocal(terms)
-        } catch (e) {
-          // localStorage 满 / 隐私模式：明确告知没存进去，不假装成功
-          ElMessage.warning('本机存储不可用或已满，导入未能保存')
-          return
-        }
-        result.value = {
-        parsed: terms.length,
-        // 弹窗路径下 added 是 null（还没落盘），先留空不显示这张卡 ——
-        // 原来写 `added ?? 0` 会让卡片显示「本地新增 0」，而实际合并后可能新增几十条
-        added,
-        failed: (res.data?.failures ?? []).length,
-        failures: res.data?.failures ?? []
-      }
-        if (added === null) {
-          // 有需要人工确认的差异：等弹窗里选完再落盘，成功提示由 applyMerge 出
-          ElMessage.info('有需要确认的差异，请在弹窗里选择后合并')
-        } else {
-          ElMessage.success(`已并入本机个人词典（新增 ${added} 条）`)
-        }
-      }
       // 导入完成了，但要提醒「词表变了不等于归一结果变了」——
       // structured_data 是抽取时写下的快照，不重跑解析，新词条不会生效。
-      rerunHint.value = { mode: direct ? 'direct' : 'local', at: new Date().toLocaleString() }
+      rerunHint.value = { mode: 'direct', at: new Date().toLocaleString() }
       // 上一次导入被「稍后再说」收起来的提示，这一轮重新放出来
       rerunDismissed.value = false
       uploadRef.value?.clearFiles()
       importFile.value = null
+    }
     } catch (e) {
       // H2 / M6：失败留在页面里给「哪一步、怎么办」，拦截器那条通用 toast 之外再补上下文
       submitError.value = apiErrorMessage(e, '导入失败')

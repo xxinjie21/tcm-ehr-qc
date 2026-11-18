@@ -116,6 +116,30 @@ public class QcRuleStore {
     }
 
     /**
+     * 取某类术语「归一用哪一层词典」（normalization.dictScopes）。
+     *
+     * <p>值只认 {@code base} / {@code org}；其余（含缺键、null、写错的值）一律回 {@code effective}
+     * —— 与 {@code DictionaryServiceImpl.normalizeScope} 同口径：读口径出错时宁可回到
+     * 出厂并集，也不要静默变成某一层（那会让归一率莫名暴跌）。</p>
+     *
+     * @param orgId 组织 ID
+     * @param type  术语类型 key（disease / pattern / …）
+     * @return effective / base / org
+     */
+    public String dictScope(String orgId, String type) {
+        QcRuleSet r = getFor(orgId);
+        QcRuleSet.Normalization n = r == null ? null : r.getNormalization();
+        String v = (n == null || n.getDictScopes() == null || type == null)
+                ? null : n.getDictScopes().get(type);
+        String s = v == null ? "" : v.trim();
+        // 1. 只认两种收窄口径；其余（含空、unknown、拼错）一律回并集
+        if ("base".equals(s) || "org".equals(s)) {
+            return s;
+        }
+        return "effective";
+    }
+
+    /**
      * 取组织规则行，5 秒内复用同一行（T14）。
      *
      * 只缓存解析结果是不够的：版本串要由行本身（update_time）算出来，

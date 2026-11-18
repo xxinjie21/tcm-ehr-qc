@@ -67,6 +67,34 @@ public class EsTermNormalizer {
     private final IEsTermIndexService esTermIndexService;
 
     /**
+     * 组织规则集（归一取词层来源：normalization.dictScopes）。
+     *
+     * <p>可选注入：单测里只测归一判定逻辑时不必构造 QcRuleStore，null 时一律按
+     * {@code effective}（出厂并集），行为与配置化之前完全一致。</p>
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.tcm.ehr.common.config.QcRuleStore ruleStore;
+
+    /**
+     * 本次归一该用哪一层词典：组织规则集里该类型配了 base/org 就照办，其余回 effective。
+     *
+     * <p>这是「归一取词口径」，与页面上的「看哪一层」无关。改配置后必须重跑归一才有
+     * 新结果 —— 已有的 structured_data 是抽取时写下的快照。</p>
+     */
+    private String dictScope(String type, String orgId) {
+        if (ruleStore == null) {
+            return "effective";
+        }
+        try {
+            return ruleStore.dictScope(orgId == null ? "" : orgId, type);
+        } catch (Exception e) {
+            // 规则集读不到不该让归一失败：回到出厂并集
+            log.debug("[归一] 取词层读取失败，按 effective 处理：{}", e.getMessage());
+            return "effective";
+        }
+    }
+
+    /**
      * 预热召回缓存（批次12 · 12b）：把一批术语一次问完 ES。
      *
      * 12b 的问题是「逐术语往返」：同一次解析里同一个术语会被反复归一，每次都发一次 ES 往返。
@@ -88,7 +116,8 @@ public class EsTermNormalizer {
             cleaned.add(cleanTerm(raw));
         }
         try {
-            esTermIndexService.searchBatch(type, orgId == null ? "" : orgId, cleaned, RECALL_SIZE);
+            esTermIndexService.searchBatch(type, orgId == null ? "" : orgId, cleaned, RECALL_SIZE,
+                    dictScope(type, orgId));
         } catch (Exception e) {
             log.debug("[归一] 预取失败（不影响逐条归一）：{}", e.getMessage());
         }
@@ -192,7 +221,8 @@ public class EsTermNormalizer {
     private List<TermEntry> recall(String type, String orgId, String input) {
         // 1. 检索失败必须抛出：静默返回空列表等于把「索引挂了」伪装成「词典没这个词」
         try {
-            return esTermIndexService.search(type, orgId == null ? "" : orgId, input, RECALL_SIZE);
+            return esTermIndexService.search(type, orgId == null ? "" : orgId, input, RECALL_SIZE,
+                    dictScope(type, orgId));
         } catch (Exception e) {
             log.error("[归一] {} ES 检索失败，归一不可用：{}", type, e.getMessage());
             throw new TermIndexUnavailableException(

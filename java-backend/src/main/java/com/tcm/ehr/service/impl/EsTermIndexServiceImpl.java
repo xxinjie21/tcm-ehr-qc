@@ -230,14 +230,18 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
     }
 
     @Override
-    public List<TermEntry> search(String type, String orgId, String input, int maxCandidates) throws IOException {
+    public List<TermEntry> search(String type, String orgId, String input, int maxCandidates,
+                                  String scope) throws IOException {
         if (input == null || input.isBlank()) {
             return List.of();
         }
         String org = normalizeOrg(orgId);
+        // 0. 取词层归一：只认 base / org，其余回 effective（与 QcRuleStore.dictScope 同口径）
+        String layer = normalizeLayer(scope);
         // 1. 同批 LRU（批次 12 · 12b）：同术语重复归一不再打 ES。命中即返回，缓存里存的是
         // List.copyOf 的不可变副本 —— 否则调用方改了返回列表就把缓存内容也改了。
-        String cacheKey = type + "|" + org + "|" + input;
+        // 缓存键必须带 layer：同一术语在不同取词层下候选集完全不同，混用会把别的层的结果返回。
+        String cacheKey = type + "|" + org + "|" + layer + "|" + input;
         List<TermEntry> cached = RECALL_CACHE.getIfPresent(cacheKey);
         if (cached != null) {
             return cached;
@@ -245,7 +249,7 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
         // 2. _source 白名单必须与写入侧（bulk 的 doc.put）逐字段对齐
         SearchSourceBuilder source = new SearchSourceBuilder()
                 .size(maxCandidates)
-                .query(recallQuery(org, input))
+                .query(recallQuery(org, input, layer))
                 .fetchSource(new String[]{"standard_term", "aliases", "org_id"}, null);
 
         SearchResponse response = client.search(new SearchRequest(indexName(type)).source(source), RequestOptions.DEFAULT);
@@ -253,7 +257,8 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
         for (SearchHit hit : response.getHits().getHits()) {
             candidates.add(toEntry(hit.getSourceAsMap()));
         }
-        log.debug("[ES] {} 召回 {} 条候选（org_id='{}', input={}）", indexName(type), candidates.size(), org, input);
+        log.debug("[ES] {} 召回 {} 条候选（org_id='{}', layer={}, input={}）",
+                indexName(type), candidates.size(), org, layer, input);
         List<TermEntry> immutable = List.copyOf(candidates);
         RECALL_CACHE.put(cacheKey, immutable);
         return immutable;
@@ -261,12 +266,13 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
 
     @Override
     public java.util.Map<String, List<TermEntry>> searchBatch(String type, String orgId, List<String> inputs,
-                                                              int maxCandidates) throws IOException {
+                                                              int maxCandidates, String scope) throws IOException {
         java.util.Map<String, List<TermEntry>> out = new LinkedHashMap<>();
         if (inputs == null || inputs.isEmpty()) {
             return out;
         }
         String org = normalizeOrg(orgId);
+        String layer = normalizeLayer(scope);
         // 1. 去重（同批 LRU 的第一层）：同一批里同术语只查一次；空白项直接给空结果
         List<String> asked = new ArrayList<>();
         for (String in : inputs) {
@@ -287,7 +293,7 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
         for (String in : asked) {
             SearchSourceBuilder source = new SearchSourceBuilder()
                     .size(maxCandidates)
-                    .query(recallQuery(org, in))
+                    .query(recallQuery(org, in, layer))
                     .fetchSource(new String[]{"standard_term", "aliases", "org_id"}, null);
             req.add(new SearchRequest(indexName(type)).source(source));
         }
@@ -301,10 +307,10 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
                 }
             }
             out.put(asked.get(i), candidates);
-            // 3. 顺手把结果写进同一份召回缓存（键与 search 完全一致）：这样调用方只要在循环前
+            // 3. 顺手把结果写进同一份召回缓存（键与 search 完全一致，含取词层）：这样调用方只要在循环前
             // 用 searchBatch 预取一次，循环里的逐术语 normalize 就会全部命中缓存 ——
             // 既拿到了「批量」的收益，又不必改任何循环体的写法。
-            RECALL_CACHE.put(type + "|" + org + "|" + asked.get(i), List.copyOf(candidates));
+            RECALL_CACHE.put(type + "|" + org + "|" + layer + "|" + asked.get(i), List.copyOf(candidates));
         }
         log.debug("[ES] {} 批量召回 {} 个术语（1 次 msearch，org_id='{}'）", indexName(type), asked.size(), org);
         return out;
@@ -390,15 +396,40 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
         return properties;
     }
 
-    private QueryBuilder recallQuery(String orgId, String input) {
+    /**
+     * 召回查询，按取词层过滤 {@code org_id}。
+     *
+     * <p>{@code effective} = 基础层 ∪ 本组（出厂口径，同标准词两处都在时由判定层按并集裁决）；
+     * {@code base} 只查 {@code org_id=''}；{@code org} 只查本组那一份。
+     * 后两档是「归一使用哪层词典」的收窄口径，由组织规则集 normalization.dictScopes 决定。</p>
+     */
+    private QueryBuilder recallQuery(String orgId, String input, String layer) {
         String org = normalizeOrg(orgId);
+        // 1. base 只查基础层；org 只查本组；其余（effective）两层并查
+        QueryBuilder orgFilter;
+        if ("base".equals(layer)) {
+            orgFilter = QueryBuilders.termQuery("org_id", "");
+        } else if ("org".equals(layer)) {
+            // 本组为空串时（无组织上下文）退化成基础层，避免查出一个空结果集
+            orgFilter = org.isEmpty()
+                    ? QueryBuilders.termQuery("org_id", "")
+                    : QueryBuilders.termQuery("org_id", org);
+        } else {
+            orgFilter = QueryBuilders.termsQuery("org_id", "", org);
+        }
         return QueryBuilders.boolQuery()
-                .filter(QueryBuilders.termsQuery("org_id", "", org))
+                .filter(orgFilter)
                 .should(QueryBuilders.termQuery("standard_term", input))
                 .should(QueryBuilders.termQuery("aliases.keyword", input))
                 .should(QueryBuilders.matchQuery("standard_term.text", input).fuzziness(Fuzziness.AUTO))
                 .should(QueryBuilders.matchQuery("aliases", input).fuzziness(Fuzziness.AUTO))
                 .minimumShouldMatch(1);
+    }
+
+    /** 取词层归一：只认 base / org，其余（含 null、写错）一律 effective */
+    private static String normalizeLayer(String layer) {
+        String s = layer == null ? "" : layer.trim();
+        return ("base".equals(s) || "org".equals(s)) ? s : "effective";
     }
 
 private TermEntry toEntry(Map<String, Object> src) {

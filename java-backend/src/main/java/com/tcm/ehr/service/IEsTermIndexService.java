@@ -106,22 +106,31 @@ public interface IEsTermIndexService {
     }
 
     /**
-     * 召回候选词条（宽松，宁多勿漏）。
+     * 召回候选词条（宽松，宁多勿漏），按指定的<b>取词层</b>过滤 {@code org_id}。
      *
      * ES 是归一的唯一权威：未召回即视为未命中。索引不可用时抛 IOException，
      * 由上层包成 503 返回；不要在这里吞异常或返回空列表，那会把"索引挂了"
      * 伪装成"词典没这个词"。命中与否由 EsTermNormalizer 按三级规则与 Dice 阈值判定。
      *
      * @param type          术语类型
-     * @param orgId         当前组织号；会同时命中 {@code org_id = ''}（基础层）
+     * @param orgId         当前组织号
      * @param input         输入词
      * @param maxCandidates 召回上限
+     * @param scope         取词层：{@code effective}（基础层 ∪ 本组，默认）/ {@code base}（仅系统默认）
+     *                      / {@code org}（仅本组）
      * @return 候选词条（按 ES 相关度排序）；无命中返回空列表
      */
-    List<TermEntry> search(String type, String orgId, String input, int maxCandidates) throws IOException;
+    List<TermEntry> search(String type, String orgId, String input, int maxCandidates,
+                           String scope) throws IOException;
+
+    /** 默认口径（effective：基础层 ∪ 本组）—— 输入联想、下拉候选等既有调用走这条 */
+    default List<TermEntry> search(String type, String orgId, String input, int maxCandidates)
+            throws IOException {
+        return search(type, orgId, input, maxCandidates, "effective");
+    }
 
     /**
-     * 批量召回（批次 12 · 12b）：一次 ES 往返查多个术语。
+     * 批量召回（批次 12 · 12b）：一次 ES 往返查多个术语，取词层与 {@link #search} 同一口径。
      *
      * 用 ES 的 _msearch 而不是手写 bool.should：msearch 的每个子查询与
      * {@link #search} 逐字相同、响应按提交顺序返回，因此结果与逐个查逐条一致是结构上成立的，
@@ -131,13 +140,21 @@ public interface IEsTermIndexService {
      * 返回的 Map 对每个去重后的输入都给一个键（无命中给空列表，不返回 null）。
      *
      * @param type          术语类型
-     * @param orgId         当前组织；会同查 {@code org_id = ''}（基础层）
+     * @param orgId         当前组织
      * @param inputs        待查术语（可含重复与空白）
      * @param maxCandidates 每个术语的召回上限
+     * @param scope         取词层，同 {@link #search}
      * @return 输入 → 候选词条（按 ES 相关度排序）；无命中为空列表
      */
     java.util.Map<String, List<TermEntry>> searchBatch(String type, String orgId, List<String> inputs,
-                                                       int maxCandidates) throws IOException;
+                                                       int maxCandidates, String scope) throws IOException;
+
+    /** 默认口径（effective） */
+    default java.util.Map<String, List<TermEntry>> searchBatch(String type, String orgId,
+                                                               List<String> inputs, int maxCandidates)
+            throws IOException {
+        return searchBatch(type, orgId, inputs, maxCandidates, "effective");
+    }
 
     /** 向后兼容：默认只查基础层（逐步淘汰） */
     default List<TermEntry> search(String type, String input, int maxCandidates) throws IOException {
