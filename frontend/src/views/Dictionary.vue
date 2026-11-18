@@ -122,71 +122,10 @@
         @current-change="loadTerms(false)"
         @size-change="handleSizeChange"
       />
-      <!-- 行内新增：沿用原「我的词典」页的做法（标准词 + 别名 + 加入），
-           差别只是"加入"当场写库（只写一条，不重建整层），不再攒在本地等保存。 -->
-      <div v-if="canEditHere" class="rv-add">
-        <el-input v-model="newTerm" placeholder="标准词" style="width: 150px" size="small"
-          @keyup.enter="addTermInline" />
-        <el-input v-model="newAliases" placeholder="别名，多个用「、」分隔（可选）"
-          style="width: 230px" size="small" @keyup.enter="addTermInline" />
-        <el-button size="small" :loading="adding" :disabled="!newTerm.trim()"
-          @click="addTermInline">加入词典</el-button>
-        <!-- AI 补词建议（原「词典维护」页功能，融合进本页）：拿不准一个词该
-             「新建标准词」还是「挂到已有标准词当别名」时先让 AI 判一遍。
-             采纳后只回填输入框，不直接入库 —— 仍由人工核对。 -->
-        <el-button size="small" type="primary" plain :loading="suggestLoading"
-          :disabled="!addSuggestWords.length" @click="askAddSuggest">AI 建议</el-button>
-        <span class="tip">加入后立即生效（写入组内词典并同步索引）</span>
-      </div>
-
-      <!-- AI 建议结果：只出候选、不落库。字段与批量导入页的建议面板一致
-           （原文 / 建议动作 / 标准词 / 依据），采用后回填输入框，人工核对再入库。 -->
-      <div v-if="canEditHere && suggestions.length" class="ai-suggest">
-        <div class="as-head">
-          <span class="as-title">AI 补词建议（{{ suggestions.length }} 条）</span>
-          <span class="tip">{{ suggestNote }}</span>
-        </div>
-        <el-table :data="suggestions" border size="small" max-height="320">
-          <el-table-column prop="original" label="原文" min-width="120" />
-          <el-table-column label="建议动作" width="120">
-            <template #default="{ row }">
-              <el-select v-model="row.action" size="small">
-                <el-option label="挂别名" value="alias" />
-                <el-option label="新建标准词" value="new" />
-                <el-option label="忽略" value="ignore" />
-                <el-option label="待判断" value="unknown" />
-              </el-select>
-            </template>
-          </el-table-column>
-          <el-table-column label="标准词" min-width="150">
-            <template #default="{ row }">
-              <el-input
-                v-model="row.standardTerm"
-                size="small"
-                :disabled="row.action === 'ignore' || row.action === 'unknown'"
-                placeholder="填标准词"
-              />
-            </template>
-          </el-table-column>
-          <el-table-column label="依据" min-width="220">
-            <template #default="{ row }">
-              <span class="as-reason">{{ row.reason || '—' }}</span>
-              <el-tag v-if="row.source === 'model'" size="small" type="warning"
-                effect="plain" class="as-tag">AI 生成</el-tag>
-              <el-tag v-else-if="row.source === 'dict'" size="small" effect="plain" class="as-tag">
-                词表命中
-              </el-tag>
-            </template>
-          </el-table-column>
-        </el-table>
-        <div class="as-foot">
-          <el-button size="small" type="primary" :disabled="!confirmable.length" @click="applyAddSuggest">
-            采用结果（{{ confirmable.length }} 条）
-          </el-button>
-          <el-button size="small" @click="suggestions = []">关闭</el-button>
-          <span class="tip">采用后会填回上方输入框，核对无误再点「加入词典」</span>
-        </div>
-      </div>
+      <!-- 单条新增与 AI 补词建议不在这里做（2026-11-18 用户口径）：
+           新增词条 / AI 判「挂别名还是新建」统一走页头「批量导入」——
+           那一页能粘贴一条、也能整份导入，AI 建议面板也在那里，不必两处各留一套。
+           本页只保留围绕已有词条的「编辑 / 删除」。 -->
     </PanelCard>
 
     <!-- 术语库导入：Excel / CSV / JSON 覆盖入库（导入前自动备份） -->
@@ -354,7 +293,6 @@ import {
   getTerms, listArchives, rollbackArchive, createTerm, updateTerm, deleteTerm, exportTerms,
   archiveDraft
 } from '@/api/dictionary'
-import { runTermSuggest } from '@/api/ai'
 import { getQcRules, updateQcRules } from '@/api/qc'
 import { confirmBox } from '@/utils/confirm'
 import { useUserStore } from '@/stores/user'
@@ -501,146 +439,6 @@ const openEdit = (row) => {
   editing.standardTerm = row.standardTerm
   editing.aliasText = (row.aliases || []).join('，')
   termDialog.value = true
-}
-
-// ---- 行内新增（沿用原「我的词典」页的做法：标准词 + 别名 + 加入，当场写库）----
-const newTerm = ref('')
-const newAliases = ref('')
-const adding = ref(false)
-
-const addTermInline = async () => {
-  const std = newTerm.value.trim()
-  if (!std) return
-  // 1. 归属预检（原「词典维护」页逻辑，融合进本页）：本页是分页视图，只查当前页
-  //    会漏掉别页的同名词，所以按关键词向后端要一次命中（标准词与别名都参与匹配）。
-  //    ① 同标准词已存在 → 拒绝；② 该词已是另一条的别名 → 问一句，同意后
-  //    先把它从原别名里摘出来（updateTerm 单条写），再提为独立标准词。
-  let owner = null
-  try {
-    const chk = await getTerms({
-      type: typeKey.value, keyword: std, page: 1, size: 50,
-      scope: viewScope.value
-    })
-    const hits = chk.data?.terms || []
-    if (hits.some((t) => t.standardTerm === std)) {
-      ElMessage.warning(`「${std}」已在本层词典里，改别名请点该行的「编辑」`)
-      return
-    }
-    owner = hits.find((t) => (t.aliases || []).includes(std)) || null
-  } catch {
-    // 预检失败不拦路：后端写入时仍会做同口径校验（4092/4093）
-  }
-  if (owner && !(await confirmBox(
-    `「${std}」当前是「${owner.standardTerm}」的别名。提为独立标准词吗？`
-    + '（会同时把它从原别名里移除，避免同一个词两边都要）',
-    '归属冲突', { type: 'warning', confirmButtonText: '提为标准词', cancelButtonText: '取消' }
-  ))) {
-    return
-  }
-  adding.value = true
-  try {
-    const layer = viewScope.value === 'base' ? 'base' : 'org'
-    // 2. 先把别名从原主词上摘掉，并接住返回的新版本 —— 否则下一步 create 会撞 4091
-    if (owner) {
-      const upd = await updateTerm(owner.standardTerm, {
-        type: typeKey.value,
-        layer,
-        standardTerm: owner.standardTerm,
-        aliases: (owner.aliases || []).filter((a) => a !== std),
-        expectedVersion: termVersion.value
-      })
-      termVersion.value = upd.data?.version || termVersion.value
-    }
-    const res = await createTerm({
-      type: typeKey.value,
-      layer,
-      standardTerm: std,
-      aliases: splitAliases(newAliases.value).filter((a) => a !== std),
-      expectedVersion: termVersion.value
-    })
-    termVersion.value = res.data?.version || termVersion.value
-    ElMessage.success(`已新增「${std}」`)
-    newTerm.value = ''
-    newAliases.value = ''
-    suggestions.value = []
-    loadTerms(false)
-  } catch {
-    // 拦截器已提示（含 4092/4093 冲突、4091 版本过期）
-  } finally {
-    adding.value = false
-  }
-}
-
-// ---- AI 补词建议（原「词典维护」页功能，融合进本页；与批量导入页同一套口径）----
-// 复用后端 termsuggest：按字面相似度从现有词表召回候选，再让 LLM 判断
-// 「挂别名 / 新建标准词 / 忽略」。判定不进归一链路，只作人工录入前的参考。
-const suggestions = ref([])
-const suggestLoading = ref(false)
-const suggestNote = ref('')
-
-/** 送给 AI 的原文 = 标准词 + 别名，按输入顺序、去重去空 */
-const addSuggestWords = computed(() => {
-  const out = []
-  const push = (s) => {
-    const v = String(s || '').trim()
-    if (v && !out.includes(v)) out.push(v)
-  }
-  push(newTerm.value)
-  for (const a of splitAliases(newAliases.value)) push(a)
-  return out
-})
-
-/** 可采用的条目：动作是挂别名或新建，且标准词非空 */
-const confirmable = computed(() =>
-  suggestions.value.filter(
-    (s) => (s.action === 'alias' || s.action === 'new') && String(s.standardTerm || '').trim()
-  )
-)
-
-/** 向 AI 要建议；失败或不可用都不影响手动录入那条路 */
-const askAddSuggest = async () => {
-  const words = addSuggestWords.value
-  if (!words.length) return
-  suggestLoading.value = true
-  suggestions.value = []
-  try {
-    const reply = await runTermSuggest({ terms: words, termType: typeKey.value })
-    const list = reply?.termSuggestions || []
-    if (!list.length) {
-      ElMessage.warning('AI 没有返回建议，请稍后重试')
-      return
-    }
-    suggestions.value = list.map((s) => ({ ...s, aliases: s.aliases || [] }))
-    suggestNote.value = reply.llmAvailable
-      ? 'AI 建议仅供参考，标「AI 生成」的条目未经权威词表校验。'
-      : 'AI 不可用，以下是词表中字面相近的候选，需人工判断。'
-  } catch (e) {
-    ElMessage.warning(e?.message || 'AI 建议生成失败')
-  } finally {
-    suggestLoading.value = false
-  }
-}
-
-/**
- * 采纳建议 → 回填「标准词 / 别名」输入框（**不直接入库**）。
- * 主标准词优先取判为「新建」的那条；若全判成「挂别名」，取第一条命中的标准词。
- */
-const applyAddSuggest = () => {
-  const rows = confirmable.value
-  if (!rows.length) return
-  const main = rows.find((r) => r.action === 'new') || rows[0]
-  const std = String(main.standardTerm || '').trim()
-  if (!std) return
-  const aliasSet = []
-  for (const r of rows) {
-    if (r !== main || r.action === 'alias') aliasSet.push(r.original)
-    for (const a of r.aliases || []) aliasSet.push(a)
-  }
-  const aliases = [...new Set(aliasSet.map((s) => String(s).trim()).filter((s) => s && s !== std))]
-  newTerm.value = std
-  newAliases.value = aliases.join('、')
-  suggestions.value = []
-  ElMessage.success('已把建议填回输入框，核对无误后点「加入词典」')
 }
 
 // ---- 本地草稿迁移（原「词典维护」页功能，融合进本页归档页签）----
@@ -849,7 +647,7 @@ const emptyText = computed(() => {
   }
   if (viewScope.value === 'org') {
     return canWrite.value
-      ? '组内词典为空：用表格下方行内新增逐条添加，或点页头「批量导入」导文件'
+      ? '组内词典为空：点页头「批量导入」新增词条（可粘贴一条，也可整份导入）'
       : '组内词典为空：本组还没有自己的词条。需要补词请反馈给组长或管理员'
   }
   if (viewScope.value === 'base') {
@@ -1220,46 +1018,7 @@ onMounted(async () => {
   /* 2026-11-17：与 .el-pagination 同口径，表格到分页统一留 --sp-3 */
   margin-top: var(--sp-3);
 }
-.rv-add {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  margin-top: var(--sp-2);
-  flex-wrap: wrap;
-}
-
-/* AI 补词建议：候选表 + 逐条确认。与批量导入页的建议面板同款（字段与配色一致），
-   便于在「导入」与「手动录入」两个入口之间保持一致的操作预期。 */
-.ai-suggest {
-  margin-top: var(--sp-3);
-  padding: var(--sp-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--ochre-surface);
-}
-.as-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--sp-2);
-  margin-bottom: var(--sp-2);
-}
-.as-title {
-  font-size: var(--fs-base);
-  color: var(--ink);
-}
-.as-reason {
-  font-size: var(--fs-xs);
-  color: var(--text-sub-strong);
-}
-.as-tag { margin-left: var(--sp-1); }
-.as-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2);
-  margin-top: var(--sp-2);
-}
+/* 单条新增与 AI 补词建议已移到「批量导入」页（2026-11-18），本页不再需要 .rv-add / .ai-suggest 样式 */
 
 /* ===== 页头：术语类型筛选器 ===== */
 /* 一句话交代四个页签管什么：对���名词页签，新用户只能靠猜 */
