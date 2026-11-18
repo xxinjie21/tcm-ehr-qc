@@ -19,14 +19,15 @@
           @show="markNoticesRead"
         >
           <template #reference>
-            <!-- dot 的显示条件是「当前有待办」（notices 非空），不是「有未读」：
-                 面板一点开就会把这批标记成已读，若挂在 unread 上，红点当场就灭，
-                 起不到「有待办就常亮」的提示作用。 -->
-            <el-badge is-dot :hidden="!notices.length">
+            <!-- 2026-11-18（用户：「红点要显示待办数量」）：红点里放数字 = 当前待办条数。
+                 计数口径是 notices（全部待办），不是 unreadNotices —— 点开面板会把这批标成
+                 已读，挂在未读上数字会直接清零、红点跟着灭，就失去了「有待办就常亮」的意义。
+                 max=99 避免三位数把铃铛撑变形；超过 99 显示 99+。 -->
+            <el-badge :value="notices.length" :hidden="!notices.length" :max="99">
               <button
                 type="button"
                 class="notice-btn"
-                :aria-label="unreadNotices.length ? `通知，${unreadNotices.length} 条未读` : '通知，无未读'"
+                :aria-label="notices.length ? `通知，${notices.length} 条待办` : '通知，暂无待办'"
               >
                 <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
                   <path
