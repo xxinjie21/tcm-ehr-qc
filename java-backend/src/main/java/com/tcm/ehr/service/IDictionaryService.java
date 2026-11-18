@@ -34,6 +34,64 @@ public interface IDictionaryService {
             throws IOException;
 
     /**
+     * 同 {@link #searchTerms(String, String, int, int, String)}，但目标组织显式给出。
+     *
+     * 供管理员查看/维护其它组织层；orgId 为 null 或空串时仍取当前组织。
+     * 响应额外带 version / indexedVersion（前端做"切页回来看到的是不是最新"的轻量对账）。
+     *
+     * @param orgId 目标组织；{@code ""} = 基础层
+     */
+    Map<String, Object> searchTerms(String type, String keyword, int page, int size,
+                                    String scope, String orgId) throws IOException;
+
+    /** 导出某一层（或生效并集）的整份词条，供备份与交接 */
+    List<com.tcm.ehr.domain.po.TermEntry> exportTerms(String type, String orgId, String scope);
+
+    /** 某组织某类型当前的词条版本；无记录返回 null */
+    String currentVersion(String orgId, String type);
+
+    /**
+     * 整层替换（回滚用）：把 entries 覆盖写入指定层并整层重建 ES。
+     *
+     * 与 {@link #importDictionary(String, MultipartFile, String)} 的差别是后者带"合并"语义，
+     * 这里是无条件覆盖 —— 回滚要的正是"把当时那份快照原样放回去"。
+     *
+     * @return 写入后的新版本号
+     */
+    String applyTerms(String type, String orgId, List<com.tcm.ehr.domain.po.TermEntry> entries)
+            throws IOException;
+
+    /**
+     * 单条新增。DB 整层替换 + ES 单文档写入，不做整层重建。
+     *
+     * @return 写入后的新版本号
+     */
+    String createTerm(String type, String orgId, com.tcm.ehr.domain.po.TermEntry entry)
+            throws IOException;
+
+    /**
+     * 单条修改：改别名或改标准词名（oldStandardTerm 与 entry.standardTerm 不同即 rename）。
+     *
+     * @return 写入后的新版本号
+     */
+    String updateTerm(String type, String orgId, String oldStandardTerm,
+                      com.tcm.ehr.domain.po.TermEntry entry) throws IOException;
+
+    /** 单条删除（含它的全部别名） */
+    String deleteTerm(String type, String orgId, String standardTerm) throws IOException;
+
+    /**
+     * 写入前的冲突校验，返回 null 表示没有冲突，否则返回 {@code "错误码|提示文案"}。
+     *
+     * 口径是**生效并集**（基础层 ∪ 目标组织）：归一按并集取数，只在单层内比对会漏掉
+     * "组织层把别名挂到 A、基础层已把它挂在 B"这类跨层歧义。
+     *
+     * @param ignoreTerm 被改动的标准词本身（新增时传 null）
+     */
+    String findConflict(String type, String orgId, com.tcm.ehr.domain.po.TermEntry entry,
+                        String ignoreTerm);
+
+    /**
      * 导入词典文件，落库到当前组织并重建该组织的 ES 索引。
      *
      * @param type 术语类型

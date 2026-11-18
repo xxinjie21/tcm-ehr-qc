@@ -19,6 +19,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -235,29 +236,70 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
         return rows.get(0).getVersionNo() + 1;
     }
 
+    /** 单条编辑 / 草稿迁移的快照限额（与正式快照分开计，见 pruneSnapshots） */
+    private static final int MAX_EDIT_SNAPSHOT_VERSIONS = 10;
+
     /**
-     * 按 5 份限额清理最老的快照；元信息一律保留。
+     * 按来源分组限额清理最老的快照；元信息一律保留。
      *
-     * 做法：把保留窗口外的版本 id 查出来，只删它们的 dict_archive_term。
+     * 为什么要分桶（2026-11-18 精简方案）：改造后组长可以单条改词，改一次就留一份快照。
+     * 若仍按"总共 5 份"清，几个人改七八次就会把**最近一次正式导入前的快照**挤掉，
+     * 而回滚真正需要回的是导入那一版。
+     *
+     * 桶口径：正式类（导入 / 旧提案合并 / 回滚前快照）5 份，单条编辑 10 份，草稿迁移 10 份。
+     * 做法：把窗口外的版本 id 查出来，只删它们的 dict_archive_term。
      * 刻意不删 dict_archive_version —— 删了版本号就会断档，审计链失效。
      */
     private void pruneSnapshots(String org, String type) {
         List<DictArchiveVersion> all = versionMapper.selectList(
                 new QueryWrapper<DictArchiveVersion>()
-                        .select("id", "version_no")
+                        .select("id", "version_no", "proposal_id")
                         .eq("org_id", org).eq("type", type)
                         .orderByDesc("version_no"));
-        if (all.size() <= MAX_SNAPSHOT_VERSIONS) {
+        if (all.isEmpty()) {
             return;
         }
+        // 1. 按来源分桶（all 已按 version_no 倒序，桶内天然也是倒序）
+        Map<String, List<DictArchiveVersion>> buckets = new LinkedHashMap<>();
+        for (DictArchiveVersion v : all) {
+            buckets.computeIfAbsent(sourceKey(v.getProposalId()), k -> new ArrayList<>()).add(v);
+        }
         List<String> staleIds = new ArrayList<>();
-        for (int i = MAX_SNAPSHOT_VERSIONS; i < all.size(); i++) {
-            staleIds.add(all.get(i).getId());
+        for (Map.Entry<String, List<DictArchiveVersion>> e : buckets.entrySet()) {
+            int limit = limitOf(e.getKey());
+            List<DictArchiveVersion> bucket = e.getValue();
+            for (int i = limit; i < bucket.size(); i++) {
+                staleIds.add(bucket.get(i).getId());
+            }
+        }
+        if (staleIds.isEmpty()) {
+            return;
         }
         int deleted = termMapper.delete(new QueryWrapper<DictArchiveTerm>()
                 .in("version_id", staleIds));
-        log.info("[词典归档] org='{}' type={} 超出 {} 份限额，已清理 {} 条最老快照（元信息保留）",
-                org, type, MAX_SNAPSHOT_VERSIONS, deleted);
+        log.info("[词典归档] org='{}' type={} 超出分组限额（正式 {} / 编辑 {} / 草稿 {}），"
+                        + "已清理 {} 条最老快照（元信息保留）",
+                org, type, MAX_SNAPSHOT_VERSIONS, MAX_EDIT_SNAPSHOT_VERSIONS,
+                MAX_EDIT_SNAPSHOT_VERSIONS, deleted);
+    }
+
+    /** 快照来源分桶键：EDIT / DRAFT-MIGRATE 各自成桶，其余（含旧提案 id、回滚前）都算正式 */
+    private static String sourceKey(String proposalId) {
+        if (proposalId == null) {
+            return "FORMAL";
+        }
+        String p = proposalId.trim();
+        if ("EDIT".equals(p) || "DRAFT-MIGRATE".equals(p)) {
+            return p;
+        }
+        return "FORMAL";
+    }
+
+    private static int limitOf(String key) {
+        return switch (key) {
+            case "EDIT", "DRAFT-MIGRATE" -> MAX_EDIT_SNAPSHOT_VERSIONS;
+            default -> MAX_SNAPSHOT_VERSIONS;
+        };
     }
 
     private String norm(String orgId) {

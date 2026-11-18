@@ -1,17 +1,13 @@
 <template>
-  <!-- 词典管理页：按术语类型（疾病 / 证候 / 症状 / 中药 / 方剂）查看与维护。
-       页签：小组基线（只读）/ 提案审核 / 归档版本。
-       批量导入与「我的词典」均已剥离为独立页——普通成员走导入页生成提案，
-       管理员在那里还能选择直接生效；「我的词典」入口在页头引导条行末。 -->
+  <!-- 词典管理页：按术语类型（疾病 / 证候 / 症状 / 中药 / 方剂 / 舌象 / 脉象 / 病因）查看与维护。
+       页签：词典查询（组内 / 系统默认两档，组员只读）/ 归档版本（组长可回滚）。
+       2026-11-18 精简方案：提案域整体下线 —— 组员只读，组长与管理员在本页
+       单条增删改（或走「词典维护」页批量导入），每次写入都会留一份归档快照。 -->
   <div class="dict-page">
-    <!-- 页头：一句话交代三个页签各自管什么，避免新用户对着名词猜。
-         页签划分依据是「谁能改」：词典查询=只读浏览（可切三层）；
-         提案审核=把改动交给组长；归档版本=历史与回滚。
-         「我的词典」已摘出为独立页，入口是行末那颗按键（统一入口，
-         不在每个术语类型下各放一个）。 -->
+    <!-- 页头：一句话交代两个页签各自管什么，避免新用户对着名词猜。
+         页签划分依据是「谁能改」：词典查询=浏览 + 单条维护；归档版本=历史与回滚。 -->
     <div class="dict-guide">
-      <span class="dg-item"><b>词典查询</b>只读浏览：系统默认 / 组内 / 本地三层可切</span>
-      <span class="dg-item"><b>提案审核</b>组长在此确认改动并合并</span>
+      <span class="dg-item"><b>词典查询</b>组内 / 系统默认两档，组长可直接改</span>
       <span class="dg-item"><b>归档版本</b>历史快照，可回滚</span>
       <!-- 词典范围与「我的词典」是全站唯一入口，就在这一行末尾：点开可对 9 类术语词典各选一层。
            按钮文字带当前层名，所以它同时是状态显示，页面上不再另摆一排 radio。 -->
@@ -27,9 +23,15 @@
           </el-radio-button>
         </el-radio-group>
       </div>
-      <el-button class="dg-action" size="small" plain
-        @click="$router.push({ path: '/dictionary/mine', query: { type: typeKey } })">
-        我的词典
+      <!-- 词典维护：批量导入 + 历史版本 + 草稿迁移都在那一页；组员没有写权限，
+           所以这颗按钮对组员根本不显示（不给"点了才发现没权限"的入口）。 -->
+      <el-button v-if="canWrite" class="dg-action" size="small" plain
+        @click="$router.push({ path: '/dictionary/manage', query: { type: typeKey } })">
+        词典维护
+      </el-button>
+      <el-button v-if="canWrite" class="dg-action" size="small" type="primary" plain
+        @click="openCreate">
+        新增词条
       </el-button>
       <el-button class="dg-action" size="small" plain @click="openLayerDialog">
         词典范围：{{ scopeLabel }}
@@ -53,7 +55,12 @@
           @keyup.enter="loadTerms()"
         />
         <el-button type="primary" :loading="loadingTerms" @click="loadTerms()">查 询</el-button>
-        <span class="tip">共 {{ total }} 条</span>
+        <span class="tip">
+          共 {{ total }} 条<template v-if="versionLabel"> · 版本 {{ versionLabel }}</template>
+        </span>
+        <!-- 导出只在"本组"档给：导系统默认层等于把全站的初始词典带走，没必要开放 -->
+        <el-button v-if="canWrite && viewScope === 'org'" size="small" plain
+          :loading="exporting" @click="doExport">导出本组</el-button>
       </div>
       <!-- 高度随分页大小联动（表头 40 + 每行 40 × 当前页大小 + 余量 8）：
            固定高度的目的是「选了多少条/页就能看到多少行」——当前页整页铺开，不再有隐藏行。
@@ -82,6 +89,14 @@
             >{{ a }}</el-tag>
             <!-- 空值与「别名」列统一写 —（原「无」），空列语义只有一种 -->
             <span v-if="!row.aliases?.length" class="tip">—</span>
+          </template>
+        </el-table-column>
+        <!-- 单条维护：只有组长/管理员看得到。改一个词不再重建整层索引，
+             也不再把改动变成一条待审核提案（提案域已下线）。 -->
+        <el-table-column v-if="canWrite && viewScope === 'org'" label="操作" width="120" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
+            <el-button link type="danger" size="small" @click="removeTerm(row)">删除</el-button>
           </template>
         </el-table-column>
         <template #empty>
@@ -117,27 +132,16 @@
          「基于归档版本生成提案 → 组长审核」，历史列表改为「归档版本」。 -->
     </el-tab-pane>
 
-    <!-- 提案列表 + 差异预览 + 审核 -->
-
-    <el-tab-pane label="提案审核" name="proposals">
-      <DictionaryProposalReview
-        ref="proposalRef"
-        :type-key="typeKey"
-        :is-owner="isOwner"
-        :archive-full="archiveFull"
-        :type-label="typeLabel"
-        @audited="loadArchives"
-      />
-    </el-tab-pane>
-
     <el-tab-pane label="归档版本" name="archives">
     <PanelCard title="归档版本" class="arch-card">
       <div class="rv-row">
         <el-button size="small" :loading="archivesLoading" @click="loadArchives">刷新归档</el-button>
         <span class="tip">
-          每次基线合并后自动留一份快照；每个类型最多保留最近 {{ MAX_SNAPSHOTS }} 份快照，版本元信息永久保留。
+          每次写入（导入 / 单条编辑 / 草稿迁移）都会留一份快照。正式快照保留最近 {{ MAX_SNAPSHOTS }} 份，
+          单条编辑与草稿迁移各保留 10 份且分开计数（不会互相挤掉）；版本元信息永久保留。
           <template v-if="archives.length">
-            当前可用快照 <b>{{ snapshotCount }}</b> / {{ MAX_SNAPSHOTS }} 份<template v-if="archiveFull">，已达上限</template>。
+            当前可用快照 <b>{{ snapshotCount }}</b> 份（正式类对比 {{ MAX_SNAPSHOTS }} 份上限<template
+              v-if="archiveFull">，已达上限</template>）。
           </template>
         </span>
       </div>
@@ -155,16 +159,16 @@
         <el-table-column prop="comment" label="备注" min-width="140" show-overflow-tooltip />
         <el-table-column label="快照" width="100">
           <template #default="{ row }">
-            <el-tooltip v-if="willBePurged(row)" content="快照已达 5 份上限，下一次基线合并会清理这一份（版本元信息保留）">
+            <el-tooltip v-if="willBePurged(row)" content="正式快照已达 5 份上限，下一次正式写入会清理这一份（版本元信息保留）">
               <el-tag size="small" type="warning" effect="plain">将被清理</el-tag>
             </el-tooltip>
             <el-tag v-else-if="row.snapshotPresent" size="small" type="success" effect="plain">可用</el-tag>
-            <el-tooltip v-else content="快照已被 5 份限额清理，仅保留版本元信息，无法用于回滚">
+            <el-tooltip v-else content="快照已被分组限额清理，仅保留版本元信息，无法用于回滚">
               <el-tag size="small" type="info" effect="plain">已清理</el-tag>
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column v-if="isOwner" label="操作" width="110" fixed="right">
+        <el-table-column v-if="canWrite" label="操作" width="110" fixed="right">
           <template #default="{ row }">
             <el-button link type="warning" size="small" :disabled="!row.snapshotPresent"
               @click="doRollback(row)">回滚</el-button>
@@ -190,12 +194,11 @@
         归一与输入联想实际使用的是 <b>系统默认词典 ∪ 组内词典</b>，同一个标准词两边都有时
         <b>以组内那条为准</b>。这里选的只是「页面上看哪一层」，<b>不会改变归一结果</b>。
       </div>
+      <!-- 二、各类逐个调控。每一行的档位是独立的：把「症状」切到组内，不影响「中药」 -->
       <div class="ld-note">
-        <b>本地词典不参与归一</b>：它只存在这台电脑上，是给「我的词典」编辑、
-        提交提案用的工作副本；提交提案并经组长审核后，才会进入组内词典。
+        <b>只剩两档</b>：本地草稿已下线（可选"迁移进归档"保留历史）。
+        组员一律只读，组长与管理员才能在「组内词典」里增删改。
       </div>
-
-      <!-- 二、9 类逐个调控。每一行的三档是独立的：把「症状」切到组内，不影响「中药」 -->
       <el-table :data="layerRows" border size="small" class="ld-table">
         <el-table-column label="术语词典" min-width="110">
           <template #default="{ row }">
@@ -233,27 +236,52 @@
         条数读不到时显示「—」（可能未登录或服务不可用），上面的说明不受影响。
       </div>
     </el-dialog>
+
+    <!-- 单条词条编辑：新增与修改共用一个弹窗（editing.oldTerm 为空 = 新增）。
+         改一个别名只影响一条文档，后端不会重建整层索引。 -->
+    <el-dialog
+      v-model="termDialog"
+      :title="editing.oldTerm ? '编辑词条' : '新增词条'"
+      width="min(560px, 94vw)"
+    >
+      <el-form label-width="76px" @submit.prevent>
+        <el-form-item label="标准词" required>
+          <el-input v-model="editing.standardTerm" maxlength="40" show-word-limit
+            placeholder="如：消渴" />
+        </el-form-item>
+        <el-form-item label="别名">
+          <el-input v-model="editing.aliasText" type="textarea" :rows="2" autosize
+            placeholder="多个别名用逗号或换行分隔，如：消渴病，三消" />
+        </el-form-item>
+        <div class="tip">
+          写入层：{{ viewScope === 'org' ? '组内词典' : '系统默认词典' }}
+          <template v-if="editing.oldTerm && editing.oldTerm !== editing.standardTerm.trim()">
+            · 改名会先删掉索引里的旧词条再写新词条
+          </template>
+        </div>
+      </el-form>
+      <template #footer>
+        <el-button @click="termDialog = false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="submitTerm">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-// 词典管理页：类型切换会同时刷新「术语查询」「提案审核」与「归档版本」三块数据。
+// 词典管理页：类型切换会同时刷新「词典查询」与「归档版本」两块数据。
 import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import EmptyState from '@/components/EmptyState.vue'
 import PanelCard from '@/components/PanelCard.vue'
-import DictionaryProposalReview from '@/components/DictionaryProposalReview.vue'
 import {
-  getTerms, listArchives, rollbackArchive
+  getTerms, listArchives, rollbackArchive, createTerm, updateTerm, deleteTerm, exportTerms
 } from '@/api/dictionary'
 import { confirmBox } from '@/utils/confirm'
 import { useUserStore } from '@/stores/user'
 import { PAGE_SIZES_WIDE } from '@/utils/constants'
 
 const userStore = useUserStore()
-
-// 提案审核子组件：提交提案/类型切换后需要它刷新列表
-const proposalRef = ref(null)
 
 
 /**
@@ -281,20 +309,18 @@ const TYPE_LABELS = {
 
 /** 术语类型选项（页头 radio-group 的数据源） */
 
-// 术语词典写入入口（导入）：管理员 / 所有者 / 被授权成员三档；
-// 只读浏览对所有登录用户开放。后端按同一三档校验（批次 6 落地授权位），前端只负责不展示无效入口。
+// 术语词典写入：管理员 / 组织所有者两档；组员只读。
+// 后端按同一口径校验（管理员任意组织、owner 限本组织），前端只负责不展示无效入口。
 const TYPE_OPTIONS = Object.keys(TYPE_LABELS).map((v) => ({ value: v, label: TYPE_LABELS[v] }))
-const canWrite = computed(() => userStore.canWriteDictionaryEntry)
+const canWrite = computed(() => userStore.canManageDictionary)
 
-// ===== 词典范围（三档：本地 / 组内 / 系统默认）=====
-// 三档对应三个**不同的数据源**，不是同一个数据源的三种视图：
-//   本地词典   = localStorage（「我的词典」页那份），纯前端，不参与解析与归一
-//   组内词典   = 组织层（org_id = 本组），只含本组自己维护的词条，不含系统默认
-//   系统默认词典 = 基础层（org_id = ''），随系统发布的初始词典，全组织共享只读
-// 三者不是互斥的替换关系：解析与归一看的是「系统默认 ∪ 组内」的并集（同标准词以组内为准）。
-// 默认停「系统默认词典」——它是所有用户开箱即用的那一层。
+// ===== 词典范围（两档：组内 / 系统默认）=====
+// 两档对应两个数据源（不是同一份数据的两种视图）：
+//   组内词典   = 组织层（org_id = 本组），组长可增删改，默认停在这里
+//   系统默认词典 = 基础层（org_id = ''），随系统发布，全组织共享，仅管理员可改
+// 归一实际吃的是「系统默认 ∪ 组内」（同标准词以组内为准），弹窗里说明了这一点。
+// 2026-11-18 精简：本地词典档随 localStorage 草稿一起下线，只剩两档。
 const SCOPE_OPTIONS = [
-  { value: 'local', label: '本地词典' },
   { value: 'org', label: '组内词典' },
   { value: 'base', label: '系统默认词典' }
 ]
@@ -307,10 +333,10 @@ const SCOPE_OPTIONS = [
  * 每切一次类型就得重选一次。</p>
  */
 const scopeByType = reactive(
-  Object.fromEntries(Object.keys(TYPE_LABELS).map((k) => [k, 'base']))
+  Object.fromEntries(Object.keys(TYPE_LABELS).map((k) => [k, 'org']))
 )
-/** 当前类型的查看层（按钮文字、查询请求、本地档判定都用它） */
-const viewScope = computed(() => scopeByType[typeKey.value] || 'base')
+/** 当前类型的查看层（按钮文字、查询请求、写入口径都用它） */
+const viewScope = computed(() => scopeByType[typeKey.value] || 'org')
 
 /** 当前查看层的名字（页头那颗按钮的文字用） */
 const scopeLabel = computed(
@@ -343,6 +369,110 @@ const size = ref(20)
 // 不再按每页条数硬算 max-height（M23 那套随分页涨高的写法已被取代）。
 const total = ref(0)
 
+// ===== 单条维护 + 版本对账（2026-11-18 精简方案新增）=====
+/** 当前层的内容版本；写接口必须带它，过期后端回 4091 */
+const termVersion = ref('')
+/** 页头显示的版本（只留末 8 位，整串哈希放提示里没意义还占宽） */
+const versionLabel = computed(() => (termVersion.value ? String(termVersion.value).slice(-8) : ''))
+const exporting = ref(false)
+const termDialog = ref(false)
+const saving = ref(false)
+/** 编辑态：oldTerm 为空 = 新增；改名时 standardTerm 与 oldTerm 不同即触发 rename */
+const editing = reactive({ oldTerm: '', standardTerm: '', aliasText: '' })
+
+/** 别名输入允许中英文逗号、分号、顿号与换行混用 —— 用户粘 Excel 单元格时格式很杂 */
+const splitAliases = (text) => String(text || '')
+  .split(/[,，;；、\n\r\t]+/)
+  .map((s) => s.trim())
+  .filter(Boolean)
+
+const openCreate = () => {
+  editing.oldTerm = ''
+  editing.standardTerm = ''
+  editing.aliasText = ''
+  termDialog.value = true
+}
+
+const openEdit = (row) => {
+  editing.oldTerm = row.standardTerm
+  editing.standardTerm = row.standardTerm
+  editing.aliasText = (row.aliases || []).join('，')
+  termDialog.value = true
+}
+
+const submitTerm = async () => {
+  const std = editing.standardTerm.trim()
+  if (!std) {
+    ElMessage.warning('标准词不能为空')
+    return
+  }
+  saving.value = true
+  try {
+    const payload = {
+      type: typeKey.value,
+      layer: viewScope.value === 'base' ? 'base' : 'org',
+      standardTerm: std,
+      aliases: splitAliases(editing.aliasText),
+      expectedVersion: termVersion.value
+    }
+    const res = editing.oldTerm
+      ? await updateTerm(editing.oldTerm, payload)
+      : await createTerm(payload)
+    // 1. 写成功就用返回的新版本覆盖本地，省掉一次列表请求才能拿到版本
+    termVersion.value = res.data?.version || termVersion.value
+    termDialog.value = false
+    ElMessage.success(`${editing.oldTerm ? '已保存' : '已新增'}「${std}」`)
+    loadTerms(false)
+  } catch {
+    // 拦截器已提示（含 4091 冲突文案、4092/4093 冲突原因）
+  } finally {
+    saving.value = false
+  }
+}
+
+const removeTerm = async (row) => {
+  if (!(await confirmBox(
+    `删除「${row.standardTerm}」及其 ${(row.aliases || []).length} 个别名？删除后归一不再命中该词，可通过归档版本回滚。`,
+    '删除词条', { type: 'warning' }
+  ))) {
+    return
+  }
+  try {
+    const res = await deleteTerm(row.standardTerm, {
+      type: typeKey.value,
+      layer: viewScope.value === 'base' ? 'base' : 'org',
+      expectedVersion: termVersion.value
+    })
+    termVersion.value = res.data?.version || termVersion.value
+    ElMessage.success('已删除')
+    loadTerms(false)
+  } catch {
+    // 同上
+  }
+}
+
+/** 导出本组整份词表为 JSON（组长/管理员才有这个按钮） */
+const doExport = async () => {
+  exporting.value = true
+  try {
+    const res = await exportTerms({ type: typeKey.value, layer: 'org' })
+    const blob = new Blob([JSON.stringify(res.data || [], null, 2)], {
+      type: 'application/json;charset=utf-8'
+    })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${typeLabel(typeKey.value)}词典-${new Date().toISOString().slice(0, 10)}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+    ElMessage.success(`已导出 ${(res.data || []).length} 条`)
+  } catch {
+    // 拦截器已提示
+  } finally {
+    exporting.value = false
+  }
+}
+
 // 查询当前类型下的术语（关键字命中标准词或别名）
 // resetPage：切类型 / 搜索 / 导入后 / 回滚后都应回到第 1 页（数据集合已变），
 // 只有「翻页」「改每页条数」这两个纯翻页动作才传 false。
@@ -351,22 +481,6 @@ const loadTerms = async (resetPage = true) => {
   if (resetPage) page.value = 1
   loadingTerms.value = true
   termsFailed.value = false
-  // 2a. 本地词典档：数据就在浏览器里（localTerms），不发请求、不分页到后端 ——
-  //     自己按当前页切一刀即可，否则会去问后端「本地词典」，拿到的是空集。
-  if (viewScope.value === 'local') {
-    const kw = keyword.value.trim()
-    const hit = kw
-      ? localTerms.value.filter(
-        (t) => String(t.standardTerm || '').includes(kw)
-          || (t.aliases || []).some((a) => String(a).includes(kw))
-      )
-      : localTerms.value
-    total.value = hit.length
-    const from = (page.value - 1) * size.value
-    terms.value = hit.slice(from, from + size.value)
-    loadingTerms.value = false
-    return
-  }
   try {
     // 2b. 按当前词典类型 + 关键字 + 词典范围查询（标准词与别名都参与匹配）
     //    page 与 size 永远成对传：后端 page>0 时按 size 切片，漏传 size 会让
@@ -382,6 +496,9 @@ const loadTerms = async (resetPage = true) => {
     // 3. 回填当前页结果与命中总数
     terms.value = res.data.terms || []
     total.value = res.data.total ?? terms.value.length
+    // 4. 版本对账：后端每次读都会带回该层当前版本；写入成功后本地立刻更新它，
+    //    于是"改完马上再点一次编辑"不会撞 4091。
+    termVersion.value = res.data.version || termVersion.value
   } catch {
     // 原来只有 try/finally：接口挂了列表还停在上一次的结果，用户会把旧数据当最新
     // 失败置失败态并清空列表，避免旧结果被当成最新
@@ -405,53 +522,32 @@ const emptyText = computed(() => {
   if (keyword.value) {
     return `没有匹配「${keyword.value}」的术语：换个更短的关键词，或确认该层词典已导入过词条`
   }
-  if (viewScope.value === 'local') {
-    return '本地词典为空：点页头的「我的词典」，用「拉取组内词典」或「批量导入文件」把词条加到本地'
-  }
   if (viewScope.value === 'org') {
-    return '组内词典为空：本组还没有自己的词条。可在「我的词典」批量导入文件或手动新增，再提交提案由组长审核'
+    return canWrite.value
+      ? '组内词典为空：点页头的「新增词条」逐条添加，或到「词典维护」页批量导入文件'
+      : '组内词典为空：本组还没有自己的词条。需要补词请反馈给组长或管理员'
   }
   return '系统默认词典暂无该类型术语：确认系统已导入过词条'
 })
 
 // 切换词典类型：先清掉上一次的查询状态，再拉新类型的数据
 watch(typeKey, () => {
-  // 切术语类型：本地词典按类型分开存，切回来要恢复；提案/归档同理
-  restoreLocal()
+  // 切术语类型：归档列表跟着换（本组词典按类型分开存，两档查询各自走接口）
   loadArchives()
   keyword.value = ''
   loadTerms()
 })
 
-// 切换词典范围：只影响本页签的查询结果，不动本地副本、也不动提案与归档。
-// 清掉关键词再查 —— 关键词往往是针对上一层挑的，留着会让人误以为新范围是空的。
+// 切换词典范围：清掉关键词再查 —— 关键词往往是针对上一层挑的，留着会让人误以为新范围是空的
 watch(viewScope, () => {
   keyword.value = ''
   loadTerms()
 })
 
-// 切回「词典查询」页签时，本地档再取一次：本地词典的写入方已挪到独立的
-// 「我的词典」页（同页内不会再改），这里只是切页签回来时的兜底刷新 ——
-// 只在本地档做，系统默认 / 组内两档没这个必要，也免得每次切页签都多打一次接口。
-watch(tab, (v) => {
-  if (v === 'baseline' && viewScope.value === 'local') loadTerms()
-})
 
+// ================================================================ 归档版本
 
-// ================================================================ 批次17：个人词典 / 提案 / 归档
-
-const isOwner = computed(() => userStore.orgRole === 'owner')
-
-// ---- 本地词典只读镜像（供「词典查询」页签的本地档展示）----
-// 写入方（增删 / 拉取 / 提交提案）已全部挪到独立的「我的词典」页
-// （/dictionary/mine）；本页只按类型把 localStorage 读出来给查询表格用 ——
-// 在那边改完回到本页会重新挂载，onMounted 自然取到最新，不会看到旧内容。
-const LOCAL_KEY = (org, type) => `dict.local.${org || 'base'}.${type}`
-
-const localTerms = ref([])
-
-const localKey = computed(() => LOCAL_KEY(userStore.orgId, typeKey.value))
-// ---- 词典范围弹窗：对 9 类术语词典逐个选层 ----
+// ---- 词典范围弹窗：对 8 类术语词典逐个选层 ----
 const layerDialog = ref(false)
 /** 各类词典「归一实际用」的条数（系统默认 ∪ 组内）；取不到时该行显 — */
 const effectiveCounts = reactive(
@@ -490,22 +586,6 @@ const goType = (t) => {
   layerDialog.value = false
 }
 
-/** 从本地存储读取当前类型的词典（切类型 / 进页面时用），没有就空着 */
-function restoreLocal() {
-  const raw = localStorage.getItem(localKey.value)
-  if (!raw) {
-    localTerms.value = []
-    return
-  }
-  try {
-    const obj = JSON.parse(raw) || {}
-    localTerms.value = Array.isArray(obj.terms) ? obj.terms : []
-  } catch (e) {
-    localTerms.value = []
-  }
-}
-
-
 // ---- 归档版本 ----
 const archives = ref([])
 const archivesLoading = ref(false)
@@ -531,17 +611,24 @@ const loadArchives = async () => {
   }
 }
 
-/** 回滚：生成新提案，仍需审核后才会真正合并 */
+/** 回滚：直接把该快照覆盖回当前层（回滚前的状态会先自动归档一份） */
 const doRollback = async (row) => {
   if (!(await confirmBox(
-    `基于归档 v${row.versionNo} 生成一份回滚提案？回滚同样需要审核通过后才会生效，且会生成新的归档版本。`,
+    `把「${typeLabel(typeKey.value)}」词典直接回滚到归档 v${row.versionNo}？`
+    + '当前内容会先自动归档一份，之后仍可回滚回来。',
     '版本回滚', { type: 'warning' }))) {
     return
   }
   try {
-    const res = await rollbackArchive(row.versionNo, typeKey.value)
-    ElMessage.success(res.msg || '已生成回滚提案，请审核')
-    proposalRef.value?.focusPending()
+    const res = await rollbackArchive(row.versionNo, {
+      type: typeKey.value,
+      layer: viewScope.value === 'base' ? 'base' : 'org'
+    })
+    termVersion.value = res.data?.version || termVersion.value
+    ElMessage.success(res.msg || `已回滚到 v${row.versionNo}`)
+    keyword.value = ''
+    loadTerms()
+    loadArchives()
   } catch {
     // 拦截器已提示（含「快照已被清理，无法回滚」）
   }
@@ -550,7 +637,6 @@ const doRollback = async (row) => {
 const fmtTime = (t) => (t ? String(t).replace('T', ' ').slice(0, 16) : '—')
 
 onMounted(() => {
-  restoreLocal()
   loadArchives()
   loadTerms()
 })

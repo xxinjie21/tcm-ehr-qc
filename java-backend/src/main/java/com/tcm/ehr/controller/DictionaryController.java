@@ -1,6 +1,5 @@
 package com.tcm.ehr.controller;
 
-import com.tcm.ehr.common.annotation.RequireOrgRole;
 import com.tcm.ehr.common.annotation.RequireRole;
 import com.tcm.ehr.common.config.EntityTypes;
 import com.tcm.ehr.common.domain.Result;
@@ -8,20 +7,15 @@ import com.tcm.ehr.common.exception.ForbiddenException;
 import com.tcm.ehr.common.utils.OperationLogger;
 import com.tcm.ehr.common.utils.PageSizeGuard;
 import com.tcm.ehr.common.utils.RequestUtils;
-import com.tcm.ehr.domain.dto.DictProposalDTOs;
 import com.tcm.ehr.domain.po.DictArchiveVersion;
-import com.tcm.ehr.domain.po.DictProposal;
 import com.tcm.ehr.domain.po.TermEntry;
-import com.tcm.ehr.domain.vo.DictProposalDiffVO;
-import com.tcm.ehr.domain.vo.DictProposalVO;
 import com.tcm.ehr.domain.vo.ImportResultVO;
 import com.tcm.ehr.service.IDictArchiveService;
-import com.tcm.ehr.service.IDictProposalService;
 import com.tcm.ehr.service.IDictionaryService;
 import com.tcm.ehr.service.IDictionaryTermStore;
-import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -34,21 +28,18 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * 术语词典：基线查询、管理员直写导入、提案与归档版本（批次 17）。
+ * 术语词典：查询、单条维护、批量导入、归档与回滚。
  *
+ * <p>写词典只有两条路：① 组长/管理员在「词典维护」页单条增删改；② 批量导入同一门槛。
+ * 提案/合并/审核那套已整体删除（2026-11-18 精简方案），组员只读。</p>
  *
- * 写基线只有两条路：① 管理员直写 /import（特权通道，不生成提案）；
- *
- * ② 成员提交提案 → 组长审核通过后合并。普通成员没有第三条路。
- *
- *
- * 历史版本不再由「每次导入留一份备份」提供（dictionary_backups 已废弃），
- *
- * 改由归档版本体系：每次基线合并后留一份快照，每组每 type 最多 5 份。
+ * <p>历史版本由归档体系提供：每次写入后留一份快照，正式快照 5 份、
+ * 单条编辑与草稿迁移各 10 份（按来源分组限额，见 DictArchiveServiceImpl.pruneSnapshots）。</p>
  */
 @RestController
 @RequestMapping("/api/dictionary")
@@ -56,23 +47,16 @@ import java.util.Map;
 public class DictionaryController {
 
     private final IDictionaryService dictionaryService;
-    private final IDictProposalService proposalService;
     private final IDictArchiveService archiveService;
     private final com.tcm.ehr.service.IDictionaryLintService lintService;
     private final OperationLogger operationLogger;
-    /** 词典写门槛要查 DB 里的成员授权位（注解只能看 JWT 里的 role），故不用注解 */
-    // 组织级授权位已移除：词典写权限 = 管理员 或 组织所有者
 
     /**
      * 校验术语类型，非法返回 null（调用方据此回 4001）。
      *
      * null 与空白视为「不按类型过滤」并放行 —— 这只对 type 声明为
-     * {@code required = false} 的端点（/proposals、/reindex）生效。
-     * 其余端点的 type 是必填，缺失会先被 Spring 拦成 400「缺少必填参数：type」，
-     * 根本走不到这里。
-     *
-     * ⚠️ 先挡 null/空白再 contains，是语义需要而非防 NPE：EntityTypes.dictKeys() 返回可含 null 查询的 LinkedHashSet，
-     * 若直接 contains 就会把「省略参数」判成「传错参数」。
+     * {@code required = false} 的端点（/reindex）生效。
+     * 其余端点的 type 是必填，缺失会先被 Spring 拦成 400「缺少必填参数：type」。
      */
     private static ResponseEntity<Result<String>> badType(String type) {
         if (type == null || type.isBlank()) {
@@ -84,85 +68,6 @@ public class DictionaryController {
         return null;
     }
 
-    /**
-     * 词典写门槛：管理员 / 组织所有者 / 被授权成员（批次 6 工作项 4）。
-     *
-     * 与 QcController.requireRuleWrite 同构：不做成注解，因为它要查 DB 里的
-     * organization_members.can_write_dictionary，注解只能看 JWT 里的 role。
-     *
-     * ⚠️ 基础层（org_id=''）不在此列 —— 它影响所有组织，只允许管理员直写，见 /import。
-     */
-    private void requireDictWrite() {
-        if (RequestUtils.isAdmin() || RequestUtils.isOrgOwner()) {
-            return;
-        }
-        throw new ForbiddenException("无权修改本组织的词典（需管理员或组织所有者）");
-    }
-
-    // ================================================================ 查询
-
-    /**
-     * 词典分页查询（供词典页翻页 / 输入联想 / 质控规则下拉）。
-     *
-     *
-     * 【权限：登录即可】按标准词与别名模糊匹配。type 必填（缺失会被 Spring 拦成
-     * 400「缺少必填参数：type」）；不传 page 返回全部命中，传 page 则分页。
-     *
-     * @param scope 词典作用域（前端滑动按钮）：effective 默认=基础层∪本组织；
-     *              base=仅系统默认词典；org=仅本组自有词条。
-     *              输入联想 / 质控下拉不要传 base/org —— 那会给出归一里不生效的词
-     */
-    @GetMapping("/terms")
-    public ResponseEntity<Result<Map<String, Object>>> terms(
-            @RequestParam("type") String type,
-            @RequestParam(value = "keyword", required = false) String keyword,
-            @RequestParam(value = "page", defaultValue = "0") int page,
-            @RequestParam(value = "size", defaultValue = "50") int size,
-            @RequestParam(value = "scope", defaultValue = IDictionaryTermStore.SCOPE_EFFECTIVE)
-            String scope) throws IOException {
-        ResponseEntity<Result<String>> bad = badType(type);
-        if (bad != null) {
-            return ResponseEntity.badRequest().body(Result.error(4001, "术语类型非法"));
-        }
-        if (!isKnownScope(scope)) {
-            return ResponseEntity.badRequest().body(Result.error(4001, "词典作用域非法"));
-        }
-        return ResponseEntity.ok(Result.ok(
-                dictionaryService.searchTerms(type, keyword, page, PageSizeGuard.clamp(size), scope)));
-    }
-
-    /**
-     * 导出「小组基线」全量词条，供前端存成本地个人词典。
-     *
-     *
-     * 【权限：登录即可】前端拿到后可在本地编辑；改动要生效必须走提案流程
-     *
-     * （本地词典不会自动同步回小组基线）。
-     *
-     * @param scope org（默认）= 本组自有词条，这是提案基线（审核走整快照替换组织层）；
-     *              effective = 基础层 ∪ 本组织，即生效词典。
-     *              两者不是同一个东西，别混用 —— 详见 {@link IDictProposalService#exportBaseline}
-     */
-    @GetMapping("/baseline/export")
-    public ResponseEntity<Result<List<Map<String, Object>>>> exportBaseline(
-            @RequestParam("type") String type,
-            @RequestParam(value = "scope", defaultValue = IDictionaryTermStore.SCOPE_ORG) String scope) {
-        ResponseEntity<Result<String>> bad = badType(type);
-        if (bad != null) {
-            return ResponseEntity.badRequest().body(Result.error(4001, "术语类型非法"));
-        }
-        if (!isKnownScope(scope)) {
-            return ResponseEntity.badRequest().body(Result.error(4001, "词典作用域非法"));
-        }
-        List<Map<String, Object>> out = new ArrayList<>();
-        for (TermEntry e : proposalService.exportBaseline(RequestUtils.currentOrgId(), type, scope)) {
-            out.add(Map.of(
-                    "standardTerm", e.getStandardTerm() == null ? "" : e.getStandardTerm(),
-                    "aliases", e.getAliases() == null ? List.of() : e.getAliases()));
-        }
-        return ResponseEntity.ok(Result.ok(out));
-    }
-
     /** scope 只认 effective / base / org 三个值；未知值按 4001 挡掉，别静默降级成别的口径 */
     private static boolean isKnownScope(String scope) {
         String s = scope == null ? "" : scope.trim();
@@ -171,29 +76,256 @@ public class DictionaryController {
                 || IDictionaryTermStore.SCOPE_ORG.equals(s);
     }
 
-    // ================================================================ 管理员直写
+    /**
+     * 词典写门槛 + 目标层解析，一次解决三件事：
+     *
+     * <ol>
+     *   <li>基础层（{@code layer=base}）只允许管理员 —— 它影响全部组织；</li>
+     *   <li>组织层默认写「本组织」，管理员可显式指定别的 orgId；</li>
+     *   <li>组长的范围永远只有本组织，传别人的 orgId 直接 403，不留越权面。</li>
+     * </ol>
+     *
+     * @return 实际要写的组织号（{@code ""} = 基础层）
+     */
+    private String requireDictWrite(String layer, String orgIdParam) {
+        boolean base = "base".equalsIgnoreCase(layer);
+        String org = base ? "" : (orgIdParam == null || orgIdParam.isBlank()
+                ? RequestUtils.currentOrgId() : orgIdParam.trim());
+        if (RequestUtils.isAdmin()) {
+            return org;
+        }
+        if (base) {
+            throw new ForbiddenException("系统默认词典仅管理员可维护");
+        }
+        if (!org.equals(RequestUtils.currentOrgId())) {
+            throw new ForbiddenException("只能维护本组织的词典");
+        }
+        if (!RequestUtils.isOrgOwner()) {
+            throw new ForbiddenException("无权修改本组织的词典（需管理员或组织所有者）");
+        }
+        return org;
+    }
 
     /**
-     * 上传词典文件 → 只解析返回词条，不落库（普通成员的批量导入入口）。
+     * 乐观锁校验。返回 null 表示通过，否则返回该直接回给前端的响应。
      *
+     * 版本号是**整层**的（不是词条级）：两个组长同时改不同的词也会有一个被拒，
+     * 这是刻意选择 —— 两层整快照替换交错会静默丢改动。文案必须是"刷新后重试"。
+     */
+    private String versionGuard(String type, String org, String expected) {
+        if (expected == null || expected.isBlank()) {
+            return "缺少 expectedVersion（先取最新版本再提交）";
+        }
+        String current = dictionaryService.currentVersion(org, type);
+        if (current != null && !expected.trim().equals(current)) {
+            return "词典已被他人修改，请刷新后重试";
+        }
+        return null;
+    }
+
+    // ================================================================ 查询
+
+    /**
+     * 词典分页查询（供词典页浏览与维护页列表）。
      *
-     * 【权限：登录即可】普通成员按约定不能直接改小组基线（必须走提案审核）。
+     * <p>【权限：登录即可】按标准词与别名模糊匹配。type 必填；不传 page 返回全部命中。</p>
      *
-     * 但这个接口不碰基线 —— 它只把文件解析成词条列表返回，前端把它们存进
-     * 本机个人词典（localStorage，与小组基线解耦）。成员若觉得这份词表值得
-     * 推广，再到「我的词典」提交为提案，由组长审核合并。既给了批量导入的便利，
-     * 又不绕过审核约定，也不写任何组织数据。
+     * @param scope 作用域：effective（默认，基础层∪本组织）/ base（仅系统默认）/ org（仅本组）
+     * @param orgId 仅管理员可指定别的组织；其余传了也按本组织处理（见 requireReadOrg）
+     */
+    @GetMapping("/terms")
+    public ResponseEntity<Result<Map<String, Object>>> terms(
+            @RequestParam("type") String type,
+            @RequestParam(value = "keyword", required = false) String keyword,
+            @RequestParam(value = "page", defaultValue = "0") int page,
+            @RequestParam(value = "size", defaultValue = "50") int size,
+            @RequestParam(value = "scope", defaultValue = IDictionaryTermStore.SCOPE_EFFECTIVE)
+            String scope,
+            @RequestParam(value = "orgId", required = false) String orgId) throws IOException {
+        ResponseEntity<Result<String>> bad = badType(type);
+        if (bad != null) {
+            return ResponseEntity.badRequest().body(Result.error(4001, "术语类型非法"));
+        }
+        if (!isKnownScope(scope)) {
+            return ResponseEntity.badRequest().body(Result.error(4001, "词典作用域非法"));
+        }
+        String org = requireReadOrg(orgId);
+        return ResponseEntity.ok(Result.ok(
+                dictionaryService.searchTerms(type, keyword, page, PageSizeGuard.clamp(size), scope, org)));
+    }
+
+    /** 读不需要写权限；但"看别的组织"仍是特权，只有管理员可以，其余一律按本组织 */
+    private static String requireReadOrg(String orgIdParam) {
+        if (orgIdParam == null || orgIdParam.isBlank() || RequestUtils.isAdmin()) {
+            return orgIdParam == null || orgIdParam.isBlank() ? RequestUtils.currentOrgId() : orgIdParam.trim();
+        }
+        return RequestUtils.currentOrgId();
+    }
+
+    /**
+     * 导出某一层整份词表（备份 / 交接）。
      *
+     * <p>⚠️ 权限从「登录即可」收紧为组长/管理员：它原来服务"存成本地个人词典"，
+     * 那个用途已随草稿下线；现在它等于把整层词表带走，组员不该有这个口子。</p>
+     */
+    @GetMapping("/terms/export")
+    public ResponseEntity<Result<List<Map<String, Object>>>> exportTerms(
+            @RequestParam("type") String type,
+            @RequestParam(value = "layer", defaultValue = "org") String layer,
+            @RequestParam(value = "scope", required = false) String scope,
+            @RequestParam(value = "orgId", required = false) String orgId) {
+        ResponseEntity<Result<String>> bad = badType(type);
+        if (bad != null) {
+            return ResponseEntity.badRequest().body(Result.error(4001, "术语类型非法"));
+        }
+        String org = requireDictWrite(layer, orgId);
+        // scope 缺省时按 layer 推导：base 导出基础层、org 导出本层（不含基础层）
+        String s = (scope == null || scope.isBlank())
+                ? ("base".equalsIgnoreCase(layer) ? IDictionaryTermStore.SCOPE_BASE : IDictionaryTermStore.SCOPE_ORG)
+                : scope;
+        if (!isKnownScope(s)) {
+            return ResponseEntity.badRequest().body(Result.error(4001, "词典作用域非法"));
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (TermEntry e : dictionaryService.exportTerms(type, org, s)) {
+            out.add(Map.of(
+                    "standardTerm", e.getStandardTerm() == null ? "" : e.getStandardTerm(),
+                    "aliases", e.getAliases() == null ? List.of() : e.getAliases()));
+        }
+        return ResponseEntity.ok(Result.ok(out));
+    }
+
+    // ================================================================ 单条维护
+
+    /**
+     * 新增一条词条。
      *
-     * Excel 需服务端 POI 解析（浏览器无 xlsx 能力），故放在这里而非纯前端。
+     * <p>body: {type, layer(org|base), orgId?, standardTerm, aliases[], expectedVersion}</p>
      *
+     * <p>写入后进行两件事：① ES 只写这一条（不重建整层）；② 落一份归档快照（来源 EDIT）。
+     * 少了后者，改过 N 次的词表在归档里只剩上次导入的状态，回滚会把中间修改一起丢掉。</p>
+     */
+    @PostMapping("/terms")
+    public ResponseEntity<Result<Map<String, Object>>> createTerm(
+            @RequestBody Map<String, Object> body) throws IOException {
+        String type = str(body, "type");
+        ResponseEntity<Result<String>> bad = badType(type);
+        if (bad != null) {
+            return ResponseEntity.badRequest().body(Result.error(4001, "术语类型非法"));
+        }
+        String org = requireDictWrite(str(body, "layer"), str(body, "orgId"));
+        TermEntry entry = toEntry(body);
+        if (entry.getStandardTerm() == null || entry.getStandardTerm().isBlank()) {
+            return ResponseEntity.badRequest().body(Result.error(4001, "标准词不能为空"));
+        }
+        String verMsg = versionGuard(type, org, str(body, "expectedVersion"));
+        if (verMsg != null) {
+            return ResponseEntity.status(409).body(Result.error(4091, verMsg));
+        }
+        ResponseEntity<Result<Map<String, Object>>> conflict =
+                conflictResponse(dictionaryService.findConflict(type, org, entry, null));
+        if (conflict != null) {
+            return conflict;
+        }
+        String version = dictionaryService.createTerm(type, org, entry);
+        return ResponseEntity.ok(Result.ok(afterWrite("新增词条", type, org, version,
+                "新增 " + entry.getStandardTerm())));
+    }
+
+    /** 修改：改别名或改标准词名（path 是库中现有的旧名，body 里是新名） */
+    @PutMapping("/terms/{standardTerm}")
+    public ResponseEntity<Result<Map<String, Object>>> updateTerm(
+            @PathVariable("standardTerm") String oldTerm,
+            @RequestBody Map<String, Object> body) throws IOException {
+        String type = str(body, "type");
+        ResponseEntity<Result<String>> bad = badType(type);
+        if (bad != null) {
+            return ResponseEntity.badRequest().body(Result.error(4001, "术语类型非法"));
+        }
+        String org = requireDictWrite(str(body, "layer"), str(body, "orgId"));
+        TermEntry entry = toEntry(body);
+        if (entry.getStandardTerm() == null || entry.getStandardTerm().isBlank()) {
+            entry.setStandardTerm(oldTerm);
+        }
+        String verMsg = versionGuard(type, org, str(body, "expectedVersion"));
+        if (verMsg != null) {
+            return ResponseEntity.status(409).body(Result.error(4091, verMsg));
+        }
+        ResponseEntity<Result<Map<String, Object>>> conflict =
+                conflictResponse(dictionaryService.findConflict(type, org, entry, oldTerm));
+        if (conflict != null) {
+            return conflict;
+        }
+        String version = dictionaryService.updateTerm(type, org, oldTerm, entry);
+        String detail = oldTerm.equals(entry.getStandardTerm())
+                ? "改别名 " + oldTerm
+                : "改名 " + oldTerm + " → " + entry.getStandardTerm();
+        return ResponseEntity.ok(Result.ok(afterWrite("修改词条", type, org, version, detail)));
+    }
+
+    /** 删除整条（含全部别名）；只想删某个别名用 PUT 提交新的 aliases */
+    @DeleteMapping("/terms/{standardTerm}")
+    public ResponseEntity<Result<Map<String, Object>>> deleteTerm(
+            @PathVariable("standardTerm") String standardTerm,
+            @RequestParam("type") String type,
+            @RequestParam(value = "layer", defaultValue = "org") String layer,
+            @RequestParam(value = "orgId", required = false) String orgId,
+            @RequestParam("expectedVersion") String expectedVersion) throws IOException {
+        ResponseEntity<Result<String>> bad = badType(type);
+        if (bad != null) {
+            return ResponseEntity.badRequest().body(Result.error(4001, "术语类型非法"));
+        }
+        String org = requireDictWrite(layer, orgId);
+        String verMsg = versionGuard(type, org, expectedVersion);
+        if (verMsg != null) {
+            return ResponseEntity.status(409).body(Result.error(4091, verMsg));
+        }
+        String version = dictionaryService.deleteTerm(type, org, standardTerm);
+        return ResponseEntity.ok(Result.ok(afterWrite("删除词条", type, org, version,
+                "删除 " + standardTerm)));
+    }
+
+    /** 写入成功后的统一收尾：归档（来源 EDIT）+ 审计日志 + 返回版本 */
+    private Map<String, Object> afterWrite(String action, String type, String org,
+                                           String version, String detail) {
+        IDictArchiveService.ArchiveOutcome outcome = archiveService.archiveQuietly(org, type,
+                dictionaryService.currentTerms(org, type), "EDIT",
+                RequestUtils.currentUsername(), action);
+        operationLogger.logOnObject(action, type, detail + "；归档 "
+                        + (outcome.versionNo() == null ? "失败" : "v" + outcome.versionNo()),
+                "dictionary", detail);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("version", version);
+        out.put("indexedVersion", version);
+        out.put("archiveVersion", outcome.versionNo());
+        out.put("archiveWarning", outcome.warning());
+        out.put("orgId", org);
+        return out;
+    }
+
+    private ResponseEntity<Result<Map<String, Object>>> conflictResponse(String conflict) {
+        if (conflict == null) {
+            return null;
+        }
+        String[] parts = conflict.split("\\|", 2);
+        int code = 4092;
+        try {
+            code = Integer.parseInt(parts[0]);
+        } catch (NumberFormatException ignored) {
+            // 格式异常按冲突处理，别把用户带进 500
+        }
+        String msg = parts.length > 1 ? parts[1] : "词条冲突";
+        return ResponseEntity.status(code == 4093 ? 409 : 409).body(Result.error(code, msg));
+    }
+
+    // ================================================================ 批量导入
+
+    /**
+     * 上传词典文件 → 只解析返回词条，不落库。
      *
-     * 响应里一并带上词表体检结果（批次 21）：同名重复、别名含标准词等
-     * 都是导入不会报错的缺陷，只在这里指出来最合适 —— 用户正准备入库，
-     * 看到提示还能改；等入库后再查，脏数据已经进库并进了 ES 索引。
+     * <p>【权限：登录即可】不碰基线：给维护页做"先看文件里有什么、体检有没有问题"的预检。
+     * 真正写入必须走 /import（组长/管理员）。</p>
      *
-     * @param file 词典文件（.xlsx/.xls/.csv/.json）
-     * @param type 术语类型
      * @return { terms: [{standardTerm, aliases}], failures: [{row, reason}], lint: {...} }
      */
     @PostMapping("/parse")
@@ -219,23 +351,21 @@ public class DictionaryController {
     }
 
     /**
-     * 管理员直写导入（不生成提案，属特权通道）。
+     * 批量导入（合并语义：现有词条打底，新条目并入，同标准词合并别名）。
      *
+     * <p>【权限】组织层=组长/管理员；{@code target=base} 仅管理员。写入后自动归档。</p>
      *
-     * 【权限：仅管理员】用于批量种子数据与基础层词典播种；写入成功后
-     *
-     * 自动生成归档版本并计入 5 份限额。
-     *
-     *
-     * 【权限：管理员 / 所有者 / 授权成员】组织层（缺省或 target=org）走三档门槛；
-     * target=base 写基础层，影响所有组织，仍限管理员。
-     * 刻意不开放任意 orgId 入参 —— 否则就是「管理员可写任意组织词库」的越权面。
+     * <p>⚠️ 与单条编辑一样必须带 expectedVersion：只保护单条路径的话，
+     * 并发导入照样能静默覆盖别人刚做的修改。</p>
      */
     @PostMapping("/import")
     public ResponseEntity<Result<ImportResultVO>> importDict(
             @RequestParam("file") MultipartFile file,
             @RequestParam("type") String type,
-            @RequestParam(value = "target", required = false) String target) throws IOException {
+            @RequestParam(value = "target", required = false) String target,
+            @RequestParam(value = "orgId", required = false) String orgId,
+            @RequestParam(value = "expectedVersion", required = false) String expectedVersion)
+            throws IOException {
         ResponseEntity<Result<String>> bad = badType(type);
         if (bad != null) {
             return ResponseEntity.badRequest().body(Result.error(4001, "术语类型非法"));
@@ -244,231 +374,127 @@ public class DictionaryController {
         if (target != null && !base && !"org".equalsIgnoreCase(target)) {
             return ResponseEntity.badRequest().body(Result.error(4001, "target 只能为 base 或 org"));
         }
-        if (base) {
-            // 1. 基础层是各组织共用的系统基线：放开给「被授权成员」会变成「一个人改所有人的词库」
-            if (!RequestUtils.isAdmin()) {
-                throw new ForbiddenException("基础层词典仅管理员可导入");
-            }
-        } else {
-            requireDictWrite();
+        String org = requireDictWrite(base ? "base" : "org", orgId);
+        String current = dictionaryService.currentVersion(org, type);
+        if (expectedVersion != null && !expectedVersion.isBlank()
+                && current != null && !expectedVersion.trim().equals(current)) {
+            return ResponseEntity.status(409)
+                    .body(Result.error(4091, "词典已被他人修改，请刷新后重试"));
         }
-        String orgId = base ? "" : RequestUtils.currentOrgId();
-        ImportResultVO vo = dictionaryService.importDictionary(type, file, orgId);
-        // 2. ⚠️ 到这里导入**已经提交**（词条进库 + ES 重建 + 版本已记）。后面的归档与审计
-        //    都只是随后的记账动作，失败不能把整个请求变成 500 —— 那会让用户以为导入没成，
-        //    而实际已经生效（重试还会再合并一次）；静默丢弃又会让归档体系与词典内容对不上
-        //    （5 份限额与回滚历史错位）。故归档失败由服务层收敛成警告返回，成功照常 200。
-        IDictArchiveService.ArchiveOutcome outcome = archiveService.archiveQuietly(orgId, type,
-                dictionaryService.currentTerms(orgId, type), null,
+        ImportResultVO vo = dictionaryService.importDictionary(type, file, org);
+        // 2. ⚠️ 到这里导入**已经提交**。归档与审计只是随后的记账动作，失败不能把整个请求变成 500
+        //    —— 那会让用户以为导入没成，而实际已经生效（重试还会再合并一次）。
+        IDictArchiveService.ArchiveOutcome outcome = archiveService.archiveQuietly(org, type,
+                dictionaryService.currentTerms(org, type), null,
                 RequestUtils.currentUsername(), "管理员直写导入");
         vo.setArchiveVersion(outcome.versionNo());
         vo.setArchiveWarning(outcome.warning());
-        // 3. OperationLogger 内部已兜住入库失败（只 warn 不抛），这里不再多一层死防御
         operationLogger.log("词典导入", type + (base ? "(基础层)" : ""),
                 "成功" + vo.getImported() + "条，失败" + vo.getFailed() + "条，归档 "
                         + (outcome.versionNo() == null ? "失败" : "v" + outcome.versionNo()));
         return ResponseEntity.ok(Result.ok(vo));
     }
 
-    // ================================================================ 提案
-
-    /**
-     * 提交基线更新提案（携带完整目标词典）。
-     *
-     *
-     * 【权限：登录即可】同一 (组织, 类型) 最多 5 条待审，超出直接拒绝。
-     *
-     */
-    @PostMapping("/proposals")
-    public ResponseEntity<Result<DictProposalVO>> submitProposal(
-            @Valid @RequestBody DictProposalDTOs.CreateProposalRequest body) {
-        ResponseEntity<Result<String>> bad = badType(body.getType());
-        if (bad != null) {
-            return ResponseEntity.badRequest().body(Result.error(4001, "术语类型非法"));
-        }
-        List<TermEntry> terms = toTerms(body.getTerms());
-        DictProposalVO vo = proposalService.submit(
-                RequestUtils.currentOrgId(), body.getType(),
-                terms, RequestUtils.currentUsername());
-        operationLogger.log("提案提交", body.getType(),
-                "提案 " + vo.getId() + " 共 " + terms.size() + " 条，待审核");
-        return ResponseEntity.ok(Result.ok("提案已提交，等待组长审核", vo));
-    }
-
-/**
- * 提案列表。成员只看自己提交的，组长看全组。
- *
- * 【权限：登录即可】
- *
- * type 可选：前端词典页的类型筛选是全局过滤（基线与归档都按它取数），
- * 提案列表跟随同一筛选器，页面上才不会出现「切了类型但提案还是别的类型」的割裂感。
- * 非法类型按 4001 拒绝，与 /import、/archives 同一口径。
- */
-    @GetMapping("/proposals")
-    public ResponseEntity<Result<List<DictProposalVO>>> listProposals(
-            @RequestParam(value = "status", required = false) String status,
-            @RequestParam(value = "type", required = false) String type) {
-        ResponseEntity<Result<String>> bad = badType(type);
-        if (bad != null) {
-            return ResponseEntity.badRequest().body(Result.error(4001, "术语类型非法"));
-        }
-        boolean isOwner = RequestUtils.isOrgOwner();
-        DictProposalDTOs.ProposalQuery query = new DictProposalDTOs.ProposalQuery();
-        // 1. 组织条件必填，不再有「owner 看全库」：看全库等于把别组提案的完整词条快照
-        // 交出去。组长看「本组 + 基础层」，成员只看自己提交的
-        query.setOrgId(RequestUtils.currentOrgId());
-        query.setIncludeBaseLayer(isOwner);
-        query.setStatus(status);
-        query.setType(type);
-        query.setIsOwner(isOwner);
-        query.setSubmitUserId(RequestUtils.currentUsername());
-        return ResponseEntity.ok(Result.ok(proposalService.list(query)));
-    }
-
-/**
- * 提案与当前基线的差异（实时计算，不落表）。
- *
- * 【权限】管理员一律可看；基础层提案（{@code org_id=''}）语义上属于全站，按
- * org_id 等值比较时任何组织都「不等于」它，故单独归入「仅管理员」；
- * 其余要求提案自身的 org_id 等于当前组织，且调用者是提交者本人或该组织的组长。
- *
- * ⚠️ 只看 {@code isOrgOwner()} 是不够的：它只说明「我在我自己的组织里是组长」，
- * 与目标提案属于哪个组织无关 —— 那样任一组织的组长拿任意提案号就能读到别组的词条快照
- * （2026-10-05 之前审核路径就是这么漏的，见 DictProposalServiceImpl.requireAuditable；
- * diff 是漏网的第三处，2026-10-13 补上）。
- *
- * ⚠️ 比对对象必须是 username，不是 userId：submit_user_id 列存的是
- * RequestUtils.currentUsername()（见本类 submit），而 JWT 的 subject 是 user.getId()，
- * 两者是不同的值。此前这里误用 currentUserId() 去比，普通成员永远打不开
- * 自己提案的差异，只会拿到「无权查看该提案」。list 与 editTerms 两处都比 username，
- * 只有 diff 写错。回归测试见 DictionaryControllerDiffTest。
- */
-    @GetMapping("/proposals/{id}/diff")
-    public ResponseEntity<Result<DictProposalDiffVO>> diff(@PathVariable("id") String id) {
-        var p = proposalService.get(id);
-        if (p == null) {
-            return ResponseEntity.badRequest().body(Result.error(4001, "提案不存在"));
-        }
-        if (!canViewProposalDiff(p)) {
-            // 25.8：状态码与业务码不一致是孤例 —— HTTP 层也必须是 403，
-            // 否则前端按状态码分流时会把「无权」当参数错误处理（提示与跳转都会错）
-            return ResponseEntity.status(403).body(Result.error(403, "无权查看该提案"));
-        }
-        return ResponseEntity.ok(Result.ok(proposalService.diff(id)));
-    }
-
-    /**
-     * 能否查看某条提案的差异：管理员一律可看；其余要求提案属于当前组织，
-     * 且调用者是提交者本人或当前组织的组长。
-     *
-     * 与 DictProposalServiceImpl.requireAuditable 的归属判定同一口径，
-     * 只是把「能否写」换成「能否读」。单独抽方法是为了让边界在测试里可被逐条钉住。
-     */
-    private boolean canViewProposalDiff(DictProposal p) {
-        if (RequestUtils.isAdmin()) {
-            return true;
-        }
-        String proposalOrg = p.getOrgId();
-        // 1. 基础层提案仅管理员可看：它不是任何组织的提案，按 org_id 等值比永远不相等
-        if (proposalOrg == null || proposalOrg.isBlank()) {
-            return false;
-        }
-        if (!proposalOrg.equals(RequestUtils.currentOrgId())) {
-            return false;
-        }
-        return RequestUtils.isOrgOwner()
-                || p.getSubmitUserId().equals(RequestUtils.currentUsername());
-    }
-
-    /**
-     * 在线编辑自己提交的提案内容（只影响提案，不动基线）。
-     *
-     *
-     * 【权限：登录即可】服务端强制校验「操作人 == 提交者」，且仅待审提案可编辑。
-     *
-     */
-    @PutMapping("/proposals/{id}/terms")
-    public ResponseEntity<Result<Void>> editProposalTerms(
-            @PathVariable("id") String id,
-            @Valid @RequestBody DictProposalDTOs.UpdateTermsRequest body) {
-        proposalService.editTerms(id, toTerms(body.getTerms()), RequestUtils.currentUsername());
-        return ResponseEntity.ok(Result.ok("提案内容已更新", null));
-    }
-
-    /**
-     * 审核提案：通过则合并进基线并生成归档版本；拒绝则作废并安排 7 天后清理快照。
-     *
-     *
-     * 【权限：管理员 / 所有者 / 授权成员】不挂 RequireOrgRole：本路由的 {id} 是提案号，
-     * 不是机构 id，无法做路径机构比对。权限与归属都由 service 判 ——
-     * 管理员可审任意提案（含基础层），其余需「本组织提案 + can_write_dictionary」。
-     *
-     */
-    @PostMapping("/proposals/{id}/audit")
-    public ResponseEntity<Result<DictProposalVO>> audit(
-            @PathVariable("id") String id,
-            @Valid @RequestBody DictProposalDTOs.AuditRequest body) {
-        boolean approve = Boolean.TRUE.equals(body.getApprove());
-        if (!approve && (body.getComment() == null || body.getComment().isBlank())) {
-            return ResponseEntity.badRequest().body(Result.error(4001, "拒绝时必须填写理由"));
-        }
-        DictProposalVO vo = proposalService.audit(id, approve, body.getComment(),
-                RequestUtils.currentUsername());
-        operationLogger.log(approve ? "提案合并" : "提案驳回", id, body.getComment());
-        return ResponseEntity.ok(Result.ok(approve ? "已通过并合并入基线" : "已驳回", vo));
-    }
-
     // ================================================================ 归档版本
 
     /**
-     * 归档版本列表（每组每 type 最多 5 份快照，元信息永久保留）。
+     * 归档版本列表（正式 5 份快照，元信息永久保留；来源见 proposal_id 列）。
      *
-     *
-     * 【权限：登录即可】
-     *
+     * <p>【权限：登录即可】管理员可带 orgId 看别的组织。</p>
      */
     @GetMapping("/archives")
     public ResponseEntity<Result<List<DictArchiveVersion>>> archives(
-            @RequestParam("type") String type) {
+            @RequestParam("type") String type,
+            @RequestParam(value = "orgId", required = false) String orgId) {
         ResponseEntity<Result<String>> bad = badType(type);
         if (bad != null) {
             return ResponseEntity.badRequest().body(Result.error(4001, "术语类型非法"));
         }
         return ResponseEntity.ok(Result.ok(
-                archiveService.list(RequestUtils.currentOrgId(), type)));
+                archiveService.list(requireReadOrg(orgId), type)));
     }
 
     /**
-     * 基于历史归档版本生成一份新提案（不直接还原基线）。
+     * 回滚到某个归档版本：直接把该快照覆盖回可写层。
      *
-     *
-     * 【权限：管理员 / 所有者 / 授权成员】回滚走提案是为了不绕过审核；生成后仍需再走一次审核流程。
-     *
+     * <p>顺序必须是"先把当前内容归档、再覆盖"：`archiveQuietly` 打的是"改动之后"的快照，
+     * 若回滚也照它那样写在覆盖之后，落进历史的就是回滚后的旧内容，"回滚前"的状态永久丢失。</p>
      */
     @PostMapping("/archives/{versionNo}/rollback")
-    public ResponseEntity<Result<DictProposalVO>> rollbackTo(
+    public ResponseEntity<Result<Map<String, Object>>> rollbackTo(
             @PathVariable("versionNo") int versionNo,
-            @RequestParam("type") String type) {
-        // 1. 回滚只生成本组织的提案，与「本组织词典可写」同一门槛；
-        // 不挂 @RequireOrgRole：本路由的路径变量是版本号，没有机构 id 可比对
-        requireDictWrite();
+            @RequestParam("type") String type,
+            @RequestParam(value = "layer", defaultValue = "org") String layer,
+            @RequestParam(value = "orgId", required = false) String orgId) throws IOException {
         ResponseEntity<Result<String>> bad = badType(type);
         if (bad != null) {
             return ResponseEntity.badRequest().body(Result.error(4001, "术语类型非法"));
         }
-        DictProposalVO vo = proposalService.rollbackTo(
-                RequestUtils.currentOrgId(), type, versionNo, RequestUtils.currentUsername());
-        operationLogger.log("归档回滚", type + " v" + versionNo, "生成回滚提案 " + vo.getId());
-        return ResponseEntity.ok(Result.ok("已基于该版本生成回滚提案，请审核", vo));
+        String org = requireDictWrite(layer, orgId);
+        List<TermEntry> snapshot = archiveService.readSnapshot(org, type, versionNo);
+        if (snapshot == null) {
+            return ResponseEntity.badRequest().body(
+                    Result.error(4001, "该归档版本不存在或其快照已被清理"));
+        }
+        // 1. 先归档"回滚前"的状态，回滚才不会让历史断档
+        Integer preNo = archiveService.archive(org, type,
+                dictionaryService.currentTerms(org, type), "PRE-ROLLBACK",
+                RequestUtils.currentUsername(), "回滚前快照（目标 v" + versionNo + "）");
+        // 2. 整层覆盖 + 重建 ES（回滚是整份快照，走重建而不是单条增量）
+        String version = dictionaryService.applyTerms(type, org, snapshot);
+        operationLogger.log("归档回滚", type + " v" + versionNo,
+                "回滚前已归档为 v" + preNo + "，当前版本 " + version);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("version", version);
+        out.put("preRollbackArchive", preNo);
+        out.put("count", snapshot.size());
+        return ResponseEntity.ok(Result.ok("已回滚到 v" + versionNo, out));
     }
+
+    /**
+     * 本地草稿迁移进归档：只写归档快照，不覆盖当前层、不动版本、不重建 ES。
+     *
+     * <p>body: {type, layer(org|base), orgId?, note?, entries:[{standardTerm, aliases}]}</p>
+     *
+     * <p>来源标记 DRAFT-MIGRATE，归档限额单独一档（10 份），不会挤掉正式快照。</p>
+     */
+    @PostMapping("/archives/from-draft")
+    public ResponseEntity<Result<Map<String, Object>>> archiveDraft(
+            @RequestBody Map<String, Object> body) {
+        String type = str(body, "type");
+        ResponseEntity<Result<String>> bad = badType(type);
+        if (bad != null) {
+            return ResponseEntity.badRequest().body(Result.error(4001, "术语类型非法"));
+        }
+        String org = requireDictWrite(str(body, "layer"), str(body, "orgId"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> rows = body.get("entries") instanceof List<?> l
+                ? (List<Map<String, Object>>) l : List.of();
+        List<TermEntry> entries = toTerms(rows);
+        if (entries.isEmpty()) {
+            return ResponseEntity.badRequest().body(Result.error(4001, "草稿为空，无需迁移"));
+        }
+        String note = str(body, "note");
+        IDictArchiveService.ArchiveOutcome outcome = archiveService.archiveQuietly(org, type,
+                entries, "DRAFT-MIGRATE", RequestUtils.currentUsername(),
+                note == null || note.isBlank() ? "本地草稿迁移" : note);
+        operationLogger.log("词典草稿迁移", type,
+                "迁移 " + entries.size() + " 条，归档 "
+                        + (outcome.versionNo() == null ? "失败" : "v" + outcome.versionNo()));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("versionNo", outcome.versionNo());
+        out.put("warning", outcome.warning());
+        out.put("count", entries.size());
+        return ResponseEntity.ok(Result.ok(out));
+    }
+
+    // ================================================================ 索引
 
     /**
      * 强制重建 ES 索引（不落库、不改词条）。
      *
-     *
-     * 【权限：仅管理员】用于「库里词条正确、但索引落后」的自愈。
-     * type 省略 = 全部类型；org 省略 = 当前组织，org=* = 词典里出现过的全部组织（灾难恢复）。
-     *
+     * <p>【权限：仅管理员】用于「库里词条正确、但索引落后」的自愈。
+     * type 省略 = 全部类型；org 省略 = 当前组织，org=* = 词典里出现过的全部组织（灾难恢复）。</p>
      */
     @RequireRole(roles = {"管理员"})
     @PostMapping("/reindex")
@@ -483,6 +509,28 @@ public class DictionaryController {
     }
 
     // ================================================================ 内部
+
+    /** body 里的字符串字段（去空白；缺省返回 null） */
+    private static String str(Map<String, Object> body, String key) {
+        Object v = body == null ? null : body.get(key);
+        return v == null ? null : String.valueOf(v).trim();
+    }
+
+    /** body → 词条（标准词 + 别名数组，空别名丢弃） */
+    private static TermEntry toEntry(Map<String, Object> body) {
+        TermEntry e = new TermEntry();
+        e.setStandardTerm(str(body, "standardTerm"));
+        List<String> aliases = new ArrayList<>();
+        if (body != null && body.get("aliases") instanceof List<?> list) {
+            for (Object a : list) {
+                if (a != null && !a.toString().isBlank()) {
+                    aliases.add(a.toString().trim());
+                }
+            }
+        }
+        e.setAliases(aliases);
+        return e;
+    }
 
     /** 前端传来的词条 Map 列表 → TermEntry 列表（跳过标准词为空项） */
     private static List<TermEntry> toTerms(List<Map<String, Object>> rows) {

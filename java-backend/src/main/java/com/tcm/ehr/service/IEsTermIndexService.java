@@ -67,6 +67,31 @@ public interface IEsTermIndexService {
     }
 
     /**
+     * 单条写入（改一个词 / 新增一个词），不重建整层。
+     *
+     * 复用与 {@link #rebuild} 完全相同的文档 id（org + 标准词的哈希），
+     * 所以"改同一个词"天然是覆盖，不需要先删。改标准词名要走两步：
+     * 先 {@link #deleteTerm} 旧名，再本方法写新名 —— 否则旧 id 的文档会留着，
+     * 归一仍然命中已经改掉的名字。
+     *
+     * 调用方（单条编辑）不再需要 DistLock：不同标准词 id 不同，互不干扰。
+     *
+     * @param type  术语类型
+     * @param orgId 组织号；{@code ""} = 基础层
+     * @param entry 词条（标准词 + 别名）
+     */
+    void upsertTerm(String type, String orgId, TermEntry entry) throws IOException;
+
+    /**
+     * 单条删除（按标准词定位文档 id），不重建整层。
+     *
+     * @param type         术语类型
+     * @param orgId        组织号；{@code ""} = 基础层
+     * @param standardTerm 标准词（库中现有的那个）
+     */
+    void deleteTerm(String type, String orgId, String standardTerm) throws IOException;
+
+    /**
      * 读取索引里记录的词典版本。
      *
      * @param type  术语类型

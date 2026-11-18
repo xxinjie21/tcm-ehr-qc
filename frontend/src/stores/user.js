@@ -29,6 +29,14 @@ export const useUserStore = defineStore('user', {
     isAdmin: (s) => s.role === '管理员',
     hasOrg: (s) => !!s.orgId && s.orgId !== '',
     isOrgOwner: (s) => s.orgRole === 'owner',
+    /**
+     * 词典维护权限（2026-11-18 精简方案）：只有管理员与组织所有者能写。
+     *
+     * 原「被授权位 canWriteDictionary」不再作为词典写入口 —— 组员一律只读。
+     * 该字段本身保留（登录接口仍返回、已落 localStorage），继续供别的功能使用，
+     * 这里只把"词典能不能改"的口径收紧成两档。
+     */
+    canManageDictionary: (s) => s.role === '管理员' || s.orgRole === 'owner',
     // 词典写入口：管理员 / 所有者 / 被授权成员
     canWriteDictionaryEntry: (s) =>
       s.role === '管理员' || s.orgRole === 'owner' || s.canWriteDictionary,

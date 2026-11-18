@@ -165,18 +165,68 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
 
         BulkRequest bulk = new BulkRequest();
         for (TermEntry e : entries) {
-            Map<String, Object> doc = new LinkedHashMap<>();
-doc.put("standard_term", e.getStandardTerm());
-                doc.put("aliases", e.getAliases() == null ? List.of() : e.getAliases());
-                doc.put("org_id", org);
             bulk.add(new IndexRequest(index)
                     .id(hashId(org, e.getStandardTerm()))
-                    .source(objectMapper.writeValueAsString(doc), XContentType.JSON));
+                    .source(objectMapper.writeValueAsString(toDoc(org, e)), XContentType.JSON));
         }
         if (bulk.numberOfActions() > 0) {
             client.bulk(bulk, RequestOptions.DEFAULT);
         }
         log.info("[ES] 索引 {} 重建完成，组织(org_id='{}')，术语数: {}", index, org, entries.size());
+    }
+
+    /**
+     * 词条 → 文档源。重建与单条增量共用这一处，字段白名单只有一份。
+     *
+     * 2026-11-18 从 rebuild 里抽出来：单条写入若另写一份 doc，加字段时必然漏改一边，
+     * 表现是「重建后能命中、单条改完命不中」这种只在特定路径复现的问题。
+     */
+    private Map<String, Object> toDoc(String org, TermEntry e) {
+        Map<String, Object> doc = new LinkedHashMap<>();
+        doc.put("standard_term", e.getStandardTerm());
+        doc.put("aliases", e.getAliases() == null ? List.of() : e.getAliases());
+        doc.put("org_id", org);
+        return doc;
+    }
+
+    @Override
+    public void upsertTerm(String type, String orgId, TermEntry entry) throws IOException {
+        String index = indexName(type);
+        String org = normalizeOrg(orgId);
+        // 1. 词表变了 ⇒ 召缓存必须立刻失效，否则联想/归一还返回旧别名
+        clearRecallCache();
+        // 2. 按确定性 id 覆盖写：同词改写天然是覆盖，不需要先 delete
+        try {
+            client.index(new IndexRequest(index)
+                    .id(hashId(org, entry.getStandardTerm()))
+                    .source(objectMapper.writeValueAsString(toDoc(org, entry)), XContentType.JSON),
+                    RequestOptions.DEFAULT);
+        } catch (Exception e) {
+            throw new IOException("单条写入 ES 失败（" + index + " / " + entry.getStandardTerm() + "）", e);
+        }
+        log.info("[ES] {} 单条写入完成，org(org_id='{}')，词条: {}", index, org, entry.getStandardTerm());
+    }
+
+    @Override
+    public void deleteTerm(String type, String orgId, String standardTerm) throws IOException {
+        String index = indexName(type);
+        String org = normalizeOrg(orgId);
+        clearRecallCache();
+        try {
+            client.delete(new org.elasticsearch.action.delete.DeleteRequest(index,
+                    hashId(org, standardTerm)), RequestOptions.DEFAULT);
+        } catch (IOException e) {
+            // 1. 文档本来就不在（库已删、索引落后）：404 按成功处理，别为了"删一个不存在的文档"
+            //    触发上游的全量补偿重建；其余 IO 错误照旧抛出去让调用方回退
+            String msg = String.valueOf(e.getMessage());
+            if (msg.contains("404") || msg.contains("not_found")) {
+                log.warn("[ES] {} 单条删除时文档不存在（视为已删），org(org_id='{}')，词条: {}",
+                        index, org, standardTerm);
+                return;
+            }
+            throw new IOException("单条删除 ES 失败（" + index + " / " + standardTerm + "）", e);
+        }
+        log.info("[ES] {} 单条删除完成，org(org_id='{}')，词条: {}", index, org, standardTerm);
     }
 
     @Override

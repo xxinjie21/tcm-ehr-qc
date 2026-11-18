@@ -77,6 +77,11 @@ public class DictionaryServiceImpl implements IDictionaryService {
      */
     public Map<String, Object> searchTerms(String type, String keyword, int page, int size, String scope)
             throws IOException {
+        return searchTerms(type, keyword, page, size, scope, null);
+    }
+
+    public Map<String, Object> searchTerms(String type, String keyword, int page, int size,
+                                           String scope, String orgIdParam) throws IOException {
         // 1. 词条与它的字符倒排表一次取回（P2-9，同源，不会出现「索引与词条对不上」）。
         //    作用域语义统一由 store 侧解释（与 read / readEffective 同口径），
         //    这里直接把 index.entries() 当词条真源 —— 不再单独取一次。
@@ -84,7 +89,7 @@ public class DictionaryServiceImpl implements IDictionaryService {
         //    effective = 基础层 ∪ 本组织（默认口径，归一实际用的就是它）
         //    base      = 仅基础层（系统默认词典，由 data/dictionaries/*.json 播种）
         //    org       = 仅本组织自有词条（组内词典，叠加层，不含基础层）
-        String orgId = RequestUtils.currentOrgId();
+        String orgId = resolveOrg(orgIdParam);
         String scopeKey = normalizeScope(scope);
         IDictionaryTermStore.RecallIndex index = termStore.recallIndex(orgId, type, scopeKey);
         List<TermEntry> entries = index.entries();
@@ -125,7 +130,233 @@ public class DictionaryServiceImpl implements IDictionaryService {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("terms", terms);
         out.put("total", hit.size());
+        // 6. 版本对账（改造后新增）：前端切页回来时用 size=1 取这两项，不一致才重拉列表。
+        //    这里取的是"目标组织这一层"的版本，不是 effective 并集指纹 —— 后者要读全部 8 类，
+        //    每页都算会把一次列表查询变成十几次读。
+        com.tcm.ehr.domain.po.DictionaryVersion v = termStore.findVersion(orgId, type);
+        out.put("orgId", orgId);
+        out.put("version", v == null ? null : v.getVersion());
+        out.put("indexedVersion", v == null ? null : v.getIndexedVersion());
         return out;
+    }
+
+    /** 空组织号一律视为"当前组织"；只有管理员会显式传别的组织（权限在 controller 判） */
+    private static String resolveOrg(String orgIdParam) {
+        if (orgIdParam == null || orgIdParam.isBlank()) {
+            return RequestUtils.currentOrgId();
+        }
+        return orgIdParam.trim();
+    }
+
+    @Override
+    public List<TermEntry> exportTerms(String type, String orgId, String scope) {
+        // 与列表查询共用同一份词条真源（含作用域口径），不另开读取路径
+        return termStore.recallIndex(resolveOrg(orgId), type, normalizeScope(scope)).entries();
+    }
+
+    @Override
+    public String currentVersion(String orgId, String type) {
+        com.tcm.ehr.domain.po.DictionaryVersion v =
+                termStore.findVersion(resolveOrg(orgId), type);
+        return v == null ? null : v.getVersion();
+    }
+
+    @Override
+    public String findConflict(String type, String orgId, TermEntry entry, String ignoreTerm) {
+        String org = resolveOrg(orgId);
+        String std = entry.getStandardTerm() == null ? "" : entry.getStandardTerm().trim();
+        if (std.isEmpty()) {
+            return "4001|标准词不能为空";
+        }
+        // 1. 生效并集：基础层打底，组织层覆盖（与 readEffective 的口径一致）
+        Map<String, TermEntry> union = new LinkedHashMap<>();
+        for (TermEntry e : termStore.read("", type)) {
+            union.put(e.getStandardTerm(), e);
+        }
+        for (TermEntry e : termStore.read(org, type)) {
+            union.put(e.getStandardTerm(), e);
+        }
+        // 2. 改标准词名：新名不能与"另一个标准词"撞（同层硬冲突；与基础层同名属覆盖语义，放行）
+        if (ignoreTerm != null && !ignoreTerm.equals(std)) {
+            boolean dupInOwnLayer = termStore.read(org, type).stream()
+                    .anyMatch(e -> std.equals(e.getStandardTerm()));
+            if (dupInOwnLayer) {
+                return "4093|本层已有标准词「" + std + "」";
+            }
+        } else if (ignoreTerm == null) {
+            boolean dupInOwnLayer = termStore.read(org, type).stream()
+                    .anyMatch(e -> std.equals(e.getStandardTerm()));
+            if (dupInOwnLayer) {
+                return "4093|该标准词已存在，请直接编辑它";
+            }
+        }
+        // 3. 别名冲突：并集里任何"别的标准词"占用了这个别名，归一都会命中两个文档
+        if (entry.getAliases() != null) {
+            for (String alias : entry.getAliases()) {
+                if (alias == null || alias.isBlank()) {
+                    continue;
+                }
+                String a = alias.trim();
+                if (a.equals(std)) {
+                    continue; // 别名等于自身：lint 已提示，导入会自动清掉，不算冲突
+                }
+                for (TermEntry other : union.values()) {
+                    if (other.getStandardTerm() == null) {
+                        continue;
+                    }
+                    if (a.equals(other.getStandardTerm())) {
+                        // 4. 该别名正是另一个标准词的名字（org 覆盖 base 的同一个词除外）
+                        if (!std.equals(other.getStandardTerm())) {
+                            return "4092|别名「" + a + "」已是标准词「"
+                                    + other.getStandardTerm() + "」";
+                        }
+                        continue;
+                    }
+                    if (other.getAliases() != null
+                            && other.getAliases().stream().anyMatch(x -> a.equals(x))) {
+                        if (!std.equals(other.getStandardTerm())) {
+                            return "4092|别名「" + a + "」已被标准词「"
+                                    + other.getStandardTerm() + "」占用";
+                        }
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    @Override
+    public String applyTerms(String type, String orgId, List<TermEntry> entries) throws IOException {
+        String org = resolveOrg(orgId);
+        List<TermEntry> next = entries == null ? List.of() : entries;
+        if (next.size() > MAX_ROWS) {
+            throw new IllegalArgumentException("词条数 " + next.size() + " 超过上限 " + MAX_ROWS + " 条");
+        }
+        List<TermEntry> previous = termStore.read(org, type);
+        String version = termStore.replace(org, type, next);
+        try {
+            distLock.runLocked(com.tcm.ehr.common.utils.DistLock.dictRebuildLock(type, org),
+                    com.tcm.ehr.common.utils.DistLock.NO_WAIT,
+                    () -> {
+                        try {
+                            esTermIndexService.rebuild(type, org, next, version);
+                        } catch (IOException io) {
+                            throw new java.io.UncheckedIOException(io);
+                        }
+                        return null;
+                    });
+            termStore.markIndexed(org, type, version);
+        } catch (Exception e) {
+            log.error("[词典] {} (org={}) 整层替换后重建失败，回退: {}", type, org, e.getMessage());
+            compensateFailedRebuild(type, org, previous, version);
+            throw new IOException("词典已回滚到替换前（ES 重建失败）", e);
+        }
+        return version;
+    }
+
+    @Override
+    public String createTerm(String type, String orgId, TermEntry entry) throws IOException {
+        String org = resolveOrg(orgId);
+        List<TermEntry> previous = termStore.read(org, type);
+        List<TermEntry> next = new ArrayList<>(previous);
+        next.add(entry);
+        return writeSingle(type, org, previous, next, () -> {
+            try {
+                esTermIndexService.upsertTerm(type, org, entry);
+            } catch (IOException io) {
+                throw new java.io.UncheckedIOException(io);
+            }
+        });
+    }
+
+    @Override
+    public String updateTerm(String type, String orgId, String oldStandardTerm, TermEntry entry)
+            throws IOException {
+        String org = resolveOrg(orgId);
+        List<TermEntry> previous = termStore.read(org, type);
+        List<TermEntry> next = new ArrayList<>();
+        boolean found = false;
+        for (TermEntry e : previous) {
+            if (!found && oldStandardTerm.equals(e.getStandardTerm())) {
+                next.add(entry);
+                found = true;
+                // 1. rename 必须删旧文档：ES 的 id 是 org+标准词的哈希，不删旧 id 会留下幽灵词条
+                if (!entry.getStandardTerm().equals(oldStandardTerm)) {
+                    deleteEsQuietly(type, org, oldStandardTerm);
+                }
+            } else {
+                next.add(e);
+            }
+        }
+        if (!found) {
+            throw new IllegalArgumentException("词条不存在：" + oldStandardTerm);
+        }
+        return writeSingle(type, org, previous, next, () -> {
+            try {
+                esTermIndexService.upsertTerm(type, org, entry);
+            } catch (IOException io) {
+                throw new java.io.UncheckedIOException(io);
+            }
+        });
+    }
+
+    @Override
+    public String deleteTerm(String type, String orgId, String standardTerm) throws IOException {
+        String org = resolveOrg(orgId);
+        List<TermEntry> previous = termStore.read(org, type);
+        List<TermEntry> next = new ArrayList<>();
+        boolean found = false;
+        for (TermEntry e : previous) {
+            if (standardTerm.equals(e.getStandardTerm())) {
+                found = true;
+                continue;
+            }
+            next.add(e);
+        }
+        if (!found) {
+            throw new IllegalArgumentException("词条不存在：" + standardTerm);
+        }
+        return writeSingle(type, org, previous, next, () -> {
+            try {
+                esTermIndexService.deleteTerm(type, org, standardTerm);
+            } catch (IOException io) {
+                throw new java.io.UncheckedIOException(io);
+            }
+        });
+    }
+
+    /**
+     * 单条写入的公共尾部：整层落库 + 单条 ES 同步 + 版本记账。
+     *
+     * 为什么 DB 仍走整层替换：`replace()` 一次事务内更新内容与版本，几千行是毫秒级；
+     * 而 ES 只动一条，才是"改一个别名不再触发全量重建"的关键。
+     * 失败一律回退到 previous 并全量重建（复用 import 的补偿路径），不谎报已同步。
+     */
+    private String writeSingle(String type, String org, List<TermEntry> previous,
+                               List<TermEntry> next, Runnable esWrite) throws IOException {
+        String version = termStore.replace(org, type, next);
+        try {
+            esWrite.run();
+            termStore.markIndexed(org, type, version);
+        } catch (Exception e) {
+            log.error("[词典] {} (org={}) 单条写入后同步 ES 失败，回退: {}", type, org, e.getMessage());
+            compensateFailedRebuild(type, org, previous, version);
+            if (e instanceof java.io.UncheckedIOException uio) {
+                throw uio.getCause();
+            }
+            throw new IOException("词典已回滚到修改前（ES 同步失败：" + e.getMessage() + "）", e);
+        }
+        return version;
+    }
+
+    /** 删旧文档失败不该拦住整个 rename（新旧 id 不同，旧文档残留由启动对账兜底） */
+    private void deleteEsQuietly(String type, String org, String standardTerm) {
+        try {
+            esTermIndexService.deleteTerm(type, org, standardTerm);
+        } catch (Exception e) {
+            log.warn("[词典] {} (org={}) rename 时删除旧文档失败（{}），旧 id 残留待对账清理",
+                    type, org, e.getMessage());
+        }
     }
 
     /** 命中词条的对外形态；与改造前逐字一致 */
