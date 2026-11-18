@@ -56,7 +56,7 @@
         :data="rows"
         border
         size="small"
-        :height="630"
+        :max-height="630"
         :row-class-name="rowClass"
         highlight-current-row
       >

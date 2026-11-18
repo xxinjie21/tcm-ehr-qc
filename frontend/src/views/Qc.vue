@@ -137,7 +137,10 @@
               <!-- P0-2：撑满卡内剩余高度改由 CSS 决定（.fill-table 吃满弹性空间、
                     表格自身 height:100%），不再用 JS 量卡片像素反算 —— 见本文件样式段 -->
               <div class="fill-table fill-table--left">
-                <el-table :data="dedStats.byItem" border size="small" height="100%">
+                <!-- 2026-11-18（用户：默认会把最后一行字遮挡，参考「最近重算任务」的做法）：
+                     height="100%" 是定高 —— 表体可视高不是行高整数倍时，最后一行只剩半截。
+                     改成 max-height：内容不满则整表显示，超出则表体内滚，最后一行可滚到。 -->
+                <el-table :data="dedStats.byItem" border size="small" max-height="300">
                   <!-- 2026-11-17 用户指令：「Top 项 4 列要直接自适应所在 div 宽度」——
                        原 4 列写死 130/110/110/100（合计 450），卡片变宽时右侧留白。
                        实测：写 min-width 也会被 EP 当固定列宽（总 350 vs 容器 983，右侧留白 633）。
@@ -186,7 +189,7 @@
               :rows="precheckRows"
               :loading="precheckLoading"
               loading-text="正在预检待复核项…"
-              :height="'100%'"
+              :max-height="360"
               :action-width="100"
               :row-class-name="precheckRowClass"
               flush
@@ -910,14 +913,11 @@ onMounted(() => {
   margin-bottom: 0;
   display: flex;
   flex-direction: column;
-  /* 2026-11-18（用户：「本范围扣分构成和 ai 预检列表的长度调整一下，调小一点」）：
-     两卡原先是「内容有多高就多高」，并排后整页被拉到 1000px 上下，屏幕装不下。
-     这里给两卡一个统一高度，卡内该滚的滚：
-       · 左卡 Top 表 .fill-table--left 是 flex:1（min 200），会自己缩到本高度里；
-       · 右表 .fill-table--right 同理（min 360，见下方），行多时表体内滚、分页沉底。
-     2026-11-18 二轮（「再调小一点点」）：580 → 520，右表下限同步 420 → 360，
-     否则表格顶着 420 的下限缩不下来、580 就是实际最小可达值。 */
-  height: 520px;
+  /* 2026-11-18 三轮（用户：表格默认长度会把最后一行字遮挡）：
+     上一轮为「调小」给两卡压了固定 520 高，但定高模式下表体可视高不是行高的整数倍，
+     最后一行就永远只露半截。改回「高度由内容决定、表格只在超过上限后内滚」，
+     这样内容不满时整表完整显示，内容超出时滚动条可滚到最后一行 —— 与下方
+     「最近重算任务」的 max-height 口径一致。两卡仍由 grid 默认 stretch 拉成等高。 */
 }
 /* 2026-11-18（用户：「这种边框也要对齐」）：左卡内 Top 扣分项表格到卡片中部就截断，
    下面到「分级分布」之间空出 300+px，表格边框与右侧 AI 预检表的边框完全错位。
@@ -1091,8 +1091,9 @@ onMounted(() => {
   min-height: 0;
 }
 .fill-table--left {
-  flex: 1 1 auto;
-  min-height: 200px;
+  /* 不撑高：表格自己按内容排（上限见模板的 max-height），多出来的高度留给下方「分级分布」 */
+  flex: 0 0 auto;
+  min-height: 0;
 }
 /* 2026-11-17 用户指令：「Top 项 4 列要直接自适应所在 div 宽度」。
    EP 对「不设 width」的列一律按默认 80px 排布、不随容器拉伸（实测 4 列合计 320 /
@@ -1102,13 +1103,15 @@ onMounted(() => {
   width: 25% !important;
 }
 .fill-table--right {
-  min-height: 360px;
+  /* 同样不撑高：右表模板给的是 max-height=360，表格按内容排、超出才内滚 */
+  flex: 0 0 auto;
 }
 /* 2026-11-18（用户：「表格的外边距太大了导致，还是没解决」——他在 DevTools 里选中
    右表的 ::after 右边框线，发现那条线只有 790px 高、比卡片短一截）。
    根因不在 padding：右表原来写死 height=790，而卡片被左侧内容拉高后，表格下方空出
-   一段（并排实测表格底 1148、卡底 1248，空 100px），看上去就是「表格没撑满、外面留白」。
-   现在改成 height="100%" + 纵向弹性链，表格随卡高撑满、分页沉底，右表底边与左表齐。 */
+   一段，看上去就是「表格没撑满、外面留白」。
+   2026-11-18 三轮修正方向：留白与「最后一行只露半截」是同一个定高问题的两面 ——
+   现在右表改为 max-height（内容不满则整表显示，超出则内滚），不再撑满卡片。 */
 .grid-2 > :deep(.panel:last-child) :deep(.panel-bd) {
   flex: 1 1 auto;
   min-height: 0;
@@ -1116,39 +1119,18 @@ onMounted(() => {
   flex-direction: column;
 }
 .fill-table--right {
-  flex: 1 1 auto;
+  flex: 0 0 auto;
 }
-/* 2026-10-18 用户反馈「空数据时把 el-table__empty-block 长度调大、左右要对称」：
-   有数据时右表由 .fill-table flex:1 撑高（现状不回归）；空态时表内容少、el-table 只按
-   内容高缩起，表底与分页之间留空白。这里给右卡 el-table 一个下限，
-   空态 empty-block（height:100%）撑满居中、表与分页间空隙消失；内容高于下限时下限不生效。
-   2026-11-18：420 → 360（两卡统一压到 520 高，表格必须能缩下来，否则顶住下限缩不动）。 */
+/* 2026-11-18 三轮（用户：右表也要解决「最后一行只露半截」）：
+   右卡原先为「撑满卡片」补了一串 min-height（根 360 / inner-wrapper 360 / empty-block 328 定高），
+   那是为定高模式服务的；现在右表已改成 max-height（见模板 :max-height="360"），
+   这些撑高下限全部撤掉，表格按内容排、超出 360 就内滚。
+   空态由 el-table 自己的 empty-block 承接（不再定高 328，避免空态又和整行对齐打架）。 */
 .grid-2 > :deep(.panel:last-child) .el-table {
-  min-height: 360px;
   /* 2026-11-18（用户：右表上边框要与左侧第一行「核心字段缺失」同线）：
      顶边距原来写在 RecordTable 的行内 style 上（12px），那是给「表格上方还有
      筛选行」的页面准备的；本卡上方只有卡头，多出的 12px 会把表头整体压低一格。
      现在由 RecordTable 的 flush prop 统一管（模板传 flush），这里不再需要 !important。 */
-}
-/* 返工第2次（2026-10-18 实测）：el-table 根 420 是 min-height 撑出来的、并非确定高度，
-   百分比 height:100% 对无确定高度父级不生效（被当 auto），inner-wrapper 仍按内容高 299 缩起、
-   body-wrapper/empty-block 仍 267、根内 625→746 仍有 121px 空。
-   改为给 inner-wrapper 直接下 min-height:420：inner-wrapper 内部是 flex 列（header ~32 +
-   body-wrapper flex:1）→ body-wrapper 自动撑到 420-32=388 → empty-block(height:100%) 撑到
-   388 居中显示「筛选范围内没有病历」，根内 121px 空消失。
-   el-table 根的 min-height:420 保留（两者叠加根仍 420、表底与分页 12px 空隙、左右卡等高 563 不变）；
-   有数据态（20 行 ~740px）内容高于 420，min-height 不绑定、无回归。 */
-.grid-2 > :deep(.panel:last-child) .el-table__inner-wrapper {
-  min-height: 360px;
-}
-/* 返工第3次（2026-10-18 实测）：根/inner/body-wrapper 全由 min-height/flex 撑出、均为非确定高度，
-   empty-block 的 inline height:100% 逐级解析失败、停在内容高 267（文本上方对齐、下方露 121px 空）。
-   直接对 empty-block 下确定高度绕开百分比级联：定高 = 表体下限 - 表头 ~32 撑满，
-   el-empty 在其中垂直居中；!important 必须，用于覆盖 EP 的 inline height:100%。
-   空态专属节点，有数据态不存在、零影响。
-   2026-11-18：388 → 328，随表体下限 420 → 360 同步下移。 */
-.grid-2 > :deep(.panel:last-child) .el-table__empty-block {
-  height: 328px !important;
 }
 /* 空态左卡：显示「本范围内没有扣分项」(.ok) 时，紧随其后的「分级分布」标题(.sub-hd)原本
    悬在卡中部（.grade-chips 为空 h=0）。用 margin-top:auto 把它连同空 chips 一起推到卡底，

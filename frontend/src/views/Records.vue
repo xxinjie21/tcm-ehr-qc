@@ -44,7 +44,7 @@
             loading-text="正在检索病历…"
             selectable
             :row-class-name="rowClass"
-            :height="620"
+            :max-height="620"
             :action-width="150"
             @selection-change="onSelectionChange"
             @sort-change="onSortChange"
