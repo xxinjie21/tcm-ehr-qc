@@ -117,7 +117,7 @@
             <div class="paste-t">或直接粘贴文本</div>
             <div class="paste-d">
               每行一条，标准词与别名之间用 Tab 分隔（从 Excel 复制即 Tab）；也可直接粘「A、B、C」这样的一串标准词。
-              <b>只补一个词也走这里</b>：粘一行 → 生成 → 合并导入即可。
+              <b>粘完自动生成预览</b>，不用再点按钮；只补一个词也走这里，粘一行后直接选去向导入即可。
             </div>
             <!-- 初始一行（2026-11-17 用户指令：像对话式输入框一样一行起步、随内容自适应）；
                  粘贴多行后由 v-autoheight 撑开，不再一上来就占 4 行空白 -->
@@ -129,8 +129,9 @@
               placeholder="神疲乏力&#10;食少纳呆&#10;恶风&#9;平时也怕风"
             />
             <div class="paste-foot">
-              <el-button size="small" :disabled="!parsedPasted.length" @click="usePastedText">
-                粘贴后生成待导入文件（{{ parsedPasted.length }} 条）
+              <!-- 主路径是「粘完自动解析」，这颗按钮只在自动解析漏掉时兜底（比如粘完立刻切窗口回来） -->
+              <el-button size="small" :disabled="!parsedPasted.length" @click="usePastedText()">
+                立即解析（{{ parsedPasted.length }} 条）
               </el-button>
               <el-button
                 size="small"
@@ -140,13 +141,25 @@
                 :disabled="!parsedPasted.length"
                 @click="askSuggest(parsedPasted)"
               >AI 建议怎么补</el-button>
-              <span v-if="!parsedPasted.length" class="tip">
-                <!-- L4：AI 与导入按钮为什么灰，给出说明而不是让人瞎点 -->
-                需先粘贴文本，AI 建议基于粘贴框里的词条
+              <el-button
+                v-if="pastedText.trim()"
+                size="small"
+                text
+                @click="pastedText = ''"
+              >清空</el-button>
+              <span v-if="!pastedText.trim()" class="tip">
+                粘进来就自动识别；AI 建议基于粘贴框里的词条
               </span>
               <span v-if="pastedText.trim() && !parsedPasted.length" class="paste-warn">
                 没解析出词条，请检查格式
               </span>
+              <span v-if="pastedText.trim() && parsedPasted.length" class="paste-ok">
+                已识别 {{ parsedPasted.length }} 条{{ isPastedFile ? '，预览见下方第 3 步' : '' }}
+              </span>
+            </div>
+            <!-- 已有真实文件时打字粘贴不会被自动顶掉，得说清楚，否则用户以为没生效 -->
+            <div v-if="pastedText.trim() && importFile && !isPastedFile" class="paste-warn">
+              当前已上传文件，粘贴内容不会自动替换它；要改用粘贴内容，请先点第 3 步的「撤回」。
             </div>
             <!-- M3①（审查报告）：AI 不可用的前置提示 —— 先告诉用户会拿到什么，
                  而不是让他点完、等一次往返、再发现是张需要手工逐条填的空表。 -->
@@ -231,7 +244,7 @@
               <!-- H5（审查报告）：粘贴内容改过之后，这份明细与待导入文件都已过期。
                    提示放在表格**上方**，避免用户把下面这份旧明细当成「当前要导入的内容」。 -->
               <div v-if="pastedStale" class="prev-stale">
-                粘贴内容已变化，下面这份明细与待导入文件已失效 —— 请重新点上方「粘贴后生成待导入文件」
+                粘贴内容刚改过，正在重新解析…（若一直停在这里，点上方「立即解析」）
               </div>
               <!-- M8（审查报告）：把解析出的词条**逐条**摆出来。原先只给「条数 + 前 6 条示例」，
                    而这一步之后是覆盖型导入（直写基线会整体替换共享词典），用户没有可核对的东西。
@@ -301,8 +314,8 @@
               @click="handleSubmit"
             >{{ submitLabel }}</el-button>
             <!-- H5：粘贴内容变了就必须重新生成，不能拿着旧文件往下导 -->
-            <span v-if="pastedStale" class="prev-stale">粘贴内容已变化，请重新点上方「粘贴后生成待导入文件」</span>
-            <span v-else-if="!importFile" class="tip">{{ pastedText.trim() ? '粘贴后请先点上方「粘贴后生成待导入文件」' : '请先上传文件，或用粘贴内容生成待导入文件' }}</span>
+            <span v-if="pastedStale" class="prev-stale">粘贴内容刚改过，正在重新解析…</span>
+            <span v-else-if="!importFile" class="tip">{{ pastedText.trim() ? '粘贴内容正在解析，稍等即可导入' : '先上传文件，或把词条粘进第 2 步的粘贴框' }}</span>
             <!-- H2：导入失败要在页内可见、可重试，不能只靠一闪而过的 toast -->
             <div v-if="submitError" class="import-err" role="alert">
               <b>导入失败：</b>{{ submitError }}
@@ -389,7 +402,7 @@
 
 <script setup>
 // 批量导入词典（2026-11-18：本机个人词典已下线，只剩写组内/基础层两条路）。
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, genFileId } from 'element-plus'
 import PanelCard from '@/components/PanelCard.vue'
@@ -652,8 +665,10 @@ const clearImportFile = () => {
   uploadRef.value?.clearFiles()
 }
 
-/** 用粘贴内容走与文件导入完全相同的链路（M5：按钮名与文案说清「这是导入前置闸门」） */
-const usePastedText = () => {
+/** 用粘贴内容走与文件导入完全相同的链路（M5：按钮名与文案说清「这是导入前置闸门」）
+ *  silent=true：由粘贴框自动触发（防抖），不再弹 toast —— 用户没点按钮，
+ *  连打三行就弹三次「已生成待导入文件」只会干扰输入。*/
+const usePastedText = (silent = false) => {
   const terms = parsedPasted.value
   if (!terms.length) return
   const blob = new Blob([JSON.stringify(terms)], { type: 'application/json' })
@@ -664,8 +679,29 @@ const usePastedText = () => {
   onFileChange(file)
   // H5：记下这一刻的内容指纹，之后粘贴框对不上即判失效
   pastedFingerprint.value = fingerprintOf(terms)
-  ElMessage.success(`已生成待导入文件（${terms.length} 条），确认无误后点下方导入`)
+  if (silent !== true) ElMessage.success(`已生成待导入文件（${terms.length} 条），确认无误后点下方导入`)
 }
+
+// 2026-11-18 用户反馈「粘贴导入很难用」：原来粘完还得再点一次「生成待导入文件」，
+// 再往下滚到第三步才能提交，共三次动作。这里改成**粘完自动解析**（防抖 500ms），
+// 粘贴框就是输入，预览与待导入文件自己跟上；手动按钮降级为「立即解析」兜底。
+// 只在这三种情况才不动：已有真实上传文件（不拿粘贴内容顶掉它）、
+// 内容还没解析出词条（清空/格式不对）、内容与已生成的指纹一致（没必要重来）。
+let pasteTimer = null
+watch(pastedText, () => {
+  if (pasteTimer) clearTimeout(pasteTimer)
+  const terms = parsePastedTerms(pastedText.value)
+  if (!terms.length) {
+    // 清空粘贴框：若当前这份文件正是粘贴生成的，一并撤回，别留着旧内容还能导
+    if (isPastedFile.value) clearImportFile()
+    return
+  }
+  pasteTimer = setTimeout(() => {
+    if (importFile.value && !isPastedFile.value) return
+    if (fingerprintOf(parsedPasted.value) === pastedFingerprint.value) return
+    usePastedText(true)
+  }, 500)
+})
 
 // ---- AI 补词建议 ----
 // 只出候选、不落库：LLM 判定不进归一链路，用户逐条确认后才生成词条。
@@ -992,6 +1028,11 @@ const handleSubmit = async () => {
 .paste-warn {
   font-size: var(--fs-xs);
   color: var(--danger);
+}
+/* 已识别条数：粘完立刻给正反馈，让用户知道不用再点按钮 */
+.paste-ok {
+  font-size: var(--fs-xs);
+  color: var(--accent);
 }
 /* M3①：AI 不可用的前置提示。整行块，不挤在按钮那一行里 */
 .ai-off {
