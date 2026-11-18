@@ -320,6 +320,7 @@ import RangeFilter from '@/components/RangeFilter.vue'
 import RecordDetailDialog from '@/components/RecordDetailDialog.vue'
 import { submitCleanBatch, getCleanBatch, cancelCleanBatch, listCleanBatch, governanceStats } from '@/api/governance'
 import { exportDataset, previewDataset } from '@/api/export'
+import { countRecords } from '@/api/records'
 import { saveBlob } from '@/utils/download'
 import { fmtDate } from '@/utils/format'
 import { LEVEL_TINY } from '@/utils/structured'
@@ -410,8 +411,11 @@ const handleClean = async () => {
   //    改为：用响应式 VNode 立即弹窗（先显示正在统计），预览请求并行发起，
   //    结果回来时弹窗内文字自动更新为真实条数。用户随时可确认，不必等统计。
   const affectedRef = ref(null)
-  const previewDone = previewDataset(buildPayload())
-    .then((pv) => { affectedRef.value = pv.data?.total ?? 0 })
+  // 2026-11-18 修「明明导入了却显示 0 条」：原来拿「导出预览」的条数当影响条数，
+  // 而导出只统计「质控合格 且 已清洗」——刚导入、还没清洗的病历永远算 0，
+  // 用户在清洗确认框里只看到 0，就以为范围内没数据。改用 /records/count 取范围总数。
+  const previewDone = countRecords(buildPayload())
+    .then((res) => { affectedRef.value = Number.isFinite(Number(res.data)) ? Number(res.data) : 0 })
     .catch(() => { affectedRef.value = -1 })
   // 给统计留一点时间：若很快回来就直接带上条数弹窗，避免闪一下统计中
   await Promise.race([previewDone, new Promise((r) => setTimeout(r, 300))])
@@ -422,7 +426,9 @@ const handleClean = async () => {
     setup() {
       return () => h('div', [
         h('div', '将对「' + scopeText.value + '」范围内的 '
-          + (affectedRef.value === null ? '若干' : String(affectedRef.value)) + ' 条病历执行数据清洗。'),
+          + (affectedRef.value === null || affectedRef.value < 0 ? '若干' : String(affectedRef.value))
+          + ' 条病历执行数据清洗'
+          + (clean.onlyUncleaned ? '（只处理其中未清洗的）' : '（全部重跑）') + '。'),
         h('div', { style: 'margin-top:6px;color:#909399;font-size:12px' },
           affectedRef.value === null
             ? '正在统计影响条数…'
