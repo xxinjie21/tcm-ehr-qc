@@ -35,6 +35,10 @@
                     fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"
                   />
                 </svg>
+                <!-- 2026-11-18（用户：需有状态红点常驻提示）：没有未读时右上角的数字角标是隐藏的，
+                     铃铛看上去和「无任何状态」一样。这里补一个常驻状态点 —— 无未读时是空心小圆点，
+                     有未读时由外层 el-badge 的数字接管（点随之隐藏，避免两个标记叠在同一个位置）。 -->
+                <i v-show="!unreadNotices.length" class="notice-state-dot" aria-hidden="true"></i>
               </button>
             </el-badge>
           </template>
@@ -570,6 +574,7 @@ const handleLogout = async () => {
   background: transparent;
   color: var(--nav-text);
   cursor: pointer;
+  position: relative;
   transition: background-color var(--dur-fast) var(--ease-out),
     color var(--dur-fast) var(--ease-out);
 }
@@ -577,6 +582,20 @@ const handleLogout = async () => {
 .notice-btn:focus-visible {
   color: var(--surface);
   background: rgba(255, 255, 255, 0.14);
+}
+/* 通知的常驻状态点：没有未读时显示的空心小红点，压住铃铛右上角（与 el-badge 同一位置）。
+   有未读时隐藏，由数字角标接管，不重叠。 */
+.notice-state-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  box-sizing: border-box;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 50%;
+  background: var(--danger);
+  pointer-events: none;
 }
 /* 通知面板（el-popover 内容在 body 下，但 popover 内容随组件渲染，scoped 仍生效） */
 .notice-list {

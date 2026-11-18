@@ -513,6 +513,17 @@ onMounted(() => {
 // 复用同一份已加载数据重绘即可（renderTrend/renderDist 内部仅在容器变化时才 dispose 重建）。
 onActivated(async () => {
   await nextTick()
+  // 2026-11-18（用户：切到别的页面再切回，图表莫名消失）：
+  // KeepAlive 只是把 DOM 藏起来（display:none），期间 window resize / 布局变化仍可能
+  // 触发 handleResize → ECharts 在 0×0 容器上 resize，canvas 被改成 0 宽。
+  // 回来时容器已经是真实尺寸，但实例还停在 0×0 —— 视觉上就是整块空白（图也没了）。
+  // 所以先按当前真实尺寸修正一次，再 setOption 重绘。
+  const fixSize = (c) => {
+    const dom = c && c.getDom()
+    if (c && dom && dom.clientWidth > 0 && dom.clientHeight > 0) c.resize()
+  }
+  fixSize(trendChart)
+  fixSize(distChart)
   renderTrend()
   renderDist()
 })
@@ -523,8 +534,10 @@ const handleResize = () => {
   if (rafId) return
   rafId = requestAnimationFrame(() => {
     rafId = null
-    if (trendChart) trendChart.resize()
-    if (distChart) distChart.resize()
+    // 只在本页可见时才 resize：页面被 KeepAlive 藏起来时容器是 0×0，
+    // 这时 resize 会把 canvas 压成 0 宽，切回来就成了空白图（见 onActivated 注释）
+    if (trendChart && trendRef.value && trendRef.value.clientWidth > 0) trendChart.resize()
+    if (distChart && distRef.value && distRef.value.clientWidth > 0) distChart.resize()
   })
 }
 
