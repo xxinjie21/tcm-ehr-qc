@@ -285,11 +285,86 @@ public class DictionaryController {
                 "删除 " + standardTerm)));
     }
 
-    /** 写入成功后的统一收尾：归档（来源 EDIT）+ 审计日志 + 返回版本 */
+    /**
+     * 整层保存（批量写入）：把一份完整词表覆盖到目标层，一次归档、一次重建 ES。
+     *
+     * <p>供「词典维护」页的「本地编辑 → 保存」用：组长在表格里改几十条再一次性提交。
+     * 若逐条走单条接口，会写几十份快照、发几十次 ES 请求 —— 没必要。</p>
+     *
+     * <p>body: {type, layer, orgId?, entries:[{standardTerm, aliases}], expectedVersion}</p>
+     */
+    @PostMapping("/terms/batch")
+    public ResponseEntity<Result<Map<String, Object>>> batchTerms(
+            @RequestBody Map<String, Object> body) throws IOException {
+        String type = str(body, "type");
+        ResponseEntity<Result<String>> bad = badType(type);
+        if (bad != null) {
+            return ResponseEntity.badRequest().body(Result.error(4001, "术语类型非法"));
+        }
+        String org = requireDictWrite(str(body, "layer"), str(body, "orgId"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> rows = body.get("entries") instanceof List<?> l
+                ? (List<Map<String, Object>>) l : List.of();
+        List<TermEntry> entries = toTerms(rows);
+        if (entries.isEmpty()) {
+            return ResponseEntity.badRequest().body(Result.error(4001, "词表为空：至少保留 1 条"));
+        }
+        // 1. 批内自检：标准词重复、同一别名挂到两个标准词 —— 存进去才发现就得再改一遍
+        String badRows = batchSelfCheck(entries);
+        if (badRows != null) {
+            return ResponseEntity.badRequest().body(Result.error(4001, badRows));
+        }
+        String verMsg = versionGuard(type, org, str(body, "expectedVersion"));
+        if (verMsg != null) {
+            return ResponseEntity.status(409).body(Result.error(4091, verMsg));
+        }
+        // 2. 整层覆盖 + 重建（来源记 null = 正式快照，限额 5 份）
+        String version = dictionaryService.applyTerms(type, org, entries);
+        return ResponseEntity.ok(Result.ok(afterWrite("批量保存词表", type, org, version,
+                "整层保存 " + entries.size() + " 条", null)));
+    }
+
+    /** 整份词表的自检：重复标准词、别名双挂。返回 null 表示没问题 */
+    private static String batchSelfCheck(List<TermEntry> entries) {
+        Map<String, String> stdSeen = new LinkedHashMap<>();
+        Map<String, String> aliasOwner = new LinkedHashMap<>();
+        for (TermEntry e : entries) {
+            String std = e.getStandardTerm();
+            if (std == null || std.isBlank()) {
+                return "存在标准词为空的词条";
+            }
+            if (stdSeen.putIfAbsent(std, std) != null) {
+                return "标准词「" + std + "」在本份词表里重复";
+            }
+            if (e.getAliases() != null) {
+                for (String a : e.getAliases()) {
+                    if (a == null || a.isBlank() || a.equals(std)) {
+                        continue;
+                    }
+                    String prev = aliasOwner.putIfAbsent(a, std);
+                    if (prev != null && !prev.equals(std)) {
+                        return "别名「" + a + "」同时挂在「" + prev + "」和「" + std + "」";
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /** 写入成功后的统一收尾：归档（来源默认 EDIT）+ 审计日志 + 返回版本 */
     private Map<String, Object> afterWrite(String action, String type, String org,
                                            String version, String detail) {
+        return afterWrite(action, type, org, version, detail, "EDIT");
+    }
+
+    /**
+     * 同上，但归档来源可指定：单条编辑传 {@code EDIT}（限额 10 份），
+     * 整层批量保存传 {@code null}（算正式快照，限额 5 份）。
+     */
+    private Map<String, Object> afterWrite(String action, String type, String org,
+                                           String version, String detail, String source) {
         IDictArchiveService.ArchiveOutcome outcome = archiveService.archiveQuietly(org, type,
-                dictionaryService.currentTerms(org, type), "EDIT",
+                dictionaryService.currentTerms(org, type), source,
                 RequestUtils.currentUsername(), action);
         operationLogger.logOnObject(action, type, detail + "；归档 "
                         + (outcome.versionNo() == null ? "失败" : "v" + outcome.versionNo()),

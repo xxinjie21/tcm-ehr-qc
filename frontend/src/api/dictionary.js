@@ -49,6 +49,16 @@ export function createTerm(data) {
   return request.post('/dictionary/terms', data)
 }
 
+/**
+ * 整层保存：把一份完整词表覆盖到目标层（一次归档 + 一次重建索引）。
+ * data: { type, layer, orgId?, entries: [{standardTerm, aliases}], expectedVersion }
+ *
+ * 维护页「改一堆再保存」走这里；只改一条用 createTerm / updateTerm / deleteTerm。
+ */
+export function saveTerms(data) {
+  return request.post('/dictionary/terms/batch', data)
+}
+
 /** 修改词条：oldTerm 是库中现有的标准词（改名时 data.standardTerm 传新名） */
 export function updateTerm(oldTerm, data) {
   return request.put(`/dictionary/terms/${encodeURIComponent(oldTerm)}`, data)
