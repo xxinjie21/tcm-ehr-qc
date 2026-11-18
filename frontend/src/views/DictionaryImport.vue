@@ -29,8 +29,8 @@
     <div v-if="rerunNeeded" class="rerun-hint">
       <div class="rh-title">词表已生效，重跑一次归一即可套到已有病历</div>
       <div class="rh-desc">
-        术语归一的结果存在每条病历的结构化字段里，是<b>上次归一那一刻算好就固定下来的</b>。
-        刚导入的新词条不会自动套到已有病历上 —— 重跑<b>归一</b>（不必重跑解析）+ 质控即可生效。
+        已有病历里的归一结果是<b>上次归一那一刻</b>算好的快照，新词条不会自动套上去 ——
+        重跑<b>归一</b>（不必重跑解析）+ 质控即可生效。
       </div>
       <div class="rh-ops">
         <el-button type="primary" size="small" :loading="rerunning" @click="rerunAll">
@@ -54,7 +54,7 @@
         <div class="step-no">1</div>
         <div class="step-body">
           <div class="step-t">选术语类型</div>
-          <div class="step-d">要与「小组基线」里现有的类型一致，导入后归一才会按新词条命中。</div>
+          <div class="step-d">导入到该类型的词典，与词典页当前类型对应。</div>
           <el-select v-model="type" style="width: 160px" size="small" aria-label="术语类型">
             <el-option v-for="t in TYPES" :key="t.value" :label="t.label" :value="t.value" />
           </el-select>
@@ -67,7 +67,7 @@
         <div class="step-body">
           <div class="step-t">上传词典文件</div>
           <div class="step-d">
-            支持 Excel(.xlsx/.xls)、CSV、JSON。首列必须是<b>标准术语</b>，第二列<b>别名</b>（多个用「、」分隔，可选）。
+            支持 Excel / CSV / JSON。首列<b>标准术语</b>，第二列<b>别名</b>（可选，多个用「、」分隔）。
           </div>
           <el-upload
             ref="uploadRef"
@@ -101,7 +101,7 @@
               @change="onUploadSuggestToggle"
             />
             <span class="tip">
-              对文件解析出的词条逐条判断「挂到已有标准词当别名 / 新建标准词」，确认后再导入
+              逐条判断「挂别名 / 新建标准词」，确认后再导入
             </span>
           </div>
 
@@ -134,15 +134,14 @@
               </div>
               <div class="row-foot">
                 <el-button size="small" @click="addRow">+ 添加一行</el-button>
-                <span class="tip">标准词必填；别名留空就是只要标准词。填完自动生成预览。</span>
+                <span class="tip">标准词必填，别名可留空；填完自动预览</span>
                 <span v-if="manualTerms.length" class="paste-ok">已识别 {{ manualTerms.length }} 条</span>
               </div>
             </div>
 
             <div v-else class="paste-block">
               <div class="paste-d">
-                每行一条，标准词与别名之间用 Tab 分隔（从 Excel 复制即 Tab）；也可直接粘「A、B、C」这样的一串标准词。
-                <b>粘完自动生成预览</b>，不用再点按钮。
+                每行一条，标准词与别名之间用 Tab 分隔（Excel 复制即 Tab）；也可粘「A、B、C」这种一串标准词。<b>粘完自动预览。</b>
               </div>
               <!-- 初始一行（2026-11-17 用户指令：像对话式输入框一样一行起步、随内容自适应）；
                    粘贴多行后由 v-autoheight 撑开，不再一上来就占 4 行空白 -->
@@ -173,7 +172,7 @@
                   @click="pastedText = ''"
                 >清空</el-button>
                 <span v-if="!pastedText.trim()" class="tip">
-                  粘进来就自动识别；AI 建议基于粘贴框里的词条
+                  粘进来自动识别，AI 建议基于此处内容
                 </span>
                 <span v-if="pastedText.trim() && !parsedPasted.length" class="paste-warn">
                   没解析出词条，请检查格式
@@ -186,13 +185,12 @@
 
             <!-- 已有真实文件时输入不会被自动顶掉，得说清楚，否则用户以为没生效 -->
             <div v-if="hasEntryInput && importFile && !isPastedFile" class="paste-warn">
-              当前已上传文件，手动录入不会自动替换它；要改用手动录入，请先点第 3 步的「撤回」。
+              已上传文件，手动录入不会替换它；要改用手动录入，先点第 3 步的「撤回」。
             </div>
             <!-- M3①（审查报告）：AI 不可用的前置提示 —— 先告诉用户会拿到什么，
                  而不是让他点完、等一次往返、再发现是张需要手工逐条填的空表。 -->
             <div v-if="llmAvailable === false && entryMode === 'paste'" class="ai-off">
-              当前没有可用的模型：到右上角「导入 LLM」填入自己的 API Key 后，AI 建议才会真正产出结果。
-              现在点「AI 建议怎么补」只会返回词表里字面相近的候选，需人工逐条判断。
+              没有可用模型（右上角「导入 LLM」填 API Key）。现在点「AI 建议怎么补」只返回词表里字面相近的候选，需人工判断。
             </div>
           </div>
 
@@ -286,7 +284,7 @@
                 </el-table-column>
               </el-table>
             </template>
-            <span v-else-if="importFile" class="tip">未取得预览（解析失败或格式不符），仍可继续，但请自行确认{{ isPastedFile ? '粘贴内容' : '文件内容' }}</span>
+            <span v-else-if="importFile" class="tip">未取得预览（格式不符），仍可继续，请自行确认内容</span>
           </div>
 
           <!-- M11（审查报告）：体检必须在**导入前**可见。
@@ -342,7 +340,7 @@
             >{{ submitLabel }}</el-button>
             <!-- H5：粘贴内容变了就必须重新生成，不能拿着旧文件往下导 -->
             <span v-if="pastedStale" class="prev-stale">粘贴内容刚改过，正在重新解析…</span>
-            <span v-else-if="!importFile" class="tip">{{ pastedText.trim() ? '粘贴内容正在解析，稍等即可导入' : '先上传文件，或把词条粘进第 2 步的粘贴框' }}</span>
+            <span v-else-if="!importFile" class="tip">{{ hasEntryInput ? '正在解析，稍等即可导入' : '先上传文件，或在上方逐条填写 / 粘贴词条' }}</span>
             <!-- H2：导入失败要在页内可见、可重试，不能只靠一闪而过的 toast -->
             <div v-if="submitError" class="import-err" role="alert">
               <b>导入失败：</b>{{ submitError }}
@@ -390,7 +388,7 @@
                用户只能自己去侧边栏找路（面包屑也不是链接）。 -->
           <div class="import-done-ops">
             <el-button type="primary" @click="goDictionary">{{ backLabel }}</el-button>
-            <span class="tip">在「术语词典」页可以核对刚导入的词条</span>
+            <span class="tip">可在「术语词典」页核对刚导入的词条</span>
           </div>
         </div>
     </PanelCard>
@@ -510,16 +508,16 @@ const target = ref('org')
 
 const modeTip = computed(() => {
   if (canDirect.value && mode.value === 'replace') {
-    return '用文件内容整份替换目标层：同标准词合并别名，文件里没有的词条会被删除（确认框会报净删除条数）。替换前自动归档，可从「术语词典」页回滚。'
+    return '以文件为准整份替换：文件里没有的词条会被删除（确认框会报净删除条数），替换前自动归档可回滚。'
   }
-  return '文件并入组内并生成归档版本：同标准词合并别名、不删除已有词条，立即对全组生效。'
+  return '并入目标层：同标准词合并别名，不删除已有词条，立即生效。'
 })
 
 const submitLabel = computed(() =>
   canDirect.value && mode.value === 'replace' ? '整层替换' : '合并导入')
 
 const nextStepText = computed(() =>
-  '已写入组内词典，可在「术语词典」页的「归档版本」查看这次的快照（整层替换可在那里回滚）。')
+  '可在「术语词典」页的「归档版本」查看这次快照（整层替换可回滚）。')
 
 // 词表体检（批次 21）：优先取后端已排好序的 topIssues，没有就退回 errors+warnings。
 // 用 topIssues 是因为它按「影响条数」降序 —— 界面上第一条永远是覆盖面最大、
