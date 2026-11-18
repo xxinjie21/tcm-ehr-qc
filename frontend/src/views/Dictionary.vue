@@ -29,10 +29,6 @@
         @click="$router.push({ path: '/dictionary/manage', query: { type: typeKey } })">
         词典维护
       </el-button>
-      <el-button v-if="canWrite" class="dg-action" size="small" type="primary" plain
-        @click="openCreate">
-        新增词条
-      </el-button>
       <el-button class="dg-action" size="small" plain @click="openLayerDialog">
         词典范围：{{ scopeLabel }}
       </el-button>
@@ -123,6 +119,17 @@
         @current-change="loadTerms(false)"
         @size-change="handleSizeChange"
       />
+      <!-- 行内新增：沿用原「我的词典」页的做法（标准词 + 别名 + 加入），
+           差别只是"加入"当场写库（只写一条，不重建整层），不再攒在本地等保存。 -->
+      <div v-if="canWrite && viewScope === 'org'" class="rv-add">
+        <el-input v-model="newTerm" placeholder="标准词" style="width: 150px" size="small"
+          @keyup.enter="addTermInline" />
+        <el-input v-model="newAliases" placeholder="别名，多个用「、」分隔（可选）"
+          style="width: 230px" size="small" @keyup.enter="addTermInline" />
+        <el-button size="small" :loading="adding" :disabled="!newTerm.trim()"
+          @click="addTermInline">加入词典</el-button>
+        <span class="tip">加入后立即生效（写入组内词典并同步索引）</span>
+      </div>
     </PanelCard>
 
     <!-- 术语库导入：Excel / CSV / JSON 覆盖入库（导入前自动备份） -->
@@ -208,7 +215,7 @@
         </el-table-column>
         <el-table-column label="查看哪一层" min-width="300">
           <template #default="{ row }">
-            <el-radio-group v-model="scopeByType[row.value]" size="small" :aria-label="`${row.label}词典范围`">
+            <el-radio-group v-model="scopeDraft[row.value]" size="small" :aria-label="`${row.label}词典范围`">
               <el-radio-button
                 v-for="s in SCOPE_OPTIONS"
                 :key="s.value"
@@ -235,6 +242,11 @@
       <div class="tip ld-foot">
         条数读不到时显示「—」（可能未登录或服务不可用），上面的说明不受影响。
       </div>
+      <template #footer>
+        <span class="tip ld-foot">改完点「保存」才对页面生效（只影响"看哪一层"，不改归一结果）</span>
+        <el-button @click="layerDialog = false">取消</el-button>
+        <el-button type="primary" @click="saveLayerScope">保存</el-button>
+      </template>
     </el-dialog>
 
     <!-- 单条词条编辑：新增与修改共用一个弹窗（editing.oldTerm 为空 = 新增）。
@@ -335,6 +347,14 @@ const SCOPE_OPTIONS = [
 const scopeByType = reactive(
   Object.fromEntries(Object.keys(TYPE_LABELS).map((k) => [k, 'org']))
 )
+/**
+ * 词典范围弹窗里的**临时选择**：改 radio 只动这份草稿，点「保存」才写回
+ * scopeByType。原来 radio 直接绑 scopeByType，弹窗一关页面口径已经变了，
+ * 用户点开弹窗想"先看看"也会把当前视图切走。
+ */
+const scopeDraft = reactive(
+  Object.fromEntries(Object.keys(TYPE_LABELS).map((k) => [k, 'org']))
+)
 /** 当前类型的查看层（按钮文字、查询请求、写入口径都用它） */
 const viewScope = computed(() => scopeByType[typeKey.value] || 'org')
 
@@ -368,6 +388,13 @@ const size = ref(20)
 // 术语表高度改由 .fill-table + height="100%" 在卡内吃满（等高链），
 // 不再按每页条数硬算 max-height（M23 那套随分页涨高的写法已被取代）。
 const total = ref(0)
+/**
+ * 已经"因组内为空而自动落到系统默认"的类型，每个只回落一次。
+ *
+ * 否则组长手动切回组内准备新增时，一个空结果又会被弹回系统默认 ——
+ * 想加词的人永远看不到组内那一层。
+ */
+const autoFellBack = reactive({})
 
 // ===== 单条维护 + 版本对账（2026-11-18 精简方案新增）=====
 /** 当前层的内容版本；写接口必须带它，过期后端回 4091 */
@@ -386,18 +413,45 @@ const splitAliases = (text) => String(text || '')
   .map((s) => s.trim())
   .filter(Boolean)
 
-const openCreate = () => {
-  editing.oldTerm = ''
-  editing.standardTerm = ''
-  editing.aliasText = ''
-  termDialog.value = true
-}
-
 const openEdit = (row) => {
   editing.oldTerm = row.standardTerm
   editing.standardTerm = row.standardTerm
   editing.aliasText = (row.aliases || []).join('，')
   termDialog.value = true
+}
+
+// ---- 行内新增（沿用原「我的词典」页的做法：标准词 + 别名 + 加入，当场写库）----
+const newTerm = ref('')
+const newAliases = ref('')
+const adding = ref(false)
+
+const addTermInline = async () => {
+  const std = newTerm.value.trim()
+  if (!std) return
+  // 1. 本层已有同标准词就别再调接口：后端会回 4093，提示不如这里直说
+  if (terms.value.some((t) => t.standardTerm === std)) {
+    ElMessage.warning(`「${std}」已在本层词典里，改别名请点该行的「编辑」`)
+    return
+  }
+  adding.value = true
+  try {
+    const res = await createTerm({
+      type: typeKey.value,
+      layer: viewScope.value === 'base' ? 'base' : 'org',
+      standardTerm: std,
+      aliases: splitAliases(newAliases.value),
+      expectedVersion: termVersion.value
+    })
+    termVersion.value = res.data?.version || termVersion.value
+    ElMessage.success(`已新增「${std}」`)
+    newTerm.value = ''
+    newAliases.value = ''
+    loadTerms(false)
+  } catch {
+    // 拦截器已提示（含 4092/4093 冲突、4091 版本过期）
+  } finally {
+    adding.value = false
+  }
 }
 
 const submitTerm = async () => {
@@ -499,6 +553,14 @@ const loadTerms = async (resetPage = true) => {
     // 4. 版本对账：后端每次读都会带回该层当前版本；写入成功后本地立刻更新它，
     //    于是"改完马上再点一次编辑"不会撞 4091。
     termVersion.value = res.data.version || termVersion.value
+    // 5. 组内这一层空着就自动落到系统默认：一进来看到空表格，用户会以为"词典没数据"，
+    //    而系统默认层其实有几千条。每个类型只回落一次，组长切回组内新增时不再被弹走。
+    if (viewScope.value === 'org' && total.value === 0 && !keyword.value
+        && !autoFellBack[typeKey.value]) {
+      autoFellBack[typeKey.value] = true
+      scopeByType[typeKey.value] = 'base'
+      ElMessage.info('本组还没有该类词条，已先显示系统默认词典（要新增请到「词典维护」页或在「词典范围」切回组内）')
+    }
   } catch {
     // 原来只有 try/finally：接口挂了列表还停在上一次的结果，用户会把旧数据当最新
     // 失败置失败态并清空列表，避免旧结果被当成最新
@@ -567,6 +629,8 @@ const layerRows = computed(() => TYPE_OPTIONS.map((t) => ({
  * 八条请求并行；任一条失败就整批退化成「—」，不因为一次读不到就卡住弹窗。</p>
  */
 const openLayerDialog = async () => {
+  // 1. 把当前生效的档位拷进草稿：弹窗里的改动在点「保存」前不影响页面
+  for (const k of Object.keys(scopeDraft)) scopeDraft[k] = scopeByType[k]
   layerDialog.value = true
   try {
     const res = await Promise.all(TYPE_OPTIONS.map((t) =>
@@ -578,6 +642,18 @@ const openLayerDialog = async () => {
     // 读不到就让各行显示「—」：上面那段归一说明不依赖条数，照常可看
     for (const k of Object.keys(effectiveCounts)) effectiveCounts[k] = null
   }
+}
+
+/**
+ * 保存词典范围：把草稿写回 scopeByType 并关弹窗。
+ *
+ * 只改"页面看哪一层"，不影响归一结果（归一始终吃 系统默认 ∪ 组内）。
+ * 当前类型的档位变了，watch(viewScope) 会自己重查一次，这里不再重复请求。
+ */
+const saveLayerScope = () => {
+  for (const k of Object.keys(scopeDraft)) scopeByType[k] = scopeDraft[k]
+  layerDialog.value = false
+  ElMessage.success('词典范围已保存')
 }
 
 /** 从弹窗里跳去看某一类：切类型 + 关弹窗（该类型的查看层已在表里选好） */
@@ -693,6 +769,14 @@ onMounted(() => {
   flex: 1 1 auto;
   min-height: 0;
   margin-top: var(--sp-3);
+}
+/* 行内新增：沿用原「我的词典」页那一行的排布（输入 + 按钮 + 一行提示） */
+.rv-add {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+  flex-wrap: wrap;
 }
 /* 词典范围弹窗：正文超高时弹窗内滚动（8 行通常不触发，留兜底），关闭叉号在右上角始终可见 */
 .layer-dialog :deep(.el-dialog__body) {
