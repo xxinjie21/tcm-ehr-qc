@@ -160,7 +160,7 @@
   padding: 2px 6px;
   border-radius: 999px;
   background: var(--ochre-light);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   line-height: 1.4;
   text-align: center;

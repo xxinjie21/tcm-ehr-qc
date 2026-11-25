@@ -77,8 +77,8 @@ const props = defineProps({
     type: Boolean,
     default: true
   },
-  // 是否显示「导入时间」。默认 true（病历数据 / Qc / 结构化解析 / 标准化质量报告等页都用）。
-  // 标准化质量报告页同样传 true —— 它的默认口径就是「今天导入」：importRange 下推
+  // 是否显示「导入时间」。默认 true（病历数据 / Qc / 结构化解析 / 首页看板的标准化质量区都用）。
+  // 首页看板的标准化质量区同样传 true —— 它的默认口径就是「今天导入」：importRange 下推
   // records.create_time，与 start/end（接诊时间）是两个独立维度、可同时生效。
   showImport: {
     type: Boolean,

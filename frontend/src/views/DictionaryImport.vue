@@ -41,7 +41,7 @@
              要么回词典确认新词条 —— 两条出口都给，别让人靠侧边栏自己找路 -->
         <router-link class="rh-link" :to="backPath">{{ backLabel }}</router-link>
         <!-- 「稍后再说」：与左侧两条出口的区别是「什么都不做」，所以给它一个真按钮，
-             点了把这条提示收起来 —— 重跑入口在「标准化质量报告」页，随时能回去。 -->
+             点了把这条提示收起来 —— 重跑入口在首页看板的「标准化质量」区，随时能回去。 -->
         <el-button link class="rh-skip" @click="dismissRerun">
           稍后再说（可随时回来重跑）
         </el-button>
@@ -615,8 +615,7 @@ const pastedText = ref('')
  *   · 多行            → 每行一条，行内分列出「标准词」与「别名」；
  *   · 单行含 Tab/竖线 → 按「标准词 + 别名」单条处理；
  *   · 单行不含分列符  → 按顿号 / 逗号拆成多个标准词（别名留空）。
- *     最后这条是给「标准化质量报告」的「复制待补词」准备的 ——
- *     它复制出来的就是「神疲乏力、食少纳呆、…」这种顿号分隔的一串词。
+ *     最后这条便于直接粘贴「神疲乏力、食少纳呆、…」这种顿号分隔的一串词。
  *
  * ⚠️ 单行必须靠 Tab/竖线来判「这是要分列」，不能靠逗号：单行里的逗号
  * 既可能是「多个词的分隔」也可能是「标准词与别名的分隔」，无法两全；
@@ -840,10 +839,10 @@ const askSuggest = async (source) => {
       return
     }
     suggestions.value = merged
-    // 把「当前类型可能不对」这件事说出来：报告页复制的待补词恒来自症状类
+    // 把「当前类型可能不对」这件事说出来：粘贴来源可能跨类，需确认
     const typeHint = type.value === 'symptom'
       ? ''
-      : `当前类型是「${typeLabel(type.value)}」，而质量报告复制的待补词属于症状类，请确认。`
+      : `当前类型是「${typeLabel(type.value)}」，请确认粘贴的词条属于该类，避免混类。`
     suggestNote.value = llmAvailable
       ? `AI 建议仅供参考，标「AI 生成」的条目未经权威词表校验。${typeHint}`
       : `AI 不可用，以下是词表中字面相近的候选，需人工判断。${typeHint}`
@@ -1019,7 +1018,7 @@ const handleSubmit = async () => {
   // 因此不需要（也不应该）在这里提示重跑；只有落到小组基线的那条路径才需要。
   const rerunNeeded = computed(() => rerunHint.value?.mode === 'direct' && !rerunDismissed.value)
 
-  /** 「稍后再说」：收起这条提示。重跑入口在「标准化质量报告」页，随时能回去重跑 */
+  /** 「稍后再说」：收起这条提示。重跑入口在首页看板的「标准化质量」区，随时能回去重跑 */
   const dismissRerun = () => {
     rerunDismissed.value = true
   }
@@ -1037,7 +1036,7 @@ const handleSubmit = async () => {
       // 只重跑归一（不重跑解析）：解析与词典无关，补词表只需让新词参与映射
       await submitNlpNormalizeBatch()
       await recomputeQc()
-      ElMessage.success('已提交重跑任务，完成后到「标准化质量报告」查看新结果')
+      ElMessage.success('已提交重跑任务，完成后到首页看板查看新结果')
       rerunHint.value = null
     } catch {
       // 拦截器已提示

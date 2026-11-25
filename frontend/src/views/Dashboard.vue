@@ -341,7 +341,7 @@ const renderTrend = () => {
       formatter: (params) => {
         const list = Array.isArray(params) ? params : [params]
         const rows = list.map((p) =>
-          `${p.marker}${p.seriesName}：<b style="color:${CHART.ink};font-size:15px">${p.value}</b>`
+          `${p.marker}${p.seriesName}：<b style="color:${CHART.ink};font-size:var(--fs-base)">${p.value}</b>`
         ).join('<br/>')
         return `${list[0]?.axisValue ?? ''}<br/>${rows}`
       }
@@ -407,7 +407,7 @@ const renderDist = () => {
       formatter: (params) => {
         const list = Array.isArray(params) ? params : [params]
         return list.map((p) =>
-          `${p.marker}${p.name}：<b style="color:${CHART.ink};font-size:15px">${p.value}</b>`
+          `${p.marker}${p.name}：<b style="color:${CHART.ink};font-size:var(--fs-base)">${p.value}</b>`
         ).join('<br/>')
       }
     },
