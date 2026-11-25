@@ -46,7 +46,10 @@
               <el-button size="small" type="danger" :loading="leaving" @click="doLeave">退出组织</el-button>
             </span>
           </div>
-          <div class="fill-table">
+        </template>
+
+        <!-- 成员名单：本组成员均可查看（只读）；写操作入口仅所有者可见 -->
+        <div class="fill-table">
           <el-table :data="members" border stripe height="100%" style="margin-top: var(--sp-3)">
             <el-table-column prop="username" label="用户名" min-width="120" />
             <el-table-column label="角色" width="90">
@@ -59,7 +62,7 @@
             <el-table-column prop="joinTime" label="加入时间" width="180">
               <template #default="{ row }">{{ fmtDateTime(row.joinTime) }}</template>
             </el-table-column>
-            <el-table-column label="操作" width="190">
+            <el-table-column v-if="data.myRole === 'owner'" label="操作" width="190">
               <template #default="{ row }">
                 <template v-if="row.role !== 'owner'">
                   <el-button link type="primary" size="small" @click="doTransfer(row)">转让所有者</el-button>
@@ -69,20 +72,15 @@
               </template>
             </el-table-column>
             <template #empty>
-              <!-- 403 不是「加载失败」：成员名单接口是 owner-only，给「重试」按钮等于骗用户 -->
               <EmptyState v-if="membersForbidden" :loading="membersLoading"
-                          text="仅组织所有者可查看成员名单" />
+                          text="暂时无法查看成员名单" />
               <EmptyState v-else :failed="membersFailed" :loading="membersLoading"
                           text="该组织暂无成员" @retry="loadMembers" />
             </template>
           </el-table>
-          </div>
-        </template>
+        </div>
 
-        <!-- 成员只给信息，不给任何操作入口 -->
-        <template v-else>
-          <p class="member-note">成员在本组织只有读权限；需要拉人 / 转让等操作请联系所有者。</p>
-        </template>
+        <p v-if="data.myRole !== 'owner'" class="member-note">可查看本组名单；拉人 / 转让 / 移除请联系所有者。</p>
 
         <!-- 多组织：已有组织时也能再建一个（创建后自动切换到新组织）。
              放在 data.org 块内 —— 无组织时由上方空态提供「创建组织」，避免重复/漂移。 -->
@@ -195,9 +193,9 @@ const loadMyOrg = async () => {
     data.value = res.data || {}
     // ⚠️ 原来只有「刷新成员」按钮会拉成员 —— onMounted 只调 loadMyOrg，
     // 于是进页面成员表是空的，得手动点一次才出数据。这里跟着拉一次。
-    // 成员名单接口是 owner-only（后端 @RequireOrgRole("owner")）：非所有者进来先别调，
-    // 否则成员每次打开本页都会吃一条「无权限」提示，而页面上压根没有成员表可看。
-    if (data.value.org && data.value.myRole === 'owner') {
+    // 成员名单已对本组成员只读开放（后端 @RequireOrgRole({"owner","member"})），
+    // 所以所有者与普通成员进来都拉，页面按 myRole 只决定要不要显示管理按钮。
+    if (data.value.org) {
       await loadMembers()
     }
   } catch {

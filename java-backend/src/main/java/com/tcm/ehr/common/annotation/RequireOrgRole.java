@@ -9,7 +9,7 @@ import java.lang.annotation.Target;
  * 组内角色校验（阶段2 R5）。
  *
  * 标在 Controller 方法上，由 OrgRoleInterceptor 读取 request 属性里的 currentOrgRole
- * 与 currentOrgId，校验两件事：当前组内角色必须是声明的值（本计划只有 "owner"）；
+ * 与 currentOrgId，校验两件事：当前组内角色必须是声明的值（写操作限 "owner"，只读接口可放 "owner"/"member"）；
  * pathVar 指向的路径变量必须等于当前机构（组长只能管自己的组）。
  *
  * pathVar 刻意不给默认值：有默认值的话，漏写的路由会静默失去第二项校验 ——
@@ -31,8 +31,8 @@ public @interface RequireOrgRole {
      */
     String NO_PATH_VAR = "";
 
-    /** 允许访问的组内角色（本计划只有 "owner"） */
-    String value();
+    /** 允许访问的组内角色；写操作只写 "owner"，只读可写 {"owner", "member"} */
+    String[] value();
 
     /**
      * 路径变量名，其值必须等于当前机构（路由 /api/orgs/{id}/members 就写 "id"）；

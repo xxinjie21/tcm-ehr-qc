@@ -16,7 +16,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.Map;
 
 /**
- * 组内角色校验：{@link RequireOrgRole} 标注的方法只放组长（owner），
+ * 组内角色校验：{@link RequireOrgRole} 按注解声明的角色放行（写接口仅组长），
  * 且注解声明的路径变量必须等于当前机构（组长只能管自己的组）。
  *
  * 为什么多此一举 —— {@link RequireRole} 只管系统级角色：
@@ -46,9 +46,16 @@ public class OrgRoleInterceptor implements HandlerInterceptor {
         if (required == null) {
             return true;
         }
-        // 1. 组内角色校验
+        // 1. 组内角色校验（注解可声明多个角色；写接口仍只声明 owner）
         String groupRole = RequestUtils.currentOrgRole();
-        if (!required.value().equals(groupRole)) {
+        boolean roleAllowed = false;
+        for (String r : required.value()) {
+            if (r.equals(groupRole)) {
+                roleAllowed = true;
+                break;
+            }
+        }
+        if (!roleAllowed) {
             return reject(response, "需要" + roleLabel(required.value()) + "权限");
         }
         // 2. 路径里的机构必须等于当前机构（防「拿别的组 id 调成员管理」）。
@@ -74,8 +81,15 @@ public class OrgRoleInterceptor implements HandlerInterceptor {
         return true;
     }
 
-    private static String roleLabel(String role) {
-        return "owner".equals(role) ? "组长" : role;
+    private static String roleLabel(String[] roles) {
+        StringBuilder label = new StringBuilder();
+        for (String role : roles) {
+            if (label.length() > 0) {
+                label.append("或");
+            }
+            label.append("owner".equals(role) ? "组长" : "member".equals(role) ? "成员" : role);
+        }
+        return label.toString();
     }
 
     private boolean reject(HttpServletResponse response, String msg) throws Exception {

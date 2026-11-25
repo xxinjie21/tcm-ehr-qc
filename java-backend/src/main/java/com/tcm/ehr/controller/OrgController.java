@@ -27,7 +27,8 @@ import java.util.List;
  * 权限分三层：
  * - 我的组：登录即可（无组也能看自己是待分配池还是审批中）；
  * - 管理 / 审批：仅管理员（{@link RequireRole}）；
- * - 成员管理：组长 + 路径 orgId 必须等于当前组
+ * - 成员名单：本组成员均可查看（只读），路径 orgId 必须等于当前组；
+ * - 成员管理（拉人 / 移除 / 转让）：组长 + 路径 orgId 必须等于当前组
  *       （{@link RequireOrgRole("owner")}，拦截器二次兜底）。
  *
  * 错误码统一走既有约定：参数/状态非法 → 400；资源不存在 → 404（1006）；
@@ -176,7 +177,7 @@ public class OrgController {
 
     // ----------------------------------------------------------- 所有者（本组织）
 
-    @RequireOrgRole(value = "owner", pathVar = "id")
+    @RequireOrgRole(value = {"owner", "member"}, pathVar = "id")
     @GetMapping({"/api/orgs/{id}/members", "/api/groups/{id}/members"})
     public Result<List<OrgVOs.MemberInfo>> members(@PathVariable String id) {
         return Result.ok(orgService.members(id));
