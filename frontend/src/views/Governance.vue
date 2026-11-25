@@ -429,7 +429,7 @@ const handleClean = async () => {
           + (affectedRef.value === null || affectedRef.value < 0 ? '若干' : String(affectedRef.value))
           + ' 条病历执行数据清洗'
           + (clean.onlyUncleaned ? '（只处理其中未清洗的）' : '（全部重跑）') + '。'),
-        h('div', { style: 'margin-top:6px;color:#909399;font-size:12px' },
+        h('div', { style: 'margin-top:6px;color:var(--text-sub-strong);font-size:var(--fs-xs)' },
           affectedRef.value === null
             ? '正在统计影响条数…'
             : '去重只标记、不删除，也不会填充医生未书写的内容。')

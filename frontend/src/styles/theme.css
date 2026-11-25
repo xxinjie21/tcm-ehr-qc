@@ -1087,3 +1087,30 @@ main > .page-enter:not(.crumb)::after {
 /* 原 28.18 的 @media print 全局打印样式已删（2026-10-07）：全站唯一的打印入口
    「打印 / 另存 PDF」（标准化质量报告页）已按需求移除，window.print 再无调用方，
    这块 CSS 随之成为死代码。将来若恢复打印再按当时的口径重建。 */
+
+/* ===== 投影可读性增强（2026-11-25）=====
+   答辩投屏时 13/15px 正文字号偏小、标题层级偏轻。
+   只放大字号基线并给标题/关键数字加重；字体族不动（微软雅黑最稳）。
+   回滚：git revert <本提交> 或 git reset --hard pre-projector-font-20261125 */
+:root {
+  --fs-xs: 14px;
+  --fs-base: 16px;
+  --fs-title: 18px;
+  --fs-page: 24px;
+  --fs-xl: 34px;
+}
+:root:root {
+  --el-font-size-extra-small: 14px;
+  --el-font-size-small: 15px;
+  --el-font-size-base: 16px;
+  --el-font-size-medium: 18px;
+  --el-font-size-large: 20px;
+  --el-font-size-extra-large: 24px;
+}
+h1, h2, h3 {
+  font-weight: 600;
+}
+.st-k {
+  font-weight: 600;
+}
+
