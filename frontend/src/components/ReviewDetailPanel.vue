@@ -85,7 +85,7 @@
             <div v-else-if="aiLines.length" class="ai-box">
               <p v-for="(l, i) in aiLines" :key="i">{{ l }}</p>
               <span class="ai-src">
-                {{ aiSource === 'rule' ? '规则预检（LLM 未启用）' : 'AI 建议' }}{{ aiFromCache ? ' · 本次会话已缓存，不再重复请求' : '' }}
+                {{ aiSource === 'rule' ? '规则预检（智能模型未启用）' : 'AI 建议' }}{{ aiFromCache ? ' · 本次会话已缓存，不再重复请求' : '' }}
               </span>
             </div>
             <div v-else class="ai-entry">

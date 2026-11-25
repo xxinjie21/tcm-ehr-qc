@@ -5,7 +5,7 @@
 
     <header class="topbar">
       <div class="brand">
-        中医电子病历智能结构化与数据质量控制系统<em>TCM EHR Intelligent Structuring &amp; Data Quality Control</em>
+        中医电子病历智能结构化与数据质量控制系统<em>病历整理与质量检查</em>
       </div>
       <div class="user">
         <!-- 28.18 全局通知中心：顶栏铃铛，把「待复核 / 待清洗 / 无效数据」三类待办聚到一处。
@@ -71,7 +71,7 @@
      配置已改为「每个用户一份」（后端写 user_llm_config 自己那一行，管理员也只改自己的），
      若按管理员隐藏，普通用户就没有入口配自己的模型。校正于 2026-10-05（原注释写「仅管理员可见」已过期）。 -->
         <el-button link class="llm-entry" @click="llmVisible = true">
-          导入 LLM
+          智能模型设置
         </el-button>
         <!-- 多组织：右上角切换组织（仅非管理员；管理员「看全部数据」，切换对其数据无意义）。
              菜单含所属组织列表（点选切换，当前项禁用并标注）+ 创建组织 + 我的组织。 -->

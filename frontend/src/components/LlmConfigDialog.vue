@@ -5,7 +5,7 @@
   <el-dialog
     v-model="visible"
     class="llm-dialog"
-    title="我的 LLM"
+    title="智能模型设置"
     width="min(960px, 94vw)"
     top="6vh"
     :close-on-click-modal="false"
@@ -36,7 +36,7 @@
       <div class="llm-col">
         <div class="col-hd">通道与接入</div>
         <el-form label-position="top" class="llm-form">
-          <el-form-item label="启用 LLM">
+          <el-form-item label="启用智能模型">
             <el-switch v-model="form.enabled" />
             <span class="llm-hint">总开关：关闭时所有 AI 功能一律回退规则输出</span>
           </el-form-item>
@@ -328,7 +328,7 @@ async function handleSave() {
   saving.value = true
   try {
     await updateLlmConfig(payload())
-    ElMessage.success('LLM 配置已生效')
+    ElMessage.success('智能模型设置已生效')
     // 1. 关窗 + 通知父组件（父组件据此更新当前通道标签）
     visible.value = false
     emit('saved')
