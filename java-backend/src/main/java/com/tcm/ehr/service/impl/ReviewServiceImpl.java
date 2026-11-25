@@ -221,6 +221,17 @@ public class ReviewServiceImpl extends ServiceImpl<ReviewTaskMapper, ReviewTask>
         return vo;
     }
 
+    /**
+     * 丢弃病历：无 ES 归一（不改结构化数据），直接委托写库段做「无效隔离 + 作废任务」，
+     * 最后主动失效统计缓存，让看板 / 清洗页立即反映最新结论。
+     */
+    @Override
+    public ReviewResultVO discard(String recordId, com.tcm.ehr.domain.dto.ReviewDTO dto) {
+        ReviewResultVO vo = reviewWriteService.discard(recordId, dto);
+        StatsCacheInvalidator.invalidateStats();
+        return vo;
+    }
+
     /** 批量查询这些任务关联的病历中仍存在的 id 集合（只取 id 列，不拉 structured_data 大字段）。 */
     private Set<String> existingRecordIds(List<ReviewTask> tasks) {
         List<String> ids = tasks.stream()

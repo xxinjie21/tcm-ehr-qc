@@ -156,12 +156,20 @@
       <!-- ⑥ 底部操作 -->
       <section v-if="record" class="footer-bar">
         <span class="tip">
-          通过即重算分数，不改内容只裁定。
+          通过即重算分数，不改内容只裁定；丢弃只隔离不算分。
         </span>
         <div class="btns">
           <!-- 关闭入口：全页只此一处（顶部任务卡那颗按 2026-11-17 用户指令删掉，
                与这里重复）；想只读退出就点它 -->
-          <el-button :disabled="submitting" @click="closeReview">关闭详情</el-button>
+          <el-button :disabled="submitting || discarding" @click="closeReview">关闭详情</el-button>
+          <!-- 丢弃：与清洗隔离同一口径（置无效 + 作废任务 + 留痕），二次确认防误点；物理病历保留可追溯 -->
+          <el-button
+            type="danger"
+            plain
+            :loading="discarding"
+            :disabled="!current?.taskId || submitting"
+            @click="discard"
+          >丢弃病历</el-button>
           <el-tooltip
             :disabled="!!current?.taskId"
             content="该病历没有待复核任务；后端要求任务存在才能提交裁决，请从「待复核任务」页签进入"
@@ -183,9 +191,9 @@
 // 复核详情面板（②~⑥）：当前任务卡 / 病历原文对照 / 左右对比 / 提交反馈 / 底部操作。
 // 由 Review.vue 页内抽出；「进入复核」所需的数据加载、修正表单与提交裁决逻辑都在此。
 import { ref, reactive, computed, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import TermInput from '@/components/TermInput.vue'
-import { getRawRecord, submitReview } from '@/api/records'
+import { getRawRecord, submitReview, discardReview } from '@/api/records'
 import { runAiCached } from '@/api/ai'
 import { getAiCache } from '@/utils/aiCache'
 import { qcScore, getQcRules } from '@/api/qc'
@@ -257,6 +265,7 @@ const aiLoading = ref(false)
 const aiFromCache = ref(false)
 const remark = ref('')
 const submitting = ref(false)
+const discarding = ref(false)
 const result = ref(null)
 const submittedAt = ref('')
 
@@ -562,6 +571,41 @@ const submit = async (withCorrection) => {
   } finally {
     // 6. 无论成败都收掉提交态
     submitting.value = false
+  }
+}
+
+/**
+ * 丢弃病历：二次确认后提交「无效隔离」裁决。
+ *
+ * 与「复核通过」共用指纹防并发，但刻意不重算分数 —— 丢弃是退出队列，不是打分。
+ * 备注框里写了原因就一并留痕，审计页可按对象 ID 查到这次操作。
+ */
+const discard = async () => {
+  const id = current.value?.recordId
+  if (!id || discarding.value) return
+  try {
+    await ElMessageBox.confirm(
+      '丢弃后该病历标记为无效，退出复核队列，不再参与统计与导出；原始数据保留可追溯。',
+      '确认丢弃这份病历？',
+      { type: 'warning', confirmButtonText: '确认丢弃', cancelButtonText: '再想想' }
+    )
+  } catch {
+    return
+  }
+  discarding.value = true
+  result.value = null
+  try {
+    const body = {}
+    if (remark.value.trim()) body.comment = remark.value.trim()
+    if (record.value?.fingerprint) body.fingerprint = record.value.fingerprint
+    const res = await discardReview(id, body)
+    ElMessage.success('已丢弃：病历标记为无效并退出复核队列')
+    exitDetail()
+    emit('submitted')
+  } catch {
+    // 拦截器已提示
+  } finally {
+    discarding.value = false
   }
 }
 

@@ -139,4 +139,28 @@ public class ReviewController {
         operationLogger.log("人工复核", recordId, detail);
         return Result.ok(vo);
     }
+
+    /**
+     * 丢弃病历（复核页快捷入口）。
+     *
+     * 【权限：登录即可，且须通过病历组织域校验】与复核提交同一套数据域约束；
+     * 不物理删除，仅置「无效」并作废未办结任务 —— 与清洗隔离口径一致。
+     * 对象级审计日志（objectType=record）保证「谁丢弃了哪条病历」可检索。
+     *
+     * @param recordId 病历ID
+     * @param dto      comment=丢弃原因（留痕）；fingerprint=读时指纹
+     * @return status=无效；score=丢弃前分数
+     */
+    @PostMapping("/records/{recordId}/discard")
+    public Result<ReviewResultVO> discard(@PathVariable String recordId,
+                                          @Valid @RequestBody(required = false) ReviewDTO dto) {
+        ReviewResultVO vo = reviewService.discard(recordId, dto);
+        String detail = "人工复核丢弃病历：按无效隔离，作废未办结复核任务，保留原始数据";
+        String comment = dto == null ? null : dto.getComment();
+        if (comment != null && !comment.isBlank()) {
+            detail = detail + "，原因：" + comment.trim();
+        }
+        operationLogger.logOnObject("丢弃病历", recordId, detail, "record", recordId);
+        return Result.ok(vo);
+    }
 }

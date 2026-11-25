@@ -175,6 +175,57 @@ public class ReviewWriteServiceImpl implements IReviewWriteService {
         return result;
     }
 
+    /**
+     * 事务内完成「丢弃病历」：复用清洗隔离的同一语义，不物理删除、不新建状态机。
+     *
+     * 写库两件事必须同生共死：病历结论改「无效」，未办结复核任务作废。
+     * 只改前者会让任务仍挂在复核页、下一次复核按当前数据重算把「无效」翻回「合格」；
+     * 只作废旧任务则统计仍把这条算作有效数据。两者同处一个事务，缺一不可。
+     *
+     * @throws ResourceNotFoundException 病历不存在，或无未办结的复核任务
+     * @throws ForbiddenException 无权操作，或病历已被隔离（重复丢弃）
+     * @throws ConcurrentOperationException 读时指纹与服务端当前不一致
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public ReviewResultVO discard(String recordId, ReviewDTO dto) {
+        Record r = recordMapper.selectById(recordId);
+        if (r == null) {
+            throw new ResourceNotFoundException(1006, "病历不存在");
+        }
+        if (!RecordFilter.canAccess(r)) {
+            throw new ForbiddenException("无权丢弃该病历");
+        }
+        if (QcScorer.GRADE_INVALID.equals(r.getGrade()) || "invalid".equals(r.getStatus())) {
+            throw new ForbiddenException("该病历已丢弃（无效），无需重复操作");
+        }
+        List<ReviewTask> tasks = reviewTaskMapper.selectList(new QueryWrapper<ReviewTask>()
+                .eq("record_id", recordId).eq("is_obsolete", 0).eq("status", "pending"));
+        if (tasks.isEmpty()) {
+            throw new ResourceNotFoundException(1006, "复核记录不存在或状态已完结");
+        }
+        // 指纹口径与复核提交一致：非空才校验，避免调用方漏传时误伤；非空就必须严格相等。
+        if (dto != null && dto.getFingerprint() != null && !dto.getFingerprint().isBlank()) {
+            String current = ReviewTaskUtil.fingerprint(r.getStructuredData(), r.getScore(), r.getGrade());
+            if (!current.equals(dto.getFingerprint())) {
+                throw new ConcurrentOperationException("该病历已被其他人修改或复核，请刷新后重试");
+            }
+        }
+
+        // 1. 隔离：status/grade 一起置无效，与清洗路径同一列同一取值（保留物理记录与历史分数）
+        recordMapper.updateCleanFields(recordId,
+                r.getGender(), r.getAge(), r.getPattern(), r.getPrescription(),
+                "invalid", QcScorer.GRADE_INVALID);
+        // 2. 作废未办结任务：completed_time 记作作废时刻，审计可追溯
+        reviewTaskMapper.obsoleteActive(recordId, LocalDateTime.now().withNano(0));
+
+        ReviewResultVO vo = new ReviewResultVO();
+        vo.setStatus("无效");
+        vo.setScore(r.getScore() == null ? 0 : r.getScore());
+        log.info("[丢弃] 病历 {} 已按无效隔离，复核任务作废", recordId);
+        return vo;
+    }
+
     private String issueType(ScoreResultVO vo) {
         // 1. 从重到轻取第一项：逻辑冲突 > 缺失字段 > 评分不达标
         if (!vo.getLogicConflicts().isEmpty()) {

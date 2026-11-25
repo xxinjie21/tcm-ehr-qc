@@ -51,3 +51,8 @@ export function countRecords(data) {
 export function submitReview(recordId, data) {
   return request.post(`/records/${recordId}/review`, data)
 }
+
+// 人工复核「丢弃病历」：只置无效隔离并作废任务，不物理删除；comment 留痕、fingerprint 防并发覆盖
+export function discardReview(recordId, data) {
+  return request.post(`/records/${recordId}/discard`, data)
+}
