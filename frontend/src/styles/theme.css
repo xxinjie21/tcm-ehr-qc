@@ -885,7 +885,7 @@ aside :focus-visible,
 /* ①c 页面切换「展开线」—— 给每次换页一个不抢戏的展开信号 --------------------
    触发时机：内层路由 :key 变化 → 新页根节点挂载（与 .page-in 同步）。
    作用范围：仅主区页面根，不含面包屑；不包 Transition、不改 DOM 层级。
-   表现：顶部 2px 细线从左展开到整宽，随后淡出。页面内容本身只做原有淡入，
+   表现：顶部 3px 细线从左展开到整宽，随后淡出。页面内容本身只做原有淡入，
    不位移、不缩放——避开「transform 劫持 fixed 弹层包含块」的已知坑。
    时长：200ms（--dur-base），与翻页淡入同档；prefers-reduced-motion 下自动失效。 */
 main > .page-enter:not(.crumb) {
@@ -897,9 +897,9 @@ main > .page-enter:not(.crumb)::after {
   top: 0;
   left: 0;
   right: 0;
-  height: 2px;
+  height: 3px;
   border-radius: 2px;
-  background: linear-gradient(90deg, var(--line-strong), transparent 72%);
+  background: linear-gradient(90deg, rgba(61, 90, 76, 0.42), transparent 78%);
   pointer-events: none;
   transform-origin: left center;
   animation: page-line-open var(--dur-base) var(--ease-out) both;

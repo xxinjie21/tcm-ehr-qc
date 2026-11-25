@@ -79,12 +79,13 @@
           <!-- API Key 只在 openai 通道出现；ollama 走本机不需要密钥 -->
           <el-form-item v-if="form.provider === 'openai'" label="API Key">
             <el-input
-              v-model="form.apiKey"
+              :model-value="apiKeyModel"
               type="password"
               show-password
-              :placeholder="config.apiKeySet ? `已配置 ${config.apiKeyMask}，留空表示不修改` : '必填'"
+              placeholder="输入新密钥可替换，留空不变"
+              @input="onApiKeyInput"
             />
-            <span class="llm-hint">密钥经 AES-256-GCM 加密后保存在服务端数据库，接口只回传掩码；不写入配置文件，也不存到前端</span>
+            <span class="llm-hint">当前密钥只显示掩码，点眼睛可查看；输入新值才会替换。</span>
           </el-form-item>
         </el-form>
       </div>
@@ -166,6 +167,8 @@ const saving = ref(false)
 // 读配置失败 / 保存失败 —— 都不该让表单停在上一次的值而不说明
 const loadFailed = ref(false)
 const saveFailed = ref(false)
+// 密钥框：未编辑时回显掩码（type=password 自动画成圆点）；用户输入过才视为替换
+const apiKeyTouched = ref(false)
 // testing 驱动「测试连接」按钮的 loading；testResult 为 null 表示尚未探测
 const testing = ref(false)
 const testResult = ref(null)
@@ -192,6 +195,20 @@ const form = reactive({
   termSuggestEnabled: true
 })
 
+// 密钥显示值：未编辑时回显掩码，编辑后跟随真实输入；小眼睛由 show-password 提供
+const apiKeyModel = computed({
+  get() {
+    return !apiKeyTouched.value && config.apiKeySet ? config.apiKeyMask : form.apiKey
+  },
+  set(v) {
+    form.apiKey = v
+  }
+})
+function onApiKeyInput(v) {
+  apiKeyTouched.value = true
+  form.apiKey = v
+}
+
 // 下拉候选：按当前通道给常用模型
 const modelOptions = computed(() => MODEL_OPTIONS[form.provider] || MODEL_OPTIONS.openai)
 
@@ -208,6 +225,7 @@ async function loadConfig() {
     form.provider = data.provider || 'ollama'
     form.baseUrl = data.baseUrl || ''
     form.apiKey = ''
+    apiKeyTouched.value = false
     form.model = data.model || ''
     form.temperature = data.temperature ?? 0.2
     form.timeout = data.timeout || 60000
@@ -234,7 +252,7 @@ function payload() {
     enabled: form.enabled,
     provider: form.provider,
     baseUrl: form.baseUrl,
-    apiKey: form.apiKey,
+    apiKey: apiKeyTouched.value ? form.apiKey : '',
     model: form.model,
     temperature: form.temperature,
     timeout: form.timeout,
