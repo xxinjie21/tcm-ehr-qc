@@ -92,10 +92,7 @@
                   :aria-label="apiKeyVisible ? '隐藏密钥' : '查看密钥'"
                   @click="toggleApiKey"
                 >
-                  <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                    <path v-if="apiKeyVisible" d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A10.6 10.6 0 0 1 12 5c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.2 3.1M6.2 6.2A18.6 18.6 0 0 0 2 12s3.5 7 10 7c1.4 0 2.7-.3 3.8-.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-                    <path v-else d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /><circle v-if="!apiKeyVisible" cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8" />
-                  </svg>
+                  <el-icon :size="16"><View v-if="apiKeyVisible" /><Hide v-else /></el-icon>
                 </button>
               </template>
             </el-input>
@@ -162,6 +159,7 @@
 import { computed, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getLlmConfig, updateLlmConfig, testLlmConfig, getLlmApiKey } from '@/api/llm'
+import { View, Hide } from '@element-plus/icons-vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import { apiErrorMessage } from '@/utils/errorMessage'
 
@@ -429,7 +427,7 @@ async function handleSave() {
   color: var(--text-sub-strong);
   line-height: 1.7;
 }
-/* 密钥小眼睛：无图标依赖，内联 SVG 与输入框等高；关闭态不再持有明文 */
+/* 密钥小眼睛：沿用 Element Plus 官方 View/Hide 图标；关闭态不再持有明文 */
 .key-eye {
   display: inline-flex;
   align-items: center;
@@ -439,11 +437,11 @@ async function handleSave() {
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--text-sub-strong);
+  color: var(--el-text-color-placeholder);
   cursor: pointer;
 }
 .key-eye:hover {
-  color: var(--ink);
+  color: var(--el-color-primary);
 }
 /* 四个功能开关：两列网格，窄屏自动收一列，避免长文案挤在一起 */
 .llm-feats {
