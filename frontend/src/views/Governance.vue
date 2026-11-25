@@ -252,7 +252,7 @@
 
       <div v-if="preview.result" class="preview-box">
         <div class="preview-hd">
-          <span>预览：共 {{ preview.result.total }} 条合格病历（样本前10条，点击行查看完整详情）</span>
+          <span>预览：共 {{ preview.result.total }} 条合格病历（样本前10条，点击行查看完整详情与标准化差异）</span>
           <!-- 21 列全出会横向滚很长，改为默认只显示关键列，其余按需勾选-->
           <el-popover placement="bottom-end" :width="260" trigger="click">
             <template #reference>

@@ -12,6 +12,25 @@
          留痕放页签而不是塞进右栏：它按时间增长，混在结构化数据里会把详情挤走。 -->
     <el-tabs v-if="record" v-model="tab" class="detail-tabs">
       <el-tab-pane label="病历详情" name="detail">
+        <!-- 标准化差异摘要：答辩现场一眼看清「原文用词 → 导出标准词」。
+             数据与 CSV 末尾「标准化对照」列同源（structuredData 的 sourceText/content），
+             只列真正发生替换的实体，未改写的不列，避免把「没变」当成果讲。 -->
+        <div v-if="normDiffs.length" class="norm-diff">
+          <div class="nd-hd">
+            <b>标准化差异</b>
+            <span>共 {{ normDiffs.length }} 处替换</span>
+            <span class="nd-note">与导出 CSV「标准化对照」列同源，未改写项不列</span>
+          </div>
+          <div class="nd-list">
+            <span v-for="(d, i) in normDiffs.slice(0, 12)" :key="i" class="nd-item">
+              {{ d.section }}：<s>{{ d.from }}</s> → <b>{{ d.to }}</b>
+            </span>
+            <span v-if="normDiffs.length > 12" class="nd-more">等 {{ normDiffs.length }} 处</span>
+          </div>
+        </div>
+        <div v-else-if="record && hasStructuredData" class="norm-diff nd-empty">
+          <b>标准化差异</b><span>本次处理没有改写术语，原文用词已直接命中标准词。</span>
+        </div>
         <div class="detail-2col">
           <div class="detail-col">
             <div class="col-hd">原始字段</div>
@@ -48,14 +67,15 @@
 <script setup>
 // 病历详情弹窗（共用）：病历数据页与清洗页都用它，差别只在标题。
 // 左栏为原始 21 字段只读，右栏为结构化数据 + AI 解读，左右同屏可比对。
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import StructuredDataCard from './StructuredDataCard.vue'
 import AiInterpretCard from './AiInterpretCard.vue'
 import RecordActivityTimeline from './RecordActivityTimeline.vue'
 import { fieldOf } from '@/utils/format'
 import { fieldsWithWide } from '@/utils/recordFields'
+import { ENTITY_SECTIONS, entityName } from '@/utils/structured'
 
-defineProps({
+const props = defineProps({
   // 弹窗标题：病历数据页用「病历详情（原始字段只读）」，清洗页用「病历完整详情」
   title: { type: String, default: '病历详情（原始字段只读）' },
   // 病历行对象，需含 21 个原始字段 + structuredData + score/grade
@@ -77,6 +97,28 @@ const FIELDS = fieldsWithWide([
   'inspection', 'tongue', 'physicalExam', 'pattern', 'prescription', 'followUp'
 ])
 
+// 标准化差异摘要：从 structuredData 的 sourceText/content 直接算，零后端改动。
+// 与 StructuredDataCard.vue:65 的展示判据、CSV「标准化对照」列同源；只列真正改写项。
+const structured = computed(() => {
+  const d = props.record?.structuredData
+  if (!d) return null
+  if (typeof d === 'object') return d
+  try { return JSON.parse(d) } catch { return null }
+})
+const hasStructuredData = computed(() => !!structured.value)
+const normDiffs = computed(() => {
+  const out = []
+  for (const sec of ENTITY_SECTIONS) {
+    for (const it of structured.value?.[sec.key] || []) {
+      if (!it || typeof it !== 'object') continue
+      const from = String(it.sourceText || '').trim()
+      const to = String(entityName(sec, it) || '').trim()
+      if (from && to && from !== to) out.push({ section: sec.label, from, to })
+    }
+  }
+  return out
+})
+
 // 取字段值：visitTime 后端下发的是 ISO 串（含 T），这里换成「日期 时间」可读形式；</script>
 
 <style scoped>
@@ -87,6 +129,55 @@ const FIELDS = fieldsWithWide([
 /* 页签容器：不加内边距，让两栏自己贴住内容区，避免多出一层"看不见的框" */
 .detail-tabs :deep(.el-tabs__header) {
   margin-bottom: var(--sp-3);
+}
+/* 标准化差异摘要：答辩现场的一眼抓手，放在两栏之上。
+   用浅底+细框与下方两栏区分，但不抢主内容；长清单不撑高弹窗，最多展示 12 条。 */
+.norm-diff {
+  padding: var(--sp-2) var(--sp-3);
+  margin-bottom: var(--sp-3);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-md);
+  background: var(--el-color-primary-light-9);
+  font-size: var(--fs-xs);
+  color: var(--text-sub-strong);
+}
+.nd-hd {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  margin-bottom: var(--sp-1);
+}
+.nd-hd b {
+  font-size: var(--fs-sm);
+  color: var(--ink);
+}
+.nd-note {
+  margin-left: auto;
+  color: var(--text-muted);
+}
+.nd-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-3);
+}
+.nd-item s {
+  color: var(--text-muted);
+}
+.nd-item b {
+  color: var(--el-color-primary);
+}
+.nd-more {
+  color: var(--text-muted);
+}
+.norm-diff.nd-empty {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: baseline;
+}
+.norm-diff.nd-empty b {
+  font-size: var(--fs-sm);
+  color: var(--ink);
 }
 /* 页签上的条数：小圆点样式，只为提示"有留痕"，不抢标签本身的注意力 */
 .tab-count {
