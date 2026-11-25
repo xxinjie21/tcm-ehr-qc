@@ -1114,89 +1114,32 @@ h1, h2, h3 {
   font-weight: 600;
 }
 
-/* ===== 16 英寸 16:10 令牌级组件缩放（2026-11-25）=====
-   只在 16:10（华硕天选 5 Pro 16 英寸，Windows 150% 缩放约 1707×1067）生效；
-   当前 16:9 屏幕完全不变。缩放的是间距与控件高度令牌，字号 --fs-* 不缩，
-   栅格 / max-width / 断点都不动，避免 transform 把文字和图表糊掉。
-   回滚：git revert <本提交> 或 git reset --hard pre-responsive-20261125 */
-@media (min-aspect-ratio: 155/100)
-   and (max-aspect-ratio: 170/100)
-   and (min-width: 1440px)
-   and (max-height: 1100px) {
-  :root {
-    --ui-scale: 0.92;
-
-    /* 组件间距整体缩 8%，卡片 / 面板 / 表单留白自动跟缩 */
-    --sp-1: calc(4px * var(--ui-scale));
-    --sp-2: calc(8px * var(--ui-scale));
-    --sp-3: calc(12px * var(--ui-scale));
-    --sp-4: calc(16px * var(--ui-scale));
-    --sp-5: calc(24px * var(--ui-scale));
-
-    /* Element Plus 按钮 / 输入框 / 下拉框高度随 --ctl-h-* 自动缩 */
-    --ctl-h-sm: calc(24px * var(--ui-scale));
-    --ctl-h-md: calc(32px * var(--ui-scale));
-    --ctl-h-lg: calc(40px * var(--ui-scale));
-  }
+/* ===== 16 英寸页面整体缩放（2026-11-25）=====
+   用户诉求不是逐个组件收紧，而是页面整体跟随屏幕切换等比缩放。
+   做法：命中 16:10 条件时，给 Vue 挂载点 #app 设置 zoom（布局缩放，不是 transform），
+   顶栏 / 侧栏 / 表格 / 图表连同文字一起等比缩小，字体保持清晰；
+   同时把 #app 的布局宽高放大 1/zoom，缩放后视觉上仍刚好铺满视口，
+   等于给页面多出约 11% 的可用布局空间，表格横滚与页面纵滚一并减少。
+   16:9 投影档不命中，完全不变；弹窗/提示仍挂 body，不跟随缩放，保证可读。
+   触发只看视口宽高比 1.55~1.70 + 宽≥1440，不再限制高度，
+   这样 1920×1200@100%、2560×1600@100%/150% 都能命中。
+   回滚：git revert <本提交> 或 git reset --hard pre-app-zoom-20261125 */
+:root {
+  --app-zoom: 1;
 }
-
-/* ===== 16 英寸紧凑模式补强（2026-11-25）=====
-   上一版只缩了间距与控件高度，真机反馈表格仍要横向拖、页面纵向仍要滚。
-   根因：字号/表格行高/列宽没缩，主区底部还留 84px。
-   这里只在相同的 16:10 档补强：字号回落到投影前档位（16:9 投影不受影响）、
-   表格行高与列内边距收紧、表格整体 zoom 0.95（非 transform，字不糊）、
-   主区上下留白收紧。无需求改动、无组件逐个改。
-   回滚：git revert <本提交> 或 git reset --hard pre-compact-20261125 */
+#app {
+  width: calc(100% / var(--app-zoom, 1));
+  min-height: calc(100vh / var(--app-zoom, 1));
+  zoom: var(--app-zoom, 1);
+}
 @media (min-aspect-ratio: 155/100)
    and (max-aspect-ratio: 170/100)
-   and (min-width: 1440px)
-   and (max-height: 1100px) {
+   and (min-width: 1440px) {
   :root {
-    --fs-xs: 13px;
-    --fs-base: 15px;
-    --fs-title: 17px;
-    --fs-page: 22px;
-    --fs-xl: 30px;
-    --ui-scale: 0.90;
-    --sp-1: calc(4px * var(--ui-scale));
-    --sp-2: calc(8px * var(--ui-scale));
-    --sp-3: calc(12px * var(--ui-scale));
-    --sp-4: calc(16px * var(--ui-scale));
-    --sp-5: calc(24px * var(--ui-scale));
-    --ctl-h-sm: calc(24px * var(--ui-scale));
-    --ctl-h-md: calc(32px * var(--ui-scale));
-    --ctl-h-lg: calc(40px * var(--ui-scale));
+    --app-zoom: 0.9;
   }
-  :root:root {
-    --el-font-size-extra-small: 13px;
-    --el-font-size-small: 14px;
-    --el-font-size-base: 15px;
-    --el-font-size-medium: 17px;
-    --el-font-size-large: 19px;
-    --el-font-size-extra-large: 22px;
-  }
-  /* MainLayout 的 main 是 scoped 样式，这里用 !important 覆盖其上下留白 */
-  main {
-    padding-top: 8px !important;
-    padding-bottom: 40px !important;
-  }
-  /* EP 表格默认 cell 8px 行内边距 + 23px 行高；16 英寸小屏压到 4px + 20px，
-     行高从约 39px 降到约 28px，纵向一屏能多看 8~10 行。 */
-  :root:root .el-table .el-table__cell {
-    padding-top: 4px;
-    padding-bottom: 4px;
-  }
-  :root:root .el-table .cell {
-    padding-left: 8px;
-    padding-right: 8px;
-    line-height: 20px;
-  }
-  /* 表格整体缩 5%：列宽与内容一起收，宽出 5.263% 抵消缩放，
-     最终视觉宽度仍是容器 100%，横向滚动明显减少。zoom 是布局缩放，不是 transform，文字保持清晰。 */
-  :root:root .el-table {
-    zoom: 0.95;
-    width: 105.263%;
-    max-width: none;
+  body {
+    overflow-x: hidden;
   }
 }
 
