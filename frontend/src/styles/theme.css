@@ -642,6 +642,14 @@ body {
   --el-transition-duration: var(--dur-base);
 }
 
+/* ===== 弹窗遮罩：黑色 50% → 宣纸底半透明 =====
+   Element Plus 默认 .el-overlay 用 --el-overlay-color-lighter（#00000080），
+   创建组织等弹窗背后压一层黑，和宣纸底主题打架。这里只对 modal 弹窗覆盖层
+   改成宣纸底半透明，保留「背景不可操作」的语义，但不再发黑。 */
+:root:root .el-overlay.el-modal-dialog {
+  background-color: rgba(245, 243, 237, 0.72);
+}
+
 /* ===== 表格行选择复选框：命中区 12×12 → 24×24（审查报告第三轮 P2-2）=====
    .el-checkbox--small 视觉方块只有 12px，批量选择是质控第一步，点不准会选错病历。
    只加内边距扩命中区、不放大视觉方块（负 margin 抵消占位，视觉不变）。 */
