@@ -4,7 +4,7 @@
       <aside class="auth-brand">
         <div class="ornament"></div>
         <h2>中医电子病历<br>智能结构化与数据质量控制</h2>
-        <div class="en">TCM EHR Intelligent Structuring<br>&amp; Data Quality Control</div>
+        <div class="en">让病历信息一目了然<br>让质量问题有据可查</div>
         <div class="ver">v1.0 · 2026-09</div>
       </aside>
       <section class="auth-form">
@@ -17,7 +17,7 @@
 
 <script setup>
 // 登录 / 注册共用外壳：
-// 左品牌区（细线墨点装饰 / 系统名 / 英文副题 / 版本）+ 右表单区（默认插槽）+ 底部版权行。
+// 左品牌区（细线墨点装饰 / 系统名 / 中文副题 / 版本）+ 右表单区（默认插槽）+ 底部版权行。
 // 样式不设 scoped：外壳需要同时作用到插槽内容（各页的表单），
 // 但所有选择器都收敛在 .auth-page / .auth-shell 命名空间下，不污染全局。
 </script>
