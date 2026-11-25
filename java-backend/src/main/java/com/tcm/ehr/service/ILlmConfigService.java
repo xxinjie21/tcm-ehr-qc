@@ -35,4 +35,11 @@ public interface ILlmConfigService {
      * @throws IllegalStateException    通信或鉴权失败，消息已脱敏
      */
     LlmTestVO test(LlmConfigDTO dto);
+
+    /**
+     * 查看当前用户自己的真实 API Key（仅在点击眼睛时按需调用）。
+     *
+     * @return 当前用户生效的明文密钥；未配置返回空串
+     */
+    String revealApiKey();
 }

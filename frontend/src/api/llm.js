@@ -1,10 +1,15 @@
 import request from '@/utils/request'
 
 // LLM 运行时配置。
-// 密钥只回传掩码（apiKeyMask），明文只在服务端内存中；前端不得写入 localStorage。
+// 常规读取只回掩码；真实密钥仅在点小眼睛时按需读取，关闭即丢弃，不写 localStorage。
 
 export function getLlmConfig() {
   return request.get('/llm/config')
+}
+
+// 查看当前用户自己的真实密钥（眼睛显隐用）
+export function getLlmApiKey() {
+  return request.get('/llm/config/api-key')
 }
 
 export function updateLlmConfig(data) {

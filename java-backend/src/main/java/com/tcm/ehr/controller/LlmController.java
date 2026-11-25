@@ -46,6 +46,18 @@ public class LlmController {
     }
 
     /**
+     * 查看当前用户自己的真实密钥（点小眼睛时按需调用）。
+     *
+     * 【权限：登录即可】不接收 userId，只取当前用户；前端关闭眼睛后立即丢弃，不写本地存储。
+     *
+     * @return 当前用户生效的明文密钥；未配置返回空串
+     */
+    @GetMapping("/config/api-key")
+    public ResponseEntity<Result<String>> revealApiKey() {
+        return ResponseEntity.ok(Result.ok(llmConfigService.revealApiKey()));
+    }
+
+    /**
      * 保存本人的 LLM 配置并立即生效。
      *
      * 【权限：登录即可】写的是 user_llm_config 里自己那一行，

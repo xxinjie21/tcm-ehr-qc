@@ -80,12 +80,26 @@
           <el-form-item v-if="form.provider === 'openai'" label="API Key">
             <el-input
               :model-value="apiKeyModel"
-              type="password"
-              show-password
+              :type="apiKeyVisible ? 'text' : 'password'"
               placeholder="输入新密钥可替换，留空不变"
               @input="onApiKeyInput"
-            />
-            <span class="llm-hint">当前密钥只显示掩码，点眼睛可查看；输入新值才会替换。</span>
+            >
+              <template #suffix>
+                <button
+                  type="button"
+                  class="key-eye"
+                  :title="apiKeyVisible ? '隐藏密钥' : '查看密钥'"
+                  :aria-label="apiKeyVisible ? '隐藏密钥' : '查看密钥'"
+                  @click="toggleApiKey"
+                >
+                  <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                    <path v-if="apiKeyVisible" d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A10.6 10.6 0 0 1 12 5c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.2 3.1M6.2 6.2A18.6 18.6 0 0 0 2 12s3.5 7 10 7c1.4 0 2.7-.3 3.8-.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                    <path v-else d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /><circle v-if="!apiKeyVisible" cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8" />
+                  </svg>
+                </button>
+              </template>
+            </el-input>
+            <span class="llm-hint">点眼睛查看真实密钥，再点一次立即隐藏；输入新值才会替换。</span>
           </el-form-item>
         </el-form>
       </div>
@@ -144,10 +158,10 @@
 
 <script setup>
 // LLM 配置弹窗：左栏「通道与接入」，右栏「模型参数 + 探测结果」。
-// 配置存在服务端内存（LlmConfigStore），保存即生效；API Key 不回显、不落盘。
+// 配置存在服务端内存（LlmConfigStore），保存即生效；API Key 不落盘，点眼睛才按需读取明文。
 import { computed, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { getLlmConfig, updateLlmConfig, testLlmConfig } from '@/api/llm'
+import { getLlmConfig, updateLlmConfig, testLlmConfig, getLlmApiKey } from '@/api/llm'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import { apiErrorMessage } from '@/utils/errorMessage'
 
@@ -169,6 +183,9 @@ const loadFailed = ref(false)
 const saveFailed = ref(false)
 // 密钥框：未编辑时回显掩码（type=password 自动画成圆点）；用户输入过才视为替换
 const apiKeyTouched = ref(false)
+// 眼睛显隐：未编辑时点击才向服务端取本人真实密钥；关闭即丢弃，不写本地存储
+const apiKeyVisible = ref(false)
+const revealedKey = ref('')
 // testing 驱动「测试连接」按钮的 loading；testResult 为 null 表示尚未探测
 const testing = ref(false)
 const testResult = ref(null)
@@ -195,9 +212,12 @@ const form = reactive({
   termSuggestEnabled: true
 })
 
-// 密钥显示值：未编辑时回显掩码，编辑后跟随真实输入；小眼睛由 show-password 提供
+// 密钥显示值：隐藏态显示圆点（掩码/输入值），显示态显示真实密钥或用户新输入
 const apiKeyModel = computed({
   get() {
+    if (apiKeyVisible.value) {
+      return apiKeyTouched.value ? form.apiKey : revealedKey.value
+    }
     return !apiKeyTouched.value && config.apiKeySet ? config.apiKeyMask : form.apiKey
   },
   set(v) {
@@ -207,6 +227,28 @@ const apiKeyModel = computed({
 function onApiKeyInput(v) {
   apiKeyTouched.value = true
   form.apiKey = v
+}
+async function toggleApiKey() {
+  if (apiKeyVisible.value) {
+    apiKeyVisible.value = false
+    revealedKey.value = ''
+    return
+  }
+  if (apiKeyTouched.value) {
+    apiKeyVisible.value = true
+    return
+  }
+  if (!config.apiKeySet) {
+    ElMessage.info('当前还没有配置 API Key')
+    return
+  }
+  try {
+    const { data } = await getLlmApiKey()
+    revealedKey.value = data || ''
+    apiKeyVisible.value = true
+  } catch {
+    // 请求拦截器已提示失败，这里只保持隐藏态，不把密钥写进任何本地存储
+  }
 }
 
 // 下拉候选：按当前通道给常用模型
@@ -226,6 +268,8 @@ async function loadConfig() {
     form.baseUrl = data.baseUrl || ''
     form.apiKey = ''
     apiKeyTouched.value = false
+    apiKeyVisible.value = false
+    revealedKey.value = ''
     form.model = data.model || ''
     form.temperature = data.temperature ?? 0.2
     form.timeout = data.timeout || 60000
@@ -384,6 +428,22 @@ async function handleSave() {
   font-size: var(--fs-xs);
   color: var(--text-sub-strong);
   line-height: 1.7;
+}
+/* 密钥小眼睛：无图标依赖，内联 SVG 与输入框等高；关闭态不再持有明文 */
+.key-eye {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-sub-strong);
+  cursor: pointer;
+}
+.key-eye:hover {
+  color: var(--ink);
 }
 /* 四个功能开关：两列网格，窄屏自动收一列，避免长文案挤在一起 */
 .llm-feats {

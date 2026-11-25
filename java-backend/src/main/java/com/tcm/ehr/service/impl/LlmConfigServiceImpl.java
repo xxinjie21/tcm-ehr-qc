@@ -36,13 +36,24 @@ public class LlmConfigServiceImpl implements ILlmConfigService {
     private final LlmClient llmClient;
 
     /**
-     * 读取当前生效配置。API Key 只回掩码，明文不出后端。
+     * 读取当前生效配置。常规读取只回掩码；明文仅通过 {@link #revealApiKey()} 按需回传当前用户自己。
      *
      * @return 配置视图对象，含 available（模型是否可用）
      */
     @Override
     public LlmConfigVO get() {
         return toVO(store.getFor(RequestUtils.currentUserId()));
+    }
+
+    /**
+     * 查看当前用户自己的真实密钥：只在前端小眼睛点击时调用，不打印日志、不接收 userId。
+     *
+     * @return 当前用户生效的明文密钥；未配置返回空串
+     */
+    @Override
+    public String revealApiKey() {
+        String key = store.getFor(RequestUtils.currentUserId()).apiKey();
+        return key == null ? "" : key;
     }
 
     /**

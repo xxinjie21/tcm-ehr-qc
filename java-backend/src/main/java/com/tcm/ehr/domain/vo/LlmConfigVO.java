@@ -5,8 +5,9 @@ import lombok.Data;
 /**
  * LLM 当前生效配置。
  *
- * 密钥只回传掩码：apiKeyMask 形如 {@code sk-****abcd}，明文密钥永不离开服务端，
- * 前端也不得写入 localStorage。apiKeySet 用于让弹窗提示「已配置 / 未配置」。
+ * 常规读取只回掩码：apiKeyMask 形如 {@code sk-****abcd}；
+ * 真实密钥仅在小眼睛点击时由 /api/llm/config/api-key 按需返回当前用户自己，前端不得写入 localStorage。
+ * apiKeySet 用于让弹窗提示「已配置 / 未配置」。
  */
 @Data
 public class LlmConfigVO {
