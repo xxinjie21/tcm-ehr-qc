@@ -53,7 +53,7 @@ class EsTermNormalizerTest {
 
     /** 桩：ES 召回返回给定候选 */
     private void esRecalls(List<TermEntry> candidates) throws IOException {
-        when(es.search(anyString(), anyString(), anyString(), anyInt())).thenReturn(candidates);
+        when(es.search(anyString(), anyString(), anyString(), anyInt(), anyString())).thenReturn(candidates);
     }
 
     /** ES 正常召回：别名精确命中，判定只比较候选集 */
@@ -104,7 +104,7 @@ class EsTermNormalizerTest {
      */
     @Test
     void esThrowing_shouldPropagateAsUnavailable() throws IOException {
-        when(es.search(anyString(), anyString(), anyString(), anyInt()))
+        when(es.search(anyString(), anyString(), anyString(), anyInt(), anyString()))
                 .thenThrow(new IOException("connection refused"));
 
         assertThrows(TermIndexUnavailableException.class,
@@ -122,7 +122,7 @@ class EsTermNormalizerTest {
      */
     @Test
     void esThrowingUnchecked_shouldAlsoPropagateAsUnavailable() throws IOException {
-        when(es.search(anyString(), anyString(), anyString(), anyInt()))
+        when(es.search(anyString(), anyString(), anyString(), anyInt(), anyString()))
                 .thenThrow(new IllegalStateException("ElasticsearchException: ConnectException: Connection refused"));
 
         assertThrows(TermIndexUnavailableException.class,
@@ -188,7 +188,7 @@ class EsTermNormalizerTest {
         EsTermNormalizer.NormalizeResult r = normalizer.normalize(TYPE, "   ");
 
         assertEquals("   ", r.standardTerm());
-        Mockito.verify(es, Mockito.never()).search(anyString(), anyString(), anyInt());
+        Mockito.verify(es, Mockito.never()).search(anyString(), anyString(), anyString(), anyInt(), anyString());
     }
 
     // ---------------------------------------------------------------- 标点规整（2026-10）
@@ -207,7 +207,7 @@ class EsTermNormalizerTest {
 
         assertEquals(STD, r.standardTerm(), "重复句号规整后应精确命中标准词");
         assertEquals(1, r.level());
-        Mockito.verify(es).search(Mockito.eq(TYPE), Mockito.anyString(), Mockito.eq(STD), anyInt());
+        Mockito.verify(es).search(Mockito.eq(TYPE), Mockito.anyString(), Mockito.eq(STD), anyInt(), anyString());
     }
 
     /** 半角句号结尾（紧邻汉字）：也应转全角并去尾，命中标准词 */
@@ -228,7 +228,7 @@ class EsTermNormalizerTest {
 
         assertEquals("。。", r.standardTerm(), "整不出术语时按原文回填");
         assertEquals(0, r.level());
-        Mockito.verify(es, Mockito.never()).search(anyString(), anyString(), anyString(), anyInt());
+        Mockito.verify(es, Mockito.never()).search(anyString(), anyString(), anyString(), anyInt(), anyString());
     }
 
     // ---------------------------------------------------------------- scan（§九 ③）
@@ -266,13 +266,13 @@ class EsTermNormalizerTest {
     void scan_blankText_shouldReturnEmptyWithoutSearch() throws IOException {
         assertTrue(normalizer.scan("herb", "   ").isEmpty());
 
-        Mockito.verify(es, Mockito.never()).search(anyString(), anyString(), anyInt());
+        Mockito.verify(es, Mockito.never()).search(anyString(), anyString(), anyString(), anyInt(), anyString());
     }
 
     /** ES 不可用：与 normalize 同口径抛 503，不静默返回空集（否则回补会被误判成「没漏」） */
     @Test
     void scan_esDown_shouldPropagateAsUnavailable() throws IOException {
-        when(es.search(anyString(), anyString(), anyString(), anyInt())).thenThrow(new IOException("connection refused"));
+        when(es.search(anyString(), anyString(), anyString(), anyInt(), anyString())).thenThrow(new IOException("connection refused"));
 
         assertThrows(TermIndexUnavailableException.class, () -> normalizer.scan("herb", "天麻10g"),
                 "scan 与 normalize 必须同样把 ES 故障显式抛出去");

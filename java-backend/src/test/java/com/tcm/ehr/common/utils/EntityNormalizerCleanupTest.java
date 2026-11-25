@@ -36,7 +36,7 @@ class EntityNormalizerCleanupTest {
     @BeforeEach
     void setUp() throws IOException {
         IEsTermIndexService es = Mockito.mock(IEsTermIndexService.class);
-        when(es.search(anyString(), anyString(), anyString(), anyInt())).thenAnswer(inv -> {
+        when(es.search(anyString(), anyString(), anyString(), anyInt(), anyString())).thenAnswer(inv -> {
             String type = inv.getArgument(0);
             if ("pulse".equals(type)) {
                 return List.of(entry("左关"), entry("脉浮"), entry("脉细"), entry("脉涩"), entry("脉沉"),

@@ -53,7 +53,7 @@ class EsTermNormalizerDecomposeTest {
                 entry("脉浮"), entry("脉沉"), entry("脉弱"), entry("脉弦"),
                 entry("脉细"), entry("脉涩"), entry("脉缓"), entry("脉滑"), entry("脉数"),
                 entry("脉虚细"), entry("脉弦细"));
-        when(es.search(anyString(), anyString(), anyString(), anyInt())).thenReturn(candidates);
+        when(es.search(anyString(), anyString(), anyString(), anyInt(), anyString())).thenReturn(candidates);
     }
 
     private void recallTongue() throws IOException {
@@ -63,7 +63,7 @@ class EsTermNormalizerDecomposeTest {
                 entry("白苔", "苔白"), entry("薄白苔", "苔薄白"),
                 entry("尖红", "舌尖红"), entry("苔少", "少苔"),
                 entry("齿痕舌", "齿痕", "齿印"), entry("舌红点", "红点"));
-        when(es.search(anyString(), anyString(), anyString(), anyInt())).thenReturn(candidates);
+        when(es.search(anyString(), anyString(), anyString(), anyInt(), anyString())).thenReturn(candidates);
     }
 
     private void recallSymptom() throws IOException {
@@ -72,7 +72,7 @@ class EsTermNormalizerDecomposeTest {
                 entry("恶寒", "怕冷"), entry("汗出"), entry("流涎"), entry("喷嚏"),
                 entry("夜尿频", "夜尿"), entry("咳嗽"), entry("干呕"), entry("血块"),
                 entry("心悸"), entry("有痰"));
-        when(es.search(anyString(), anyString(), anyString(), anyInt())).thenReturn(candidates);
+        when(es.search(anyString(), anyString(), anyString(), anyInt(), anyString())).thenReturn(candidates);
     }
 
     private List<String> terms(String type, String input) {
@@ -236,7 +236,7 @@ class EsTermNormalizerDecomposeTest {
         List<TermEntry> candidates = List.of(
                 entry("太阴"), entry("阳明"), entry("少阳"), entry("厥阴"),
                 entry("风湿"), entry("郁热"), entry("气虚"), entry("血瘀"), entry("脾虚"));
-        when(es.search(anyString(), anyString(), anyString(), anyInt())).thenReturn(candidates);
+        when(es.search(anyString(), anyString(), anyString(), anyInt(), anyString())).thenReturn(candidates);
     }
 
     @Test

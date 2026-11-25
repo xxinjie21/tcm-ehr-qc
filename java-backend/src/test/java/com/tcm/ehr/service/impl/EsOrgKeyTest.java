@@ -47,13 +47,13 @@ class EsOrgKeyTest {
         EsTermIndexServiceImpl svc = new EsTermIndexServiceImpl(null, null);
         java.lang.reflect.Method m = null;
         for (java.lang.reflect.Method x : EsTermIndexServiceImpl.class.getDeclaredMethods()) {
-            if (x.getName().equals("recallQuery") && x.getParameterCount() == 2) {
+            if (x.getName().equals("recallQuery") && x.getParameterCount() == 3) {
                 m = x;
             }
         }
-        assertTrue(m != null, "应存在 recallQuery(orgId, input)");
+        assertTrue(m != null, "应存在 recallQuery(orgId, input, layer)");
         m.setAccessible(true);
-        Object q = m.invoke(svc, "org-A", "甘草");
+        Object q = m.invoke(svc, "org-A", "甘草", "effective");
         String json = q.toString();
         // org_id 过滤必须同时含基础层空串与当前组织
         assertTrue(json.contains("org_id"), "查询必须带 org_id 过滤，实际: " + json);

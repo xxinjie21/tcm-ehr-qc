@@ -36,7 +36,7 @@ class EsTermNormalizerContainGuardTest {
     }
 
     private void recalls(TermEntry... entries) throws IOException {
-        when(es.search(anyString(), anyString(), anyString(), anyInt())).thenReturn(List.of(entries));
+        when(es.search(anyString(), anyString(), anyString(), anyInt(), anyString())).thenReturn(List.of(entries));
     }
 
     private static TermEntry entry(String std, List<String> aliases) {
