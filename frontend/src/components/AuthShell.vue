@@ -47,6 +47,11 @@
   background: var(--cmp-auth-bg);
   border: 1px solid var(--line);
   min-height: 470px;
+  box-shadow: 0 18px 50px rgba(47, 70, 57, 0.08);
+  transition: box-shadow 180ms ease-out;
+}
+.auth-shell:hover {
+  box-shadow: 0 22px 60px rgba(47, 70, 57, 0.12);
 }
 
 /* ===== 左品牌区 ===== */
@@ -151,8 +156,14 @@
   gap: var(--sp-2);
 }
 .auth-flow b {
+  min-width: 26px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--ochre-light);
   font-size: 12px;
   font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
   letter-spacing: 1px;
   color: var(--ochre-text);
 }
@@ -192,9 +203,21 @@
   min-width: 0;
 }
 .auth-form h3 {
+  position: relative;
+  display: inline-block;
   font-size: var(--fs-title);
   color: var(--ink);
   letter-spacing: 1px;
+}
+.auth-form h3::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: -8px;
+  width: 36px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--ochre);
 }
 .auth-form .hint {
   font-size: var(--fs-xs);
@@ -217,6 +240,11 @@
   width: 100%;
   letter-spacing: 4px;
   margin-top: 6px;
+  transition: transform 180ms ease-out, box-shadow 180ms ease-out;
+}
+.auth-submit:hover:not(.is-loading) {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 18px rgba(61, 90, 76, 0.18);
 }
 .auth-switch {
   margin-top: var(--sp-4);
@@ -239,8 +267,10 @@
 /* U13：演示账号提示（登录页底部小字） */
 .auth-demo {
   margin-top: auto;
-  padding-top: 20px;
-  border-top: 1px dashed var(--line);
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-sub);
   font-size: var(--fs-xs);
   color: var(--text-sub-strong);
   line-height: 2;
