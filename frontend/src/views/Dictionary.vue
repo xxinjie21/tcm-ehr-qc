@@ -208,8 +208,7 @@
       </div>
       <!-- 二、各类逐个调控。每一行的档位是独立的：把「症状」切成仅组内，不影响「中药」 -->
       <div class="ld-note">
-        <b>三档口径</b>：并集（系统默认 ∪ 组内，默认）/ 仅系统默认 / 仅组内。
-        查看跟随归一档位——选「并集」时本页只看不改；要增删改某类词条，把该类切成「仅组内」或「仅系统默认」。
+        <b>三档口径</b>：全部显示（系统＋组内，默认）/ 仅系统默认 / 仅组内。改动会留旧版。
       </div>
       <el-table :data="layerRows" border size="small" class="ld-table">
         <el-table-column label="术语词典" min-width="110">
@@ -352,7 +351,7 @@ const canEditHere = computed(() => {
 // 页面查询与后端归一**读同一份配置**：改完保存即持久（刷新不回退），
 // 归一取词层立刻按新值执行，但已抽取的 structured_data 要重跑归一才更新。
 const SCOPE_OPTIONS = [
-  { value: 'effective', label: '并集（系统默认 ∪ 组内）' },
+  { value: 'effective', label: '全部显示（系统＋组内）' },
   { value: 'base', label: '仅系统默认' },
   { value: 'org', label: '仅组内' }
 ]

@@ -4,7 +4,7 @@
       <aside class="auth-brand">
         <div class="ornament"></div>
         <h2>中医电子病历<br>智能结构化与数据质量控制</h2>
-        <div class="en">让病历信息一目了然<br>让质量问题有据可查</div>
+        <div class="en">把病历里的写法换成标准词<br>并自动打分查质量</div>
         <div class="ver">v1.0 · 2026-09</div>
       </aside>
       <section class="auth-form">

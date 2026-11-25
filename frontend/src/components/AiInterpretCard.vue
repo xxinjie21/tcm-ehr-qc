@@ -6,7 +6,7 @@
       <span class="aii-title">AI 质控解读</span>
       <!-- 来源标签：明示这份解读是「规则 + AI」还是「仅规则」，
            不让用户把规则结论误当成模型产出 -->
-      <span v-if="result" class="aii-src">{{ result.llmAvailable ? '规则 + AI 叙述' : '规则（LLM 未启用）' }}</span>
+      <span v-if="result" class="aii-src">{{ result.llmAvailable ? '规则＋智能润色' : '仅规则解读' }}</span>
       <el-button
         class="aii-btn"
         size="small"
