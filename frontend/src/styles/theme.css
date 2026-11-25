@@ -1114,21 +1114,3 @@ h1, h2, h3 {
   font-weight: 600;
 }
 
-/* ===== 页面整体缩放（2026-11-25）=====
-   用户反馈 CSS 媒体查询版没有可见变化：根因是触发条件太窄（只认 16:10），真机未命中。
-   改为 App.vue 在挂载 / resize 时按视口直接写 --app-zoom，屏幕一切换就立即生效。
-   #app 布局宽高按 1/zoom 放大，缩放后视觉仍铺满视口；zoom 是布局缩放，文字清晰。
-   弹窗 / 提示挂 body，不跟随缩放，保持可读。
-   回滚：git revert <本提交> 或 git reset --hard pre-js-zoom-20261125 */
-:root {
-  --app-zoom: 1;
-}
-#app {
-  width: calc(100% / var(--app-zoom, 1));
-  min-height: calc(100vh / var(--app-zoom, 1));
-  zoom: var(--app-zoom, 1);
-}
-body {
-  overflow-x: hidden;
-}
-
