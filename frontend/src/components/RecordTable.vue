@@ -35,12 +35,12 @@
          这里只做长度收敛 —— 常态显示前 8 位（支持场景足以口头报出），悬停给全文。
          数据侧另有更可读的 registrationNo / outpatientNo，但它们各有语义（挂号号 / 门诊号），
          不适合冒充「病历 ID」，故不在此处替换。
-         slim 时再收到 90：前 8 位 UUID 在 13px 字号下约 70px，90 列宽刚好放下
-         （含单元格内边距），省下的 30px 全部让给「摘要」列。 -->
-    <el-table-column label="病历ID" :width="slim ? 90 : 120">
+         slim 时收到 110：前 8 位 UUID 加单元格内边距约 80px，110 列宽留足余量；
+         span 强制 nowrap，避免行高被折成两行。 -->
+    <el-table-column label="病历ID" :width="slim ? 110 : 130">
       <template #default="{ row }">
         <el-tooltip :content="row.id || '—'" placement="top">
-          <span>{{ (row.id || '—').slice(0, 8) }}</span>
+          <span class="id-nowrap">{{ (row.id || '—').slice(0, 8) }}</span>
         </el-tooltip>
       </template>
     </el-table-column>
@@ -205,6 +205,7 @@ const scoreClass = (grade) => SCORE_CLASS[gradeClass(grade)] || 'score-mid'
 /* 表格与上方内容（筛选行 / 操作行）的固定间距。放在 class 而不是行内 style 上：
    行内样式外部无法覆盖，卡内首行场景只能靠 !important 硬顶（见 flush prop 注释）。 */
 .rt-mt { margin-top: var(--sp-3); }
+.id-nowrap { display: inline-block; white-space: nowrap; }
 .score-ok { color: var(--ink-mid); font-weight: 600; }
 .score-mid { color: var(--ochre-text); }
 .score-low { color: var(--danger); }
