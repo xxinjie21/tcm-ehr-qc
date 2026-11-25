@@ -16,6 +16,6 @@ public interface IReviewWriteService {
     /** 事务内完成一次复核写库，返回复核结果 */
     ReviewResultVO review(String recordId, ReviewDTO dto);
 
-    /** 事务内完成一次「丢弃病历」：无效隔离 + 作废复核任务，物理记录保留 */
-    ReviewResultVO discard(String recordId, ReviewDTO dto);
+    /** 事务内完成一次「复核不通过」：原因必填 + 无效隔离 + 作废复核任务，物理记录保留 */
+    ReviewResultVO reject(String recordId, ReviewDTO dto);
 }

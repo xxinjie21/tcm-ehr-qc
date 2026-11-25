@@ -132,6 +132,14 @@
               </div>
             </div>
 
+            <!-- 不通过原因：必填，随审计日志落库；与「复核备注」分开，避免通过时也强制填写 -->
+            <div class="field-row">
+              <div class="flabel">不通过原因 <span class="tip">必填</span></div>
+              <div class="fvalue">
+                <el-input v-model="rejectReason" type="textarea" :rows="2" placeholder="写明为什么不通过，例如：核心字段缺失且无法补录" v-autoheight />
+              </div>
+            </div>
+
             <div class="preview">
               复核后预估评分：<b>{{ estimate.score }}</b> 分　预计分级：<span v-if="estimate.grade" :class="['tag', gradeClass(estimate.grade)]">{{ estimate.grade }}</span><span v-else class="tag is-mid">{{ THRESHOLD_PLACEHOLDER }}</span><span v-if="estimate.hint" class="tip">（{{ estimate.hint }}）</span>
               <span class="est-note">（按已补齐的核心字段扣分回算，最终以服务端重算为准）</span>
@@ -156,20 +164,20 @@
       <!-- ⑥ 底部操作 -->
       <section v-if="record" class="footer-bar">
         <span class="tip">
-          通过即重算分数，不改内容只裁定；丢弃只隔离不算分。
+          通过即重算分数；不通过须写明原因，并按隔离归档处理。
         </span>
         <div class="btns">
           <!-- 关闭入口：全页只此一处（顶部任务卡那颗按 2026-11-17 用户指令删掉，
                与这里重复）；想只读退出就点它 -->
-          <el-button :disabled="submitting || discarding" @click="closeReview">关闭详情</el-button>
-          <!-- 丢弃：与清洗隔离同一口径（置无效 + 作废任务 + 留痕），二次确认防误点；物理病历保留可追溯 -->
+          <el-button :disabled="submitting || rejecting" @click="closeReview">关闭详情</el-button>
+          <!-- 复核不通过：与清洗隔离同一口径（置无效 + 作废任务 + 留痕），原因必填、二次确认防误点；物理病历保留可追溯 -->
           <el-button
             type="danger"
             plain
-            :loading="discarding"
+            :loading="rejecting"
             :disabled="!current?.taskId || submitting"
-            @click="discard"
-          >丢弃病历</el-button>
+            @click="reject"
+          >复核不通过</el-button>
           <el-tooltip
             :disabled="!!current?.taskId"
             content="该病历没有待复核任务；后端要求任务存在才能提交裁决，请从「待复核任务」页签进入"
@@ -193,7 +201,7 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import TermInput from '@/components/TermInput.vue'
-import { getRawRecord, submitReview, discardReview } from '@/api/records'
+import { getRawRecord, submitReview, rejectReview } from '@/api/records'
 import { runAiCached } from '@/api/ai'
 import { getAiCache } from '@/utils/aiCache'
 import { qcScore, getQcRules } from '@/api/qc'
@@ -264,8 +272,10 @@ const aiLoading = ref(false)
 // 让人知道再进来不会重新计费，也免得以为系统没生成过
 const aiFromCache = ref(false)
 const remark = ref('')
+// 复核不通过原因（必填）：与「复核备注」分开，仅不通过时校验与提交
+const rejectReason = ref('')
 const submitting = ref(false)
-const discarding = ref(false)
+const rejecting = ref(false)
 const result = ref(null)
 const submittedAt = ref('')
 
@@ -442,6 +452,7 @@ const openReview = async (row) => {
   aiFromCache.value = false
   result.value = null
   remark.value = ''
+  rejectReason.value = ''
   Object.keys(editValues).forEach((k) => delete editValues[k])
   originalMap.value = {}
   try {
@@ -535,6 +546,7 @@ const exitDetail = () => {
   aiLoading.value = false
   aiFromCache.value = false
   remark.value = ''
+  rejectReason.value = ''
   Object.keys(editValues).forEach((k) => delete editValues[k])
   originalMap.value = {}
 }
@@ -575,37 +587,41 @@ const submit = async (withCorrection) => {
 }
 
 /**
- * 丢弃病历：二次确认后提交「无效隔离」裁决。
+ * 复核不通过：原因必填 + 二次确认后提交「无效隔离」裁决。
  *
- * 与「复核通过」共用指纹防并发，但刻意不重算分数 —— 丢弃是退出队列，不是打分。
- * 备注框里写了原因就一并留痕，审计页可按对象 ID 查到这次操作。
+ * 与「复核通过」共用指纹防并发，但刻意不重算分数 —— 不通过是退出队列，不是打分。
+ * 原因随请求走 comment，由 Controller 写入对象级审计日志，可按病历 ID 查到「谁、为什么不通过」。
  */
-const discard = async () => {
+const reject = async () => {
   const id = current.value?.recordId
-  if (!id || discarding.value) return
+  if (!id || rejecting.value) return
+  const reason = rejectReason.value.trim()
+  if (!reason) {
+    ElMessage.warning('请先写明不通过的原因')
+    return
+  }
   try {
     await ElMessageBox.confirm(
-      '丢弃后该病历标记为无效，退出复核队列，不再参与统计与导出；原始数据保留可追溯。',
-      '确认丢弃这份病历？',
-      { type: 'warning', confirmButtonText: '确认丢弃', cancelButtonText: '再想想' }
+      '不通过后该病历标记为无效，退出复核队列，不再参与统计与导出；原始数据保留可追溯，原因记入审计日志。',
+      '确认复核不通过？',
+      { type: 'warning', confirmButtonText: '确认不通过', cancelButtonText: '再想想' }
     )
   } catch {
     return
   }
-  discarding.value = true
+  rejecting.value = true
   result.value = null
   try {
-    const body = {}
-    if (remark.value.trim()) body.comment = remark.value.trim()
+    const body = { comment: reason }
     if (record.value?.fingerprint) body.fingerprint = record.value.fingerprint
-    const res = await discardReview(id, body)
-    ElMessage.success('已丢弃：病历标记为无效并退出复核队列')
+    const res = await rejectReview(id, body)
+    ElMessage.success('已复核不通过：病历标记为无效并退出复核队列')
     exitDetail()
     emit('submitted')
   } catch {
     // 拦截器已提示
   } finally {
-    discarding.value = false
+    rejecting.value = false
   }
 }
 

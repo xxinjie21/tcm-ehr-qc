@@ -53,14 +53,15 @@ public interface IReviewService extends IService<ReviewTask> {
     ReviewResultVO review(String recordId, ReviewDTO dto);
 
     /**
-     * 丢弃病历（人工复核页快捷入口）。
+     * 复核不通过（人工复核页快捷入口）。
      *
+     * 必须写明不通过原因（dto.comment，必填），由 Controller 写入对象级审计日志。
      * 语义与清洗隔离一致：物理记录保留，只把该病历标为「无效」并作废其未办结复核任务，
-     * 随后不再参与统计、导出与再次复核。操作由审计日志记录，可追溯、可回滚（重新导入）。
+     * 随后不再参与统计、导出与再次复核。操作可追溯、可回滚（重新导入）。
      *
      * @param recordId 病历ID
-     * @param dto      comment=丢弃原因（留痕）；fingerprint=读时指纹，非空时严格校验
-     * @return status=无效；score=丢弃前的分数
+     * @param dto      comment=不通过原因（必填，留痕）；fingerprint=读时指纹，非空时严格校验
+     * @return status=无效；score=不通过前的分数
      */
-    ReviewResultVO discard(String recordId, ReviewDTO dto);
+    ReviewResultVO reject(String recordId, ReviewDTO dto);
 }

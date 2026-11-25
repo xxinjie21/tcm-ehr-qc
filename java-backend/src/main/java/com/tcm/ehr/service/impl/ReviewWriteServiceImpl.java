@@ -176,28 +176,33 @@ public class ReviewWriteServiceImpl implements IReviewWriteService {
     }
 
     /**
-     * 事务内完成「丢弃病历」：复用清洗隔离的同一语义，不物理删除、不新建状态机。
+     * 事务内完成「复核不通过」：原因必填 + 复用清洗隔离语义，不物理删除、不新建状态机。
      *
      * 写库两件事必须同生共死：病历结论改「无效」，未办结复核任务作废。
      * 只改前者会让任务仍挂在复核页、下一次复核按当前数据重算把「无效」翻回「合格」；
      * 只作废旧任务则统计仍把这条算作有效数据。两者同处一个事务，缺一不可。
      *
+     * @throws IllegalArgumentException 未填写不通过原因（HTTP 400）
      * @throws ResourceNotFoundException 病历不存在，或无未办结的复核任务
-     * @throws ForbiddenException 无权操作，或病历已被隔离（重复丢弃）
+     * @throws ForbiddenException 无权操作，或病历已被隔离（重复不通过）
      * @throws ConcurrentOperationException 读时指纹与服务端当前不一致
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public ReviewResultVO discard(String recordId, ReviewDTO dto) {
+    public ReviewResultVO reject(String recordId, ReviewDTO dto) {
+        // 原因必填：审计日志要能回答「谁裁定、为什么不通过」，这是本入口与静默隔离的关键区别。
+        if (dto == null || dto.getComment() == null || dto.getComment().isBlank()) {
+            throw new IllegalArgumentException("复核不通过必须写明原因");
+        }
         Record r = recordMapper.selectById(recordId);
         if (r == null) {
             throw new ResourceNotFoundException(1006, "病历不存在");
         }
         if (!RecordFilter.canAccess(r)) {
-            throw new ForbiddenException("无权丢弃该病历");
+            throw new ForbiddenException("无权裁定该病历复核不通过");
         }
         if (QcScorer.GRADE_INVALID.equals(r.getGrade()) || "invalid".equals(r.getStatus())) {
-            throw new ForbiddenException("该病历已丢弃（无效），无需重复操作");
+            throw new ForbiddenException("该病历已复核不通过（无效），无需重复操作");
         }
         List<ReviewTask> tasks = reviewTaskMapper.selectList(new QueryWrapper<ReviewTask>()
                 .eq("record_id", recordId).eq("is_obsolete", 0).eq("status", "pending"));
@@ -222,7 +227,7 @@ public class ReviewWriteServiceImpl implements IReviewWriteService {
         ReviewResultVO vo = new ReviewResultVO();
         vo.setStatus("无效");
         vo.setScore(r.getScore() == null ? 0 : r.getScore());
-        log.info("[丢弃] 病历 {} 已按无效隔离，复核任务作废", recordId);
+        log.info("[复核不通过] 病历 {} 已按无效隔离，复核任务作废，原因：{}", recordId, dto.getComment().trim());
         return vo;
     }
 

@@ -31,10 +31,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** 人工复核「丢弃病历」：无效隔离 + 作废任务 + 指纹防并发，全程不物理删除。 */
-class ReviewDiscardTest {
+/** 人工复核「复核不通过」：原因必填 + 无效隔离 + 作废任务 + 指纹防并发，全程不物理删除。 */
+class ReviewRejectTest {
 
-    private static final String GROUP = "grp-discard";
+    private static final String GROUP = "grp-reject";
     private RecordMapper recordMapper;
     private ReviewTaskMapper reviewTaskMapper;
     private ReviewServiceImpl service;
@@ -89,15 +89,37 @@ class ReviewDiscardTest {
         return t;
     }
 
+    private ReviewDTO dto(String reason) {
+        ReviewDTO d = new ReviewDTO();
+        d.setComment(reason);
+        return d;
+    }
+
     @Test
-    void discardIsolatesRecordAndObsoletesTask() {
+    void blankReasonRejectedBeforeAnyWrite() {
+        Record r = record("d-0");
+        when(recordMapper.selectById("d-0")).thenReturn(r);
+        when(reviewTaskMapper.selectList(ArgumentMatchers.any())).thenReturn(List.of(task("t-0", "d-0")));
+
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> service.reject("d-0", dto("   ")));
+        assertEquals("复核不通过必须写明原因", e.getMessage());
+        assertThrows(IllegalArgumentException.class, () -> service.reject("d-0", null));
+        verify(recordMapper, never()).updateCleanFields(
+                ArgumentMatchers.anyString(), ArgumentMatchers.any(), ArgumentMatchers.any(),
+                ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any(),
+                ArgumentMatchers.any());
+        verify(reviewTaskMapper, never()).obsoleteActive(
+                ArgumentMatchers.anyString(), ArgumentMatchers.any(LocalDateTime.class));
+    }
+
+    @Test
+    void rejectIsolatesRecordAndObsoletesTask() {
         Record r = record("d-1");
         when(recordMapper.selectById("d-1")).thenReturn(r);
         when(reviewTaskMapper.selectList(ArgumentMatchers.any())).thenReturn(List.of(task("t-1", "d-1")));
 
-        ReviewDTO dto = new ReviewDTO();
-        dto.setComment("重复录入");
-        ReviewResultVO vo = service.discard("d-1", dto);
+        ReviewResultVO vo = service.reject("d-1", dto("核心字段缺失且无法补录"));
 
         assertEquals("无效", vo.getStatus());
         assertEquals(85, vo.getScore());
@@ -115,7 +137,7 @@ class ReviewDiscardTest {
         when(reviewTaskMapper.selectList(ArgumentMatchers.any())).thenReturn(List.of());
 
         ResourceNotFoundException e = assertThrows(ResourceNotFoundException.class,
-                () -> service.discard("d-2", null));
+                () -> service.reject("d-2", dto("任务已完结")));
         assertEquals(1006, e.getCode());
         verify(recordMapper, never()).updateCleanFields(
                 ArgumentMatchers.anyString(), ArgumentMatchers.any(), ArgumentMatchers.any(),
@@ -124,12 +146,12 @@ class ReviewDiscardTest {
     }
 
     @Test
-    void alreadyInvalidCannotBeDiscardedTwice() {
+    void alreadyInvalidCannotBeRejectedTwice() {
         Record r = record("d-3");
         r.setGrade(QcScorer.GRADE_INVALID);
         when(recordMapper.selectById("d-3")).thenReturn(r);
 
-        assertThrows(ForbiddenException.class, () -> service.discard("d-3", null));
+        assertThrows(ForbiddenException.class, () -> service.reject("d-3", dto("重复不通过")));
         verify(reviewTaskMapper, never()).obsoleteActive(
                 ArgumentMatchers.anyString(), ArgumentMatchers.any(LocalDateTime.class));
     }
@@ -140,7 +162,7 @@ class ReviewDiscardTest {
         r.setOrgId("other-group");
         when(recordMapper.selectById("d-4")).thenReturn(r);
 
-        assertThrows(ForbiddenException.class, () -> service.discard("d-4", null));
+        assertThrows(ForbiddenException.class, () -> service.reject("d-4", dto("跨组织")));
     }
 
     @Test
@@ -149,9 +171,9 @@ class ReviewDiscardTest {
         when(recordMapper.selectById("d-5")).thenReturn(r);
         when(reviewTaskMapper.selectList(ArgumentMatchers.any())).thenReturn(List.of(task("t-5", "d-5")));
 
-        ReviewDTO dto = new ReviewDTO();
+        ReviewDTO dto = dto("指纹过期");
         dto.setFingerprint(ReviewTaskUtil.fingerprint("{\"symptoms\":[]}", 100, "合格"));
-        assertThrows(ConcurrentOperationException.class, () -> service.discard("d-5", dto));
+        assertThrows(ConcurrentOperationException.class, () -> service.reject("d-5", dto));
         verify(recordMapper, never()).updateCleanFields(
                 ArgumentMatchers.anyString(), ArgumentMatchers.any(), ArgumentMatchers.any(),
                 ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any(),
