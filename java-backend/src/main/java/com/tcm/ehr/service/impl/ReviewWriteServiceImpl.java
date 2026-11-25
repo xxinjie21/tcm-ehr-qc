@@ -176,13 +176,12 @@ public class ReviewWriteServiceImpl implements IReviewWriteService {
     }
 
     /**
-     * 事务内完成「复核不通过」：原因必填 + 复用清洗隔离语义，不物理删除、不新建状态机。
+     * 事务内完成「复核不通过」：原因选填 + 复用清洗隔离语义，不物理删除、不新建状态机。
      *
      * 写库两件事必须同生共死：病历结论改「无效」，未办结复核任务作废。
      * 只改前者会让任务仍挂在复核页、下一次复核按当前数据重算把「无效」翻回「合格」；
      * 只作废旧任务则统计仍把这条算作有效数据。两者同处一个事务，缺一不可。
      *
-     * @throws IllegalArgumentException 未填写不通过原因（HTTP 400）
      * @throws ResourceNotFoundException 病历不存在，或无未办结的复核任务
      * @throws ForbiddenException 无权操作，或病历已被隔离（重复不通过）
      * @throws ConcurrentOperationException 读时指纹与服务端当前不一致
@@ -190,10 +189,6 @@ public class ReviewWriteServiceImpl implements IReviewWriteService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ReviewResultVO reject(String recordId, ReviewDTO dto) {
-        // 原因必填：审计日志要能回答「谁裁定、为什么不通过」，这是本入口与静默隔离的关键区别。
-        if (dto == null || dto.getComment() == null || dto.getComment().isBlank()) {
-            throw new IllegalArgumentException("复核不通过必须写明原因");
-        }
         Record r = recordMapper.selectById(recordId);
         if (r == null) {
             throw new ResourceNotFoundException(1006, "病历不存在");
@@ -227,7 +222,8 @@ public class ReviewWriteServiceImpl implements IReviewWriteService {
         ReviewResultVO vo = new ReviewResultVO();
         vo.setStatus("无效");
         vo.setScore(r.getScore() == null ? 0 : r.getScore());
-        log.info("[复核不通过] 病历 {} 已按无效隔离，复核任务作废，原因：{}", recordId, dto.getComment().trim());
+        String reason = dto == null || dto.getComment() == null ? "" : dto.getComment().trim();
+        log.info("[复核不通过] 病历 {} 已按无效隔离，复核任务作废，原因：{}", recordId, reason);
         return vo;
     }
 

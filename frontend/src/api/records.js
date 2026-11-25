@@ -52,7 +52,7 @@ export function submitReview(recordId, data) {
   return request.post(`/records/${recordId}/review`, data)
 }
 
-// 人工复核「不通过」：原因必填，只置无效隔离并作废任务，不物理删除；comment 记原因、fingerprint 防并发覆盖
+// 人工复核「不通过」：原因选填，只置无效隔离并作废任务，不物理删除；comment 记原因、fingerprint 防并发覆盖
 export function rejectReview(recordId, data) {
   return request.post(`/records/${recordId}/reject`, data)
 }

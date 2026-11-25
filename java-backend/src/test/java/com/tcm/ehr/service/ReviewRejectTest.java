@@ -31,7 +31,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** 人工复核「复核不通过」：原因必填 + 无效隔离 + 作废任务 + 指纹防并发，全程不物理删除。 */
+/** 人工复核「复核不通过」：原因选填 + 无效隔离 + 作废任务 + 指纹防并发，全程不物理删除。 */
 class ReviewRejectTest {
 
     private static final String GROUP = "grp-reject";
@@ -96,21 +96,19 @@ class ReviewRejectTest {
     }
 
     @Test
-    void blankReasonRejectedBeforeAnyWrite() {
+    void blankReasonIsOptionalAndStillIsolates() {
+        // 原因选填：不填/空白也要能完成「不通过」，否则与用户口径不符。
         Record r = record("d-0");
         when(recordMapper.selectById("d-0")).thenReturn(r);
         when(reviewTaskMapper.selectList(ArgumentMatchers.any())).thenReturn(List.of(task("t-0", "d-0")));
 
-        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
-                () -> service.reject("d-0", dto("   ")));
-        assertEquals("复核不通过必须写明原因", e.getMessage());
-        assertThrows(IllegalArgumentException.class, () -> service.reject("d-0", null));
-        verify(recordMapper, never()).updateCleanFields(
-                ArgumentMatchers.anyString(), ArgumentMatchers.any(), ArgumentMatchers.any(),
-                ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any(),
-                ArgumentMatchers.any());
-        verify(reviewTaskMapper, never()).obsoleteActive(
-                ArgumentMatchers.anyString(), ArgumentMatchers.any(LocalDateTime.class));
+        assertEquals("无效", service.reject("d-0", dto("   ")).getStatus());
+        verify(recordMapper).updateCleanFields(
+                ArgumentMatchers.eq("d-0"), ArgumentMatchers.eq("男"), ArgumentMatchers.eq("35"),
+                ArgumentMatchers.eq("脾虚"), ArgumentMatchers.eq("党参15g"),
+                ArgumentMatchers.eq("invalid"), ArgumentMatchers.eq(QcScorer.GRADE_INVALID));
+        verify(reviewTaskMapper).obsoleteActive(
+                ArgumentMatchers.eq("d-0"), ArgumentMatchers.any(LocalDateTime.class));
     }
 
     @Test

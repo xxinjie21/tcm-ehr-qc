@@ -144,11 +144,11 @@ public class ReviewController {
      * 复核不通过（复核页快捷入口）。
      *
      * 【权限：登录即可，且须通过病历组织域校验】与复核提交同一套数据域约束；
-     * 原因必填，不物理删除，仅置「无效」并作废未办结任务 —— 与清洗隔离口径一致。
+     * 原因选填，不物理删除，仅置「无效」并作废未办结任务 —— 与清洗隔离口径一致。
      * 对象级审计日志（objectType=record）保证「谁、为什么不通过」可检索。
      *
      * @param recordId 病历ID
-     * @param dto      comment=不通过原因（必填，留痕）；fingerprint=读时指纹
+     * @param dto      comment=不通过原因（选填，留痕）；fingerprint=读时指纹
      * @return status=无效；score=不通过前分数
      */
     @PostMapping("/records/{recordId}/reject")

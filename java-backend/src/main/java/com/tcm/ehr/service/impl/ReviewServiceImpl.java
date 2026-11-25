@@ -222,7 +222,7 @@ public class ReviewServiceImpl extends ServiceImpl<ReviewTaskMapper, ReviewTask>
     }
 
     /**
-     * 复核不通过：无 ES 归一（不改结构化数据），直接委托写库段做「原因校验 + 无效隔离 + 作废任务」，
+     * 复核不通过：无 ES 归一（不改结构化数据），直接委托写库段做「无效隔离 + 作废任务」，
      * 最后主动失效统计缓存，让看板 / 清洗页立即反映最新结论。
      */
     @Override

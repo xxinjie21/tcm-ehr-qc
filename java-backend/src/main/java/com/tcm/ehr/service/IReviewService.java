@@ -55,12 +55,12 @@ public interface IReviewService extends IService<ReviewTask> {
     /**
      * 复核不通过（人工复核页快捷入口）。
      *
-     * 必须写明不通过原因（dto.comment，必填），由 Controller 写入对象级审计日志。
+     * 不通过原因选填（dto.comment），填写时由 Controller 写入对象级审计日志。
      * 语义与清洗隔离一致：物理记录保留，只把该病历标为「无效」并作废其未办结复核任务，
      * 随后不再参与统计、导出与再次复核。操作可追溯、可回滚（重新导入）。
      *
      * @param recordId 病历ID
-     * @param dto      comment=不通过原因（必填，留痕）；fingerprint=读时指纹，非空时严格校验
+     * @param dto      comment=不通过原因（选填，留痕）；fingerprint=读时指纹，非空时严格校验
      * @return status=无效；score=不通过前的分数
      */
     ReviewResultVO reject(String recordId, ReviewDTO dto);

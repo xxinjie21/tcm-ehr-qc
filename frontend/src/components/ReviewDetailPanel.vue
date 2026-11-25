@@ -100,6 +100,7 @@
         <section class="panel">
           <h2 class="panel-hd hd-right">人工修正</h2>
           <div class="panel-bd">
+            <div class="term-note">带下拉的字段可直接搜索标准术语；多个词用「、」分隔</div>
             <div
               v-for="f in visibleCompareFields"
               :key="f.key"
@@ -123,7 +124,6 @@
                 />
               </div>
             </div>
-            <div class="term-note">↑ 带下拉的字段可直接搜索标准术语；多个词用「、」分隔</div>
 
             <div class="field-row">
               <div class="flabel">复核备注</div>
@@ -132,11 +132,11 @@
               </div>
             </div>
 
-            <!-- 不通过原因：必填，随审计日志落库；与「复核备注」分开，避免通过时也强制填写 -->
+            <!-- 不通过原因：选填，填写则随审计日志落库；与「复核备注」分开 -->
             <div class="field-row">
-              <div class="flabel">不通过原因 <span class="tip">必填</span></div>
+              <div class="flabel">不通过原因 <span class="tip">选填</span></div>
               <div class="fvalue">
-                <el-input v-model="rejectReason" type="textarea" :rows="2" placeholder="写明为什么不通过，例如：核心字段缺失且无法补录" v-autoheight />
+                <el-input v-model="rejectReason" type="textarea" :rows="2" placeholder="选填：写明为什么不通过，便于留痕" v-autoheight />
               </div>
             </div>
 
@@ -170,7 +170,7 @@
           <!-- 关闭入口：全页只此一处（顶部任务卡那颗按 2026-11-17 用户指令删掉，
                与这里重复）；想只读退出就点它 -->
           <el-button :disabled="submitting || rejecting" @click="closeReview">关闭详情</el-button>
-          <!-- 复核不通过：与清洗隔离同一口径（置无效 + 作废任务 + 留痕），原因必填、二次确认防误点；物理病历保留可追溯 -->
+          <!-- 复核不通过：与清洗隔离同一口径（置无效 + 作废任务 + 留痕），原因选填、二次确认防误点；物理病历保留可追溯 -->
           <el-button
             type="danger"
             plain
@@ -272,7 +272,7 @@ const aiLoading = ref(false)
 // 让人知道再进来不会重新计费，也免得以为系统没生成过
 const aiFromCache = ref(false)
 const remark = ref('')
-// 复核不通过原因（必填）：与「复核备注」分开，仅不通过时校验与提交
+// 复核不通过原因（选填）：与「复核备注」分开，仅在不通过时随请求提交
 const rejectReason = ref('')
 const submitting = ref(false)
 const rejecting = ref(false)
@@ -587,19 +587,15 @@ const submit = async (withCorrection) => {
 }
 
 /**
- * 复核不通过：原因必填 + 二次确认后提交「无效隔离」裁决。
+ * 复核不通过：二次确认后提交「无效隔离」裁决，原因选填。
  *
  * 与「复核通过」共用指纹防并发，但刻意不重算分数 —— 不通过是退出队列，不是打分。
- * 原因随请求走 comment，由 Controller 写入对象级审计日志，可按病历 ID 查到「谁、为什么不通过」。
+ * 原因非空时随请求走 comment，由 Controller 写入对象级审计日志，可按病历 ID 查到「谁、为什么不通过」。
  */
 const reject = async () => {
   const id = current.value?.recordId
   if (!id || rejecting.value) return
   const reason = rejectReason.value.trim()
-  if (!reason) {
-    ElMessage.warning('请先写明不通过的原因')
-    return
-  }
   try {
     await ElMessageBox.confirm(
       '不通过后该病历标记为无效，退出复核队列，不再参与统计与导出；原始数据保留可追溯，原因记入审计日志。',
@@ -612,7 +608,8 @@ const reject = async () => {
   rejecting.value = true
   result.value = null
   try {
-    const body = { comment: reason }
+    const body = {}
+    if (reason) body.comment = reason
     if (record.value?.fingerprint) body.fingerprint = record.value.fingerprint
     const res = await rejectReview(id, body)
     ElMessage.success('已复核不通过：病历标记为无效并退出复核队列')
