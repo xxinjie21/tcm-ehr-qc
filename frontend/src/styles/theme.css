@@ -1129,3 +1129,40 @@ h1, h2, h3 {
   font-weight: 600;
 }
 
+/* ===== 全局紧凑显示（2026-11-25）=====
+   用户反馈文字与组件偏大；恢复投影增强前的 5 档字号，并把间距/控件/表格行高
+   收一档。只改令牌与少量表格像素，不动字体族、不动布局结构、不做屏幕自适应。
+   回滚：git revert <本提交> 或 git reset --hard pre-compact-global-20261125 */
+:root {
+  --fs-xs: 13px;
+  --fs-base: 15px;
+  --fs-title: 17px;
+  --fs-page: 22px;
+  --fs-xl: 30px;
+  --sp-1: 4px;
+  --sp-2: 6px;
+  --sp-3: 10px;
+  --sp-4: 14px;
+  --sp-5: 20px;
+  --ctl-h-sm: 22px;
+  --ctl-h-md: 30px;
+  --ctl-h-lg: 36px;
+}
+:root:root {
+  --el-font-size-extra-small: 13px;
+  --el-font-size-small: 14px;
+  --el-font-size-base: 15px;
+  --el-font-size-medium: 17px;
+  --el-font-size-large: 19px;
+  --el-font-size-extra-large: 22px;
+}
+:root:root .el-table .el-table__cell {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+:root:root .el-table .cell {
+  padding-left: 10px;
+  padding-right: 10px;
+  line-height: 20px;
+}
+
