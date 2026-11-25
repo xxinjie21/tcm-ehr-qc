@@ -910,6 +910,21 @@ main > .page-enter:not(.crumb)::after {
   100% { transform: scaleX(1); opacity: 0; }
 }
 
+/* ①d 页面展开：主区各区块错峰淡入上浮，与顶部展开线同步。
+   只动直接子元素的 opacity / 6px 位移，页面根仍不设 transform，
+   避开 fixed 弹层包含块被劫持的坑；prefers-reduced-motion 下自动失效。 */
+main > .page-enter > * {
+  animation: page-rise var(--dur-slow) var(--ease-out) both;
+}
+main > .page-enter > *:nth-child(2) { animation-delay: 40ms; }
+main > .page-enter > *:nth-child(3) { animation-delay: 80ms; }
+main > .page-enter > *:nth-child(4) { animation-delay: 120ms; }
+main > .page-enter > *:nth-child(n+5) { animation-delay: 160ms; }
+@keyframes page-rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
 /* ② 组件 / 状态 / 页签切换 --------------------------------------------------
    触发时机：v-if / v-show 切换、条件分支（空态 ↔ 结果态）、页签换页。
    作用范围：发生切换的那块容器，通常嵌在卡片里。

@@ -5,6 +5,11 @@
         <div class="ornament"></div>
         <h2>中医电子病历<br>智能结构化与数据质量控制</h2>
         <div class="en">把病历里的写法换成标准词<br>并自动打分查质量</div>
+        <div class="auth-flow" aria-label="系统处理流程">
+          <span><b>01</b>录入病历</span><i aria-hidden="true"></i>
+          <span><b>02</b>换成标准词</span><i aria-hidden="true"></i>
+          <span><b>03</b>打分查质量</span>
+        </div>
         <div class="ver">v1.0 · 2026-11</div>
       </aside>
       <section class="auth-form">
@@ -37,7 +42,7 @@
 
 .auth-shell {
   width: 100%;
-  max-width: 880px;
+  max-width: 900px;
   display: flex;
   background: var(--cmp-auth-bg);
   border: 1px solid var(--line);
@@ -46,13 +51,50 @@
 
 /* ===== 左品牌区 ===== */
 .auth-brand {
-  width: 336px;
+  width: 360px;
   flex-shrink: 0;
   background: var(--ink-light);
   border-right: 1px solid var(--line);
   padding: 56px 36px;
   display: flex;
   flex-direction: column;
+  position: relative;
+  overflow: hidden;
+}
+/* 左品牌区的缓慢呼吸装饰：一圈淡赭石环 + 一个浮动墨点。
+   只做装饰，不承载状态；prefers-reduced-motion 下由全局规则统一停掉。 */
+.auth-brand::before {
+  content: '';
+  position: absolute;
+  width: 180px;
+  height: 180px;
+  right: -68px;
+  bottom: 52px;
+  border: 1px solid rgba(150, 113, 79, 0.20);
+  border-radius: 50%;
+  pointer-events: none;
+  animation: auth-ring 6s ease-in-out infinite;
+}
+.auth-brand::after {
+  content: '';
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  right: 22px;
+  bottom: 134px;
+  border-radius: 50%;
+  background: var(--ochre);
+  opacity: 0.45;
+  pointer-events: none;
+  animation: auth-dot 4s ease-in-out infinite;
+}
+@keyframes auth-ring {
+  0%, 100% { transform: scale(1); opacity: 0.55; }
+  50% { transform: scale(1.08); opacity: 0.9; }
+}
+@keyframes auth-dot {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
 }
 .auth-brand .ornament {
   width: 44px;
@@ -74,10 +116,11 @@
   opacity: 0.5;
 }
 .auth-brand h2 {
-  font-size: var(--fs-xl);
+  font-size: var(--fs-page);
   line-height: 1.6;
   color: var(--ink);
-  letter-spacing: 2px;
+  letter-spacing: 1px;
+  white-space: nowrap;
 }
 .auth-brand .en {
   margin-top: var(--sp-3);
@@ -92,6 +135,52 @@
   font-size: var(--fs-xs);
   color: var(--text-sub-strong);
   letter-spacing: 0.5px;
+}
+/* 三步流程条：让答辩现场一眼看懂系统做什么，同时给登录页增加层级。 */
+.auth-flow {
+  margin-top: var(--sp-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  font-size: var(--fs-xs);
+  color: var(--text-sub-strong);
+}
+.auth-flow span {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.auth-flow b {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  color: var(--ochre-text);
+}
+.auth-flow i {
+  display: block;
+  width: 1px;
+  height: 9px;
+  margin-left: 7px;
+  background: var(--line-strong);
+  animation: flow-pulse var(--dur-slow) var(--ease-in-out) infinite alternate;
+}
+@keyframes flow-pulse {
+  from { opacity: 0.3; }
+  to { opacity: 1; }
+}
+/* 品牌区与表单区分工入场：先看到标题，再看到流程与输入框。 */
+.auth-brand > *,
+.auth-form > * {
+  animation: auth-rise var(--dur-slow) var(--ease-out) both;
+}
+.auth-brand > :nth-child(2) { animation-delay: 40ms; }
+.auth-brand > :nth-child(3) { animation-delay: 90ms; }
+.auth-brand > :nth-child(4) { animation-delay: 140ms; }
+.auth-form > :nth-child(2) { animation-delay: 60ms; }
+.auth-form > :nth-child(3) { animation-delay: 110ms; }
+@keyframes auth-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
 }
 
 /* ===== 右表单区 ===== */

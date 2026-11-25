@@ -1,7 +1,10 @@
 <template>
   <AuthShell>
     <h3>登 录</h3>
-    <p class="hint">请使用系统分配的账号登录</p>
+    <p class="hint">用演示账号登录，查看完整处理流程</p>
+    <div class="login-values" aria-label="系统能力">
+      <span>写法统一成标准词</span><span>自动打分查质量</span><span>结果可追溯</span>
+    </div>
 
     <!-- 回车提交提到表单容器，任一输入框回车都生效-->
     <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @keyup.enter="handleLogin">
@@ -105,3 +108,30 @@ const handleLogin = async () => {
   }
 }
 </script>
+
+<style scoped>
+.login-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin: 0 0 var(--sp-4);
+}
+.login-values span {
+  font-size: var(--fs-xs);
+  color: var(--text-sub-strong);
+  background: var(--surface-sub);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px 10px;
+}
+.login-values span::before {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ink-mid);
+  margin-right: 6px;
+  vertical-align: middle;
+}
+</style>
