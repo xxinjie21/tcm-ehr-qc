@@ -1114,16 +1114,12 @@ h1, h2, h3 {
   font-weight: 600;
 }
 
-/* ===== 16 英寸页面整体缩放（2026-11-25）=====
-   用户诉求不是逐个组件收紧，而是页面整体跟随屏幕切换等比缩放。
-   做法：命中 16:10 条件时，给 Vue 挂载点 #app 设置 zoom（布局缩放，不是 transform），
-   顶栏 / 侧栏 / 表格 / 图表连同文字一起等比缩小，字体保持清晰；
-   同时把 #app 的布局宽高放大 1/zoom，缩放后视觉上仍刚好铺满视口，
-   等于给页面多出约 11% 的可用布局空间，表格横滚与页面纵滚一并减少。
-   16:9 投影档不命中，完全不变；弹窗/提示仍挂 body，不跟随缩放，保证可读。
-   触发只看视口宽高比 1.55~1.70 + 宽≥1440，不再限制高度，
-   这样 1920×1200@100%、2560×1600@100%/150% 都能命中。
-   回滚：git revert <本提交> 或 git reset --hard pre-app-zoom-20261125 */
+/* ===== 页面整体缩放（2026-11-25）=====
+   用户反馈 CSS 媒体查询版没有可见变化：根因是触发条件太窄（只认 16:10），真机未命中。
+   改为 App.vue 在挂载 / resize 时按视口直接写 --app-zoom，屏幕一切换就立即生效。
+   #app 布局宽高按 1/zoom 放大，缩放后视觉仍铺满视口；zoom 是布局缩放，文字清晰。
+   弹窗 / 提示挂 body，不跟随缩放，保持可读。
+   回滚：git revert <本提交> 或 git reset --hard pre-js-zoom-20261125 */
 :root {
   --app-zoom: 1;
 }
@@ -1132,14 +1128,7 @@ h1, h2, h3 {
   min-height: calc(100vh / var(--app-zoom, 1));
   zoom: var(--app-zoom, 1);
 }
-@media (min-aspect-ratio: 155/100)
-   and (max-aspect-ratio: 170/100)
-   and (min-width: 1440px) {
-  :root {
-    --app-zoom: 0.9;
-  }
-  body {
-    overflow-x: hidden;
-  }
+body {
+  overflow-x: hidden;
 }
 

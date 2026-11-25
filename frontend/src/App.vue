@@ -26,7 +26,25 @@
 </template>
 
 <script setup>
+import { onMounted, onBeforeUnmount } from 'vue'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
+
+// 页面整体缩放：按视口直接写 --app-zoom，不依赖窄口径的 CSS 媒体查询。
+// 超过 1600×900 的大屏按比例缩小，最小 0.8；拖回小屏自动恢复 1。
+const fitZoom = () => {
+  const w = window.innerWidth
+  const h = window.innerHeight
+  let zoom = 1
+  if (w > 1600 || h > 900) {
+    zoom = Math.max(0.8, Math.min(1, 1600 / w, 900 / h))
+  }
+  document.documentElement.style.setProperty('--app-zoom', zoom.toFixed(3))
+}
+onMounted(() => {
+  fitZoom()
+  window.addEventListener('resize', fitZoom)
+})
+onBeforeUnmount(() => window.removeEventListener('resize', fitZoom))
 </script>
 
 <style>
