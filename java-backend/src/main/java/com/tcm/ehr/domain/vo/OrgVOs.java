@@ -23,15 +23,6 @@ public final class OrgVOs {
         private OrgInfo org;
         /** owner=所有者 / member=成员 / null=无组织 */
         private String myRole;
-        /**
-         * 当前成员能否写词典：= 管理员 或 组织所有者（成员级授权位已移除）。
-         *
-         * 登录快照会过期（角色变更后本机 localStorage 仍是旧的），
-         * 前端进主框架时据此接口重取一次，刷新后即生效。
-         */
-        private boolean canWriteDictionary;
-        /** 当前成员的质控规则写授权位（同 {@link #canWriteDictionary}） */
-        private boolean canWriteQcRules;
     }
 
     /** 组织概要（列表 / 我的组织共用） */

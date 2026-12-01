@@ -24,19 +24,15 @@ public interface OrgMemberMapper extends BaseMapper<OrganizationMember> {
      * 走 {@code INDEX idx_member_user(user_id, is_primary)}，不写这个
      * {@code @Select} 的话每请求就是一次全表扫。
      *
-     * 两个写授权位不能漏（can_write_dictionary / can_write_qc_rules）：
-     * （成员级授权位已移除，本查询只需返回成员行本身）
-     * {@code null}，判定退化成 {@code Integer.valueOf(1).equals(null)} = {@code false} ——
-     * 表现为「库里给组员开了写权限、登录返回的却是 {@code false}」，而且不报错、只是静默失效。
-     *
      * 列清单与 {@link OrganizationMember} 的字段一一对应，加字段时要同步改这里。
+     * 成员级授权位 can_write_dictionary / can_write_qc_rules 于 2026-12-01 从表与实体中删除，
+     * 本查询不再返回这两列。
      *
      * @param userId 用户 ID
      * @return 主组成员行；无组 / 组已停用时返回 {@code null}
      */
     @Select("""
-            SELECT m.id, m.org_id, m.user_id, m.role, m.is_primary, m.create_time,
-                   m.can_write_dictionary, m.can_write_qc_rules
+            SELECT m.id, m.org_id, m.user_id, m.role, m.is_primary, m.create_time
               FROM organization_members m
               JOIN organizations g ON g.id = m.org_id
              WHERE m.user_id = #{userId}

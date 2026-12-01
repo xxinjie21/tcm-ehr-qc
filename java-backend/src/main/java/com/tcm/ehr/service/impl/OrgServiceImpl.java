@@ -77,14 +77,7 @@ public class OrgServiceImpl extends ServiceImpl<OrgMapper, Organization>
             // 1. 多组织回退：primary 组织被停用/缺失时，取该用户任一 active 成员组织，
             // 避免「一个组织被停用 → 用户看不到自己其它组织的数据」。只读，不写库。
             if (m == null) {
-                for (OrganizationMember om : memberMapper.selectList(
-                        new QueryWrapper<OrganizationMember>().eq("user_id", userId))) {
-                    Organization g = baseMapper.selectById(om.getOrgId());
-                    if (g != null && Organization.ACTIVE.equals(g.getStatus())) {
-                        m = om;
-                        break;
-                    }
-                }
+                m = firstActiveMember(userId);
             }
         } catch (Exception e) {
             log.error("[课题组] 解析 user={} 的组失败，降级为无组: {}", userId, e.getMessage());
@@ -107,15 +100,18 @@ public class OrgServiceImpl extends ServiceImpl<OrgMapper, Organization>
     @Override
     public OrgVOs.MyOrgVO myOrg() {
         OrgVOs.MyOrgVO vo = new OrgVOs.MyOrgVO();
-        OrganizationMember m = memberMapper.findPrimaryActive(RequestUtils.currentUserId());
+        String userId = RequestUtils.currentUserId();
+        OrganizationMember m = memberMapper.findPrimaryActive(userId);
+        if (m == null) {
+            // primary 悬空（组被停用/删除后没回滚）时回落到任一 active 成员，
+            // 与 resolvePrimaryOrg 同口径 —— 否则本页空白、切换器也标不出「当前」
+            m = firstActiveMember(userId);
+        }
         if (m != null) {
             Organization g = baseMapper.selectById(m.getOrgId());
             if (g != null) {
                 vo.setOrg(toOrgInfo(g, false));
                 vo.setMyRole(m.getRole());
-                // 1. 20：原始授权位（owner / 管理员由前端 getter 另行放行）
-                vo.setCanWriteDictionary(Integer.valueOf(1).equals(m.getCanWriteDictionary()));
-                vo.setCanWriteQcRules(Integer.valueOf(1).equals(m.getCanWriteQcRules()));
             }
         }
         return vo;
@@ -200,6 +196,61 @@ public class OrgServiceImpl extends ServiceImpl<OrgMapper, Organization>
         }
     }
 
+    /** 该用户在任一 active 组织里的成员关系；没有则 null。只读。 */
+    private OrganizationMember firstActiveMember(String userId) {
+        for (OrganizationMember om : memberMapper.selectList(
+                new QueryWrapper<OrganizationMember>().eq("user_id", userId))) {
+            Organization g = baseMapper.selectById(om.getOrgId());
+            if (g != null && Organization.ACTIVE.equals(g.getStatus())) {
+                return om;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 主组织自愈：保证用户手上有一个可用的 primary。
+     *
+     * <p>is_primary 只在 switchOrg / createOrg / addMember / removeMember 这几条路径被写；
+     * 组织一旦被<b>停用</b>或归档，指向它的 primary 就悬空了 ——
+     * resolvePrimaryOrg 有只读回退，但 myOrg()（「我的组织」页）与 myOrgs()（切换器的「当前」标记）
+     * 只看 is_primary，表现就是「组没了，也没回到默认组」。
+     * 这里把回滚写成可重复调用的动作：已经有指向 active 组织的 primary 就什么都不做。</p>
+     */
+    private void rebalancePrimary(String userId) {
+        if (userId == null || userId.isBlank()) {
+            return;
+        }
+        List<OrganizationMember> mine = memberMapper.selectList(
+                new QueryWrapper<OrganizationMember>().eq("user_id", userId));
+        // 1. 已有有效 primary → 不动，避免覆盖用户正在用的组织
+        for (OrganizationMember om : mine) {
+            if (!Integer.valueOf(1).equals(om.getIsPrimary())) {
+                continue;
+            }
+            Organization g = baseMapper.selectById(om.getOrgId());
+            if (g != null && Organization.ACTIVE.equals(g.getStatus())) {
+                return;
+            }
+        }
+        // 2. 悬空：先清干净，再挑第一个 active 的顶上
+        OrganizationMember fallback = null;
+        for (OrganizationMember om : mine) {
+            Organization g = baseMapper.selectById(om.getOrgId());
+            if (g != null && Organization.ACTIVE.equals(g.getStatus())) {
+                fallback = om;
+                break;
+            }
+        }
+        memberMapper.update(null, new UpdateWrapper<OrganizationMember>()
+                .eq("user_id", userId).set("is_primary", 0));
+        if (fallback != null) {
+            fallback.setIsPrimary(1);
+            memberMapper.updateById(fallback);
+            log.info("[组织] 用户 {} 的主组织已回落到 {}", userId, fallback.getOrgId());
+        }
+    }
+
     // ---------------------------------------------------------- 管理员
 
     @Override
@@ -245,13 +296,17 @@ public class OrgServiceImpl extends ServiceImpl<OrgMapper, Organization>
             throw new IllegalArgumentException("组织编码只能是大写字母、数字、连字符，长度 2~50");
         }
 
-        // 1. 配额：同一创建者名下已有多少个未归档组织
+        // 1. 配额：同一创建者名下「未归档」的 owner 组织数。
+        //    按组织状态过滤而不是只数成员行：归档现在会删掉那条 owner 行，
+        //    但历史数据里可能还留着指向已归档组织的孤儿行，数进来就会白占额度。
         Long owned = memberMapper.selectCount(new QueryWrapper<OrganizationMember>()
                 .eq("user_id", creatorUserId)
-                .eq("role", OrganizationMember.ROLE_OWNER));
+                .eq("role", OrganizationMember.ROLE_OWNER)
+                .inSql("org_id", "select id from organizations where status <> '"
+                        + Organization.ARCHIVED + "'"));
         if (owned != null && owned >= MAX_ACTIVE_ORGS_PER_USER) {
-            throw new IllegalArgumentException("每人最多同时创建 "
-                    + MAX_ACTIVE_ORGS_PER_USER + " 个组织，请先归档不再使用的");
+            throw new IllegalArgumentException("每人最多同时拥有 "
+                    + MAX_ACTIVE_ORGS_PER_USER + " 个未归档的组织，请先归档不再使用的");
         }
         // 2. 名称去重（同一创建者名下）
         if (owned != null && owned > 0) {
@@ -261,7 +316,9 @@ public class OrgServiceImpl extends ServiceImpl<OrgMapper, Organization>
                             .eq("role", OrganizationMember.ROLE_OWNER));
             for (OrganizationMember m : mine) {
                 Organization g = baseMapper.selectById(m.getOrgId());
-                if (g != null && name.equals(g.getName())) {
+                // 已归档组织的名字不再占用：否则归档一个组之后永远建不了同名的组
+                if (g != null && !Organization.ARCHIVED.equals(g.getStatus())
+                        && name.equals(g.getName())) {
                     throw new IllegalArgumentException("你名下已有同名组织「" + name + "」");
                 }
             }
@@ -303,10 +360,6 @@ public class OrgServiceImpl extends ServiceImpl<OrgMapper, Organization>
         owner.setOrgId(g.getId());
         owner.setUserId(creatorUserId);
         owner.setRole(OrganizationMember.ROLE_OWNER);
-        // 7. 两个授权位显式置 0：不写会因 null 被 MyBatis-Plus 跳过而依赖 DB 默认值，
-        // 「新建所有者的授权状态」在代码里就读不出来，且默认值一改就静默变化
-        owner.setCanWriteDictionary(0);
-        owner.setCanWriteQcRules(0);
         owner.setIsPrimary(1);
         owner.setCreateTime(LocalDateTime.now().withNano(0));
         memberMapper.insert(owner);
@@ -341,6 +394,12 @@ public class OrgServiceImpl extends ServiceImpl<OrgMapper, Organization>
         g.setStatus(Organization.STOPPED);
         baseMapper.updateById(g);
         // 1. 停用只挡登录（JwtInterceptor 的主组织解析已过滤 status='active'），数据保留
+        // 2. 主组织回滚：成员的 is_primary 若正指向本组，停用后就是「primary 指着一个进不去的组」。
+        //    还有别的 active 组的成员必须回落到那一个，否则「我的组织」页空白、切换器标不出当前项。
+        for (OrganizationMember m : memberMapper.selectList(
+                new QueryWrapper<OrganizationMember>().eq("org_id", orgId))) {
+            rebalancePrimary(m.getUserId());
+        }
     }
 
     @Override
@@ -360,13 +419,17 @@ public class OrgServiceImpl extends ServiceImpl<OrgMapper, Organization>
     }
 
     /**
-     * 归档（仅管理员）：前提「成员数为 0」。
+     * 归档（仅管理员）：前提「除所有者外没有别的成员」。
      *
-     * 为什么要求成员数为 0：归档的语义是「这个组织已经没人用了」，
-     * 若带着成员归档，这些人的账号会因为「查不到 active 组织」而登录不了，
-     * 而组织列表里又看不到有未处理的人 —— 变成无声的账号丢失。
+     * <p>2026-12-02 改口径：原实现要求「成员数严格为 0」，而所有者自己就是一条成员行、
+     * 又按规则不能被移除（只能转让）—— 于是这个接口**永远**返回「组织还有 1 名成员」。
+     * 它的下游是建组配额（每人最多 3 个 owner 组织），提示语写着「请先归档不再使用的」，
+     * 可归档本身不可达：用户建满 3 个之后既建不了新的、也没有任何自助出路。
      *
-     * 不自动归档：自动归档会误伤「沉睡但仍有效」的组织。
+     * <p>现在的口径：成员 &gt; 1 仍拒绝（带成员归档会让这些人「查不到 active 组织」，
+     * 变成无声的账号丢失）；成员恰好是所有者本人时，归档的同时**删掉这条成员行** ——
+     * 否则成员表留一条指向已归档组织的孤儿行，而配额按 owner 行数统计，
+     * 归档等于没释放额度，用户照样卡在 3 个上限。
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -380,13 +443,23 @@ public class OrgServiceImpl extends ServiceImpl<OrgMapper, Organization>
         }
         Long members = memberMapper.selectCount(new QueryWrapper<OrganizationMember>()
                 .eq("org_id", orgId));
-        if (members != null && members > 0) {
+        if (members != null && members > 1) {
             throw new IllegalArgumentException("组织还有 " + members
-                    + " 名成员，请先清空成员（或停用组织）再归档");
+                    + " 名成员，请先移出或转让成员（或停用组织）再归档");
+        }
+        // 只剩所有者一人：连同成员行一起删掉，额度才会真的还回去
+        if (members != null && members == 1) {
+            OrganizationMember only = memberMapper.selectOne(new QueryWrapper<OrganizationMember>()
+                    .eq("org_id", orgId));
+            if (only == null || !OrganizationMember.ROLE_OWNER.equals(only.getRole())) {
+                throw new IllegalArgumentException("组织还有成员，请先移出或转让成员（或停用组织）再归档");
+            }
+            memberMapper.deleteById(only.getId());
+            promotePrimaryIfRemoved(only.getUserId(), only.getId());
         }
         g.setStatus(Organization.ARCHIVED);
         baseMapper.updateById(g);
-        log.info("[组织] 组织 {} 已归档：{}", orgId, reason);
+        log.info("[组织] 组织 {} 已归档（成员 {} → 0）：{}", orgId, members, reason);
     }
 
     /**

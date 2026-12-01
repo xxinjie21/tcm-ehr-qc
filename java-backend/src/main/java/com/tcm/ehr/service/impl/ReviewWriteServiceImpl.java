@@ -141,6 +141,19 @@ public class ReviewWriteServiceImpl implements IReviewWriteService {
         // 3. 任务流转：仍待复核 → 保持 pending 并刷新；判为无效 → 与批量路径同一口径作废；否则完成
         ReviewResultVO result = new ReviewResultVO();
         result.setScore(sr.getScore());
+        collectIssues(result, sr);
+        // 2.5 只保存不裁定（2026-12-02）：「保存修改」必须真的保存，也不能借保存把任务结掉。
+        //     「无效」是数据得出的结论而非草稿，这一档照常作废任务（否则会留下
+        //     「grade=无效 + 任务 pending」的组合，下一次提交被上面的 403 直接锁死）。
+        if (dto != null && Boolean.TRUE.equals(dto.getSaveOnly()) && !"无效".equals(sr.getGrade())) {
+            task.setScore(sr.getScore());
+            task.setIssueType(issueType(sr));
+            reviewTaskMapper.updateById(task);
+            result.setStatus("待复核");
+            result.setSavedOnly(true);
+            log.info("[复核] 病历 {} 已保存修正（{} 分），任务保持待复核", recordId, sr.getScore());
+            return result;
+        }
         if ("待复核".equals(sr.getGrade())) {
             task.setStatus("pending");
             task.setScore(sr.getScore());
@@ -165,14 +178,23 @@ public class ReviewWriteServiceImpl implements IReviewWriteService {
             reviewTaskMapper.updateById(task);
             result.setStatus("已完成");
         }
+        log.info("[复核] 病历 {} 复核完成：{}（{} 分）", recordId, result.getStatus(), sr.getScore());
+        return result;
+    }
+
+    /**
+     * 把扣分明细与逻辑冲突摊成对外的 errors。
+     *
+     * <p>保存与裁定两条返回路径都要带上 —— 前端正是靠这里的「核心字段缺失」项
+     * 说明「为什么还是待复核」，少一处就等于又回到「只说 65 分」。</p>
+     */
+    private void collectIssues(ReviewResultVO result, ScoreResultVO sr) {
         for (ScoreResultVO.Deduction d : sr.getDeductions()) {
             result.getErrors().add(new ReviewResultVO.ErrorItem(d.getType(), d.getReason()));
         }
         for (String c : sr.getLogicConflicts()) {
             result.getErrors().add(new ReviewResultVO.ErrorItem("逻辑冲突", c));
         }
-        log.info("[复核] 病历 {} 复核完成：{}（{} 分）", recordId, result.getStatus(), sr.getScore());
-        return result;
     }
 
     /**

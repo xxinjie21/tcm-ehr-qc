@@ -136,7 +136,6 @@ class OrgServiceTest {
         ArgumentCaptor<OrganizationMember> mcap = ArgumentCaptor.forClass(OrganizationMember.class);
         verify(memberMapper).insert(mcap.capture());
         assertEquals(OrganizationMember.ROLE_OWNER, mcap.getValue().getRole());
-        assertEquals(0, mcap.getValue().getCanWriteQcRules(), "授权位默认不勾");
     }
 
     /** 防滥用 1：名下组织数达上限 → 拒绝，且不落库 */
@@ -318,11 +317,7 @@ class OrgServiceTest {
     void membersBackfillUsernamesFromBatchLookup() {
         bindOwnerOfG1();
         OrganizationMember bob = member("m2", "g1", "u-b", OrganizationMember.ROLE_MEMBER);
-        bob.setCanWriteDictionary(1);
-        bob.setCanWriteQcRules(0);
         OrganizationMember gone = member("m3", "g1", "u-gone", OrganizationMember.ROLE_MEMBER);
-        gone.setCanWriteDictionary(0);
-        gone.setCanWriteQcRules(0);
         when(memberMapper.selectList(any())).thenReturn(List.of(
                 member("m1", "g1", "u-owner", OrganizationMember.ROLE_OWNER),
                 bob,

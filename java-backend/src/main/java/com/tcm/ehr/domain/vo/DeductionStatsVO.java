@@ -18,6 +18,13 @@ public class DeductionStatsVO {
 
     /** 实际扫描病历数 */
     private int scanned;
+    /**
+     * 当前筛选范围内的病历总数（2026-12-02：让「扫描 1000 份」旁边能标出占比）。
+     *
+     * <p>与 {@link #scanned} 同一个筛选口径，只按 count 查一次，不载入数据。
+     * scored 未截断时两者相等，界面就没必要再写一个百分比。</p>
+     */
+    private long rangeTotal;
     /** 是否因上限被截断 */
     private boolean truncated;
     /** 本范围扣分总点数 */

@@ -13,7 +13,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.LocalDateTime;
@@ -62,6 +64,21 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
     }
 
     /**
+     * 事务管理器（可选装配：单测直接 new 时为 null，退化成无显式事务）。
+     *
+     * <p>为什么要显式事务：{@link #archive} 上的 {@code @Transactional} 在
+     * {@link #archiveQuietly} 里是同一个 bean 的 {@code this} 调用，Spring 不代理，
+     * 注解不生效 —— 中途失败会留下「元信息已插入、快照词条没插」的半截版本，
+     * 版本号还照样递增。</p>
+     */
+    private PlatformTransactionManager txManager;
+
+    @Autowired(required = false)
+    public void setTxManager(PlatformTransactionManager txManager) {
+        this.txManager = txManager;
+    }
+
+    /**
      * 生成一份归档版本：写入元信息 + 当前基线全量快照，并按 5 份限额清理最老的快照。
      *
      * 必须在基线写入完成之后调用：快照取的是「改动之后」的基线。
@@ -94,6 +111,9 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
         v.setMergeTime(LocalDateTime.now().withNano(0));
         v.setMergeUserId(operator);
         v.setComment(comment);
+        // 记下"归档那一刻有多少条"：0 条也是一份合法快照（新建组的常态），
+        // 靠它把「空词典」与「快照被清理」区分开（见 DictArchiveVersion.archivedCount）
+        v.setArchivedCount(entries.size());
         versionMapper.insert(v);
 
         List<DictArchiveTerm> batch = new ArrayList<>(entries.size());
@@ -118,7 +138,16 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
     public ArchiveOutcome archiveQuietly(String orgId, String type, List<TermEntry> entries,
                                          String proposalId, String operator, String comment) {
         try {
-            return ArchiveOutcome.ok(archive(orgId, type, entries, proposalId, operator, comment));
+            Integer no;
+            if (txManager == null) {
+                no = archive(orgId, type, entries, proposalId, operator, comment);
+            } else {
+                // 显式事务包住「元信息 + 快照 + 裁剪」三件事，避免半截版本；
+                // 不能用 this.archive() 上的 @Transactional —— 同类调用不走代理，注解不生效
+                no = new TransactionTemplate(txManager)
+                        .execute(status -> archive(orgId, type, entries, proposalId, operator, comment));
+            }
+            return ArchiveOutcome.ok(no);
         } catch (Exception e) {
             // 1. 完整栈入日志：这条路径此前只回一个追踪码，排障时拿不到栈
             log.error("[词典] {} (org={}) 导入已成功，但归档版本生成失败：{}",
@@ -147,7 +176,12 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
         for (DictArchiveVersion v : rows) {
             int n = countByVersion.getOrDefault(v.getId(), 0);
             v.setTermCount(n);
-            v.setSnapshotPresent(n > 0);
+            // 0 行有两种含义：当时就是空词典（合法，可回滚成空），或快照被限额清理了（不可回滚）。
+            // archivedCount 就是为此记的：0 行 + 归档时 0 条 = 空快照；0 行 + 归档时有 N 条 = 已清理。
+            Integer archived = v.getArchivedCount();
+            v.setSnapshotPresent(archived == null ? n > 0 : (n > 0 || archived == 0));
+            // 层由 org_id 反推：空串＝基础层（见 DictArchiveVersion.orgId 的注释）
+            v.setLayer(org.isEmpty() ? "base" : "org");
         }
         return rows;
     }
@@ -179,12 +213,21 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
     }
 
     /**
-     * 读某归档版本的快照词条；快照已被限额清理时返回 null（调用方据此拒绝回滚）。
+     * 读某归档版本的快照词条。
+     *
+     * <p>三种结果必须分开（2026-12-02）：
+     * <ul>
+     *   <li>版本不存在 → {@code null}</li>
+     *   <li>版本存在、但快照已被限额清理（归档时有词、现在 0 行）→ {@code null}</li>
+     *   <li>版本存在、归档时本来就是空词典（0 行且 archivedCount=0）→ <b>空列表</b>，
+     *       调用方应照常回滚 —— 这正是「新建组第一次导入前」的常态，
+     *       原来把它一并当 null，等于永远撤不回空词典。</li>
+     * </ul>
      *
      * @param orgId     组织
      * @param type      术语类型
      * @param versionNo 版本号
-     * @return 快照词条；不存在或快照已清理返回 null
+     * @return 快照词条（可能为空列表）；不存在或已清理返回 null
      */
     public List<TermEntry> readSnapshot(String orgId, String type, int versionNo) {
         String org = norm(orgId);
@@ -195,7 +238,9 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
         List<DictArchiveTerm> rows = termMapper.selectList(new QueryWrapper<DictArchiveTerm>()
                 .eq("version_id", v.getId()));
         if (rows.isEmpty()) {
-            return null;
+            Integer archived = v.getArchivedCount();
+            // 归档时就是 0 条 → 空词典快照，返回空列表让调用方走"回滚成空"
+            return archived != null && archived == 0 ? new ArrayList<>() : null;
         }
         List<TermEntry> out = new ArrayList<>(rows.size());
         for (DictArchiveTerm t : rows) {

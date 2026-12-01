@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
  * 课题组。对应 organizations 表。
  *
  * 状态机（批次 6 起取消审核，只剩三态）：active ↔ stopped
- * （管理员停用，只挡登录、数据保留）→ archived（管理员手动，前提成员数为 0）。
+ * （管理员停用，只挡登录、数据保留）→ archived（管理员手动，前提「除所有者外没有成员」）。
  *
  * code 有 UNIQUE 约束，被拒时改写为 {@code rej_<orgId>_<原code>} 释放编码，
  * 否则一次拒绝会让该编码被永久占死。
@@ -20,7 +20,12 @@ public class Organization {
 
     public static final String ACTIVE = "active";
     public static final String STOPPED = "stopped";
-    /** 归档：管理员手动，前提「成员数为 0」；不自动归档（自动归档会误伤沉睡组织） */
+    /**
+     * 归档：管理员手动，前提「除所有者外没有成员」。
+     *
+     * <p>2026-12-02：口径从「成员数必须为 0」改过来 —— 所有者自己就是一条成员行又不能被移除，
+     * 原来的条件让这个状态永远进不去，而建组配额（3 个）的提示又让人「先归档」。</p>
+     */
     public static final String ARCHIVED = "archived";
 
 

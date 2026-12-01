@@ -242,14 +242,9 @@ public class AuthServiceImpl extends ServiceImpl<UserMapper, User> implements IA
         vo.setOrgId(g.hasGroup() ? g.getOrgId() : "");
         vo.setOrgRole(g.hasGroup() ? g.getGroupRole() : null);
         vo.setStatus(user.getStatus());
-        // 10. 词典 / 质控规则写权限：成员级授权位已移除，口径收敛为「管理员 或 组织所有者」。
-        // ⚠️ 这里必须直接用 user.getRole() / g.getGroupRole() 判断，**不能**用
-        //    RequestUtils.isAdmin() / isOrgOwner() —— 那两个读的是 request 属性，
-        //    而登录请求不经过 JwtInterceptor，属性尚未建立，会恒判为 false。
-        boolean canWrite = RequestUtils.ROLE_ADMIN.equals(user.getRole())
-                || RequestUtils.ORG_ROLE_OWNER.equals(g.getGroupRole());
-        vo.setCanWriteDictionary(canWrite);
-        vo.setCanWriteQcRules(canWrite);
+        // 10. 写权限不再随登录下发：2026-12-01 起两个成员级授权位已从表与接口中删除，
+        // 前端由 role / orgRole 自行判断（stores/user.js 的 canWriteBaseDict / canWriteOrgDict）。
+        // 少一份「权限快照」也少一处会过期的东西 —— 这类快照以前要靠 refreshOrg 补刷才准。
         vo.setMenus(menusOf(user, g));
         return vo;
     }

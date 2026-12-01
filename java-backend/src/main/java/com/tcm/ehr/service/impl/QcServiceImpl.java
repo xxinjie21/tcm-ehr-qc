@@ -170,7 +170,10 @@ public class QcServiceImpl extends ServiceImpl<RecordMapper, Record> implements 
             throw new IllegalArgumentException("请提供病历标识，或直接提交已抽取的结构化数据（两者至少给一项）");
         }
         // 4. 组装数据并评分（只读：不写回 records，也不生成复核任务）
-        Map<String, Object> data = asMap(null, raw == null ? null : raw.getStructuredData());
+        //    2026-12-02：优先用请求内联的 structuredData —— 复核页「复核后预估」走的就是这条路，
+        //    把「医生改完的字段」交给服务端按同一套规则算，前端不再自己加减分。
+        //    内联为空时回落到库里那份，与原行为一致。
+        Map<String, Object> data = asMap(dto.getStructuredData(), raw == null ? null : raw.getStructuredData());
         return QcScorer.score(data, raw, false, ruleStore.getFor(RequestUtils.currentOrgId()));
     }
 
@@ -389,8 +392,11 @@ public class QcServiceImpl extends ServiceImpl<RecordMapper, Record> implements 
             //   复用同一个实例会在 41 页后把 WHERE 条件累加成 40 多个（逐页越扫越慢、结果还错）。
             //   build() 已自带 ORDER BY visit_time DESC, id ASC（RecordFilter.java:315）。
             QueryWrapper<Record> pageWrapper = RecordFilter.build(RequestUtils.currentOrgId(), filters);
-            // 3.1 主扫描只取 3 列（见方法注释的「两段式扫描」）
-            pageWrapper.select("id", "grade", "qc_results");
+            // 3.1 主扫描只取必要列（见方法注释的「两段式扫描」）。
+            //     visit_time 必取：下一页的 keyset 锚点就是「本页末条的 visit_time + id」，
+            //     不取它 last.getVisitTime() 恒为 null，锚点条件退化成 `visit_time < NULL`（恒不成立），
+            //     第二页永远查空 —— 实测 34182 条只统计了前 1000 份，界面还显示「未截断」。
+            pageWrapper.select("id", "grade", "qc_results", "visit_time");
             if (!firstPage) {
                 // 6. keyset 条件：取 「上一页末条 (cursorVt, cursorId) 之后」的全序区间，
                 //   并用 (visit_time, id) 双键避免「visit_time 相同跳过 / 重复」。
@@ -454,6 +460,10 @@ public class QcServiceImpl extends ServiceImpl<RecordMapper, Record> implements 
         vo.setItemsTruncated(items.size() > 20);
         // 7. 回填扫描条数、总分与等级分布
         vo.setScanned(scanned);
+        // 7.1 范围内总数：与扫描同一筛选口径，只做一次 count（不走 ORDER BY），
+        //     供界面写「扫描 1000 份（占 2.9%）」，避免和列表「共 34182 条」并列时被读成打架
+        long rangeTotal = baseMapper.selectCount(RecordFilter.build(RequestUtils.currentOrgId(), filters));
+        vo.setRangeTotal(rangeTotal);;
         vo.setTotalPoints(totalPoints);
         vo.setGradeDist(gradeDist);
         return vo;

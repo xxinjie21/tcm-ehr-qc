@@ -38,6 +38,15 @@ public class DictArchiveVersion {
 
     private String comment;
 
+    /**
+     * 归档那一刻这一层有多少条词（持久化）。
+     *
+     * <p>2026-12-02：快照行数为 0 时，「当时就是空词典」与「快照被限额清理了」
+     * 长得一模一样，原实现一律当成已清理 → 新建组的第一次导入永远撤不回去。
+     * 有了这个数就能分开：行数 0 而本字段 > 0 = 被清理；两者都 0 = 空词典快照。</p>
+     */
+    private Integer archivedCount;
+
     /** 该版本的快照是否还在（被 5 份限额清理后为 false）——非持久化，前端展示用 */
     @TableField(exist = false)
     private Boolean snapshotPresent;
@@ -45,4 +54,14 @@ public class DictArchiveVersion {
     /** 该版本的词条数——非持久化 */
     @TableField(exist = false)
     private Integer termCount;
+
+    /**
+     * 该版本所属的层：{@code base}（系统默认，org_id 为空串）或 {@code org}（组内）——非持久化。
+     *
+     * <p>2026-12-02：前端原本拿「当前查看层」猜回滚写哪一层，而列表又只列当前组织，
+     * 于是在「仅系统默认」视图下点回滚会拿基础层版本号去组织层快照里找，必然 400。
+     * 每条自带所属层，回滚照着它走，不再靠猜。</p>
+     */
+    @TableField(exist = false)
+    private String layer;
 }

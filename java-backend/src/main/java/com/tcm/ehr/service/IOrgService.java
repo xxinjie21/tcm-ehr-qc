@@ -52,7 +52,7 @@ public interface IOrgService extends IService<Organization> {
     /** POST /api/orgs/{id}/activate —— stopped → active */
     void activate(String orgId);
 
-    /** POST /api/orgs/{id}/archive —— 成员数为 0 时归档（不自动归档，避免误伤沉睡组织） */
+    /** POST /api/orgs/{id}/archive —— 除所有者外无成员时归档；只剩所有者时连同成员行一起删掉（2026-12-02 改口径，原「成员数必须为 0」不可达） */
     void archive(String orgId, String reason);
 
     /** POST /api/orgs/{id}/reassign-owner —— 仅管理员；owner 账号丢失时的兜底 */

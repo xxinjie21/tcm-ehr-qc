@@ -46,8 +46,7 @@ import java.util.List;
 public class QcController {
 
     private final IQcService qcService;
-    /** 组织内写权限（管理员 / 所有者 / 被授权成员） */
-    // 组织级授权位已移除：规则写权限 = 管理员 或 组织所有者
+    /* 规则写权限（2026-12-01 收紧）：只认本组组长；管理员在本组不是组长时不生效 */
     private final IQcBatchService qcBatchService;
 
     /**
@@ -181,7 +180,7 @@ public class QcController {
     /**
      * 保存质控规则并立即生效。
      *
-     * 【权限：管理员 / 所有者 / 被授权成员】保存到当前组织（qc_rules 表），
+     * 【权限：本组组长】保存到当前组织（qc_rules 表），
      * 其他组织不受影响；缺项按内置默认补齐。
      *
      * @param rules 规则集
@@ -196,7 +195,7 @@ public class QcController {
     /**
      * 恢复默认质控规则。
      *
-     * 【权限：管理员 / 所有者 / 授权成员】删除当前组织在 qc_rules
+     * 【权限：本组组长】删除当前组织在 qc_rules
      * 表里的规则行，该组织随即回退内置默认；其他组织不受影响。
      *
      * @return 恢复后的规则集
@@ -257,16 +256,19 @@ public class QcController {
     }
 
     /**
-     * 质控规则写门槛：管理员 / 组织所有者。
+     * 质控规则写门槛：本组组长。
      *
-     * 不做成注解是因为它要判断组内角色（owner），注解只能看 JWT 里的系统级 role，
-     * 与 {@code @RequireRole} 的能力不同。
+     * <p>规则是「每个组织一行」（qc_rules.org_id）的业务配置，写权限只跟组内角色走：
+     * 管理员在本组不是组长时同样不能改（2026-12-01 收紧，与组内词典同一口径）——
+     * 原实现 {@code isAdmin() || isOrgOwner()} 让管理员跨组改了别人的规则。</p>
+     *
+     * <p>不做成注解是因为它要判断组内角色（owner），注解只能看 JWT 里的系统级 role，
+     * 与 {@code @RequireRole} 的能力不同。</p>
      */
     private void requireRuleWrite() {
-        // 权限判定只看系统角色与组内 owner
-        if (RequestUtils.isAdmin() || RequestUtils.isOrgOwner()) {
+        if (RequestUtils.isOrgOwner()) {
             return;
         }
-        throw new ForbiddenException("无权修改本组织的质控规则（需管理员或组织所有者）");
+        throw new ForbiddenException("无权修改本组织的质控规则（需本组组长）");
     }
 }

@@ -25,19 +25,15 @@ public class OrganizationMember {
     private String id;
     private String orgId;
     private String userId;
-    /** owner=组长 / member=组员 */
+    /**
+     * owner=组长 / member=组员。
+     *
+     * 2026-12-01 起写权限只由 role 与 users.role 决定，原有的两个成员级授权位
+     * （can_write_dictionary / can_write_qc_rules）连同表列一并删除 ——
+     * 保留空列会让「授权位是否生效」长期处于说不清的状态。
+     */
     private String role;
 
-    /**
-     * 词典写授权位（批次 4 加列）：1=可写导入/回滚。
-     *
-     * 只对 {@code role=member} 有意义 —— 管理员与所有者本来就能写，
-     * 成员级授权位（canWrite*）已废弃：写权限口径改为「管理员 或 组织所有者」。字段保留仅为兼容既有表结构。
-     */
-    private Integer canWriteDictionary;
-
-    /** 质控规则写授权位（批次 4 加列）：1=可保存/重置规则。与词典写开关相互独立 */
-    private Integer canWriteQcRules;
     /** 主组标记，预留一人多组 */
     private Integer isPrimary;
     private LocalDateTime createTime;

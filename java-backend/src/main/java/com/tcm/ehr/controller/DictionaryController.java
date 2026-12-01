@@ -77,11 +77,13 @@ public class DictionaryController {
     }
 
     /**
-     * 词典写门槛 + 目标层解析，一次解决三件事：
+     * 词典写门槛 + 目标层解析：两层各归各的，中间不交叉。
      *
      * <ol>
-     *   <li>基础层（{@code layer=base}）只允许管理员 —— 它影响全部组织；</li>
-     *   <li>组织层默认写「本组织」，管理员可显式指定别的 orgId；</li>
+     *   <li>基础层（{@code layer=base}）只允许系统管理员 —— 它影响全部组织；</li>
+     *   <li>组织层只归「本组组长」，管理员在本组不是组长时同样不能写
+     *       （2026-12-01 收紧：原实现管理员一进来就 return，等于可以写任意组织的组内词典，
+     *        而组内词典是组长与组员共用的业务词表，管理员身份不构成对它的授权）；</li>
      *   <li>组长的范围永远只有本组织，传别人的 orgId 直接 403，不留越权面。</li>
      * </ol>
      *
@@ -91,17 +93,19 @@ public class DictionaryController {
         boolean base = "base".equalsIgnoreCase(layer);
         String org = base ? "" : (orgIdParam == null || orgIdParam.isBlank()
                 ? RequestUtils.currentOrgId() : orgIdParam.trim());
-        if (RequestUtils.isAdmin()) {
+        // 1. 基础层：只认系统管理员，不看组内角色
+        if (base) {
+            if (!RequestUtils.isAdmin()) {
+                throw new ForbiddenException("系统默认词典仅管理员可维护");
+            }
             return org;
         }
-        if (base) {
-            throw new ForbiddenException("系统默认词典仅管理员可维护");
-        }
+        // 2. 组织层：先锁组织，再锁组内角色 —— 管理员身份在这里不生效
         if (!org.equals(RequestUtils.currentOrgId())) {
             throw new ForbiddenException("只能维护本组织的词典");
         }
         if (!RequestUtils.isOrgOwner()) {
-            throw new ForbiddenException("无权修改本组织的词典（需管理员或组织所有者）");
+            throw new ForbiddenException("组内词典仅本组组长可维护");
         }
         return org;
     }
@@ -112,12 +116,22 @@ public class DictionaryController {
      * 版本号是**整层**的（不是词条级）：两个组长同时改不同的词也会有一个被拒，
      * 这是刻意选择 —— 两层整快照替换交错会静默丢改动。文案必须是"刷新后重试"。
      */
+    /**
+     * 整层乐观锁对账。
+     *
+     * <p>2026-12-02：「该层还没有版本行」时直接放行。此前是先判 expected 为空就 4091，
+     * 而读接口在无版本行时给的是 version=null（键被省略），前端只能发空串 ——
+     * 于是每个组织、每个术语类型的**第一次**写入都必然失败。首写本来就没有可对账的版本。</p>
+     */
     private String versionGuard(String type, String org, String expected) {
+        String current = dictionaryService.currentVersion(org, type);
+        if (current == null) {
+            return null;
+        }
         if (expected == null || expected.isBlank()) {
             return "缺少 expectedVersion（先取最新版本再提交）";
         }
-        String current = dictionaryService.currentVersion(org, type);
-        if (current != null && !expected.trim().equals(current)) {
+        if (!expected.trim().equals(current)) {
             return "词典已被他人修改，请刷新后重试";
         }
         return null;
@@ -476,17 +490,25 @@ public class DictionaryController {
      * 归档版本列表（正式 5 份快照，元信息永久保留；来源见 proposal_id 列）。
      *
      * <p>【权限：登录即可】管理员可带 orgId 看别的组织。</p>
+     *
+     * <p>2026-12-02：新增 {@code layer}。此前不认层，永远只列当前组织的快照 ——
+     * 而回滚是按「当前查看层」传 base/org 的，于是在「仅系统默认」视图下，
+     * 列表给的是组织层版本号、回滚却去基础层找同一号，必然 4001。
+     * 现在列表跟着层走，回滚照着 {@code DictArchiveVersion.layer} 走，两边同源。</p>
      */
     @GetMapping("/archives")
     public ResponseEntity<Result<List<DictArchiveVersion>>> archives(
             @RequestParam("type") String type,
+            @RequestParam(value = "layer", defaultValue = "org") String layer,
             @RequestParam(value = "orgId", required = false) String orgId) {
         ResponseEntity<Result<String>> bad = badType(type);
         if (bad != null) {
             return ResponseEntity.badRequest().body(Result.error(4001, "术语类型非法"));
         }
-        return ResponseEntity.ok(Result.ok(
-                archiveService.list(requireReadOrg(orgId), type)));
+        // 基础层是全局词典，菜单里人人可看（词典查询 scope=base 同样只读开放）；
+        // 组织层仍走 requireReadOrg 的组织域校验
+        String org = "base".equalsIgnoreCase(layer) ? "" : requireReadOrg(orgId);
+        return ResponseEntity.ok(Result.ok(archiveService.list(org, type)));
     }
 
     /**
@@ -506,10 +528,12 @@ public class DictionaryController {
             return ResponseEntity.badRequest().body(Result.error(4001, "术语类型非法"));
         }
         String org = requireDictWrite(layer, orgId);
+        // 空列表 = 这个版本归档时词典就是空的（合法，回滚它等于清空本层）；
+        // null = 版本不存在，或快照已被限额清理 —— 两者必须分开报
         List<TermEntry> snapshot = archiveService.readSnapshot(org, type, versionNo);
         if (snapshot == null) {
             return ResponseEntity.badRequest().body(
-                    Result.error(4001, "该归档版本不存在或其快照已被清理"));
+                    Result.error(4001, "该归档版本不存在，或其快照已被限额清理"));
         }
         // 1. 先归档"回滚前"的状态，回滚才不会让历史断档
         Integer preNo = archiveService.archive(org, type,
@@ -518,12 +542,18 @@ public class DictionaryController {
         // 2. 整层覆盖 + 重建 ES（回滚是整份快照，走重建而不是单条增量）
         String version = dictionaryService.applyTerms(type, org, snapshot);
         operationLogger.log("归档回滚", type + " v" + versionNo,
-                "回滚前已归档为 v" + preNo + "，当前版本 " + version);
+                "回滚前已归档为 v" + preNo + "，当前版本 " + version
+                        + (snapshot.isEmpty() ? "（该版本是空词典，本层被清空）" : ""));
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("version", version);
         out.put("preRollbackArchive", preNo);
         out.put("count", snapshot.size());
-        return ResponseEntity.ok(Result.ok("已回滚到 v" + versionNo, out));
+        out.put("emptySnapshot", snapshot.isEmpty());
+        return ResponseEntity.ok(Result.ok(
+                snapshot.isEmpty()
+                        ? "已回滚到 v" + versionNo + "（该版本是空词典，本层已清空）"
+                        : "已回滚到 v" + versionNo,
+                out));
     }
 
     /**
