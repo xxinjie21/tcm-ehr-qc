@@ -141,8 +141,13 @@
             </div>
 
             <div class="preview">
-              复核后预估评分：<b>{{ estimate.score }}</b> 分　预计分级：<span v-if="estimate.grade" :class="['tag', gradeClass(estimate.grade)]">{{ estimate.grade }}</span><span v-else class="tag is-mid">{{ THRESHOLD_PLACEHOLDER }}</span><span v-if="estimate.hint" class="tip">（{{ estimate.hint }}）</span>
-              <span class="est-note">（按已补齐的核心字段扣分回算，最终以服务端重算为准）</span>
+              复核后预估评分：<b>{{ estLoading ? '…' : (estScore ?? '—') }}</b> 分　预计分级：<span v-if="estGrade" :class="['tag', gradeClass(estGrade)]">{{ estGrade }}</span><span v-else class="tag is-mid">—</span>
+              <span class="est-note">（服务端按当前规则实时计算，与「复核通过」同一口径）</span>
+            </div>
+            <!-- 缺什么写在这里，别等点了「复核通过」才用一句「状态：待复核」打发。
+                 现在这栏与上方预估同源：预估也是服务端算的，缺项时它给的就是「待复核」。 -->
+            <div v-if="missingCore.length" class="preview preview--warn">
+              仍缺核心字段：<b>{{ missingCore.join('、') }}</b>　服务端会判为「待复核」，任务不会结案
             </div>
           </div>
         </section>
@@ -152,7 +157,7 @@
       <section v-if="result" class="result-bar">
         <span class="rk">提交反馈：</span>
         <span class="rv">
-          状态：<b>{{ result.status }}</b>　·　重新评分：<b>{{ result.score }} 分</b>　·　
+          状态：<b>{{ result.status }}</b><span v-if="result.savedOnly" class="tip">（仅保存，任务未结案）</span>　·　重新评分：<b>{{ result.score }} 分</b>　·　
           {{ result.errors && result.errors.length ? '剩余问题：' : '剩余问题：无' }}
           <template v-if="result.errors && result.errors.length">
             <span v-for="(e, i) in result.errors" :key="i">{{ i ? '；' : '' }}{{ e.type }}：{{ e.msg }}</span>
@@ -164,7 +169,8 @@
       <!-- ⑥ 底部操作 -->
       <section v-if="record" class="footer-bar">
         <span class="tip">
-          通过即重算分数；不通过须写明原因，并按隔离归档处理。
+          <template v-if="recordIsolated">该病历已被隔离（无效），不能再复核 —— 隔离是终态，要改只能重新导入或清洗</template>
+          <template v-else>复核通过＝按当前数据重算并结案；保存修改＝只写回修正、任务留在待复核；通过即重算分数，不通过须写明原因并按隔离归档处理。</template>
         </span>
         <div class="btns">
           <!-- 关闭入口：全页只此一处（顶部任务卡那颗按 2026-11-17 用户指令删掉，
@@ -175,7 +181,7 @@
             type="danger"
             plain
             :loading="rejecting"
-            :disabled="!current?.taskId || submitting"
+            :disabled="!current?.taskId || submitting || recordIsolated"
             @click="reject"
           >复核不通过</el-button>
           <el-tooltip
@@ -184,9 +190,9 @@
             placement="top"
           >
             <span>
-              <el-button :loading="submitting" :disabled="!current?.taskId" @click="submit(false)">保存修改</el-button>
-              <el-button type="primary" :loading="submitting" :disabled="!current?.taskId" @click="submit(true)">
-                复核通过
+              <el-button :loading="submitting" :disabled="!current?.taskId || recordIsolated" @click="submit(false)">保存修改</el-button>
+              <el-button type="primary" :loading="submitting" :disabled="!current?.taskId || recordIsolated" @click="submit(true)">
+                <AppIcon v-if="!submitting" name="check" :size="15" />复核通过
               </el-button>
             </span>
           </el-tooltip>
@@ -198,16 +204,16 @@
 <script setup>
 // 复核详情面板（②~⑥）：当前任务卡 / 病历原文对照 / 左右对比 / 提交反馈 / 底部操作。
 // 由 Review.vue 页内抽出；「进入复核」所需的数据加载、修正表单与提交裁决逻辑都在此。
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import TermInput from '@/components/TermInput.vue'
 import { getRawRecord, submitReview, rejectReview } from '@/api/records'
 import { runAiCached } from '@/api/ai'
 import { getAiCache } from '@/utils/aiCache'
-import { qcScore, getQcRules } from '@/api/qc'
+import { qcScore } from '@/api/qc'
 import { fmtDateTime, fieldOf } from '@/utils/format'
 import { fieldsWithWide } from '@/utils/recordFields'
-import { gradeOf, gradeHint, gradeClass, THRESHOLD_PLACEHOLDER } from '@/utils/grade'
+import { gradeClass } from '@/utils/grade'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import { vAutoheight } from '@/utils/autoheight'
 
@@ -405,37 +411,47 @@ const buildCorrected = () => {
 }
 
 /**
- * 分级阈值：来自后端规则（管理员可在「规则配置」里改），不在前端写死。
+ * 复核后预估：由服务端算，前端不再自己加减分（2026-12-02 报告第七节第 7 项）。
  *
- * 初值只是「请求还没回来 / 失败」时的兜底，取值与后端 QcRuleSet 的出厂默认一致 ——
- * 原来的写法是把 90 / 60 直接写在判级那行，而注释还写着「不复制规则表」：
- * 管理员把合格线改成 85 后，这一栏的预估分级就与服务端重算结果对不上（审查报告 G8）。
+ * 原先是「用当前分 + 已补齐核心字段的扣分加回」，只覆盖「核心字段缺失」一类扣分，
+ * 合格线又靠另一次请求取阈值 —— 两套口径各自演进后就会同屏打架：这栏写着「合格」，
+ * 提交后服务端算出「待复核」。现在把「改完的字段」直接交给 `/qc/score`（只读、不落库），
+ * 与「复核通过」用的是同一套规则、同一份数据，分数与分级天然一致。
  */
-// 初值为 null：请求没回来 / 失败时<b>不给分级结论</b>，界面显示「—」。
-// 原来兜底成 90 / 60（后端出厂默认值的拷贝），于是规则还没到位的那几秒里
-// 界面就按 90 判级 —— 管理员把合格线改成 85 后，这段窗口里的结论是错的。
-const thresholds = ref(null)
+const estScore = ref(null)
+const estGrade = ref('')
+const estLoading = ref(false)
+let estTimer = 0
+let estSeq = 0
 
-/**
- * 复核后预估评分（原型「复核后预估评分」区）。
- * 只做「已补齐的核心字段把对应扣分加回」这一条，且明确标注以服务端重算为准 ——
- * 前端不复制规则表，避免与服务端判定口径漂移。
- */
-const estimate = computed(() => {
-  const base = precheck.value?.score ?? current.value?.score ?? 0
-  let gain = 0
-  deductions.value.forEach((d) => {
-    if (d.type !== '核心字段缺失') return
-    const key = FIELD_BY_ITEM[d.item]
-    if (key && String(editValues[key] || '').trim()) gain += d.points || 0
-  })
-  const score = Math.max(0, Math.min(100, base + gain))
-  // 判定与名称都取 utils/grade.js 的唯一副本：原来这里写死
-  // '合格 → 进入数据清洗'，把处置动作混进分级名，于是同一条病历在质控页显示
-  // 「合格」、在复核页显示「合格 → 进入数据清洗」，两页结论字面不一致。
-  const grade = gradeOf(score, thresholds.value)
-  return { score, grade, hint: gradeHint(grade) }
-})
+/** 立即按当前表单重算一次（进入复核、提交前校验都调它） */
+const recalcEstimate = async () => {
+  const rid = current.value?.recordId
+  if (!rid) return
+  const seq = ++estSeq
+  estLoading.value = true
+  try {
+    const r = await qcScore({ recordId: rid, structuredData: buildCorrected() })
+    // 请求期间可能已切走 / 又改了一轮：只认最后一次
+    if (seq !== estSeq || rid !== current.value?.recordId) return
+    estScore.value = typeof r.data?.score === 'number' ? r.data.score : null
+    estGrade.value = r.data?.grade || ''
+  } catch {
+    if (seq === estSeq) {
+      estScore.value = null
+      estGrade.value = ''
+    }
+  } finally {
+    if (seq === estSeq) estLoading.value = false
+  }
+}
+
+/** 打字时别一发一请求，攒 350ms 再算 */
+const scheduleRecalc = () => {
+  clearTimeout(estTimer)
+  estTimer = setTimeout(recalcEstimate, 350)
+}
+watch(editValues, scheduleRecalc, { deep: true })
 
 // ---- 进入复核 / 退出 / 提交 ----
 const openReview = async (row) => {
@@ -463,6 +479,9 @@ const openReview = async (row) => {
     precheck.value = sr.data
     // 列表不再内联 structuredData（P5.3），一律以病历详情为准
     fillEditors(raw.data?.structuredData)
+    // 预估分：进入即按当前数据算一次；之后改字段由 watch 防抖重算
+    clearTimeout(estTimer)
+    recalcEstimate()
     // 展开后滚动到任务卡，避免用户以为「点了没反应」
     // 5. 等渲染完成再滚动到任务卡
     await Promise.resolve()
@@ -557,31 +576,78 @@ const closeReview = () => {
   emit('closed')
 }
 
+/**
+ * 已隔离（无效）的病历还能不能复核：不能。
+ *
+ * <p>后端 `ReviewWriteServiceImpl` 见到 grade=无效 直接抛 403 —— 隔离是终态，
+ * 再复核会把结论翻回合格，等于旁路撤销隔离。原先前端照旧给按钮，用户点完
+ * 只收到一条红色错误，不知道是自己操作错了还是系统坏了。入口这里就拦住。</p>
+ */
+const recordIsolated = computed(() => record.value?.grade === '无效')
+
+/**
+ * 仍未补齐的核心字段（2026-12-02）。
+ *
+ * <p>扣分明细里 type='核心字段缺失' 的项，如果对应输入框现在还是空的，就说明
+ * 现在提交也过不了合格线。原先这个信息只在提交之后以「状态：待复核，65 分」回一行，
+ * 用户不知道缺什么、也不知道点之前就该补。</p>
+ */
+const missingCore = computed(() => {
+  const out = []
+  deductions.value.forEach((d) => {
+    if (d.type !== '核心字段缺失') return
+    const key = FIELD_BY_ITEM[d.item]
+    if (key && !String(editValues[key] || '').trim()) out.push(d.item)
+  })
+  return out
+})
+
 const submit = async (withCorrection) => {
   // 1. 进入提交态并清掉上一次的提交反馈
   submitting.value = true
   result.value = null
   try {
-    // 2. 组装请求体：仅「保存修改」才带人工修正数据，备注非空才带
-    const body = {}
-    if (withCorrection) body.correctedData = buildCorrected()
+    // 2. 「复核通过」但核心字段还缺：先让人确认，不假装能过
+    if (withCorrection && missingCore.value.length) {
+      submitting.value = false
+      await ElMessageBox.confirm(
+        `仍缺核心字段：${missingCore.value.join('、')}。现在提交预计仍是「待复核」，任务会留在队列里。要返回补录吗？`,
+        '核心字段未补齐',
+        { confirmButtonText: '仍然提交', cancelButtonText: '返回补录', type: 'warning' }
+      )
+      submitting.value = true
+    }
+    // 3. 组装请求体：两种提交是两件事 ——
+    //    「保存修改」= 写回修正 + 重算分数，任务留在待复核（saveOnly）；
+    //    「复核通过」= 写回修正 + 裁定，任务按重算结果流转。
+    //    原先「保存修改」根本不带 correctedData，等于只重算不保存，人工修正白填。
+    const body = { correctedData: buildCorrected() }
+    if (!withCorrection) body.saveOnly = true
     if (remark.value.trim()) body.comment = remark.value.trim()
-    // 2.1 携带读时指纹：服务端据此拒绝「有人在你读取后改过这条病历」的提交（批次 25.16）
+    // 3.1 携带读时指纹：服务端据此拒绝「有人在你读取后改过这条病历」的提交（批次 25.16）
     if (record.value?.fingerprint) body.fingerprint = record.value.fingerprint
-    // 3. 提交复核并回填反馈（状态 / 重评分数 / 提交时间）
+    // 4. 提交并回填反馈（状态 / 重评分数 / 提交时间）
     const res = await submitReview(current.value.recordId, body)
     result.value = res.data
     submittedAt.value = new Date().toLocaleString('zh-CN', { hour12: false }).replace(/\//g, '-')
-    ElMessage.success(`复核完成：${res.data.status}`)
-    // 复核通过即退出详情：任务已办结，无需用户再手动关一次
-    // 4. 仅「复核通过」才退出详情，「保存修改」留在原地继续改
-    if (withCorrection) exitDetail()
-    // 5. 刷新列表，把该任务移出待复核
+    if (!withCorrection) {
+      // 保存草稿：任务留在队列，措辞不能是「复核完成」
+      ElMessage.success(`已保存修正，评分 ${res.data.score} 分；任务仍在待复核`)
+    } else if (res.data.status === '待复核') {
+      // 没到合格线：说清为什么，并留在原地让用户接着补
+      ElMessage.warning(`仍待复核（${res.data.score} 分），任务已留在队列`)
+    } else {
+      ElMessage.success(`复核完成：${res.data.status}`)
+    }
+    // 5. 仅「复核通过且真的结案」才退出详情，保存/待复核都留在原地继续改
+    if (withCorrection && res.data.status !== '待复核') exitDetail()
+    // 6. 刷新列表，把状态变化同步到任务列表
     emit('submitted')
-  } catch {
-    // 拦截器已提示
+  } catch (e) {
+    // 用户在确认框里点了「返回补录」：不是错误，不提示
+    if (e === 'cancel' || e === 'close') return
+    // 其余错误拦截器已提示
   } finally {
-    // 6. 无论成败都收掉提交态
     submitting.value = false
   }
 }
@@ -621,21 +687,6 @@ const reject = async () => {
     rejecting.value = false
   }
 }
-
-const loadThresholds = async () => {
-  try {
-    // 1. 取后端分级规则
-    const res = await getQcRules()
-    // 2. 定位到分级阈值
-    const t = res.data?.rules?.thresholds
-    // 3. 取到则覆盖兜底阈值，取不到沿用初值
-    if (t) thresholds.value = { reviewUpper: t.reviewUpper, invalid: t.invalid }
-  } catch {
-    // 拦截器已提示；沿用兜底阈值，不阻塞复核
-  }
-}
-
-onMounted(() => { loadThresholds() })
 
 defineExpose({ open: openReview, close: closeReview })
 </script>
@@ -711,12 +762,20 @@ defineExpose({ open: openReview, close: closeReview })
 .raw-panel summary::-webkit-details-marker {
   display: none;
 }
+/* 折叠三角改矢量（2026-12-01）：与词典/结构化解析同一套 10px 内联 SVG。 */
 .raw-panel summary::before {
-  content: '▸ ';
-  color: var(--ink-mid);
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  vertical-align: -1px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233d5a4c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 5.5 6.5 6.5-6.5 6.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
 }
 .raw-panel[open] summary::before {
-  content: '▾ ';
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233d5a4c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5.5 9 6.5 6.5 6.5-6.5'/%3E%3C/svg%3E");
 }
 .raw-panel summary:hover {
   background: var(--surface-sub);
@@ -796,12 +855,15 @@ defineExpose({ open: openReview, close: closeReview })
   align-items: center;
   gap: 10px;
 }
-/* 标题左侧的竖条装饰：与 PanelCard.vue 同一视觉语言（本页自写面板时漏了它） */
+/* 标题左侧的竖条装饰：取值来自 theme.css 的 --hd-bar-*（与 PanelCard 同一套） */
 .panel-hd::before {
   content: '';
-  width: 3px;
-  height: 14px;
+  flex: none;
+  width: var(--hd-bar-w);
+  height: var(--hd-bar-h);
+  border-radius: var(--hd-bar-r);
   background: var(--ink-mid);
+  transform: translateY(var(--hd-bar-nudge));
 }
 .panel-hd.hd-left {
   border-bottom-color: var(--cmp-review-divider);
@@ -947,6 +1009,14 @@ defineExpose({ open: openReview, close: closeReview })
 }
 .preview b {
   font-size: var(--fs-title);
+}
+/* 「仍缺核心字段」提示条（2026-12-02）：与上一条预估同一处，但要让人一眼看出是拦路信息 */
+.preview--warn {
+  margin-top: var(--sp-2);
+  background: var(--ochre-light, #f6ecd8);
+  border-color: var(--ochre, #b98b3f);
+  color: var(--ink-mid);
+  font-size: var(--fs-sm, 13px);
 }
 .tag-ok {
   color: var(--ink-mid);

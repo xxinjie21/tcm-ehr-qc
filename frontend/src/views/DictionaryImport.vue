@@ -5,7 +5,12 @@
          L6（审查报告）：原先复用 rh-link（那是给提示条用的 13px 文字链），
          挂在页头主入口上显得突兀；改用与页内其余操作一致的 el-button。 -->
     <div class="import-top">
-      <el-button size="small" @click="goDictionary">← {{ backLabel }}</el-button>
+      <el-button size="small" @click="goDictionary"><AppIcon name="arrow-left" :size="14" />{{ backLabel }}</el-button>
+    </div>
+    <!-- 2026-12-02：组员进本页时整页按钮都是灰的（后端也会 403），但界面上没有一句话说清为什么。
+         不加这条，读起来就是「功能坏了」「为什么点不动」。 -->
+    <div v-if="!userStore.canWriteOrgDict && !userStore.canWriteBaseDict" class="readonly-bar">
+      组内词典仅本组组长可维护，系统默认词典仅管理员可维护。你当前只能查看：需要补词请把词表发给组长。
     </div>
     <!--
       批量导入词典。
@@ -130,7 +135,15 @@
               <div v-for="(r, i) in manualRows" :key="i" class="row-line">
                 <el-input v-model="r.std" size="small" placeholder="标准词，如：神疲乏力" />
                 <el-input v-model="r.alias" size="small" placeholder="别名，如：乏力、疲乏（可留空）" />
-                <el-button text size="small" class="row-del" @click="removeRow(i)">删除</el-button>
+                <!-- 第三列只有 44px：文字「删除」在这里既拥挤又抢视线，换成与全站同一套的矢量垃圾桶 -->
+                <el-button
+                  text
+                  size="small"
+                  class="row-del"
+                  title="删除这一行"
+                  aria-label="删除这一行"
+                  @click="removeRow(i)"
+                ><AppIcon name="trash" :size="14" /></el-button>
               </div>
               <div class="row-foot">
                 <el-button size="small" @click="addRow">+ 添加一行</el-button>
@@ -258,7 +271,7 @@
           <div class="step-d">{{ modeTip }}</div>
           <!-- 批次7：dry-run 预览。后端 /dictionary/parse 明确「只解析、不落库」，
                所以可以放心在点确认之前先把影响面摆出来（条数 + 前几条样例）。 -->
-          <div style="margin-top: 6px">
+          <div class="prev-slot">
             <span v-if="previewLoading" class="tip">正在解析文件（只解析，不会写入任何数据）…</span>
             <template v-else-if="preview && preview.terms.length">
               <div class="prev-head">
@@ -318,17 +331,26 @@
                  2026-11-18 融合：原「词典维护」页的「保存改动（整层覆盖）」挪到这里，
                  成为第三种去向「整层替换」—— 合并只增不删，替换以文件为准（可净删除）。 -->
             <div v-if="canDirect" class="target-row">
+              <span class="tr-key">导入方式</span>
               <el-radio-group v-model="mode" size="small">
                 <el-radio-button value="direct">合并进组内词典（只增不删）</el-radio-button>
                 <el-radio-button value="replace">整层替换（以文件为准）</el-radio-button>
               </el-radio-group>
             </div>
 
-            <div v-if="isAdmin && mode !== 'local'" class="target-row">
+            <!-- 写入层是「方式」之下的第二级选择：给前缀标签 + 轻一档的描边，
+                 否则两组 radio 长得一样，像并排摆了四个按钮 -->
+            <div v-if="isAdmin && mode !== 'local'" class="target-row target-row--layer">
+              <span class="tr-key">写入层</span>
               <el-radio-group v-model="target" size="small">
-                <el-radio-button value="org">当前组织</el-radio-button>
+                <!-- 组内层只归本组组长（2026-12-01）：管理员不是本组组长时这一项置灰，
+                     与后端 requireDictWrite 同口径，避免「选得了、点了 403」 -->
+                <el-radio-button value="org" :disabled="!userStore.canWriteOrgDict">当前组织</el-radio-button>
                 <el-radio-button value="base">基础层（影响所有组织）</el-radio-button>
               </el-radio-group>
+              <span v-if="!userStore.canWriteOrgDict" class="tip">
+                当前组你不是组长：组内词典只归组长维护，这里只能写基础层
+              </span>
             </div>
 
             <el-button
@@ -458,13 +480,13 @@ const typeLabel = (v) => (TYPES.find((t) => t.value === v) || {}).label || v
 const userStore = useUserStore()
 const isAdmin = computed(() => userStore.role === '管理员')
 /**
- * 「直接生效到组内词典」的资格：管理员 + 组织所有者。
+ * 「直接写入目标层」的资格 = 当前选中层可写（2026-12-01 收紧）。
  *
- * 原来只有管理员能直写，精简后组长也能整层保存（本页「整层替换」）——
- * 导入页这条直写通道跟着放宽，否则组长导完还得去维护页再点一次保存。
- * 系统默认层（base）仍然只有管理员能写（后端 requireDictWrite 同口径）。
+ * 原先按身份算（管理员 || 组长），于是管理员在不是组长的组织里选「当前组织」也会有
+ * 整层替换按钮，点下去后端 403。现在按**目标层**判断：
+ * base 层只认系统管理员，org 层只认本组组长 —— 与后端 requireDictWrite 完全一致。
  */
-const canDirect = computed(() => userStore.canManageDictionary)
+const canDirect = computed(() => canWriteTarget.value)
 
 // 导入完成后回术语词典。用 router.push 而不是 <router-link>：
 // 结果区里它要呈现为**主按钮**（这一步的出口），而 rh-link 那套链接样式是给提示条用的。
@@ -505,6 +527,14 @@ const type = ref(TYPES.some((t) => t.value === qType) ? qType : 'herb')
 // 默认落到更安全的「合并进组内词典」——整层替换会删词，不该成为默认。
 const mode = ref('direct')
 const target = ref('org')
+// 组内层只归本组组长（2026-12-01 与后端 requireDictWrite 同口径）：
+// 管理员在自己不是组长的组织里进本页时，组内层写不进去，默认落到他确实能写的基础层，
+// 免得一进来就是「选好了层、点提交才 403」。
+if (!userStore.canWriteOrgDict && userStore.canWriteBaseDict) target.value = 'base'
+
+/** 当前选中的写入层能不能写：base 看管理员，org 看本组组长 */
+const canWriteTarget = computed(() =>
+  target.value === 'base' ? userStore.canWriteBaseDict : userStore.canWriteOrgDict)
 
 const modeTip = computed(() => {
   if (canDirect.value && mode.value === 'replace') {
@@ -672,8 +702,8 @@ const fingerprintOf = (terms) => JSON.stringify(terms.map((t) => [t.standardTerm
  *  否则在「逐条填写」下拿空粘贴框去比，会永远判成「已失效」、把导入按钮按死。 */
 const pastedStale = computed(() => !!pastedFingerprint.value
   && fingerprintOf(entryMode.value === 'rows' ? manualTerms.value : parsedPasted.value) !== pastedFingerprint.value)
-/** 能否提交导入（H5：粘贴内容变了就不能再导旧文件） */
-const canImport = computed(() => !!importFile.value && !pastedStale.value)
+/** 能否提交导入（H5：粘贴内容变了就不能再导旧文件；2026-12-01：目标层不可写时按钮直接禁用） */
+const canImport = computed(() => !!importFile.value && !pastedStale.value && canWriteTarget.value)
 
 /** 撤回待导入文件（M10）：预览 / 体检 / 结果一并回到「未选择」态 */
 const clearImportFile = () => {
@@ -1085,7 +1115,8 @@ const handleSubmit = async () => {
   color: var(--text-sub-strong);
 }
 .row-head .req { color: var(--danger); margin-left: 2px; }
-.row-del { justify-self: end; }
+.row-del { justify-self: end; color: var(--text-sub-strong); }
+.row-del:hover { color: var(--danger); }
 .row-foot {
   display: flex;
   flex-wrap: wrap;
@@ -1275,8 +1306,32 @@ const handleSubmit = async () => {
   flex-wrap: wrap;
   margin-bottom: var(--sp-2);
 }
+/* 每组选择器前的固定列标签：两组 radio 都靠左对齐到同一条线，
+   用户才看得出「导入方式」与「写入层」是上下两级，而不是四个并列按钮 */
+.target-row .tr-key {
+  flex: 0 0 auto;
+  min-width: 56px;
+  font-size: var(--fs-xs);
+  color: var(--text-sub);
+}
+/* 第二级（写入层）比第一级轻一档：描边淡、字色沉，不跟「导入方式」抢同一层分量 */
+.target-row--layer :deep(.el-radio-button__inner) {
+  border-color: var(--line-soft);
+  color: var(--text-sub-strong);
+  background: transparent;
+}
+.target-row--layer :deep(.el-radio-button.is-active .el-radio-button__inner) {
+  border-color: var(--ink-mid);
+  color: var(--surface);
+  background: var(--ink-mid);
+}
+/* 预览明细槽：与上方的「步骤说明」留一口呼吸，替代原来写死的行内 margin */
+.prev-slot {
+  margin-top: 6px;
+}
 .do-btn {
   margin-top: 2px;
+  margin-right: var(--sp-2);
 }
 /* M8：预览明细表 —— 「将写入 N 条术语」与「撤回」同排，表体在 max-height 内滚 */
 .prev-head {
@@ -1338,6 +1393,18 @@ const handleSubmit = async () => {
 .import-top {
   grid-column: 1 / -1;
   margin-bottom: var(--sp-2);
+}
+/* 只读提示条：跨两列，语气是「告诉你规则」而不是「报错」 */
+.readonly-bar {
+  grid-column: 1 / -1;
+  margin-bottom: var(--sp-2);
+  padding: 8px 12px;
+  border: 1px solid var(--warn-border, #e6d2a8);
+  background: var(--warn-bg, #fdf7e7);
+  color: var(--text-sub-strong);
+  font-size: var(--fs-xs);
+  border-radius: 4px;
+  line-height: 1.6;
 }
 @media (max-width: 1100px) {
   .dict-import {

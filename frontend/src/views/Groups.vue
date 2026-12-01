@@ -36,13 +36,21 @@
           <template #default="{ row }">
             <el-button v-if="row.status === 'active'" link type="warning" size="small" @click="doStop(row)">停用</el-button>
             <el-button v-else-if="row.status === 'stopped'" link type="primary" size="small" @click="doActivate(row)">恢复</el-button>
-            <el-button
-              v-if="row.status !== 'archived'"
-              link
-              type="info"
-              size="small"
-              @click="archiveRow = row; archiveVisible = true"
-            >归档</el-button>
+            <!-- 归档：除所有者外还有成员时点不动（否则那些人会「查不到 active 组织」）。
+                 只剩所有者本人时允许，归档会把他从组织移出、释放一个建组额度 -->
+            <el-tooltip v-if="row.status !== 'archived'"
+              :disabled="(row.memberCount ?? 0) <= 1"
+              content="还有成员：先移出或转让，才能归档" placement="top">
+              <span>
+                <el-button
+                  link
+                  type="info"
+                  size="small"
+                  :disabled="(row.memberCount ?? 0) > 1"
+                  @click="archiveRow = row; archiveVisible = true"
+                >归档</el-button>
+              </span>
+            </el-tooltip>
             <el-button link type="primary" size="small" @click="openReassign(row)">改派所有者</el-button>
           </template>
         </el-table-column>
@@ -50,9 +58,12 @@
       </div>
     </PanelCard>
 
-    <!-- 归档（前提成员数为 0） -->
+    <!-- 归档：除所有者外没有成员时才允许；只剩所有者一人时，归档会把他移出该组织 -->
     <el-dialog v-if="archiveVisible" v-model="archiveVisible" title="归档组织" width="min(480px, 94vw)" top="6vh" :close-on-click-modal="false">
-      <p class="tip">归档后该组织不再出现在生效列表；仅当成员数为 0 时允许。</p>
+      <p class="tip">
+        归档后该组织不再出现在生效列表。除所有者外还有成员时不允许归档；
+        只剩所有者一人时，归档会把所有者从该组织移出，并释放一个建组额度（每人最多 3 个未归档组织）。
+      </p>
       <el-input v-model="archiveReason" v-autoheight type="textarea" :rows="1" placeholder="归档原因（必填）" />
       <template #footer>
         <el-button @click="archiveVisible = false">取消</el-button>
@@ -80,7 +91,7 @@
         />
       </el-select>
       <p v-if="!reassignLoading && !reassignCandidates.length" class="tip">
-        该组织没有可选成员（归档前提就是成员数为 0，故无法改派）
+        该组织除所有者外没有其他成员，没有可改派的人
       </p>
       <template #footer>
         <el-button @click="reassignVisible = false">取消</el-button>

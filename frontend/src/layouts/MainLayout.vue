@@ -61,7 +61,7 @@
                   <span class="nt-title">{{ n.title }}</span>
                   <span class="nt-desc">{{ n.desc }}</span>
                 </span>
-                <span class="nt-go" aria-hidden="true">›</span>
+                <AppIcon name="chevron-right" :size="14" class="nt-go" />
               </button>
             </template>
             <div v-else class="nt-empty">暂无待办通知</div>
@@ -87,7 +87,7 @@
                     stroke-width="1.6" stroke-linejoin="round" />
             </svg>
             <span class="org-switch__name">{{ currentOrgName }}</span>
-            <span class="org-switch__caret" aria-hidden="true">▾</span>
+            <AppIcon name="chevron-down" :size="13" class="org-switch__caret" />
           </button>
           <template #dropdown>
             <el-dropdown-menu>
@@ -104,12 +104,29 @@
             </el-dropdown-menu>
           </template>
         </el-dropdown>
-        <!-- 右上角显示「这是谁」：用户名为主、角色为辅。
-             原来只有角色标签 —— 两个管理员在页面上长得一模一样，
-             操作出了问题分不清是谁做的（roleLabel 现降级为徽标）。 -->
-        <span class="user-name" :title="userStore.username || ''">{{ displayName }}</span>
-        <span class="user-role">{{ roleLabel }}</span>
-        <el-button link class="logout" @click="handleLogout">退出</el-button>
+        <!-- 账号按钮（2026-12-02）：原先是「用户名（纯文本）+ 角色徽标 + 退出」三个并列元素，
+             退出要单独找一个 21px 高的文字链接，演示时来回切身份更麻烦。收成一个按钮：
+             点开看当前身份、进「我的组织」、退出；本机开发模式下还能一键切演示账号。 -->
+        <el-dropdown trigger="click" placement="bottom-end" @command="onAccountCommand">
+          <button type="button" class="account-btn" :title="`${displayName} · ${roleLabel}`">
+            <span class="user-name">{{ displayName }}</span>
+            <span class="user-role">{{ roleLabel }}</span>
+            <AppIcon name="chevron-down" :size="12" class="account-btn__caret" />
+          </button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item disabled>{{ displayName }} · {{ roleLabel }}</el-dropdown-item>
+              <el-dropdown-item command="__mine" divided>我的组织</el-dropdown-item>
+              <template v-if="demoAccounts.length">
+                <el-dropdown-item disabled divided>演示账号（仅本机开发）</el-dropdown-item>
+                <el-dropdown-item v-for="a in demoAccounts" :key="a.username" :command="'demo:' + a.username">
+                  {{ a.label }}
+                </el-dropdown-item>
+              </template>
+              <el-dropdown-item command="__logout" divided>退出登录</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </div>
     </header>
 
@@ -177,7 +194,8 @@
 </template>
 
 <script setup>
-import { logout as logoutApi } from '@/api/auth'
+import { logout as logoutApi, login as loginApi } from '@/api/auth'
+import { ElMessage } from 'element-plus'
 import { getOverview } from '@/api/stats'
 import { governanceStats } from '@/api/governance'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -345,6 +363,44 @@ const onSwitchOrg = async (command) => {
     return
   }
   await userStore.switchOrg(command)
+}
+
+/**
+ * 账号菜单（2026-12-02）：当前身份 / 我的组织 / 演示账号 / 退出。
+ *
+ * <p>演示账号只在本机 dev 构建里出现（`import.meta.env.DEV`）—— 它是一键免密切换，
+ * 生产包不渲染这几项，`demoAccounts` 直接是空数组，菜单里连分组标题都不会有。
+ * 真要做多账号体系，应当走「切换需重新认证」，不是在前端留口令。</p>
+ */
+const demoAccounts = import.meta.env.DEV
+  ? [
+      { username: 'admin', label: 'admin（管理员 · 默认组组长）' },
+      { username: 'zhangsan', label: 'zhangsan（组员）' },
+      { username: 'lisi', label: 'lisi（组员）' }
+    ]
+  : []
+
+const onAccountCommand = async (command) => {
+  if (command === '__logout') {
+    handleLogout()
+    return
+  }
+  if (command === '__mine') {
+    router.push('/my-org')
+    return
+  }
+  if (typeof command === 'string' && command.startsWith('demo:')) {
+    const username = command.slice(5)
+    try {
+      // 换 token 后整页刷新：各页缓存里还留着上个账号的组织与数据，
+      // 只换 store 会串数据（与 switchOrg 的处理保持一致）。
+      const res = await loginApi({ username, password: '123456' })
+      userStore.setLogin(res.data)
+      location.href = '/dashboard'
+    } catch {
+      ElMessage.error('演示账号切换失败，请手动登录')
+    }
+  }
 }
 
 // ===== 28.18 全局通知中心 =====
@@ -669,6 +725,49 @@ const handleLogout = async () => {
   font-size: var(--fs-xs);
   color: var(--nav-text-strong);          /* 徽标比用户名弱一档，与 --surface(var(--surface)) 区分 */
 }
+/* 账号按钮：与组织切换同一触发器形态（32px 命中区、深色底浅色字、hover 浅底），
+   内部仍用原来的 .user-name / .user-role 两个类，视觉与改造前一致，只是变成可点的 */
+.account-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 32px;
+  padding: 0 var(--sp-2);
+  margin: -4px 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--nav-text);
+  font: inherit;
+  font-size: var(--fs-base);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out),
+              border-color var(--dur-fast) var(--ease-out);
+}
+.account-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+/* el-dropdown 会给触发器挂 .el-tooltip__trigger，浏览器默认的蓝色 focus 描边落在深绿
+   顶栏上很突兀。这里换成同色系浅描边 —— 键盘 Tab 过来仍然看得出焦点在哪 */
+.account-btn:focus,
+.account-btn:focus-visible {
+  outline: none;
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.28);
+}
+.account-btn__caret {
+  opacity: 0.7;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.account-btn:hover .account-btn__caret {
+  transform: rotate(180deg);
+}
+/* 首行「我是谁」用 el-dropdown-item 的 disabled 态即可（element-plus 自带弱化色）。
+   不在这里叠自定义类：下拉菜单是 teleport 到 body 的，scoped 样式够不到它，
+   写了也只是看着生效、实际不匹配 —— 上一版就这么踩过一次。 */
+
 .logout {
   color: var(--nav-text);
 }

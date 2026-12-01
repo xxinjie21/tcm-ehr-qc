@@ -21,10 +21,16 @@
         <span>选择病历</span>
         <FreshnessTag :time="loadedAt" reason="数据为本次页面读取时刻；解析/质控更新后请刷新" />
       </template>
-      <RangeFilter v-model="query" />
+      <!-- compact：这条筛选放在窄左栏卡片里（约 450px），用紧凑两列排布；
+           不传这个 prop 的其它页面仍按整页单行排 -->
+      <RangeFilter v-model="query" compact />
       <div class="actions">
-        <el-button type="primary" :loading="listLoading" @click="search(1)">查 询</el-button>
-        <el-button :disabled="listLoading" @click="resetFilters">重置</el-button>
+        <el-button type="primary" :loading="listLoading" @click="search(1)">
+          <AppIcon name="search" />查 询
+        </el-button>
+        <el-button :disabled="listLoading" @click="resetFilters">
+          <AppIcon name="refresh" />重置
+        </el-button>
         <span class="tip">共 {{ total }} 条，点击行即载入该病历原文</span>
       </div>
 
@@ -229,13 +235,13 @@
 
               <div class="actions pane-actions">
                 <el-button type="primary" :loading="extracting" :disabled="!composedText" @click="runExtract">
-                  执行抽取
+                  <AppIcon v-if="!extracting" name="play" :size="15" />执行抽取
                 </el-button>
                 <el-button
                   :disabled="!canSave"
                   title="把本次抽取结果写入该病历的结构化数据（覆盖原有的），不是新增病历"
                   @click="save"
-                >写回结构化数据</el-button>
+                ><AppIcon name="upload" :size="15" />写回结构化数据</el-button>
                 <!-- 禁用时说明原因，而不是让用户猜-->
                 <span v-if="!recordId" class="tip">先在上方列表点选一份病历才能保存</span>
                 <span v-else-if="!result" class="tip">先执行抽取才能保存</span>
@@ -1115,13 +1121,17 @@ onBeforeUnmount(() => {
   color: var(--ink);
   border-bottom: 1px solid var(--line);
 }
+/* 竖条取值与面板标题同源（theme.css 的 --hd-bar-*）；垂直位置以行盒中线为准，
+   原先写死 top:4px，条子会浮在 13px 字身的上半截外面 */
 .group-hd::before {
   content: '';
   position: absolute;
   left: 0;
-  top: 4px;
-  width: 3px;
-  height: 12px;
+  top: 50%;
+  transform: translateY(calc(-50% + var(--hd-bar-nudge)));
+  width: var(--hd-bar-w);
+  height: var(--hd-bar-h);
+  border-radius: var(--hd-bar-r);
   background: var(--ink-mid);
 }
 .form-grid :deep(.el-form-item) { margin-bottom: 6px; }
@@ -1148,8 +1158,21 @@ onBeforeUnmount(() => {
   color: var(--ink-mid);
 }
 .composed-hd::-webkit-details-marker { display: none; }
-.composed-hd::before { content: '▸ '; color: var(--ink-mid); }
-.composed-panel[open] .composed-hd::before { content: '▾ '; }
+/* 折叠三角改矢量（2026-12-01）：字形 ▸/▾ 在 13px 下会糊、基线随字体漂，改内联 SVG。 */
+.composed-hd::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  vertical-align: -1px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233d5a4c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 5.5 6.5 6.5-6.5 6.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+}
+.composed-panel[open] .composed-hd::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233d5a4c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5.5 9 6.5 6.5 6.5-6.5'/%3E%3C/svg%3E");
+}
 .composed-panel[open] { padding-bottom: 10px; }
 /* 执行抽取 / 保存吸底：字段区较长，主操作始终可见 */
 .pane-actions {

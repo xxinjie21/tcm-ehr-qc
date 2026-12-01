@@ -4,8 +4,11 @@
   <div
     class="stat"
     :class="[tone, { clickable }]"
+    :style="spotStyle"
     :role="clickable ? 'button' : null"
     :tabindex="clickable ? 0 : null"
+    @mousemove="onMove"
+    @mouseleave="onLeave"
     @keydown.enter="clickable && $emit('click', $event)"
     @keydown.space.prevent="clickable && $emit('click', $event)"
   >
@@ -19,7 +22,7 @@
         <span v-if="iconSvg" class="ico" v-html="iconSvg" />
         {{ label }}
         <!-- 可下钻时给一个极轻的提示：让人知道"这个数字能点" -->
-        <span v-if="clickable" class="drill" aria-hidden="true">›</span>
+        <AppIcon v-if="clickable" name="chevron-right" :size="14" class="drill" />
       </div>
     </div>
     <!-- 可选口径说明：有值才渲染；默认空串不占位，未传 note 的调用方观感不变 -->
@@ -28,7 +31,7 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, watch, onBeforeUnmount } from 'vue'
 
 // 指标卡片：大数字贴左 + 「图标+标签」贴右 + 可选口径说明；tone 决定数字配色（green / ochre / red）
 const props = defineProps({
@@ -64,10 +67,77 @@ const iconSvg = computed(() => {
 
 // 数字加千分位便于阅读；字符串值（如已格式化过的比例）原样展示。
 // 加载中 / 无值统一显示「—」：既不是 0（会被读成真实统计），也不是空白（看着像渲染失败）。
+
+/* ===== 入场滚动计数（动效手册 .roll 的语言）=====
+   0 → 目标值，520ms 三次方缓出。只在数值发生变化时跑；
+   系统开了「减少动态效果」就直给终值，不做滚动。 */
+const shown = ref(null)
+let raf = 0
+const reduced = typeof window !== 'undefined'
+  && window.matchMedia
+  && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/** 与目标值同样的小数位（合格率 84.2 滚到 84.2，不中途变成整数） */
+const decimalOf = (n) => (String(n).split('.')[1] || '').length
+const format = (n, base) => {
+  const d = decimalOf(base)
+  return d
+    ? n.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d })
+    : Math.round(n).toLocaleString()
+}
+
+const animateTo = (to) => {
+  cancelAnimationFrame(raf)
+  if (reduced) {
+    shown.value = to
+    return
+  }
+  const t0 = performance.now()
+  const dur = 520
+  const tick = (t) => {
+    const p = Math.min(1, (t - t0) / dur)
+    shown.value = to * (1 - Math.pow(1 - p, 3))
+    if (p < 1) raf = requestAnimationFrame(tick)
+    else shown.value = to
+  }
+  raf = requestAnimationFrame(tick)
+}
+
+watch(
+  () => [props.value, props.loading],
+  () => {
+    if (props.loading || typeof props.value !== 'number') {
+      shown.value = null
+      return
+    }
+    animateTo(props.value)
+  },
+  { immediate: true }
+)
+onBeforeUnmount(() => cancelAnimationFrame(raf))
+
 const display = computed(() => {
   if (props.loading || props.value == null || props.value === '') return '—'
-  return typeof props.value === 'number' ? props.value.toLocaleString() : props.value
+  if (typeof props.value !== 'number') return props.value
+  return format(shown.value == null ? props.value : shown.value, props.value)
 })
+
+/* ===== 指针光斑（动效手册 tilt-card 的做法，但不倾斜）=====
+   倾斜会给并排的指标卡带来 1~2px 位移，整行会「呼吸」一下；
+   这里只把光斑位置交给 CSS 变量，卡片本身不动。 */
+const mx = ref('50%')
+const my = ref('0%')
+const spotStyle = computed(() => ({ '--mx': mx.value, '--my': my.value }))
+const onMove = (e) => {
+  if (!props.clickable) return
+  const r = e.currentTarget.getBoundingClientRect()
+  mx.value = `${Math.round(e.clientX - r.left)}px`
+  my.value = `${Math.round(e.clientY - r.top)}px`
+}
+const onLeave = () => {
+  mx.value = '50%'
+  my.value = '0%'
+}
 </script>
 
 <style scoped>
@@ -81,6 +151,28 @@ const display = computed(() => {
   display: flex;
   flex-direction: column;
   justify-content: center;
+  /* 光斑要裁在圆角内；卡片内部没有弹层（tooltip 走 body），overflow 不会截断任何东西 */
+  position: relative;
+  overflow: hidden;
+}
+/* 指针光斑：跟着鼠标走的径向渐变，只在可下钻的卡片上出现（静态展示卡不该发光）。
+   用 background 绘制，不动 transform —— 并排卡片不会互相带动。 */
+.stat.clickable::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    220px circle at var(--mx, 50%) var(--my, 0%),
+    rgba(61, 90, 76, 0.13),
+    transparent 64%
+  );
+  opacity: 0;
+  transition: opacity var(--dur-base) var(--ease-out);
+  pointer-events: none;
+}
+.stat.clickable:hover::after {
+  opacity: 1;
 }
 /* V1：数字贴左、标签贴右。align-items:flex-end 让 13px 标签与 30px 数字的底缘对齐，
    视觉上是「数字托着标签」，而不是两行互不相干的文本。 */

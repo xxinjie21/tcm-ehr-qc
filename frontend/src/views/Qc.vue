@@ -29,19 +29,26 @@
       <RangeFilter v-model="filters" />
       <!-- F7：与同排 RangeFilter 的 32px 输入框等高，按钮 default 档；
            底对齐后不会再出现 24px 与 32px 混排 -->
-      <el-button type="primary" size="default" :loading="queryLoading" @click="applyFilters">查 询</el-button>
-      <el-button size="default" :disabled="queryLoading" @click="resetFilters">重置</el-button>
+      <el-button type="primary" size="default" :loading="queryLoading" @click="applyFilters">
+        <AppIcon name="search" />查 询
+      </el-button>
+      <el-button size="default" :disabled="queryLoading" @click="resetFilters">
+        <AppIcon name="refresh" />重置
+      </el-button>
       <span class="tip">范围对下方「扣分构成」与「AI 预检列表」同时生效</span>
       <!-- 业务动作并入本条（2026-11-17 用户指令）：margin-left:auto 推到右端；
            与筛选控件同一底边（.scope-bar 的 align-items:flex-end，32px 控件自动齐底）。
            重算是异步任务（§七 L5）：提交后按钮立刻解锁，进度单独显示，别让它一直转圈 -->
       <div class="bar-actions">
-        <span class="tip">「质控评分计算」按本条范围重算评分与分级</span>
+        <!-- 2026-12-01：「质控评分计算」的口径说明从可见文案改成按钮 title ——
+             那句话 + 按钮共 ~390px，宽屏下也放不进同一个筛选行，整条被折成两行
+             （用户要求「两行合一」）。信息不丢：悬停按钮即见，页首 tip 已说明范围口径。 -->
         <el-button
           type="warning"
           size="default"
           :loading="recomputing"
           :disabled="isActiveTask(recomputeProgress)"
+          title="按本条范围重算评分与分级（异步任务，进度单独显示）"
           @click="handleRecompute"
         >
           {{ recomputeButtonText }}
@@ -126,7 +133,7 @@
               <div v-for="t in dedStats.byType" :key="t.type" class="dist-row">
                 <span class="dr-l">{{ t.type }}</span>
                 <div class="dr-bar"><i :style="{ width: barWidth(t.points) }"></i></div>
-                <span class="dr-v">{{ t.count }} 份 · -{{ t.points }}</span>
+                <span class="dr-v">{{ num(t.count) }} 份 · -{{ num(t.points) }}</span>
               </div>
             </div>
             <div v-else class="ok">本范围内没有扣分项（全部病历未触发任何扣分规则）</div>
@@ -148,20 +155,22 @@
                        按容器宽度平均撑满 —— 卡片多宽、4 列就各占四分之一。 -->
                   <el-table-column prop="type" label="类型" />
                   <el-table-column prop="item" label="项" />
-                  <el-table-column prop="count" label="受影响病历数" />
-                  <el-table-column prop="points" label="合计扣分" />
+                  <el-table-column prop="count" label="受影响病历数" :formatter="(r, c, v) => num(v)" />
+                  <el-table-column prop="points" label="合计扣分" :formatter="(r, c, v) => num(v)" />
                 </el-table>
               </div>
               <!-- P5.2：明细被截断时告知，避免「为什么只看到 20 条」的隔屏疑问 -->
               <div v-if="dedStats.itemsTruncated" class="trunc-hint">扣分项较多，仅展示扣分最高的 20 项</div>
             </template>
 
-            <!-- 分级分布；扫描份数可能被上限截断，截断时下方另有提示 -->
-            <div class="sub-hd">分级分布（扫描 {{ dedStats.scanned }} 份）</div>
+            <!-- 分级分布；扫描份数可能被上限截断，截断时下方另有提示。
+                 2026-12-02：旁边补「占本范围 N%」，因为页内还写着「共 34182 条」，
+                 只写「扫描 1000 份」会被读成总数不一致。 -->
+            <div class="sub-hd">分级分布（扫描 {{ num(dedStats.scanned) }} 份{{ sampleNote }}）</div>
             <div class="grade-chips">
-              <span v-for="(v, k) in dedStats.gradeDist" :key="k" class="gc">{{ k }} {{ v }}</span>
+              <span v-for="(v, k) in dedStats.gradeDist" :key="k" class="gc">{{ k }} {{ num(v) }}</span>
             </div>
-            <div v-if="dedStats.truncated" class="trunc-hint">超出扫描上限，仅统计前 {{ dedStats.scanned }} 份</div>
+            <div v-if="dedStats.truncated" class="trunc-hint">超出扫描上限，仅统计前 {{ num(dedStats.scanned) }} 份</div>
           </template>
           <EmptyState v-else text="当前范围暂无可统计的评分结果" :image-size="70" />
         </div>
@@ -268,7 +277,7 @@
         <!-- 无写权限时不隐藏按钮，而是禁用并常驻写明原因：
              藏起来用户只会以为「这页没有这个功能」，永远不知道是权限问题 -->
         <el-button link type="primary" class="hd-action" :disabled="!canWriteRules" @click="openRules">规则配置</el-button>
-        <span v-if="!canWriteRules" class="tip">需管理员、组织所有者或被授权成员才能改规则</span>
+        <span v-if="!canWriteRules" class="tip">需本组组长才能改规则</span>
       </template>
       <!-- 2026-11-17 用户指令「不需要收起功能」：评分标准常开。
            原 <details> 已换成普通 div —— Chrome 的 details 内部不给子元素做 flex 布局，
@@ -388,6 +397,27 @@ const catalogElements = ref([])
 const catalogFormats = ref([])
 const dedStats = ref(null)
 const dedLoading = ref(false)
+
+/**
+ * 千分位：本卡片里横条、表格、分级分布的数字必须一个写法。
+ * 报告 P3「数字格式不统一」只在这一页落地 —— 页面内自洽，不改跨页全局格式。
+ */
+const num = (v) => (typeof v === 'number' ? v.toLocaleString() : (v ?? ''))
+
+/**
+ * 「扫描 N 份」后面的补充语。
+ *
+ * 未截断 → 「即本范围全部」，省掉百分比这层；
+ * 截断 → 标出占比与范围总数，把「扫描 1000 份」和列表「共 34182 条」的关系讲明白。
+ */
+const sampleNote = computed(() => {
+  const s = dedStats.value
+  if (!s || !s.scanned) return ''
+  const tot = Number(s.rangeTotal || 0)
+  if (!tot || tot <= s.scanned) return '，即本范围全部'
+  const pct = Math.max(0.1, Math.round((s.scanned / tot) * 1000) / 10)
+  return `，占本范围 ${pct}%（共 ${num(tot)} 份）`
+})
 
 // ===== 并排两栏的等高 =====
 // P0-2：不再在前端按卡片实测高度反算表格像素（那套 JS 量取依赖 DOM 时机，
@@ -1174,14 +1204,26 @@ onMounted(() => {
   color: var(--ink-mid);
   font-size: var(--fs-xs);
 }
-/* 面板内二级标题（左竖线） */
+/* 面板内二级标题（左竖线）：竖条改走伪元素，取值与面板标题同源（--hd-bar-*）。
+   原来用 border-left，高度跟着整行撑满，比面板标题那道 14px 短条长一截，同页并排时高低不齐 */
 .sub-hd {
+  position: relative;
   margin: var(--sp-4) 0 var(--sp-2);
   font-size: var(--fs-base);
   font-weight: bold;
   color: var(--ink);
-  border-left: 3px solid var(--ink-mid);
-  padding-left: var(--sp-2);
+  padding-left: calc(var(--hd-bar-w) + var(--hd-bar-gap));
+}
+.sub-hd::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(calc(-50% + var(--hd-bar-nudge)));
+  width: var(--hd-bar-w);
+  height: var(--hd-bar-h);
+  border-radius: var(--hd-bar-r);
+  background: var(--ink-mid);
 }
 
 /* ===== 评分标准面板===== */

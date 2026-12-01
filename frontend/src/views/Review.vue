@@ -11,7 +11,7 @@
            卡片里只留「刷新 / 提示 / 数据新鲜度」这类列表自身的动作与说明。 -->
       <div class="rv-item">
         <span class="rv-lbl">状态</span>
-        <el-select v-model="status" aria-label="状态" style="width: 140px" @change="loadTaskDebounced">
+        <el-select v-model="status" aria-label="状态" class="rv-status" @change="loadTaskDebounced">
           <el-option label="待复核" value="待复核" />
           <el-option label="已完成" value="已完成" />
         </el-select>
@@ -20,8 +20,12 @@
            （overdueOnly），不是在前端筛当前页：否则用户看到一片干净、其它页却还有超期任务，
            等于状态撒谎。上与范围同轴放在页首筛选条内。 -->
       <el-checkbox v-model="overdueOnly" class="rv-check" @change="loadTaskDebounced">只看超期未复核</el-checkbox>
-      <el-button type="primary" size="default" :loading="loading || statsLoading" @click="applyFilters">查 询</el-button>
-      <el-button size="default" :disabled="loading || statsLoading" @click="resetFilters">重置</el-button>
+      <el-button type="primary" size="default" :loading="loading || statsLoading" @click="applyFilters">
+        <AppIcon name="search" />查 询
+      </el-button>
+      <el-button size="default" :disabled="loading || statsLoading" @click="resetFilters">
+        <AppIcon name="refresh" />重置
+      </el-button>
       <span class="tip">范围对统计卡与任务列表同时生效</span>
     </ScopeBar>
     <!-- 28.18：复核页统计卡 —— 原来这一屏只有「状态下拉」，进来看不出待办总量与超期压力。
@@ -123,7 +127,8 @@
 <script setup>
 // 人工复核页：上方是待复核 / 已完成任务列表，点「进入复核」在下方展开该任务的病历原文对照、
 // NLP 原始结构化数据（只读）与人工修正表单，左右并排比对。
-// 关键取舍：修正提交前只做「已补齐核心字段把对应扣分加回」的本地预估，最终评分与分级以服务端重算为准。
+// 关键取舍：修正提交前的「复核后预估」由服务端 /qc/score 只读接口按当前表单算（2026-12-02），
+// 前端不再自己加减扣分，保证预估分级与提交后的服务端结论同一个来源。
 import { ref, reactive, onMounted } from 'vue'
 import PanelCard from '@/components/PanelCard.vue'
 import { listReviewTasks, getReviewStats } from '@/api/review'
@@ -273,6 +278,9 @@ onMounted(() => {
   color: var(--text-sub-strong);
   margin-bottom: 3px;
 }
+/* 状态下拉：取消 140px 写死，随内容伸缩（窄屏时不挤占查询按钮） */
+.rv-item .rv-status { width: 100%; min-width: 130px; }
+.rv-item { min-width: 130px; max-width: 180px; }
 /* 勾选框没有「上方标签」，底对齐会与 32px 控件错位，单独下压一点对齐文字行 */
 .rv-check { margin-bottom: var(--sp-1); }
 /* 28.18：三张概览卡等宽排一行（窄屏换行） */

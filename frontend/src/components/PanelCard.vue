@@ -47,14 +47,19 @@ defineProps({
   color: var(--ink);
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
+  gap: var(--hd-bar-gap);
 }
-/* 标题左侧的竖条装饰 */
+/* 标题左侧的竖条装饰：取值全部来自 theme.css 的 --hd-bar-*，与其它三处标题同源 */
 .panel-hd::before {
   content: '';
-  width: 3px;
-  height: 14px;
+  flex: none;
+  width: var(--hd-bar-w);
+  height: var(--hd-bar-h);
+  border-radius: var(--hd-bar-r);
   background: var(--ink-mid);
+  /* 汉字字身的视觉重心比 flex 行盒中线低约 1px：条子跟着下移 1px 才「贴着字」，
+     否则它会像一样浮在标题上方 */
+  transform: translateY(var(--hd-bar-nudge));
 }
 .panel-bd {
   padding: var(--sp-4);

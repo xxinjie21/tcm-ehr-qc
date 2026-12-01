@@ -2,14 +2,14 @@
   <!-- 病历检索筛选条：科室 / 就诊时间 / 导入时间 / 分级。**全站唯一的范围查询实现** ——
        P0-1 之前另有一个 StatsFilter（仅首页看板在用，字段/宽度/自带查询重置都不一样），
        已合并到这里并删除：相同功能只留一个组件模型，跨页位置与外形才可能一致。 -->
-  <div class="range-filter">
-    <div class="rf-item">
+  <div class="range-filter" :class="{ 'is-compact': compact }">
+    <div class="rf-item rf-item--dept">
       <label>科室</label>
-      <el-select v-model="inner.department" aria-label="科室" placeholder="全部科室" clearable style="width: 150px">
+      <el-select v-model="inner.department" aria-label="科室" placeholder="全部科室" clearable>
         <el-option v-for="d in departments" :key="d" :label="d" :value="d" />
       </el-select>
     </div>
-    <div class="rf-item">
+    <div class="rf-item rf-item--date">
       <!-- 范围选择器内部是「两个 input」（起 / 止），因此**不用 label for 关联**：
            Element Plus 的 el-date-picker 会把 id prop 落到外层 wrapper div，
            而内部两个 input 用的是组件自生成的 inputId，label for 指不到它们，
@@ -25,10 +25,9 @@
         value-format="YYYY-MM-DD"
         start-placeholder="开始"
         end-placeholder="截止"
-        style="width: 240px"
       />
     </div>
-    <div v-if="showImport" class="rf-item">
+    <div v-if="showImport" class="rf-item rf-item--import">
       <!-- 导入时间：与「就诊时间」是两个独立维度（后者筛 visit_time，本项筛 create_time），
            可同时设置、取交集。典型用法是刚导入一批数据后，点「今天」只看这批新数据。
            无障碍名称同样走 aria-label（Picker 会透传给起止两个 input），见上一处注释。 -->
@@ -41,14 +40,13 @@
           value-format="YYYY-MM-DD"
           start-placeholder="开始"
           end-placeholder="截止"
-          style="width: 240px"
         />
         <el-button @click="todayImport">今天</el-button>
       </div>
     </div>
-    <div v-if="showGrade" class="rf-item">
+    <div v-if="showGrade" class="rf-item rf-item--grade">
       <label>分级</label>
-      <el-select v-model="inner.grade" aria-label="分级" placeholder="全部" clearable style="width: 130px">
+      <el-select v-model="inner.grade" aria-label="分级" placeholder="全部" clearable>
         <el-option label="合格" value="合格" />
         <el-option label="待复核" value="待复核" />
         <el-option label="无效" value="无效" />
@@ -83,6 +81,12 @@ const props = defineProps({
   showImport: {
     type: Boolean,
     default: true
+  },
+  // 窄容器用的紧凑排布（结构化解析页把这条筛选放进了左栏卡片，内容宽约 450）。
+  // 默认 false —— 整页宽度的那几个页面仍按单行排，不为这一处改掉它们的口径。
+  compact: {
+    type: Boolean,
+    default: false
   }
 })
 const emit = defineEmits(['update:modelValue'])
@@ -111,11 +115,84 @@ onMounted(reload)
 
 <style scoped>
 /* 单行筛选条：与页首 .scope-bar 同构（控件底对齐、窄屏逐项换行），视觉令牌来自 theme.css */
-.range-filter { display: flex; gap: var(--sp-4); align-items: flex-end; flex-wrap: wrap; }
+.range-filter {
+  display: flex;
+  gap: var(--sp-4);
+  align-items: flex-end;
+  /* 2026-12-01：默认 **不换行** —— 原先 flex-wrap:wrap + 各控件写死 px，2548 屏上
+     仍会把「就诊时间」折到第二行（用户截图），1366 屏上又让日期框溢出压住「查 询」。
+     现在：内部强制一行、每项按类型给固定宽度，日期框跟随自己的列宽（EP 的 350px 已
+     在 theme.css 里统一收口）。真的放不下（≤1360）时整条由 .scope-bar 一起换行，
+     而不是把单个控件挤到下一行。 */
+  flex-wrap: nowrap;
+  /* 可收缩但不伸展：宽度不足时优先让「日期区间」变窄，而不是把某个控件折到下一行；
+     伸展到 1 1 auto 会把右侧按钮推到屏尾（中间空出上千像素）。 */
+  flex: 0 1 auto;
+  min-width: 0;
+}
+/* 每个筛选项：标签在上、控件在下 */
+.rf-item {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+.rf-item--dept { width: 180px; }
+.rf-item--grade { width: 140px; }
+/* 日期区间：可压缩到 240（两个「开始/截止」仍可读），上限 300 */
+.rf-item--date { flex: 0 1 300px; min-width: 240px; width: 300px; }
+.rf-item--import { flex: 0 1 auto; min-width: 0; }
+.rf-item .el-select,
+.rf-item .el-date-editor,
+.rf-item .el-input {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
 /* 标签压在各自控件上方。2026-11-17：与控件的间距从 3px 提到 4px（--sp-1），
    label 与控件贴得太近时，视觉上会读成「标签属于上一个控件」 */
 .rf-item label { display: block; font-size: var(--fs-xs); color: var(--text-sub-strong); margin-bottom: var(--sp-1); }
 /* 导入时间：日期区间与「今天」按钮同一行，按钮与 32px 输入框同高（不再用 size="small"，
    否则 24px 的按钮混在同页 32px 控件里，与「控件大小必须一致」的口径冲突），按控件底边对齐 */
-.rf-import { display: flex; align-items: flex-end; gap: var(--sp-2); }
+.rf-import { display: flex; align-items: flex-end; gap: var(--sp-2); min-width: 0; }
+.rf-import .el-date-editor { flex: 0 1 300px; min-width: 200px; }
+.rf-import .el-button { flex: none; }
+/* 窄屏（≤1360）：允许换行，日期区间独占一行，避免「开始/截止」被压成 60px 各一半 */
+@media (max-width: 1360px) {
+  .range-filter { flex-wrap: wrap; }
+  .rf-item--date { width: 100%; max-width: 320px; }
+  .rf-item--import { width: 100%; }
+  .rf-import .el-date-editor { width: 100%; flex: 1 1 auto; }
+}
+
+/* ===== 紧凑排布（compact）=====
+   2026-12-02：结构化解析页把筛选条放进了左栏「选择病历」卡片，内容宽约 450px。
+   原来那套是按整页宽度写死的（180 + 300 + 300 + 140 + 间距 ≈ 950），放进窄栏直接溢出：
+   日期框压到隔壁右栏卡片上、「分级」被挤出卡外、查询按钮掉到第二行 —— 用户报的
+   「窗口大小调整时乱位」就是这个。
+   这里换成两列网格：科室 / 分级并排，就诊时间与导入时间各占一整行，宽度全部跟随容器。 */
+.range-filter.is-compact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--sp-3);
+  align-items: end;
+  flex: none;
+  min-width: 0;
+}
+.range-filter.is-compact .rf-item { width: auto; min-width: 0; }
+.range-filter.is-compact .rf-item--dept { grid-column: 1; grid-row: 1; }
+.range-filter.is-compact .rf-item--grade { grid-column: 2; grid-row: 1; }
+/* 日期区间原先写死 width:300 / min-width:240，在窄栏里会把「开始、截止」压到挤，
+   这里改回跟随容器：整行可用宽度给足，两个占位符都能读全 */
+.range-filter.is-compact .rf-item--date {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  flex: none;
+  width: auto;
+  /* 窄屏那段媒体查询给了 max-width:320，留着会让整行右侧空一截，这里显式放开 */
+  max-width: none;
+  min-width: 0;
+}
+.range-filter.is-compact .rf-item--import { grid-column: 1 / -1; grid-row: 3; }
+.range-filter.is-compact .rf-import .el-date-editor { flex: 1 1 auto; width: auto; min-width: 0; }
 </style>

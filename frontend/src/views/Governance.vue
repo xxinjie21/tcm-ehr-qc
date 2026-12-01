@@ -7,6 +7,9 @@
          给整条加 loading 遮罩会让统计刷新期间范围筛选也点不了。 -->
     <section class="scope-bar">
       <div class="gs-group" :class="{ 'is-loading': statsLoading }">
+        <!-- 2026-12-02：这三个数是全库口径，而下方筛选默认「今天导入」——
+             同一屏两套范围，不标出来就会让人以为「显示 28804 就点了导出，结果导 0 条」。 -->
+        <span class="gs-scope" title="下面三项是全库统计，不受右侧筛选影响；右边的「当前范围」只作用于清洗与导出">全库</span>
         <span class="gs" title="三张卡只统计「质控合格」的病历；清洗也默认在合格范围内进行（可在下方「分级」里改），因此「清洗总病历」不会超过合格数">
           <b>{{ stats.qualified ?? 0 }}</b> 质控合格病历</span>
         <span class="gs"><b>{{ stats.pendingGovern ?? 0 }}</b> 待清洗</span>
@@ -91,7 +94,7 @@
       <div class="clean-actions">
         <div class="ca-buttons">
           <el-button type="primary" size="large" :loading="clean.loading" @click="handleClean">
-            {{ clean.loading ? '清洗执行中…' : '执行数据清洗' }}
+            <AppIcon v-if="!clean.loading" name="play" :size="16" />{{ clean.loading ? '清洗执行中…' : '执行数据清洗' }}
           </el-button>
           <el-button v-if="clean.loading" size="large" :loading="cancellingClean" @click="handleCancelClean">
             停止清洗
@@ -222,11 +225,18 @@
                两个入口改任意一个，另一边立刻同步。 -->
           <RangeFilter v-model="filters" :show-grade="false" />
         </div>
-        <el-button @click="handlePreview" :loading="preview.loading">预览数据集</el-button>
-        <el-button type="primary" :loading="exporting" @click="handleExport">导出下载</el-button>
+        <el-button @click="handlePreview" :loading="preview.loading">
+          <AppIcon name="search" />预览数据集
+        </el-button>
+        <el-button type="primary" :loading="exporting" @click="handleExport">
+          <AppIcon name="download" />导出下载
+        </el-button>
       </div>
       <div class="tip" style="margin-top: var(--sp-2)">
-        只导出质控合格的病历。医生写法统一成标准词，差异见末列。手机号、身份证号自动打码。
+        <!-- 2026-12-02 落盘核对后改写：原文案说「手机号、身份证号自动打码」，但导出的 23 列里
+             根本没有这两类字段（records 表也不存），等于承诺了一个不存在的东西。
+             实际只导「质控合格 且 已清洗」，末列是「原写法 → 标准词」的映射。 -->
+        只导出「质控合格且已清洗」的病历。医生写法已统一成标准词，原写法与标准词的对照见末列。数据集不含手机号、身份证等身份字段。
       </div>
 
       <!-- 28.18：导出历史 —— 导出是一次性动作，之前导过什么、用的什么范围，
@@ -318,7 +328,6 @@ import { submitCleanBatch, getCleanBatch, cancelCleanBatch, listCleanBatch, gove
 import { exportDataset, previewDataset } from '@/api/export'
 import { countRecords } from '@/api/records'
 import { saveBlob } from '@/utils/download'
-import { fmtDate } from '@/utils/format'
 import { LEVEL_TINY } from '@/utils/structured'
 
 // 28.18：每步补 detail（点开看的详述）与 where（结果落在结果区哪一项），
@@ -562,10 +571,14 @@ const handleCancelClean = async () => {
 
 // 清洗范围：只作用于「质控合格」病历（后端同样强制合格），故不带分级维度。
 // 科室 / 就诊区间 / 导入区间 三个维度对清洗和导出都有效。
-// 默认口径：今天导入 —— 清洗 / 导出关心的是「刚导进来的这批」，
-// 不带默认范围一进页面就是全库；想看全量把导入时间清空即可（两端缺一按「未给」处理）
-const today = fmtDate()
-const filters = reactive({ department: '', dateRange: null, importRange: [today, today] })
+//
+// 2026-12-02：默认口径由「今天导入」改成「全部」。
+// 依据是库里的真实分布：records 全部来自 2026-10-14（33682 条）与 10-15（500 条），
+// 之后再没有新导入 —— 默认「今天」等于默认一个空范围，页面顶部写着「11 待清洗」、
+// 下面清洗/导出却一条都碰不到，看起来就像数据不是今天的。
+// 现在默认与顶部统计同一口径（全部），要只看某天再自己选；
+// 清洗那一侧仍默认勾着「只清洗未清洗的」，所以默认跑只处理真正待清洗的那 11 条，不是全库重跑。
+const filters = reactive({ department: '', dateRange: null, importRange: null })
 const format = ref('csv')
 const exporting = ref(false)
 // 导出文件名去重序号：Date.now() 是毫秒级，同一毫秒内连点两次导出仍会同名
@@ -765,6 +778,15 @@ onMounted(() => {
 .gs {
   font-size: var(--fs-base);
   color: var(--text-sub-strong);
+}
+/* 「全库」范围标：与后面的数字同一行、比重更轻，只负责把口径说清楚 */
+.gs-scope {
+  font-size: var(--fs-xs);
+  color: var(--text-sub-strong);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 1px 6px;
+  cursor: help;
 }
 .gs b {
   font-size: var(--fs-xl);

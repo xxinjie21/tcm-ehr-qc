@@ -39,7 +39,11 @@ const routes = [
       { path: 'orgs', name: 'Orgs', component: () => import('@/views/Groups.vue'), meta: { title: '组织管理', roles: ['管理员'] } },
       { path: 'my-org', name: 'MyOrg', component: () => import('@/views/MyGroup.vue'), meta: { title: '我的组织' } }
     ]
-  }
+  },
+  // 兜底：任何未匹配的路径（手输错地址、旧收藏夹、少了个短横线的 /qc 之类）回落地页。
+  // 原来没有这一条时，vue-router 匹配不到任何路由 → 应用什么都不渲染，整页白屏、无提示。
+  // 放在数组最后且指向 /dashboard：未登录时还会被 beforeEach 接着拦到 /login。
+  { path: '/:pathMatch(.*)*', redirect: '/dashboard' }
 ]
 
 const router = createRouter({

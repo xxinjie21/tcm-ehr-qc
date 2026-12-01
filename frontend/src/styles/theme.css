@@ -158,6 +158,24 @@
   --dur-slow: 280ms;
   --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  /* 第三条曲线（来自动效手册的 --ease）：末段收得比 --ease-out 更急、带一点点回弹感。
+     只用于「指针直接触发」的微交互 —— hover 抬起、图标推挤、光斑淡入；
+     进出场仍用 --ease-out，别拿这条去跑页面级位移，会把节奏带飘。 */
+  --ease-spring: cubic-bezier(0.22, 0.8, 0.2, 1);
+
+  /* 标题竖条（「▍标题」左侧那道绿条）的统一取值。
+     此前四处各写一套：面板标题 14px 高、分组标题 12px 高且用 top:4px 硬编码 ——
+     分组标题的行盒 19.5px，13px 的字身从 7px 才开始，竖条却从 4px 起，
+     于是条子浮在字的上半截外面（用户反馈「位置不对、不好看」）。
+     现在统一宽高与圆角，垂直方向一律以行盒中线居中，与文字间距 8px。 */
+  --hd-bar-w: 3px;
+  --hd-bar-h: 14px;
+  --hd-bar-r: 1.5px;
+  --hd-bar-gap: 8px;
+  /* 汉字的视觉重心落在行盒中心偏下约 1px（字形上沿留白比下沿多），
+     竖条按行盒几何居中看着会略微「抬头」；统一下压 1px 贴住字身，
+     flex 版直接 translateY(该值)，绝对定位版用 calc(-50% + 该值)。 */
+  --hd-bar-nudge: 1px;
 }
 
 /* ===== 字重基线（批次 11）=====
@@ -375,6 +393,164 @@ body {
 /* ===== 按钮（原型 btn 风格） ===== */
 .el-button {
   font-size: var(--fs-base);
+}
+
+/* ===== 按钮形体打磨（2026-12-01）=====
+   此前按钮只有「EP 默认长方形 + 2px 圆角」，与 6px 的卡片、6px 的输入框不是一套；
+   主/次/危险三种按钮的层级只靠颜色区分，悬停与点击也几乎没有形体反馈。
+   本轮只动**外观**：圆角、字重、内外阴影、悬停位移与阴影，不动尺寸与布局。
+   位移只给非 link/text 按钮；两者与正文同基线，位移会让整行文字抖（与下方 :active 同口径）。 */
+.el-button:not(.is-link):not(.is-text) {
+  border-radius: var(--radius-md);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  /* 内外各一档：外阴影压住纸底，内高光制造一点「压出来」的实体感 */
+  box-shadow: 0 1px 2px rgba(47, 70, 57, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  /* 抬起用 spring 曲线：指针离开时收得利落，不会拖着走（EP 默认 transition 是 all，
+     会把背景色也一起拉进位移曲线里，这里显式收窄到几何属性） */
+  transition: transform var(--dur-fast) var(--ease-spring),
+    box-shadow var(--dur-fast) var(--ease-spring),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+/* 按钮内的图标跟着一起「推一下」：hover 时图标在自身右移 2px，
+   文字不动 —— 手册里 arrow nudge 的做法，只在非 link 按钮上给 */
+.el-button:not(.is-link):not(.is-text) > .app-icon {
+  transition: transform var(--dur-fast) var(--ease-spring);
+}
+.el-button:not(.is-link):not(.is-text):hover > .app-icon {
+  transform: translateX(2px);
+}
+/* small 档收紧圆角与内边距，避免 24px 高的按钮看起来像胶囊 */
+:root:root .el-button--small:not(.is-link):not(.is-text) {
+  border-radius: var(--radius-sm);
+}
+/* 图标与文案之间留一档（AppIcon 是 inline-block，直接贴字会挤） */
+.el-button > .app-icon {
+  margin-right: 6px;
+}
+:root:root .el-button--small > .app-icon {
+  margin-right: 4px;
+}
+/* 实心主按钮：底色压深一档 + 底部描边，悬停抬起 1px 并放大阴影 */
+:root:root .el-button--primary:not(.is-disabled):not(.is-link):not(.is-text) {
+  --el-button-border-color: var(--el-color-primary-dark-2);
+  box-shadow: 0 1px 2px rgba(47, 70, 57, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+:root:root .el-button--primary:not(.is-disabled):not(.is-link):not(.is-text):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(47, 70, 57, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+/* 危险按钮：同样的抬起，但阴影走赭红，不借墨绿 */
+:root:root .el-button--danger:not(.is-disabled):not(.is-link):not(.is-text):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(160, 67, 53, 0.18);
+}
+:root:root .el-button--warning:not(.is-disabled):not(.is-link):not(.is-text):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(184, 119, 47, 0.18);
+}
+/* 默认（次）按钮：白底细线，悬停时描边转主色、文字转主色 —— 与「可点」语义一致 */
+:root:root .el-button:not(.is-link):not(.is-text):not(.is-disabled):not([class*='el-button--']) {
+  background-color: var(--surface);
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+:root:root .el-button:not(.is-link):not(.is-text):not(.is-disabled):not([class*='el-button--']):hover {
+  border-color: var(--el-color-primary-light-3);
+  color: var(--ink-mid);
+  transform: translateY(-1px);
+  box-shadow: 0 3px 10px rgba(47, 70, 57, 0.1);
+}
+/* 抬起后按下去要回位（上方已有的 :active translateY(1px) 继续负责「按下沉」） */
+:root:root .el-button:not(.is-link):not(.is-text):not(.is-disabled):active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 2px rgba(47, 70, 57, 0.08);
+}
+
+/* 按钮在筛选/操作行里不允许被压缩：弹性的输入框会抢走宽度，按钮一旦 flex-shrink
+   就会把「查 询」裁成「询」（2026-12-01 实测）。按钮永远保持自身宽度 + 不折行。 */
+.scope-bar .el-button,
+.filter-row .el-button,
+.actions .el-button,
+.bar-actions .el-button,
+.pane-actions .el-button,
+.clean-actions .el-button {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* ===== 指针反馈（2026-12-01，参考动效手册的 hover 语言）=====
+   两条都很轻，只解决「鼠标停在行/链上没有回应」这件事，不改任何盒尺寸。 */
+
+/* 表格行：悬停时首列内侧长出一道 2px 主色竖条，与侧栏选中态的竖条同源。
+   用 inset box-shadow 而非 border，行高与列宽都不会因为悬停跳动。 */
+.el-table__body tr > td:first-child {
+  transition: box-shadow var(--dur-fast) var(--ease-spring);
+}
+.el-table__body tr:hover > td:first-child {
+  box-shadow: inset 2px 0 0 var(--ink-mid);
+}
+
+/* 行内文字链：下划线从左长出、往右收回（手册 u-link 的 origin 切换法）。
+   不用 text-decoration，避免字重与行高被浏览器改掉。 */
+.rh-link {
+  position: relative;
+  text-decoration: none;
+  padding-bottom: 1px;
+}
+.rh-link::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: right;
+  transition: transform var(--dur-base) var(--ease-spring);
+}
+.rh-link:hover::after {
+  transform: scaleX(1);
+  transform-origin: left;
+}
+
+/* ===== 筛选控件宽度自适应（2026-12-01）=====
+   Element Plus 的 daterange 把宽度写死 350px（.el-date-editor--daterange），
+   在 1366 屏上直接溢出到右侧「查 询」按钮上（实测遮掉半个字）。
+   组件的 scoped 样式打不到 EP 子组件根节点，所以统一在这里收口：
+   宽度一律跟随容器，最小 0，允许父级 flex 决定实际宽度。 */
+.range-filter .el-select,
+.range-filter .el-date-editor,
+.range-filter .el-input,
+.filter-row .el-select,
+.filter-row .el-input,
+.filter-row .el-date-editor {
+  width: 100% !important;
+  min-width: 0;
+  max-width: 100%;
+}
+/* 审计页筛选字段的弹性刻度（与 AuditLog.vue 的 scoped 规则同值；放全局是为了
+   不依赖 EP 子组件根节点上的 scope 属性） */
+.filter-row .fld--action { flex: 0 1 170px; min-width: 130px; max-width: 220px; }
+.filter-row .fld--kw { flex: 1 1 220px; min-width: 170px; max-width: 320px; }
+.filter-row .fld--op { flex: 0 1 170px; min-width: 130px; max-width: 220px; }
+.filter-row .fld--range { flex: 2 1 380px; min-width: 300px; max-width: 560px; }
+
+/* 普通控件（下拉/分段/开关）也统一到 6px 圆角，避免与按钮并排时方圆混用 */
+:root:root .el-select__wrapper,
+:root:root .el-input__wrapper,
+:root:root .el-textarea__inner,
+:root:root .el-date-editor .el-range-input {
+  border-radius: var(--radius-md);
+}
+/* 日期区间是「两根输入 + 中间分隔」：EP 只给外层圆角，内部两段拼接处会有硬折角，
+   这里把外层统一到 6px 并去掉内部多余描边感 */
+:root:root .el-date-editor--daterange,
+:root:root .el-date-editor--datetimerange {
+  border-radius: var(--radius-md);
 }
 
 /* ===== 按钮非默认态：禁用态与 hover（审查报告 C4/C5/I1/I5）=====
@@ -768,6 +944,18 @@ aside :focus-visible,
 .el-button--primary:focus-visible {
   outline-color: #f5f3ed;
 }
+/* Element Plus 的复选框/单选/开关把原生 input 视觉隐藏（opacity:0 铺在视觉块上），
+   焦点环画在原生 input 上等于没画 —— 键盘 Tab 到这些控件时看不出焦点在哪。
+   把环改画到它紧跟的视觉块上。 */
+.el-checkbox__original:focus-visible + .el-checkbox__inner,
+.el-radio__original:focus-visible + .el-radio__inner {
+  outline: 2px solid var(--ink-mid);
+  outline-offset: 2px;
+}
+.el-switch__input:focus-visible ~ .el-switch__core {
+  outline: 2px solid var(--ink-mid);
+  outline-offset: 2px;
+}
 
 /* ===== 滚动条 ===== */
 /* 不预留滚动条槽位（scrollbar-gutter）——保留全宽通栏；长页出现滚动条时右边缘被占用约 8px，
@@ -781,18 +969,22 @@ aside :focus-visible,
    - 不写 Firefox 的 scrollbar-color：那边没有 hover 态，设成透明会变成「永远看不见的
      滚动条」，反而更差，保持系统默认即可。 */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
 }
 ::-webkit-scrollbar-thumb {
   background: transparent;
   border-radius: var(--radius-sm);
+  /* 2026-12-02：显隐之间加 160ms 过渡。原来是一进容器就「啪」地跳出来，
+     在结构化解析这种右栏内滚的页面上很扎眼（用户反馈）。淡入淡出让它是「浮出来」的。 */
+  transition: background-color 160ms var(--ease-out);
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+/* 显形色比原先的 #c9c3b4 再淡一档：静止时它不该抢内容，只是提示「这里还能滚」 */
 *:hover::-webkit-scrollbar-thumb {
-  background: #c9c3b4;
+  background: rgba(160, 154, 140, 0.55);
 }
 /* 一旦显形，指针压到条上再加深一档，给「抓得住」的反馈 */
 ::-webkit-scrollbar-thumb:hover {

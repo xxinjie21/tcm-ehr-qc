@@ -13,8 +13,12 @@
           </template>
           <RangeFilter v-model="query" />
           <div class="actions">
-            <el-button type="primary" :loading="searching" @click="handleSearch">查 询</el-button>
-            <el-button :disabled="searching" @click="resetFilters">重置</el-button>
+            <el-button type="primary" :loading="searching" @click="handleSearch">
+              <AppIcon name="search" />查 询
+            </el-button>
+            <el-button :disabled="searching" @click="resetFilters">
+              <AppIcon name="refresh" />重置
+            </el-button>
             <!-- 28.19-06：危险操作与主操作分离。
                  查询/重置留在左侧主操作区；两个删除动作收进右侧独立的 danger 区
                  （分隔线隔开、纯色 --danger、不右侧对齐前不误点）。 -->
@@ -28,12 +32,12 @@
                 title="勾选 = 仅当前页选中的这几条；要对全部筛选结果生效请用右边的「删除范围内病历」"
                 :disabled="searching || !selectedIds.length"
                 @click="handleBatchDelete"
-              >批量删除{{ selectedIds.length ? `（${selectedIds.length}）` : '' }}</el-button>
+              ><AppIcon name="trash" :size="14" />批量删除{{ selectedIds.length ? `（${selectedIds.length}）` : '' }}</el-button>
               <el-button
                 type="danger"
                 :disabled="searching || !hasFilter"
                 @click="handleRangeDelete"
-              >删除范围内病历</el-button>
+              ><AppIcon name="trash" :size="14" />删除范围内病历</el-button>
             </span>
           </div>
 
@@ -965,13 +969,17 @@ onMounted(async () => {
   color: var(--ink);
   border-bottom: 1px solid var(--line);
 }
+/* 竖条取值与面板标题同源（theme.css 的 --hd-bar-*）；垂直位置以行盒中线为准 ——
+   原先写死 top:4px，而 13px 字身的行盒中线在 7px 上下，条子会浮在字的上半截外面 */
 .group-hd::before {
   content: '';
   position: absolute;
   left: 0;
-  top: 4px;
-  width: 3px;
-  height: 12px;
+  top: 50%;
+  transform: translateY(calc(-50% + var(--hd-bar-nudge)));
+  width: var(--hd-bar-w);
+  height: var(--hd-bar-h);
+  border-radius: var(--hd-bar-r);
   background: var(--ink-mid);
 }
 /* 提交按钮吸底，长表单滚动时始终可见*/

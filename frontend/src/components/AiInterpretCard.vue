@@ -158,11 +158,24 @@ watch(() => props.recordId, (id) => {
   margin-bottom: 10px;
 }
 .aii-title {
+  position: relative;
   font-size: var(--fs-base);
   font-weight: bold;
   color: var(--ink);
-  border-left: 3px solid var(--ink-mid);
-  padding-left: var(--sp-2);
+  /* 竖条走伪元素、取值与面板标题同源（theme.css 的 --hd-bar-*）：
+     原来用 border-left，高度跟着整行撑满，比 14px 的短条长一截 */
+  padding-left: calc(var(--hd-bar-w) + var(--hd-bar-gap));
+}
+.aii-title::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(calc(-50% + var(--hd-bar-nudge)));
+  width: var(--hd-bar-w);
+  height: var(--hd-bar-h);
+  border-radius: var(--hd-bar-r);
+  background: var(--ink-mid);
 }
 .aii-src {
   font-size: var(--fs-xs);

@@ -333,12 +333,24 @@ const levelDesc = (level, raw, name) => {
 }
 .sd-sec { margin-bottom: var(--sp-3); }
 .sd-sec-title {
+  position: relative;
   font-size: var(--fs-base);
   font-weight: bold;
   color: var(--ink);
-  border-left: 3px solid var(--ink-mid);
-  padding-left: var(--sp-2);
+  /* 竖条走伪元素、取值与面板标题同源（theme.css 的 --hd-bar-*） */
+  padding-left: calc(var(--hd-bar-w) + var(--hd-bar-gap));
   margin-bottom: var(--sp-2);
+}
+.sd-sec-title::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(calc(-50% + var(--hd-bar-nudge)));
+  width: var(--hd-bar-w);
+  height: var(--hd-bar-h);
+  border-radius: var(--hd-bar-r);
+  background: var(--ink-mid);
 }
 .sd-sec-hint { font-size: var(--fs-xs); color: var(--text-sub-strong); margin-left: 6px; }
 .sd-items { display: flex; flex-wrap: wrap; gap: var(--sp-2); }

@@ -8,8 +8,12 @@ import 'element-plus/theme-chalk/el-loading.css'
 import './styles/theme.css'
 import router from './router'
 import App from './App.vue'
+// 全站图标单一出口（2026-12-01）：页面里改用 <AppIcon name="…" />，
+// 不再用「› ▾ ← ▸」字体字形。全局注册一次即可，页面无需逐个 import。
+import AppIcon from './components/AppIcon.vue'
 
 const app = createApp(App)
+app.component('AppIcon', AppIcon)
 app.use(createPinia())
 app.use(router)
 app.mount('#app')

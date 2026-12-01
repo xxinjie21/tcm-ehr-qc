@@ -8,8 +8,12 @@
          本页只按「科室 + 就诊时间」收窄（导入时间/分级对看板无意义，故隐藏）。 -->
     <ScopeBar>
       <RangeFilter v-model="filter" :show-grade="false" :show-import="false" />
-      <el-button type="primary" size="default" :loading="loading" @click="loadAll">查 询</el-button>
-      <el-button size="default" :disabled="loading" @click="resetFilters">重置</el-button>
+      <el-button type="primary" size="default" :loading="loading" @click="loadAll">
+        <AppIcon name="search" />查 询
+      </el-button>
+      <el-button size="default" :disabled="loading" @click="resetFilters">
+        <AppIcon name="refresh" />重置
+      </el-button>
       <span class="tip">范围对下方指标卡与图表同时生效；待办条的「待复核」为全量</span>
     </ScopeBar>
 
@@ -29,7 +33,7 @@
           <span class="todo-num">{{ overview.pendingReviewCount }}</span>
           <span class="todo-lbl">待复核</span>
         </span>
-        <span class="todo-arrow" aria-hidden="true">›</span>
+        <AppIcon name="chevron-right" :size="18" class="todo-arrow" />
       </button>
       <button
         type="button"
@@ -42,7 +46,7 @@
           <span class="todo-lbl">待清洗</span>
         </span>
         <!-- 无权限时不渲染箭头：置灰卡不该暗示「可点进去」 -->
-        <span v-if="canVisit('清洗与导出')" class="todo-arrow" aria-hidden="true">›</span>
+        <AppIcon v-if="canVisit('清洗与导出')" name="chevron-right" :size="18" class="todo-arrow" />
       </button>
       <!-- 「病历总数」原来也在这里占一张可点卡片，但它没有动作语义（点进去只是跳质控页），
            而且与下方指标卡的同一个数字重复。待办条只留动作型入口，数字看指标卡。 -->

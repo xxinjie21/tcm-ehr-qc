@@ -8,7 +8,9 @@
     <!-- 页头：一句话交代两个页签各自管什么，避免新用户对着名词猜。
          页签划分依据是「谁能改」：词典查询=浏览 + 单条维护；归档版本=历史与回滚。 -->
     <div class="dict-guide">
-      <span class="dg-item"><b>词典查询</b>按归一取词层显示；切成单层后可增删改</span>
+      <!-- 2026-12-01：原来只写「切成单层后可增删改」，但能不能改跟切不切层无关、
+           而跟这一层归谁管有关 —— 补上归属说明，免得组员以为切过去就能改 -->
+      <span class="dg-item"><b>词典查询</b>按归一取词层显示；切成单层后可增删改（系统默认层归管理员，组内层归本组组长）</span>
       <span class="dg-item"><b>归档版本</b>历史快照，可回滚</span>
       <!-- 归一词典层是全站唯一入口，就在这一行末尾：点开可对 8 类术语词典各选一层，
            保存进组织规则集（normalization.dictScopes），刷新后保持。
@@ -30,10 +32,14 @@
            它只剩批量导入一个独有入口，没必要多一层跳转）。组员没有写权限，不显示。 -->
       <el-button v-if="canWrite" class="dg-action" size="small" plain
         @click="$router.push({ path: '/dictionary/import', query: { type: typeKey } })">
-        批量导入
+        <AppIcon name="upload" :size="14" />批量导入
       </el-button>
+      <!-- 并集视图是只读的（一行可能来自系统层也可能来自组内层，说不清删的是哪份），
+           但「有写权限的人进来找不到编辑入口」是实测出来的真问题：原来按钮只写
+           「归一词典层：全部显示（系统＋组内）」，读不出「点它能解决我不能编辑」这层因果。
+           只读时把文案改成直说状态的版本，点击仍走原来的层设置弹窗。 -->
       <el-button class="dg-action" size="small" plain @click="openLayerDialog">
-        归一词典层：{{ scopeLabel }}
+        {{ scopeBtnLabel }}
       </el-button>
     </div>
 
@@ -50,10 +56,12 @@
           aria-label="术语查询"
           placeholder="输入术语或别名关键字，模糊匹配"
           clearable
-          style="width: 320px"
+          class="search-input"
           @keyup.enter="loadTerms()"
         />
-        <el-button type="primary" :loading="loadingTerms" @click="loadTerms()">查 询</el-button>
+        <el-button type="primary" :loading="loadingTerms" @click="loadTerms()">
+          <AppIcon name="search" />查 询
+        </el-button>
         <span class="tip">
           共 {{ total }} 条<template v-if="versionLabel"> · 版本 {{ versionLabel }}</template>
         </span>
@@ -144,6 +152,9 @@
         <el-button v-if="canWrite && draftCount" size="small" :loading="migrating"
           @click="migrateDrafts">迁移本地草稿（{{ draftCount }}）</el-button>
         <span class="tip">
+          <!-- 归档按层分开存：先把「现在看的是哪一层」写明白，空列表才不会被误读成「系统没有历史版本」 -->
+          <el-tag size="small" :type="archiveLayer === 'base' ? 'info' : 'success'" effect="plain"
+            style="margin-right: 6px">当前显示：{{ archiveLayer === 'base' ? '系统默认词典' : '本组词典' }}</el-tag>
           每次写入（导入 / 单条编辑 / 草稿迁移）都会留一份快照。正式快照保留最近 {{ MAX_SNAPSHOTS }} 份，
           单条编辑与草稿迁移各保留 10 份且分开计数（不会互相挤掉）；版本元信息永久保留。
           <template v-if="archives.length">
@@ -154,7 +165,7 @@
       </div>
       <div class="fill-table">
         <el-table :data="archives" border size="small" height="100%"
-          empty-text="暂无归档版本。基线第一次变更后会自动生成">
+          :empty-text="archivesEmptyText">
         <el-table-column prop="versionNo" label="版本" width="80" />
         <!-- 来源列（原「词典维护」页有、本页缺）：proposal_id 列在精简后承载来源标记 -->
         <el-table-column label="来源" width="110">
@@ -173,13 +184,21 @@
             <el-tooltip v-if="willBePurged(row)" content="正式快照已达 5 份上限，下一次正式写入会清理这一份（版本元信息保留）">
               <el-tag size="small" type="warning" effect="plain">将被清理</el-tag>
             </el-tooltip>
+            <!-- 0 词有两种：归档时就是空（合法，可回滚成空）与被限额清理（不可回滚）。
+                 后端用 archivedCount 分开后这里也分开显示，不再一律喊「已清理」 -->
+            <el-tooltip v-else-if="row.termCount === 0 && row.snapshotPresent"
+              content="这一版归档时词典就是空的（新建组的常态）。回滚到它会把本层清空。">
+              <el-tag size="small" type="info" effect="plain">空词典</el-tag>
+            </el-tooltip>
             <el-tag v-else-if="row.snapshotPresent" size="small" type="success" effect="plain">可用</el-tag>
             <el-tooltip v-else content="快照已被分组限额清理，仅保留版本元信息，无法用于回滚">
               <el-tag size="small" type="info" effect="plain">已清理</el-tag>
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column v-if="canWrite" label="操作" width="110" fixed="right">
+        <!-- 回滚写的也是「这一屏对应的层」（base / org），所以按层判权限：
+             管理员在不是组长的组织里看组内层归档时，不该出现回滚按钮（点了只会 403） -->
+        <el-table-column v-if="canRollbackHere" label="操作" width="110" fixed="right">
           <template #default="{ row }">
             <el-button link type="warning" size="small" :disabled="!row.snapshotPresent"
               @click="doRollback(row)">回滚</el-button>
@@ -254,23 +273,42 @@
          改一个别名只影响一条文档，后端不会重建整层索引。 -->
     <el-dialog
       v-model="termDialog"
+      class="term-dialog"
       :title="editing.oldTerm ? '编辑词条' : '新增词条'"
       width="min(560px, 94vw)"
     >
-      <el-form label-width="76px" @submit.prevent>
+      <el-form class="term-form" label-width="76px" @submit.prevent>
+        <!-- 与「单条新增病历」用同一套文字自适应：v-autoheight + textarea + rows=1，
+             一行起步、内容多了按 scrollHeight 撑高（Element 自带 autosize 在本项目实测不撑高，
+             见 utils/autoheight.js 的注释）。
+             标准词拦住回车：它是单个术语，换行会变成脏数据；别名的换行是合法分隔符。 -->
         <el-form-item label="标准词" required>
-          <el-input v-model="editing.standardTerm" maxlength="40" show-word-limit
-            placeholder="如：消渴" />
+          <el-input
+            v-autoheight
+            v-model="editing.standardTerm"
+            type="textarea"
+            :rows="1"
+            maxlength="40"
+            show-word-limit
+            placeholder="如：消渴"
+            @keydown.enter.prevent
+          />
         </el-form-item>
         <el-form-item label="别名">
-          <el-input v-model="editing.aliasText" type="textarea" :rows="2" autosize
-            placeholder="多个别名用逗号或换行分隔，如：消渴病，三消" />
+          <el-input
+            v-autoheight
+            v-model="editing.aliasText"
+            type="textarea"
+            :rows="1"
+            placeholder="多个别名用逗号或换行分隔，如：消渴病，三消"
+          />
         </el-form-item>
-        <div class="tip">
-          写入层：{{ viewScope === 'org' ? '组内词典' : '系统默认词典' }}
-          <template v-if="editing.oldTerm && editing.oldTerm !== editing.standardTerm.trim()">
-            · 改名会先删掉索引里的旧词条再写新词条
-          </template>
+        <!-- 写入层提示与 label 左对齐（缩进 = label-width），做成一行轻标签：
+             原来这行是裸文字贴在表单最左下，既不对齐输入框，也说不清写去哪儿 -->
+        <div class="term-layer">
+          <span class="tl-key">写入层</span>
+          <span class="tl-val">{{ writeLayerLabel }}</span>
+          <span v-if="renameNote" class="tl-note">{{ renameNote }}</span>
         </div>
       </el-form>
       <template #footer>
@@ -294,6 +332,7 @@ import {
 } from '@/api/dictionary'
 import { getQcRules, updateQcRules } from '@/api/qc'
 import { confirmBox } from '@/utils/confirm'
+import { vAutoheight } from '@/utils/autoheight'
 import { useUserStore } from '@/stores/user'
 import { PAGE_SIZES_WIDE } from '@/utils/constants'
 
@@ -325,23 +364,52 @@ const TYPE_LABELS = {
 
 /** 术语类型选项（页头 radio-group 的数据源） */
 
-// 术语词典写入：管理员 / 组织所有者两档；组员只读。
-// 后端按同一口径校验（管理员任意组织、owner 限本组织），前端只负责不展示无效入口。
+// 术语词典写入分两层（2026-12-01 与后端 requireDictWrite 对齐）：
+//   base（系统默认词典）→ 只认系统管理员；
+//   org （组内词典）    → 只认本组组长，管理员在本组不是组长时同样不能改。
+// 组员两层都只读。前端只负责不展示无效入口，真正的边界在后端。
 const TYPE_OPTIONS = Object.keys(TYPE_LABELS).map((v) => ({ value: v, label: TYPE_LABELS[v] }))
-const canWrite = computed(() => userStore.canManageDictionary)
+const canWrite = computed(() => userStore.canWriteBaseDict || userStore.canWriteOrgDict)
 
 /**
- * 当前视图能不能直接改词条。
+ * 当前视图能不能直接改词条 —— 按「这一屏要写的层」判断，不再按身份合并判断。
  *
  * <p>归一取词层把「并集」也开放给页面后，并集视图里的一行可能来自系统默认层、
  * 也可能来自组内层 —— 在这种视图上删改，删的是哪一份说不清，所以并集一律只读。
- * 要改先到「归一词典层」里把该类切成「仅组内」（组长/管理员）或「仅系统默认」（仅管理员）。</p>
+ * 要改先到「归一词典层」里把该类切成「仅组内」（本组组长）或「仅系统默认」（管理员）。</p>
  */
 const canEditHere = computed(() => {
-  if (!canWrite.value) return false
-  if (viewScope.value === 'org') return true
-  return viewScope.value === 'base' && userStore.role === '管理员'
+  if (viewScope.value === 'base') return userStore.canWriteBaseDict
+  if (viewScope.value === 'org') return userStore.canWriteOrgDict
+  return false
 })
+
+/**
+ * 「归档版本」页签的回滚按钮能不能出。
+ *
+ * <p>回滚的目标层跟词条编辑不完全一样：并集（effective）视图下回滚写的是组内层
+ * （见 doRollback 的 layer 取值），所以这里按「实际写的层」判：base 看管理员，
+ * 其余一律看本组组长。</p>
+ */
+const canRollbackHere = computed(() =>
+  viewScope.value === 'base' ? userStore.canWriteBaseDict : userStore.canWriteOrgDict)
+
+/**
+ * 层按钮的文案（2026-12-02）。
+ *
+ * <p>并集视图只读这件事本身是对的，但原来按钮只写「归一词典层：全部显示（系统＋组内）」，
+ * 用户读不出「我为什么不能编辑」和「点这个能解决」之间的因果，实测里就表现为
+ * 「有权限也找不到编辑入口」。只读且有任一层写权限时，把按钮直接写成状态＋出路；
+ * 其余情况维持原来的「归一词典层：xx」。</p>
+ *
+ * <p>这里刻意<b>不做</b>「点一下自动切层」：切层写的是组织规则集里的
+ * normalization.dictScopes —— 那是归一取词口径，不是页面视图开关，
+ * 悄悄替用户改口径会让归一结果跟着变（且需要重跑归一），副作用远超一个按钮该有的分量。</p>
+ */
+const showScopeHint = computed(
+  () => viewScope.value === 'effective' && (userStore.canWriteBaseDict || userStore.canWriteOrgDict))
+const scopeBtnLabel = computed(() =>
+  (showScopeHint.value ? '全部显示（只读）· 切到单层编辑' : `归一词典层：${scopeLabel.value}`))
 
 // ===== 归一词典层（三档，持久化在组织规则集 normalization.dictScopes）=====
 // 三档对应三种召回口径（不是同一份数据的三种视图）：
@@ -382,6 +450,25 @@ const scopeLabel = computed(
   () => (SCOPE_OPTIONS.find((s) => s.value === viewScope.value) || {}).label || ''
 )
 
+/**
+ * 词条写入的实际层。
+ *
+ * <p>查看层有「全部显示（并集）」这一档，它不属于任何一个写入层 —— 在并集视图里做增删改，
+ * 落的是组织层（系统默认层只有管理员在「仅系统默认」档下才可写）。
+ * 弹窗里的「写入层」提示必须和 createTerm / updateTerm / deleteTerm 传的 layer
+ * <b>同源</b>，否则会出现「界面写着系统默认词典、实际写进组内」的自相矛盾。</p>
+ */
+const writeLayer = computed(() => (viewScope.value === 'base' ? 'base' : 'org'))
+/** 写入层的中文名（弹窗底部提示用） */
+const writeLayerLabel = computed(() => (writeLayer.value === 'base' ? '系统默认词典' : '组内词典'))
+/** 改名的额外说明：只有真的改了标准词才提示「先删后写」 */
+const renameNote = computed(
+  () =>
+    editing.oldTerm && editing.oldTerm !== editing.standardTerm.trim()
+      ? '改名会先删掉索引里的旧词条再写新词条'
+      : ''
+)
+
 // 词典类型 → 界面文案；键名与后端 type 参数一致（disease / pattern / symptom / herb / formula）
 
 // ===== 布局：与其它页一致，不做整页缩放（表格内部滚动）=====
@@ -390,8 +477,8 @@ const scopeLabel = computed(
 const route = useRoute()
 const qType = String(route.query.type || '')
 const typeKey = ref(TYPE_OPTIONS.some((t) => t.value === qType) ? qType : TYPE_OPTIONS[0].value)
-/** 当前任务页签：baseline 小组基线（只读查询）/ proposals 提案审核 / archives 归档版本
- *  （「我的词典」已摘出为独立页，入口在页头引导条行末） */
+/** 当前任务页签：baseline 词典查询（只读并集视图，切换单层后才有编辑入口）/ archives 归档版本
+ *  （界面只有这两个页签；原「提案审核」页签与对应接口均已下线，后端也没有实现，见审查报告第十五节） */
 const tab = ref('baseline')
 // 当前词典类型的中文名，用于面板标题、确认文案与导入提示
 const typeLabel = (v) => (TYPE_LABELS[v] || v)
@@ -524,7 +611,7 @@ const submitTerm = async () => {
   try {
     const payload = {
       type: typeKey.value,
-      layer: viewScope.value === 'base' ? 'base' : 'org',
+      layer: writeLayer.value,
       standardTerm: std,
       aliases: splitAliases(editing.aliasText),
       expectedVersion: termVersion.value
@@ -536,6 +623,10 @@ const submitTerm = async () => {
     termVersion.value = res.data?.version || termVersion.value
     termDialog.value = false
     ElMessage.success(`${editing.oldTerm ? '已保存' : '已新增'}「${std}」`)
+    // 2. 词写进去了但归档没留成：必须说出来，否则用户以为「以后能回滚」而实际没有历史
+    if (res.data?.archiveWarning) {
+      ElMessage.warning(res.data.archiveWarning)
+    }
     loadTerms(false)
   } catch {
     // 拦截器已提示（含 4091 冲突文案、4092/4093 冲突原因）
@@ -554,10 +645,13 @@ const removeTerm = async (row) => {
   try {
     const res = await deleteTerm(row.standardTerm, {
       type: typeKey.value,
-      layer: viewScope.value === 'base' ? 'base' : 'org',
+      layer: writeLayer.value,
       expectedVersion: termVersion.value
     })
     termVersion.value = res.data?.version || termVersion.value
+    if (res.data?.archiveWarning) {
+      ElMessage.warning(res.data.archiveWarning)
+    }
     ElMessage.success('已删除')
     loadTerms(false)
   } catch {
@@ -664,9 +758,11 @@ watch(typeKey, () => {
 })
 
 // 切换词典范围：清掉关键词再查 —— 关键词往往是针对上一层挑的，留着会让人误以为新范围是空的
+// 归档列表也得跟着换：两层的快照是分开存的，不换就会出现「系统默认层里列着组内版本」
 watch(viewScope, () => {
   keyword.value = ''
   loadTerms()
+  loadArchives()
 })
 
 
@@ -773,10 +869,28 @@ const oldestSnapshotVersionNo = computed(() => archives.value
   .reduce((min, a) => (min === null || Number(a.versionNo) < Number(min) ? a.versionNo : min), null))
 const willBePurged = (row) =>
   archiveFull.value && row.snapshotPresent && row.versionNo === oldestSnapshotVersionNo.value
+/**
+ * 归档列表跟「当前查看层」走：系统默认层看基础层快照，组内（含并集）看组织层快照。
+ *
+ * 2026-12-02：此前不传 layer，接口永远只回当前组织的快照 —— 而回滚是按视图层传
+ * base/org 的，于是在「仅系统默认」视图下，列表给的是组织层版本号、回滚却去
+ * 基础层找同一个号，必然 4001。现在列表与回滚都以层的口径对齐。
+ */
+const archiveLayer = computed(() => (viewScope.value === 'base' ? 'base' : 'org'))
+
+/**
+ * 空态必须回答「为什么空、怎么才有内容」——原来一句「基线第一次变更后会自动生成」
+ * 等于让人自己猜，而版本号是按层+类型各自递增的，很多层天然就是空的。
+ */
+const archivesEmptyText = computed(() => {
+  const who = archiveLayer.value === 'base' ? '系统默认词典' : '本组词典'
+  return `「${typeLabel(typeKey.value)}」的${who}还没有归档版本：`
+    + '每次导入合并、单条编辑或回滚都会在本层自动留一份（版本号按「层 + 类型」各自递增）'
+})
 const loadArchives = async () => {
   archivesLoading.value = true
   try {
-    const res = await listArchives({ type: typeKey.value })
+    const res = await listArchives({ type: typeKey.value, layer: archiveLayer.value })
     archives.value = res.data || []
   } catch {
     archives.value = []
@@ -785,18 +899,26 @@ const loadArchives = async () => {
   }
 }
 
-/** 回滚：直接把该快照覆盖回当前层（回滚前的状态会先自动归档一份） */
+/** 回滚：直接把该快照覆盖回它自己的层（回滚前的状态会先自动归档一份） */
 const doRollback = async (row) => {
+  // 层跟着「这一条快照属于谁」走，不再按当前视图猜：并集视图下也可能列着基础层之外的混列，
+  // 猜错就是拿 A 层的版本号去 B 层找，后端只能回 4001
+  const layer = row.layer || archiveLayer.value
+  const layerName = layer === 'base' ? '系统默认词典' : '本组词典'
+  // 空词典版本要额外说一句：回滚它等于把这一层清空，不是「恢复成有词的某一版」
+  const empty = row.snapshotPresent && row.termCount === 0
   if (!(await confirmBox(
-    `把「${typeLabel(typeKey.value)}」词典直接回滚到归档 v${row.versionNo}？`
-    + '当前内容会先自动归档一份，之后仍可回滚回来。',
+    `把「${typeLabel(typeKey.value)}」（${layerName}）直接回滚到归档 v${row.versionNo}？`
+    + (empty
+      ? '注意：这一版归档时就是空词典，回滚会清空本层全部词条。'
+      : '当前内容会先自动归档一份，之后仍可回滚回来。'),
     '版本回滚', { type: 'warning' }))) {
     return
   }
   try {
     const res = await rollbackArchive(row.versionNo, {
       type: typeKey.value,
-      layer: viewScope.value === 'base' ? 'base' : 'org'
+      layer
     })
     termVersion.value = res.data?.version || termVersion.value
     ElMessage.success(res.msg || `已回滚到 v${row.versionNo}`)
@@ -829,6 +951,44 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+/* ===== 单条词条弹窗（编辑 / 新增）=====
+   写入层提示与输入框左缘对齐（缩进 = el-form 的 label-width 76px），
+   做成「写入层 组内词典」一枚轻标签，替代原来贴在最左下的裸文字。 */
+.term-layer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 2px 0 0 76px;
+  font-size: var(--fs-xs);
+  color: var(--text-sub-strong);
+  line-height: 1.6;
+}
+.term-layer .tl-key {
+  color: var(--text-sub);
+}
+.term-layer .tl-val {
+  padding: 1px 8px;
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  background: var(--surface-soft, #f6f4ef);
+  color: var(--ink-mid);
+  font-weight: 600;
+}
+.term-layer .tl-note {
+  color: var(--text-sub);
+}
+/* 标准词的字数计数：EP 默认贴在输入区右下角，与正文字号同档太抢眼，收小一号、
+   压低对比；**保留 EP 的白底**，否则长词的最后一行会被数字压住 */
+.term-form :deep(.el-input__count) {
+  font-size: 11px;
+  color: var(--text-sub);
+}
+/* 单行输入（改名前是 input）右侧给计数让位；textarea 由 EP 自己留了底部余量，不参与 */
+.term-form :deep(.el-input__wrapper) {
+  padding-right: 56px;
+}
+
 /* ===== 等高链（照 Qc.vue .grid-2 写法）=====
    页头引导条/类型行/tab 头固定高度，剩下的垂直高度交给当前激活页签的卡片：
    dict-page → dict-tabs → el-tabs__content → 激活 tab-pane → PanelCard(纵列弹性)
@@ -904,8 +1064,20 @@ onMounted(async () => {
 .dict-tabs :deep(.el-tabs__active-bar) {
   background-color: var(--ink-mid);
 }
-/* 查询行 / 回滚行：单行水平排布 */
-.search-row,
+/* 查询行：单行水平排布，窄屏自动换行（2026-12-01 修：原 `.search-row,` 后面直接跟了
+   注释与 `.dl-up`，逗号把两者并成了一条规则 —— .search-row 实际只拿到一个颜色，
+   布局全靠默认，输入框还写死 320px。这里补回真正的布局与弹性宽度。 */
+.search-row {
+  display: flex;
+  gap: var(--sp-3);
+  align-items: center;
+  flex-wrap: wrap;
+}
+.search-row .search-input {
+  flex: 1 1 320px;
+  min-width: 200px;
+  max-width: 460px;
+}
 /* 「较当前」的增减配色：多=ochre、少=danger、无变化=次级色 */
 .dl-up { color: var(--ochre-text); }
 .dl-down { color: var(--danger); }
@@ -949,11 +1121,21 @@ onMounted(async () => {
 .fmt-detail summary::-webkit-details-marker {
   display: none;
 }
+/* 折叠三角改矢量（2026-12-01）：原先 content:'▸' 是字体字形，粗细与基线随字体漂，
+   在 13px 辅助字号下还会糊。改成内联 SVG（描边色走主色 #3d5a4c），尺寸 10px 内联对齐。 */
 .fmt-detail summary::before {
-  content: '▸ ';
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  vertical-align: -1px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233d5a4c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 5.5 6.5 6.5-6.5 6.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
 }
 .fmt-detail[open] summary::before {
-  content: '▾ ';
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233d5a4c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5.5 9 6.5 6.5 6.5-6.5'/%3E%3C/svg%3E");
 }
 .fmt-body {
   margin-top: 6px;

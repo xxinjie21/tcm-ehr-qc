@@ -446,14 +446,25 @@ const resetRules = async () => {
   margin-bottom: var(--sp-2);
   background: var(--paper);
 }
-/* ①②③④ 分段标题 */
+/* ①②③④ 分段标题：竖条走伪元素、取值与面板标题同源（theme.css 的 --hd-bar-*） */
 .rc-hd {
+  position: relative;
   margin: var(--sp-4) 0 var(--sp-2);
   font-size: var(--fs-base);
   font-weight: bold;
   color: var(--ink);
-  border-left: 3px solid var(--ink-mid);
-  padding-left: var(--sp-2);
+  padding-left: calc(var(--hd-bar-w) + var(--hd-bar-gap));
+}
+.rc-hd::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(calc(-50% + var(--hd-bar-nudge)));
+  width: var(--hd-bar-w);
+  height: var(--hd-bar-h);
+  border-radius: var(--hd-bar-r);
+  background: var(--ink-mid);
 }
 /* 预留的行式布局：当前模板用的是 .rc-line，本类暂无引用 */
 .rc-row {

@@ -6,7 +6,7 @@
       <div class="filter-row">
         <!-- 这两个控件只有 placeholder、没有视觉标签，补 aria-label
              （Chrome 的「No label associated with a form field」检查不认 placeholder） -->
-        <el-select v-model="query.action" aria-label="操作类型" placeholder="操作类型" clearable style="width: 140px">
+        <el-select v-model="query.action" aria-label="操作类型" placeholder="操作类型" clearable class="fld fld--action">
           <el-option v-for="a in actionOptions" :key="a" :label="a" :value="a" />
         </el-select>
         <el-input
@@ -14,7 +14,7 @@
           aria-label="操作人 / 对象关键字"
           placeholder="操作人 / 对象关键字"
           clearable
-          style="width: 200px"
+          class="fld fld--kw"
           @keyup.enter="loadLogsDebounced"
         />
         <!-- 28.8：独立操作人筛选。关键字是模糊三列命中，要「只看某人」时不够用 -->
@@ -23,7 +23,7 @@
           aria-label="操作人（精确）"
           placeholder="操作人（精确）"
           clearable
-          style="width: 140px"
+          class="fld fld--op"
           @keyup.enter="loadLogsDebounced"
         />
         <!-- 28.8：时间范围。审计最常见的诉求是「某某时间之后发生过什么」 -->
@@ -34,11 +34,15 @@
           range-separator="至"
           start-placeholder="开始时间"
           end-placeholder="结束时间"
-          style="width: 360px"
+          class="fld fld--range"
         />
-        <el-button type="primary" :loading="loading" @click="loadLogs">查 询</el-button>
+        <el-button type="primary" :loading="loading" @click="loadLogs">
+          <AppIcon name="search" />查 询
+        </el-button>
         <!-- 导出依赖「日志可用」：加载失败时禁用，避免对空列表做导出 -->
-        <el-button :loading="exporting" :disabled="logFailed" @click="handleExport">导出 CSV</el-button>
+        <el-button :loading="exporting" :disabled="logFailed" @click="handleExport">
+          <AppIcon name="download" />导出 CSV
+        </el-button>
         <span class="tip">共 {{ total }} 条</span>
       </div>
 
@@ -265,6 +269,16 @@ onMounted(() => {
   align-items: center;
   flex-wrap: wrap;
 }
+/* 2026-12-01：控件宽度改弹性 —— 原先 140/200/140/360 四个写死 px，
+   宽屏右侧留空、1366 屏时间区间挤成 200px 放不下「2026-12-01 00:00:00」。
+   现在各字段给 min/max，时间区间吃剩余宽度。 */
+.filter-row .fld--action { flex: 0 1 170px; min-width: 130px; max-width: 220px; }
+.filter-row .fld--kw { flex: 1 1 220px; min-width: 170px; max-width: 320px; }
+.filter-row .fld--op { flex: 0 1 170px; min-width: 130px; max-width: 220px; }
+.filter-row .fld--range { flex: 2 1 380px; min-width: 300px; max-width: 560px; }
+.filter-row .el-select,
+.filter-row .el-input,
+.filter-row .el-date-editor { width: 100%; min-width: 0; }
 /* 等高链（照 Qc.vue .grid-2 写法）：page-fill 已把卡拉到主区底部，
    卡本身改纵列弹性容器，正文拿到确定高度后再把高度传给吃满的表格。
    环上任一断了都会让高度退化为 auto、表格缩回内容高、卡底又空一块。 */
