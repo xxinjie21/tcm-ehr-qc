@@ -70,3 +70,7 @@ frontend/.verify-dist*/
 
 # DSH 工具临时锁文件（非项目产物）
 **/.dsh-ops-update-*.lock
+
+# 本轮审查的临时脚本目录（ego-browser 走查脚本、导出中间文件）；
+# 规则是「临时物写 .tmp，用完连目录删」，这里兜底防止误入库
+.tmp/

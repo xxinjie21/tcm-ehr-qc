@@ -9,7 +9,7 @@ info:
     - **公开**：用户登录、用户注册。
     - **登录即可**：只读查询与业务计算（术语查询/归一、统计看板、NLP 抽取、原始病历查看、复核、日志审计）。
     - **本人**：只能读写自己的配置（LLM 通道与密钥）。
-    - **管理员 / 所有者 / 授权成员**：组织级配置的写入（词典导入/回滚、质控规则保存与重置）。
+    - **分层配置写入**：系统默认词典（base 层，影响全部组织）只认管理员；组内词典与质控规则按组织归属，只认**该组组长**（owner）—— 管理员在本组不是组长时同样不能写，历史授权位不参与判定。
     - **仅管理员**：组织治理（组织列表、停用/恢复/归档、改派所有者）。
     数据可见范围按**组织**隔离：管理员看全部（受 auth.admin-can-view-data 开关控制），其余身份只看本组织。
     执行顺序固定为「先数据域、后用户筛选」取交集，用户筛选条件不得绕过数据域。
@@ -26,6 +26,15 @@ info:
     - 实体识别无结果统一返回空数组 []，禁止返回 null。
     - 分页统一参数：page（从1开始）、pageSize（单页上限 500，超出按 500 截断，避免一次拉全表）。注意 POST /api/records/search 的入参 body.pageSize 另限 200（见 SearchDTO），超限直接 400 —— 两处上限不同是有意为之。
     - 错误响应统一结构见 ErrorVO（code/msg/data，非 200 时 data 为 null）。
+    ## 实现覆盖说明（2026-12-01）
+    本契约只收录**对外稳定接口**。以下 11 个接口已在后端实现、但按内部/辅助性质未纳入契约本体，调用方式以代码为准：
+    - 清洗批处理：`GET|POST /api/governance/clean/batch`、`GET /api/governance/clean/batch/{id}`、`POST /api/governance/clean/batch/{id}/cancel`
+    - LLM：`GET /api/llm/config/api-key`（只返回本人的密钥）
+    - NLP 批处理：`POST /api/nlp/extract/batch/normalize-only`、`POST /api/nlp/extract/batch/{id}/retry-failed`
+    - 质控批处理：`POST /api/qc/score/batch/{id}/retry-failed`
+    - 病历：`POST /api/records/import-rows`、`POST /api/records/{recordId}/reject`
+    - 词典：`POST /api/dictionary/archives/from-draft`、`POST /api/dictionary/terms/batch`、`GET /api/dictionary/terms/export`、`DELETE|PUT /api/dictionary/terms/{standardTerm}`
+    同日已从本契约删除 8 个**后端从未实现**的接口：提案域 5 个（`GET|POST /api/dictionary/proposals`、`/{id}/diff`、`/{id}/terms`、`/{id}/audit`）、`GET /api/dictionary/baseline/export`、`GET /api/metrics`、`GET /api/stats/standardization-report/export`。这些是历史规划残留，不代表现有能力；词典侧现存的导出接口是 `GET /api/dictionary/terms/export`。
   version: 1.0.0
 servers:
   - url: http://localhost:8080
@@ -375,7 +384,7 @@ components:
           type: string
         role:
           type: string
-          description: 管理员 / 授权成员
+          description: 管理员 / 用户
         username:
           type: string
           description: 用户名（页面右上角显示「这是谁」，而非只显示角色）
@@ -1325,6 +1334,13 @@ components:
         fingerprint:
           type: string
           description: 读时指纹（批次 25.16）；为空表示不校验，非空且与当前不一致时以 409 拒绝
+        saveOnly:
+          type: boolean
+          description: |
+            只保存修正、不裁定（2026-12-02，对应界面「保存修改」）。
+            为 true 时写回 correctedData 并按新数据重算分数，但不推进复核任务状态（仍 pending）；
+            例外：重算判为「无效」时仍照常作废任务。
+            缺省或 false ＝ 裁定式提交（对应「复核通过」），任务按重算结果流转。
     ReviewResultVO:
       type: object
       description: 复核结果（出参）
@@ -1334,8 +1350,12 @@ components:
           enum:
             - 已完成
             - 待复核
+            - 无效
         score:
           type: integer
+        savedOnly:
+          type: boolean
+          description: 本次提交只保存未裁定（saveOnly）；此时 status 为「待复核」但任务未结案
         errors:
           type: array
           items:
@@ -3367,7 +3387,7 @@ paths:
       tags:
         - 质控
       summary: 保存质控规则
-      description: 【权限：管理员 / 所有者 / 授权成员】保存<b>当前组织</b>的质控规则（写入 qc_rules 表，立即生效；其他组织不受影响）。缺失字段以默认补齐，关键项非法回默认并告警
+      description: 【权限：本组组长】保存<b>当前组织</b>的质控规则（写入 qc_rules 表，立即生效；其他组织不受影响）。缺失字段以默认补齐，关键项非法回默认并告警
       requestBody:
         required: true
         content:
@@ -3401,7 +3421,7 @@ paths:
       tags:
         - 质控
       summary: 恢复默认质控规则
-      description: 【权限：管理员 / 所有者 / 授权成员】恢复<b>当前组织</b>的内置默认质控规则
+      description: 【权限：本组组长】恢复<b>当前组织</b>的内置默认质控规则
       responses:
         '200':
           description: 默认规则集
@@ -3509,7 +3529,7 @@ paths:
       tags:
         - 词典管理
       summary: 术语库导入
-      description: 【权限：管理员 / 所有者 / 授权成员】上传术语文件（Excel .xlsx/.xls、CSV、JSON），解析校验后写入术语库，写入前自动备份旧文件。组织层（缺省或 target=org）走三档门槛并生成归档版本；target=base 写基础层，影响所有组织，仍限管理员
+      description: 【权限：分层写入】上传术语文件（Excel .xlsx/.xls、CSV、JSON），解析校验后写入术语库，写入前自动备份旧文件。组织层（缺省或 target=org）只认本组组长并生成归档版本；target=base 写基础层、影响所有组织，只认管理员
       requestBody:
         required: true
         content:
@@ -3611,104 +3631,6 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/ServerError'
-  /api/dictionary/baseline/export:
-    get:
-      tags:
-        - 词典管理
-      summary: 导出小组基线（全量）
-      description: 【权限：登录即可】导出当前组织该类型的完整基线词条，供前端存为本地个人词典。本地修改不会自动同步回小组基线，必须走提案流程
-      parameters:
-        - name: type
-          in: query
-          required: true
-          schema:
-            type: string
-            enum: [disease, symptom, pattern, herb, formula, tongue, pulse, treatment]
-      responses:
-        '200':
-          description: 基线词条数组
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  code:
-                    type: integer
-                    example: 200
-                  data:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        standardTerm:
-                          type: string
-                        code:
-                          type: string
-                        source:
-                          type: string
-                        aliases:
-                          type: array
-                          items:
-                            type: string
-  /api/dictionary/proposals:
-    get:
-      tags:
-        - 词典管理
-      summary: 提案列表
-      description: 【权限：登录即可】普通成员只看到自己提交的提案；组织所有者看到本组织提案与基础层提案。查询时顺带惰性清理已驳回且过期的提案快照（提案主记录永久保留）。type 可选，用于跟随词典页的类型筛选；省略则返回全部类型
-      parameters:
-        - name: status
-          in: query
-          required: false
-          schema:
-            type: string
-            enum: [pending, approved, rejected]
-        - name: type
-          in: query
-          required: false
-          description: 术语类型；非法值按 4001 拒绝，与 /import、/archives 同一口径
-          schema:
-            type: string
-            enum: [disease, symptom, pattern, herb, formula, tongue, pulse, treatment]
-      responses:
-        '200':
-          description: 提案列表
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  code:
-                    type: integer
-                    example: 200
-                  data:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/DictProposal'
-    post:
-      tags:
-        - 词典管理
-      summary: 提交基线更新提案
-      description: 【权限：登录即可】提交一份完整的目标词典（不是增量 diff），生成待审提案。同一组织同一类型最多同时存在 5 条待审提案，超出直接拒绝
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateDictProposal'
-      responses:
-        '200':
-          description: 已生成提案，等待组长审核
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  code:
-                    type: integer
-                    example: 200
-                  data:
-                    $ref: '#/components/schemas/DictProposal'
   /api/dictionary/parse:
     post:
       tags:
@@ -3772,111 +3694,6 @@ paths:
                               type: string
                       lint:
                         $ref: '#/components/schemas/DictionaryLint'
-  /api/dictionary/proposals/{id}/diff:
-    get:
-      tags:
-        - 词典管理
-      summary: 提案与基线的差异
-      description: 【权限：登录即可】实时对比提案快照与当前基线，给出新增/修改/删除三组；差异不落表。行级判定：管理员一律可查看；基础层提案（org_id 为空）仅管理员；其余要求提案属于当前组织，且调用者是提交者本人或该组织的所有者
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        '200':
-          description: 差异视图
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  code:
-                    type: integer
-                    example: 200
-                  data:
-                    $ref: '#/components/schemas/DictProposalDiff'
-        '400':
-          description: 提案不存在
-        '403':
-          description: 无权查看该提案（仅提交者本人与组织所有者可看）
-  /api/dictionary/proposals/{id}/terms:
-    put:
-      tags:
-        - 词典管理
-      summary: 在线编辑提案内容
-      description: 【权限：登录即可】修改仅作用于本次提案，不改动小组基线。服务端强制校验「操作人＝提交者本人」，且仅待审提案可编辑
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                terms:
-                  type: array
-                  items:
-                    type: object
-      responses:
-        '200':
-          description: 提案内容已更新
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  code:
-                    type: integer
-                    example: 200
-  /api/dictionary/proposals/{id}/audit:
-    post:
-      tags:
-        - 词典管理
-      summary: 审核提案
-      description: 【权限：管理员 / 所有者 / 授权成员】通过则整快照替换基线、重建该组织 ES 索引并生成归档版本；拒绝则填理由作废，快照 7 天后惰性清理（主记录永久保留）。已审核过的提案不能重复审核。归属不按路径判定（{id} 是提案号），改由服务端按提案自身的 org_id 判定：管理员可审任意提案（含基础层），组织所有者只能审本组织的提案
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                approve:
-                  type: boolean
-                comment:
-                  type: string
-      responses:
-        '200':
-          description: 审核完成
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  code:
-                    type: integer
-                    example: 200
-                  data:
-                    $ref: '#/components/schemas/DictProposal'
-        '409':
-          description: 该「类型+组织」的合并重建正由另一实例进行（跨实例互斥未拿到锁），提案状态未变，稍后重试（code=409）
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorVO'
   /api/dictionary/archives:
     get:
       tags:
@@ -4324,50 +4141,6 @@ paths:
                   data:
                     $ref: '#/components/schemas/StandardizationReport'
 
-  /api/stats/standardization-report/export:
-    get:
-      tags:
-        - 统计查询
-      summary: 导出标准化质量报告 CSV
-      description: 【权限：登录即可】返回与「标准化质量报告」同源同域（受组织数据域约束）的 CSV 文件流（列：区块/指标/数值/说明，UTF-8 BOM）。参数语义与报告接口完全一致
-      parameters:
-        - name: start
-          in: query
-          required: false
-          description: 接诊时间下界（yyyy-MM-dd），空表示不限；只给一端按「未给」处理
-          schema:
-            type: string
-        - name: end
-          in: query
-          required: false
-          description: 接诊时间上界（yyyy-MM-dd），空表示不限
-          schema:
-            type: string
-        - name: importStart
-          in: query
-          required: false
-          schema:
-            type: string
-            format: date
-          description: 导入时间下界（yyyy-MM-dd），与 importEnd 同时给才生效；与接诊时间（start/end）是两个独立维度，取交集
-        - name: importEnd
-          in: query
-          required: false
-          schema:
-            type: string
-            format: date
-          description: 导入时间上界（yyyy-MM-dd）
-      responses:
-        '200':
-          description: 报告文件流
-          content:
-            text/plain:
-              schema:
-                type: string
-                format: binary
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-
   /api/stats/departments:
     get:
       tags:
@@ -4391,40 +4164,6 @@ paths:
                       type: string
         '401':
           $ref: '#/components/responses/Unauthorized'
-        '500':
-          $ref: '#/components/responses/ServerError'
-  /api/metrics:
-    get:
-      tags:
-        - 统计查询
-      summary: 运行期指标快照
-      description: 【权限：仅管理员】进程内累加器的只读快照（缓存命中率、AI 任务耗时分布、LLM 客户端缓存命中率等），不触发任何计算，进程重启即归零
-      responses:
-        '200':
-          description: counters 与 timers 两组指标
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  code:
-                    type: integer
-                    example: 200
-                  data:
-                    type: object
-                    properties:
-                      counters:
-                        type: object
-                        additionalProperties:
-                          type: integer
-                      timers:
-                        type: object
-                        additionalProperties:
-                          type: object
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          description: 非管理员
         '500':
           $ref: '#/components/responses/ServerError'
   /api/ai/async/{kind}:
@@ -4768,12 +4507,6 @@ paths:
                         type: string
                         nullable: true
                         description: owner=所有者 / member=成员 / null=无组织
-                      canWriteDictionary:
-                        type: boolean
-                        description: 成员级词典写授权位（管理员 / 所有者天然拥有）
-                      canWriteQcRules:
-                        type: boolean
-                        description: 成员级质控规则写授权位（同上）
         '401':
           $ref: '#/components/responses/Unauthorized'
         '500':
@@ -4939,7 +4672,7 @@ paths:
       tags:
         - 组织
       summary: 归档组织
-      description: 【权限：仅管理员】前提「成员数为 0」；不自动归档，避免误伤沉睡组织
+      description: 【权限：仅管理员】前提「除所有者外没有成员」；只剩所有者一人时，归档会连同其成员行一起删除并释放一个建组额度（每人最多 3 个未归档组织）。不自动归档，避免误伤沉睡组织
       parameters:
         - name: id
           in: path
@@ -5175,45 +4908,6 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/ServerError'
-  /api/orgs/{id}/members/{userId}/permissions:
-    put:
-      tags:
-        - 组织
-      summary: 授予/回收成员的写开关
-      description: 【权限：所有者（本组织）】两个开关独立，省略某一位表示「这一位不改」；路径 id 必须等于当前组
-      parameters:
-        - name: id
-          in: path
-          required: true
-          description: 组织ID
-          schema:
-            type: string
-        - name: userId
-          in: path
-          required: true
-          description: 用户ID
-          schema:
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                canWriteDictionary:
-                  type: boolean
-                  description: 词典写授权；省略表示不改这一位
-                canWriteQcRules:
-                  type: boolean
-                  description: 质控规则写授权；省略表示不改这一位
-      responses:
-        '200':
-          description: OK
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '500':
-          $ref: '#/components/responses/ServerError'
   /api/orgs/{id}/leave:
     post:
       tags:
@@ -5264,12 +4958,6 @@ paths:
                         type: string
                         nullable: true
                         description: owner=所有者 / member=成员 / null=无组织
-                      canWriteDictionary:
-                        type: boolean
-                        description: 成员级词典写授权位（管理员 / 所有者天然拥有）
-                      canWriteQcRules:
-                        type: boolean
-                        description: 成员级质控规则写授权位（同上）
         '401':
           $ref: '#/components/responses/Unauthorized'
         '500':
@@ -5452,45 +5140,6 @@ paths:
                 newOwnerUserId:
                   type: string
                   description: 新所有者用户ID
-      responses:
-        '200':
-          description: OK
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '500':
-          $ref: '#/components/responses/ServerError'
-  /api/groups/{id}/members/{userId}/permissions:
-    put:
-      tags:
-        - 组织
-      summary: 授予/回收成员的写开关（旧路径别名）
-      description: 【权限：所有者（本组织）】与 /api/orgs/{id}/members/{userId}/permissions 同一实现；两个开关独立，省略某一位表示「这一位不改」；路径 id 必须等于当前组
-      parameters:
-        - name: id
-          in: path
-          required: true
-          description: 组织ID
-          schema:
-            type: string
-        - name: userId
-          in: path
-          required: true
-          description: 用户ID
-          schema:
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                canWriteDictionary:
-                  type: boolean
-                  description: 词典写授权；省略表示不改这一位
-                canWriteQcRules:
-                  type: boolean
-                  description: 质控规则写授权；省略表示不改这一位
       responses:
         '200':
           description: OK
