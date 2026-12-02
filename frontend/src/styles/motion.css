@@ -340,39 +340,18 @@ main .el-button.is-link:not(.is-disabled):hover::after {
 }
 
 /* ===== 13 边框流光：一道光沿卡片边缘跑圈（进行中状态用）=====
-   2026-12-02（用户：批量任务执行时用 border beam）：
-   用法 —— 容器上加 data-run-beam="true"，卡面本身完全不动。
-   实现 —— 项目禁用渐变，所以不用 conic-gradient 那套；改成让一个与卡片同尺寸的
-   ::after 沿「卡片外框」的矩形路径（offset-path: rect）匀速巡边，再用 clip-path
-   把它裁成 56×2 的一小段，看上去就是一束光在边缘跑。offset-rotate:auto 让它转弯时
-   自动贴边转向。整块包在 @supports 里：不认 offset-path 的浏览器什么都不画，
-   不会退化成「整块赭色盖住卡片」。 */
-@supports (offset-path: rect(0 0 0 0)) {
-  [data-run-beam='true'] {
-    position: relative;
-  }
-  [data-run-beam='true']::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: 3;
-    background: var(--ochre);
-    /* 只露左上角 56×2 一小段：inset(上 右 下 左) */
-    clip-path: inset(0 calc(100% - 56px) calc(100% - 2px) 0);
-    offset-path: rect(0 100% 100% 0 round var(--radius-md));
-    /* 盒子中心默认对准路径点，那样左上角那一段会被甩到卡外；
-       改成左上角对路径点、绕左上角转，光才贴着边走。 */
-    offset-anchor: left top;
-    transform-origin: left top;
-    offset-rotate: auto;
-    offset-distance: 0%;
-    animation: mo-beam 3.2s linear infinite;
-    pointer-events: none;
-  }
-  @keyframes mo-beam {
-    from { offset-distance: 0%; }
-    to { offset-distance: 100%; }
-  }
+   2026-12-02（用户：批量任务执行时用 border beam）；
+   2026-12-02 批 4-3（用户：流光换 SVG）：
+   原来让一个同尺寸的 ::after 沿 offset-path: rect 巡边，offset-distance 的百分比
+   不按真实路程算 —— 圆角处走得快、四条边按边长分摊，右侧与底部会比左边慢半拍。
+   现在整段 @supports(offset-path) 删除，改成组件 components/RunBeam.vue 里的一条
+   <rect pathLength="100">：周长归一成 100，stroke-dashoffset 100→0 匀速跑一圈。
+   这里只留开关：容器带 data-run-beam 就 position:relative 给光带当定位参考。 */
+[data-run-beam='true'] {
+  position: relative;
+}
+[data-run-beam='false'] .run-beam {
+  display: none;
 }
 
 /* ===== 14 弹窗：后面变暗又变模糊 =====
@@ -632,11 +611,7 @@ main .el-button.is-link:not(.is-disabled):hover::after {
   main .el-button.is-link:not(.is-disabled)::after {
     transition: none;
   }
-  /* 流光不跑了：改成卡顶一条静止的赭色细线，仍能看出「进行中」 */
-  [data-run-beam='true']::after {
-    animation: none;
-    clip-path: inset(0 0 calc(100% - 2px) 0);
-  }
+  /* 流光：光带本身在 RunBeam.vue 里由 reduce 档置为 transparent（§13 已改成 SVG 描边） */
   .el-message {
     animation: none;
   }

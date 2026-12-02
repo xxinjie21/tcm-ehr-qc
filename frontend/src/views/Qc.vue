@@ -178,6 +178,8 @@
           </template>
           <EmptyState v-else text="当前范围暂无可统计的评分结果" :image-size="70" />
         </div>
+
+        <RunBeam />
       </PanelCard>
 
       <!-- AI 预检列表：与「病历数据」共用同一套 searchRecords 查询，扣分范围沿用页首筛选。
@@ -285,6 +287,8 @@
           </template>
         </el-table-column>
       </el-table>
+
+      <RunBeam />
     </PanelCard>
 
     <!-- 质控评分标准（M20 复测 2026-10-06：低频阅读内容 → 移到结果区之后并默认收起）。
@@ -408,6 +412,7 @@ import QcRulesDialog from '@/components/QcRulesDialog.vue'
 import QcDeductionDialog from '@/components/QcDeductionDialog.vue'
 import { swapFade } from '@/utils/settle'
 import PanelCard from '@/components/PanelCard.vue'
+import RunBeam from '@/components/RunBeam.vue'
 import RangeFilter from '@/components/RangeFilter.vue'
 import ScopeBar from '@/components/ScopeBar.vue'
 import { recomputeQc, listQcBatch, getQcBatch, cancelQcBatch, retryQcBatchFailed, qcScore, getQcRules, getDeductionStats } from '@/api/qc'

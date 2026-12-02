@@ -148,6 +148,9 @@
     </div>
 
     <RecordDetailDialog v-model="detailVisible" :record="detailRecord" />
+
+    <!-- 边框流光：任务进行中沿卡外框跑一圈（data-run-beam 只当开关） -->
+    <RunBeam />
   </PanelCard>
 </template>
 
@@ -160,6 +163,7 @@ import { ElMessage } from 'element-plus'
 import PanelCard from '@/components/PanelCard.vue'
 import RangeFilter from '@/components/RangeFilter.vue'
 import RecordDetailDialog from '@/components/RecordDetailDialog.vue'
+import RunBeam from '@/components/RunBeam.vue'
 import { submitNlpBatch, submitNlpNormalizeBatch, getNlpBatchProgress, cancelNlpBatch, retryNlpBatchFailed, listNlpBatch } from '@/api/nlp'
 import { searchRecords, countRecords, getRawRecord } from '@/api/records'
 import { fmtDateTime } from '@/utils/format'
