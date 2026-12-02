@@ -241,8 +241,9 @@ import { logout as logoutApi, login as loginApi } from '@/api/auth'
 import { ElMessage } from 'element-plus'
 import { getOverview } from '@/api/stats'
 import { governanceStats } from '@/api/governance'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { staggerReveal } from '@/utils/reveal'
 import { useUserStore } from '@/stores/user'
 import LlmConfigDialog from '@/components/LlmConfigDialog.vue'
 
@@ -265,6 +266,9 @@ watch(
   () => route.path,
   (to) => {
     if (mainRef.value) mainRef.value.scrollTop = scrollPos.get(to) ?? 0
+    // 页面内容自上而下依次显现（2026-12-02）：等路由组件挂上/缓存页显示后再编号，
+    // 缓存页切回来同样重播一遍；只对页面根节点的一级子块做，不动表内行
+    nextTick(() => staggerReveal(mainRef.value))
   },
   { flush: 'post' }
 )
@@ -287,6 +291,8 @@ onMounted(() => {
   userStore.refreshOrg()
   userStore.loadOrgs()
   loadNotices()
+  // 首屏同样走一遍「自上而下显现」（路由 watch 只在切换时触发）
+  nextTick(() => staggerReveal(mainRef.value))
 })
 
 // 菜单项全量定义；实际渲染项由登录返回的 menus 过滤，
@@ -1037,3 +1043,5 @@ main > * {
   color: var(--ink);
 }
 </style>
+
+

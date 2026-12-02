@@ -1110,16 +1110,20 @@ main > .page-enter:not(.crumb)::after {
   100% { transform: scaleX(1); opacity: 0; }
 }
 
-/* ①d 页面展开：主区各区块错峰淡入上浮，与顶部展开线同步。
-   只动直接子元素的 opacity / 6px 位移，页面根仍不设 transform，
-   避开 fixed 弹层包含块被劫持的坑；prefers-reduced-motion 下自动失效。 */
-main > .page-enter > * {
-  animation: page-rise var(--dur-slow) var(--ease-out) both;
+/* ①d 页面展开：主区各区块自上而下依次淡入上浮（2026-12-02）
+   参考用户笔记站的做法：单块 6px 上浮 + 淡入，块与块错开 18ms，
+   越靠下的块越晚出现，形成「内容从上往下长出来」的观感。
+   编号与延迟不写死在 CSS：页面子块数量随数据/v-if 变化，nth-child 会错位，
+   且 KeepAlive 切回缓存页时 DOM 不重建、纯 CSS 无法重播 —— 由
+   src/utils/reveal.js 在路由切换后统一编号并写 --rv-d。
+   只动子块自身的 opacity / 6px 位移，容器不设 transform，避开 fixed 弹层包含块被劫持的坑。 */
+.rv-in {
+  animation: page-rise 380ms var(--ease-out) both;
+  animation-delay: var(--rv-d, 0ms);
 }
-main > .page-enter > *:nth-child(2) { animation-delay: 40ms; }
-main > .page-enter > *:nth-child(3) { animation-delay: 80ms; }
-main > .page-enter > *:nth-child(4) { animation-delay: 120ms; }
-main > .page-enter > *:nth-child(n+5) { animation-delay: 160ms; }
+@media (prefers-reduced-motion: reduce) {
+  .rv-in { animation: none; }
+}
 @keyframes page-rise {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: none; }
