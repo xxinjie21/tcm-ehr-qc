@@ -84,8 +84,11 @@
           <el-collapse-item :title="failureTitle(activeTask)">
             <!-- 2026-12-03（用户批注「不要无限伸长」）：原先这张表没有高度上限，
                  500 条失败就铺 500 行、把整页顶成一条长卷。改为与「最近任务」表同一口径
-                 （max-height 360 + 表体内滚、表头固定），条数再多也只占一屏里的 360px。 -->
-            <el-table :data="activeTask.failures || []" border size="small" max-height="360">
+                 （max-height + 表体内滚、表头固定）。
+                 2026-12-03 二次（用户：展开了之后不要影响整个页面的大小，可以调小长度）：
+                 360 → 200 —— 展开时这块只占 200 高（约 4 行），整条范围卡从 162 长到 ~410，
+                 比 360 那版的 ~589 少 180px。 -->
+            <el-table :data="activeTask.failures || []" border size="small" max-height="200">
               <el-table-column prop="label" label="病历" width="200" show-overflow-tooltip />
               <el-table-column prop="reason" label="原因" show-overflow-tooltip />
               <el-table-column label="详情" width="90">
