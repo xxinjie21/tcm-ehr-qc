@@ -62,7 +62,9 @@
                 </template>
                 <template v-else>
                   <b>{{ it.content }}</b>
-                  <span v-if="it.sourceText && it.sourceText !== it.content" class="src">原文：{{ it.sourceText }}</span>
+                  <!-- 灰字只写原文本身，不加「原文：」前缀 —— 样式（灰、小一号、无标签底）已经表达了
+                       「这是归一前写法」，同一屏几十条时前缀纯属噪声 -->
+                  <span v-if="it.sourceText && it.sourceText !== it.content" class="src">{{ it.sourceText }}</span>
                 </template>
                 <!-- 实心标签＝这条实体「怎么来的」 -->
                 <em v-if="it.source" class="tag" :class="it.source">{{ it.source === 'rule' ? '规则' : '模型' }}</em>
