@@ -46,6 +46,14 @@ public class DictionaryServiceImpl implements IDictionaryService {
      *  合并进内存、逐条 merge、再整表替换 + 重建该组织 ES 索引，代价随行数线性上升。 */
     static final int MAX_ROWS = 50000;
 
+    /**
+     * 「空内容」的版本哈希前缀（SHA-256("") 的前 32 位）。
+     *
+     * <p>版本号是「该层词表内容」的指纹，空层必然等于这个值。读接口据此判断
+     * 「本组层到底有没有词」，好让 effective 视图的版本号指向真正在展示的那一层。</p>
+     */
+    private static final String EMPTY_CONTENT_VERSION = "e3b0c44298fc1c149afbf4c8996fb924";
+
 
     private final IEsTermIndexService esTermIndexService;
     private final com.tcm.ehr.common.utils.DistLock distLock;
@@ -135,7 +143,25 @@ public class DictionaryServiceImpl implements IDictionaryService {
         // 6. 版本对账（改造后新增）：前端切页回来时用 size=1 取这两项，不一致才重拉列表。
         //    这里取的是"目标组织这一层"的版本，不是 effective 并集指纹 —— 后者要读全部 8 类，
         //    每页都算会把一次列表查询变成十几次读。
+        //    2026-12-02：但「层」要跟 scope 对齐。原先不管 scope 一律取本组层，本组层为空时
+        //    返回的是「空内容哈希」（e3b0c442…），而页面上明明列着系统层的 1303 条词 ——
+        //    显示出来的版本号因此指向一份空词表，说不通。改为：
+        //      org      → 本组层版本（本组层为空也照实返回空层哈希）
+        //      base     → 系统层版本
+        //      effective→ 本组层有词就用本组层，本组层为空则回落系统层
         com.tcm.ehr.domain.po.DictionaryVersion v = termStore.findVersion(orgId, type);
+        if (IDictionaryTermStore.SCOPE_BASE.equals(scopeKey)) {
+            v = termStore.findVersion("", type);
+        } else if (IDictionaryTermStore.SCOPE_EFFECTIVE.equals(scopeKey)) {
+            boolean orgLayerEmpty = v == null || v.getVersion() == null
+                    || v.getVersion().startsWith(EMPTY_CONTENT_VERSION);
+            if (orgLayerEmpty) {
+                com.tcm.ehr.domain.po.DictionaryVersion baseV = termStore.findVersion("", type);
+                if (baseV != null) {
+                    v = baseV;
+                }
+            }
+        }
         out.put("orgId", orgId);
         out.put("version", v == null ? null : v.getVersion());
         out.put("indexedVersion", v == null ? null : v.getIndexedVersion());
