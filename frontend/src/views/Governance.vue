@@ -6,17 +6,17 @@
          统计的加载 / 失败态（含重试按钮）原样保留，但只挂在数字组上：
          给整条加 loading 遮罩会让统计刷新期间范围筛选也点不了。 -->
     <section class="scope-bar" :title="`当前范围：${scopeText}`">
-      <!-- 2026-12-03（用户：排版有点乱）：分成两条信息带。
-           上带 = 全库口径数字（左）+ 当前范围（右）；下带 = 三个筛选控件独占一行。
-           原来三簇挤在同一个 flex 里逐层换行，成了「数字一行 / 科室·就诊时间一行 / 导入时间 + 当前范围
-           又一行」的三行错落，右侧还空着半条。 -->
-      <div class="scope-head">
-        <div class="gs-group" :class="{ 'is-loading': statsLoading }">
+      <!-- 2026-12-03（用户：行数太多）：整条压成一整行 —— 左「全库」口径三项数字，右三个筛选控件。
+           上一版是「数字 + 当前范围」一带、「筛选控件」一带，两行 99px。
+           这次同时撤掉可见的「当前范围」文本：它本身就是这三个控件的取值（同一份 filters），
+           条上的 title 仍给全称，不和控件抢宽度。
+           数字 30px（--fs-xl）→ 22px（--fs-page）：仍是本页最大号文字，但不再把一条独占撑到 35px。 -->
+      <div class="gs-group" :class="{ 'is-loading': statsLoading }">
         <!-- 2026-12-02：这三个数是全库口径，而下方筛选默认「今天导入」——
              同一屏两套范围，不标出来就会让人以为「显示 28804 就点了导出，结果导 0 条」。 -->
-        <span class="gs-scope" title="下面三项是全库统计，不受右侧筛选影响；右边的「当前范围」只作用于清洗与导出">全库</span>
+        <span class="gs-scope" title="下面三项是全库统计，不受右侧筛选影响；筛选只作用于清洗与导出">全库</span>
         <span class="gs" title="三张卡只统计「质控合格」的病历；清洗也默认在合格范围内进行（可在下方「分级」里改），因此「清洗总病历」不会超过合格数">
-          <b>{{ stats.qualified ?? 0 }}</b> 质控合格病历</span>
+          <b>{{ stats.qualified ?? 0 }}</b> 质控合格</span>
         <span class="gs"><b>{{ stats.pendingGovern ?? 0 }}</b> 待清洗</span>
         <span class="gs"><b>{{ stats.governedCount ?? 0 }}</b> 已清洗</span>
         <!-- 加载态改行内小圈（原 v-loading 挂在这 30px 高的簇上，整块遮罩压住了数字）；
@@ -34,14 +34,6 @@
         </span>
       </div>
 
-      <!-- 当前范围：与上面的数字同一条信息带、靠右；它只是「说明当前范围」，不是控件，
-           所以不再跟筛选控件抢宽度 -->
-      <div class="scope-row">
-        <span class="scope-tip">当前范围：<b>{{ scopeText }}</b></span>
-      </div>
-      </div>
-
-      <!-- 当前范围（先选范围 → 后续操作只作用于范围内） -->
       <div class="scope-ctrls">
         <RangeFilter v-model="filters" :show-grade="false" />
       </div>
@@ -777,15 +769,7 @@ onMounted(() => {
 </script>
 
 <style scoped>
-/* ===== 顶部合并条（统计数字 + 当前范围，审查报告 V7） ===== */
-/* 数字组：合并进 .scope-bar 后作为左侧一簇。
-   baseline 对齐让三个数字与各自的单位文字落在同一基线上 */
-.gs-group {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-5);
-  flex-wrap: wrap;
-}
+/* ===== 顶部合并条（统计数字 + 筛选控件） ===== */
 .gs {
   font-size: var(--fs-base);
   color: var(--text-sub-strong);
@@ -800,9 +784,9 @@ onMounted(() => {
   cursor: help;
 }
 .gs b {
-  font-size: var(--fs-xl);
+  font-size: var(--fs-page);
   color: var(--ink);
-  margin-right: 6px;
+  margin-right: 4px;
 }
 /* 统计失败提示：紧跟数字组尾部。原先靠 margin-left:auto 顶到独占一行的最右侧，
    合并后右侧已被范围控件占住，容器宽度由内容决定，那条 auto 外边距已无可分配空间 */
@@ -824,72 +808,63 @@ onMounted(() => {
   color: var(--text-sub-strong);
 }
 
-/* 顶部「信息带 + 控件带」（2026-12-03 用户：排版有点乱）
-   原来是一条 flex：左统计簇、右「筛选簇 + 当前范围」，三簇宽度合计超容器时逐层换行 ——
-   数字一行、科室/就诊时间一行、导入时间 + 当前范围又一行，155px 高的块里三行错落，
-   每行右侧都空一大截。改成两条明确的信息带：
-     上带 .scope-head：左 = 全库口径三项统计，右 = 当前范围，两端对齐、同一基线；
-     下带 .scope-ctrls：科室 / 就诊时间 / 导入时间 独占一行（三项合计 1030px + 间距 28px）。
-   高度 155 → 115px，两带的左边缘落在同一条竖线上。 */
+/* 顶部范围条（2026-12-03 用户：行数太多 → 压成一整行）
+   左「全库」口径三项统计，右三个筛选控件；flex-wrap 只作窄屏兜底。
+   上一版是两带（统计 +「当前范围」/ 控件带），99px 两行；这次连可见的「当前范围」一起撤掉
+   —— 它本来就是这三个控件的取值（同一份 filters），条上 title 仍给「当前范围：…」全称。
+   数字 30px（--fs-xl）→ 22px（--fs-page）：仍是本页最大号文字，但不独自撑起一行。
+   实测 1707 视口单行 49px（改前 99px）。 */
 .scope-bar {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
-  padding: var(--sp-3) var(--sp-4);
+  padding: var(--sp-2) var(--sp-4);
   margin-bottom: 20px;
   display: flex;
-  flex-direction: column;
-  /* 全局 .scope-bar（theme.css）是「横向 + align-items:flex-end」，那一套是给
-     单行页首条用的。这里改成纵向两带，必须把对齐显式拉回 stretch，否则每一带
-     都会被 flex-end 挤到右边（实测两带整体右移 784px、右边溢出 103px） */
-  align-items: stretch;
-  gap: var(--sp-3);
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
 }
-/* 上带：统计簇（左）与当前范围（右）同一基线 */
-.scope-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--sp-4);
-  min-width: 0;
-}
-/* 数字簇：30px 数字 + 15px 单位同一基线。行高压到 1.15 —— 继承 body 的 1.65 时，
-   30px 的数字会让这一行撑到 50px，白占 20px 高度（字号不变，只是不吃多余行距） */
+/* 数字簇：22px 数字 + 15px 单位同一基线。行高压到 1.15 —— 继承 body 的 1.65 时，
+   数字会把这一行撑高（字号不变，只是不吃多余行距） */
 .gs-group {
   display: flex;
   align-items: baseline;
-  gap: var(--sp-5);
-  flex: 0 1 auto;
+  gap: var(--sp-4);
+  flex: 0 0 auto;
   flex-wrap: nowrap;
   line-height: 1.15;
 }
 .gs-group .gs,
 .gs-group .gs-scope { white-space: nowrap; }
 .gs, .gs-scope { line-height: 1.15; }
-/* 下带：RangeFilter 独占整行，不再和「当前范围」抢宽度（抢不过时会被挤到第二行，
-   还只剩 6px 的差额，正是上一版三行错落的直接原因） */
+/* 控件带：吃满剩余宽度（三个控件宽度固定，右端余量留在条里，不再折行）。
+   左侧一条 hairline 竖线把「统计」与「筛选」分开 —— 单行时两簇只隔 14px，
+   实测「28804 已清洗」和「科室」会读成一串 */
 .scope-ctrls {
   display: flex;
   align-items: center;
+  flex: 1 1 auto;
   min-width: 0;
+  border-left: 1px solid var(--line);
+  padding-left: var(--sp-3);
 }
-/* 当前范围：右端说明文字。它已经不是控件簇的成员，宽度够就一直显示；
-   只有真到窄屏才让位（下面 1360 那一档） */
-.scope-row {
-  display: flex;
-  align-items: baseline;
-  flex: 0 1 auto;
-  min-width: 0;
-}
-/* 一行放得下的宽度（≥1331）：三项固定宽度，合计 196 + 440 + 396 + 间距 28 = 1060（1366 档内容宽 1073）；
-   日期框 440（两个「2026-12-02」并排约需 420，窄于此会把值截断）。
-   导入时间的编辑器收到 285 —— 它只显示日期（YYYY-MM-DD，两个共约 200），
-   原来给 390 把整项撑到 501px，比自己的 384px 宽出 117px，是这一条横向溢出的唯一来源 */
+/* 一行放得下的宽度（≥1331）：三项固定宽度，合计 176 + 430 + 348 + 间距 28 = 982，
+   加左侧统计簇 399、条内间距 20、竖线 1 + 内边距 12 = 1414（1707 视口内容宽 1415）。
+   日期框 430（两个「2026-12-02」并排约需 420，min 425 兜住，窄于此会把值截断）。
+   导入时间的编辑器收到 220 —— 它只显示日期，原来给 285 把整项撑到 396px */
 .scope-bar :deep(.range-filter) { flex: 1 1 auto; flex-wrap: nowrap; align-items: center; }
-.scope-bar :deep(.rf-item--dept) { flex: 0 1 196px; width: 196px; }
-.scope-bar :deep(.rf-item--date) { flex: 0 1 440px; width: 440px; min-width: 425px; }
-.scope-bar :deep(.rf-item--import) { flex: 0 1 396px; width: 396px; min-width: 380px; }
-.scope-bar :deep(.rf-import .el-date-editor) { flex: 0 1 285px; width: 285px; min-width: 255px; }
+.scope-bar :deep(.rf-item--dept) { flex: 0 1 176px; width: 176px; min-width: 160px; }
+.scope-bar :deep(.rf-item--date) { flex: 0 1 430px; width: 430px; min-width: 425px; }
+.scope-bar :deep(.rf-item--import) { flex: 0 1 348px; width: 348px; min-width: 330px; }
+.scope-bar :deep(.rf-import .el-date-editor) { flex: 0 1 220px; width: 220px; min-width: 200px; }
+/* 竖线只在真能单行时出现：单行需要条内 ≥ 399 + 20 + 1 + 12 + 982 = 1414（条宽 1442，
+   视口 1706 —— 左侧栏固定 220 + 页边距）。窄于此筛选会折到第二行，
+   那时 border-left 会变成第二行行首一根孤零零的短线 */
+@media (max-width: 1705px) {
+  .scope-ctrls { border-left-color: transparent; padding-left: 0; }
+}
 /* 阶梯瘦身：不压字号，只按「先减信息、再收控件」的顺序退，每档都不折字、不横向滚动。
    ⚠️ 必须写在上面那组基础宽度规则之后 —— 同一元素、同特异度，靠源码顺序生效 */
 @media (max-width: 1330px) {
@@ -907,8 +882,6 @@ onMounted(() => {
   .scope-bar :deep(.rf-item--import) { grid-column: 1 / -1; width: 396px; min-width: 0; }
   .scope-bar :deep(.rf-import .el-date-editor) { flex: 1 1 285px; width: auto; min-width: 255px; }
 }
-.scope-tip { font-size: var(--fs-base); color: var(--text-sub-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 340px; }
-.scope-tip b { color: var(--ink); }
 
 /* ===== 流程说明条 =====
    2026-12-02：说明已并入卡头（.hd-tip），这条浅底说明条不再渲染，样式一并撤掉 */
