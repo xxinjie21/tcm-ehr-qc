@@ -931,6 +931,15 @@ onBeforeUnmount(() => {
   overscroll-behavior: contain;
   contain: paint;
   justify-content: space-between;
+  /* 2026-12-03（用户：「输入框宽度调小一点，右侧顶到边框了」）：
+     本栏原先左右内边距都是 0，输入框右沿正好压在滚动条轨道上 ——
+     实测文本框右沿 1374.4，与栏内容右边 1374.4 完全重合，一条缝都没有。
+     右内边距 8px 让字段右侧留出气口（加上 7px 滚动条，距栏边 15px，
+     与两栏之间的 14px 沟槽同一节奏）。
+     scrollbar-gutter: stable 把这条 7px 沟槽常驻：否则内容不超高时滚动条消失，
+     输入框会突然变宽 7px、右沿重新贴边（原先就是这样来回跳）。 */
+  padding-right: 8px;
+  scrollbar-gutter: stable;
 }
 .split-compare > .pane:last-child {
   align-self: stretch;
