@@ -931,7 +931,10 @@ const handleLogout = async () => {
   overflow: hidden;
 }
 aside {
-  width: 176px;
+  /* 2026-12-02（用户：宽度调整一下）：176 → 152。实测最长的菜单项「结构化解析 /
+     术语批量导入」文字只有 75px 宽，176 的条里有 60% 是空的 —— 收窄 24px 直接让给
+     右侧数据区（main 1708 → 1732）。148 仍不折行，留 4px 余量给不同字重/缩放下的小数误差。 */
+  width: 152px;
   background: var(--el-table-header-bg-color);
   border-right: 1px solid var(--line);
   flex-shrink: 0;
