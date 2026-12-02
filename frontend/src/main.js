@@ -12,6 +12,7 @@ import './styles/theme.css'
 import './styles/motion.css'
 import router from './router'
 import App from './App.vue'
+import { installViewTransition } from './utils/view-transition'
 // 全站图标单一出口（2026-12-01）：页面里改用 <AppIcon name="…" />，
 // 不再用「› ▾ ← ▸」字体字形。全局注册一次即可，页面无需逐个 import。
 import AppIcon from './components/AppIcon.vue'
@@ -20,4 +21,6 @@ const app = createApp(App)
 app.component('AppIcon', AppIcon)
 app.use(createPinia())
 app.use(router)
+// 换页转场（2026-12-02）：浏览器支持 View Transitions 才装，否则硬切 —— 不做替代动画
+installViewTransition(router)
 app.mount('#app')

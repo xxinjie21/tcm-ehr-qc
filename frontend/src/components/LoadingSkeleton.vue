@@ -13,6 +13,7 @@
     动画（一道斜切白光扫过灰块）与变体全部来自 theme.css 的 .load-skel，组件本身只管形状与行数。
   -->
   <div
+    v-if="visible"
     class="load-skel"
     :class="`load-skel--${variant}`"
     role="status"
@@ -30,13 +31,17 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 /**
  * 骨架占位。
  *
  * <p>props 只留三个：行数、形状变体、可选的一行说明文字。宽度按行号轻微错落
  * （末行短一截），读起来像「内容正在一条条来」，而不是一条静止的色带。</p>
+ *
+ * <p>2026-12-02（动效规范 3.3）：<b>请求超过 300ms 才显示骨架</b>。本地接口常在 100ms 内
+ * 返回，骨架一闪而过比不显示更像「页面抽了一下」。所以挂载后先等 300ms 再露出来；
+ * 提前卸载（数据到了）就清掉定时器，一次都不会闪。</p>
  */
 const props = defineProps({
   /** 骨架条行数（1~20，超出按 20 收敛，避免误传把页面撑长） */
@@ -46,6 +51,14 @@ const props = defineProps({
   /** 可选说明文字（如「正在统计扣分分布…」）；不传则只给屏幕阅读器一个「加载中」 */
   label: { type: String, default: '' }
 })
+
+const DELAY_MS = 300
+const visible = ref(false)
+let timer = 0
+onMounted(() => {
+  timer = setTimeout(() => { visible.value = true }, DELAY_MS)
+})
+onBeforeUnmount(() => clearTimeout(timer))
 
 const rowCount = computed(() => Math.max(1, Math.min(20, props.rows)))
 

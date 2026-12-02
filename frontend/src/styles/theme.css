@@ -156,8 +156,17 @@
   --dur-fast: 120ms;
   --dur-base: 200ms;
   --dur-slow: 280ms;
-  --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+  /* 2026-12-02 动效统一档位（一套缓动、三个时长，别再各写各的）：
+     --dur-1 微小反馈（颜色/边框/焦点） / --dur-2 常规 hover 与状态切换 /
+     --dur-3 面板、卡片等较大元素。旧的 fast/base/slow 保留为别名，不破坏既有规则。 */
+  --dur-1: 0.18s;
+  --dur-2: 0.3s;
+  --dur-3: 0.42s;
+  --ease-out: cubic-bezier(0.22, 0.8, 0.2, 1);
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  /* 首屏长尾入场：起步更缓、尾巴更长，只给「页面第一次出现」用，
+     常规交互不要用它（会把点击反馈拖慢）。 */
+  --ease-soft: cubic-bezier(0.16, 1, 0.3, 1);
   /* 第三条曲线（来自动效手册的 --ease）：末段收得比 --ease-out 更急、带一点点回弹感。
      只用于「指针直接触发」的微交互 —— hover 抬起、图标推挤、光斑淡入；
      进出场仍用 --ease-out，别拿这条去跑页面级位移，会把节奏带飘。 */
@@ -404,8 +413,14 @@ body {
 }
 
 /* ===== 按钮（原型 btn 风格） ===== */
-.el-button {
+.el-button.el-button {
   font-size: var(--fs-base);
+  /* EP 默认 transition: .1s（等价于 all，会把 width/padding 一起拉进过渡，改文案时按钮会抽）。
+     2026-12-02 动效规范：只过渡这五个具体属性。写成 .el-button.el-button 是为了压过
+     EP 组件样式（按需注入，顺序在 theme.css 之后）。 */
+  transition-property: color, background-color, border-color, box-shadow, transform;
+  transition-duration: var(--dur-1);
+  transition-timing-function: var(--ease-out);
 }
 
 /* ===== 按钮形体打磨（2026-12-01）=====

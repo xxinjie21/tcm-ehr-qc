@@ -16,48 +16,77 @@
    一律不搬，光感只用 box-shadow 与半透明实色。
    ============================================================ */
 
-/* ===== 1 按钮：按压果冻 + 涟漪 + 磁吸 =====
-   手册 41（果冻）/ 17（涟漪）/ 06（磁吸）。三样都只在指针态生效，
-   键盘 Tab 聚焦时不会位移，避免焦点环与按钮错位。 */
-:root:root .el-button {
-  position: relative;
-  overflow: hidden;
-  /* 手册的涟漪要落在按钮自己的圆角里；overflow 同时把涟漪裁成按钮形状 */
+/* ===== 0 换页转场与首屏分层进入（2026-12-02 动效规范 §2 / §3）=====
+   换页：由 utils/view-transition.js 把导航塞进 startViewTransition 的回调，
+   这里只给新旧两张快照各写一段进出场 —— 旧页 0.22s 上浮淡出、新页 0.36s 落下。
+   首屏：topbar / 侧栏 0ms、面包屑 100ms、内容 220ms、操作区 340ms，
+   总长 0.72s + 0.34s ≈ 0.9s，刚好在「还在动画」的阈值内。
+   两套只在各自时机触发：刷新没有导航，所以只走 rise；换页只走 view-transition。 */
+::view-transition-old(root) {
+  animation: vt-out 0.22s ease both;
 }
-/* 按下：整体压到 98.5%。比 theme.css 的 translateY(1px) 多一点点「被按进去」的量，
-   松开立刻按 spring 曲线回位。:root:root:root 只为压过既有的 :active 规则。 */
-:root:root:root .el-button:not(.is-link):not(.is-text):not(.is-disabled):active {
-  transform: translateY(1px) scale(0.985);
+::view-transition-new(root) {
+  animation: vt-in 0.36s var(--ease-out) both;
 }
-/* 磁吸：主按钮朝指针方向偏最多 2px（--mg-x / --mg-y 由 utils/motion.js 写）。
-   只在 hover 且非按下时生效；指针离开写回 0，按钮回到原位 —— 不占布局空间。 */
-:root:root:root .el-button--primary:not(.is-link):not(.is-text):not(.is-disabled):hover:not(:active) {
-  transform: translate3d(var(--mg-x, 0px), calc(-1px + var(--mg-y, 0px)), 0);
-}
-/* 涟漪本体：JS 插一个 span，起点是按下坐标，半径取按钮长边的一半以上。
-   颜色走 currentColor —— 主按钮上是白、次按钮上是墨，两种底都看得见，
-   不必为每种按钮再配一套色。 */
-.mo-rip {
-  position: absolute;
-  border-radius: 50%;
-  background: currentColor;
-  opacity: 0.22;
-  transform: translate(-50%, -50%) scale(0);
-  pointer-events: none;
-  animation: mo-rip 520ms var(--ease-out) forwards;
-}
-@keyframes mo-rip {
+@keyframes vt-out {
   to {
-    transform: translate(-50%, -50%) scale(1);
     opacity: 0;
+    transform: translateY(-6px) scale(0.998);
   }
 }
-/* 图标按钮（只有图标、无文字）按下时转 8°：手册里「键帽被按」的那点手感，
-   幅度小到不破坏图标识别 */
-:root:root .el-button.is-circle:not(.is-disabled):active > .app-icon,
-:root:root .el-button.is-circle:not(.is-disabled):active > .el-icon {
-  transform: rotate(8deg) scale(0.94);
-  transition: transform var(--dur-fast) var(--ease-spring);
+@keyframes vt-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes mo-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+.rise-1 { animation: mo-rise 0.72s var(--ease-soft) both; }
+.rise-2 { animation: mo-rise 0.72s var(--ease-soft) 0.1s both; }
+.rise-3 { animation: mo-rise 0.72s var(--ease-soft) 0.22s both; }
+.rise-4 { animation: mo-rise 0.72s var(--ease-soft) 0.34s both; }
+
+/* 数据到达后替换骨架：180ms 淡入，不重建整页 */
+.mo-fade-in {
+  animation: mo-fade-in 0.18s var(--ease-out) both;
+}
+@keyframes mo-fade-in {
+  from { opacity: 0; }
+}
+
+/* ===== 23 表格行与批量操作（2026-12-02 动效规范 §4.3 / §6）=====
+   行只换底色 + 左缘一道 inset 强调线：inset 阴影不占布局、不推列宽，
+   勾选 50 行时表格不会因为这些标记横着抖一下。
+   数字全部等宽（tabular-nums），批量执行时进度数字不会每秒左右跳格。 */
+.el-table__row {
+  transition: background-color var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-1) var(--ease-out);
+}
+.el-table__row.is-selected,
+.el-table__row.current-row {
+  box-shadow: inset 2px 0 0 currentColor;
+}
+.el-progress__text,
+.progress-num,
+.mo-num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+/* ===== 1 按钮：按下即回应，不发光、不旋转 =====
+   2026-12-02（用户动效规范）：去掉涟漪、磁吸、图标旋转 —— 那三样在数据后台上会抢注意力。
+   只留三件事：hover 上浮 1px、按下归零并 0.4% 收缩、底色/投影各深一档。
+   :root:root:root 只为压过 theme.css 里既有的 :active 规则。 */
+:root:root .el-button {
+  position: relative;
+}
+:root:root:root .el-button:not(.is-link):not(.is-text):not(.is-disabled):active {
+  transform: translateY(0) scale(0.996);
 }
 
 /* ===== 2 表单控件：聚焦光边 + 校验失败抖动 =====
@@ -256,26 +285,7 @@
   border-left-color: var(--line-strong);
 }
 
-/* ===== 10 鼠标：极淡的光斑跟随 =====
-   手册 11（聚光跟随）在 B 端只留「存在感」这一层：200px、5% 透明度、30px 模糊。
-   由 utils/motion.js 插入 #mo-bloom 并在指针移动时用 rAF 缓动跟随；
-   触屏设备与 reduced-motion 下不创建。 */
-#mo-bloom {
-  position: fixed;
-  left: 0;
-  top: 0;
-  width: 200px;
-  height: 200px;
-  margin: -100px 0 0 -100px;
-  border-radius: 50%;
-  background: rgba(61, 90, 76, 0.05);
-  filter: blur(30px);
-  pointer-events: none;
-  z-index: 5;
-  opacity: 0;
-  transition: opacity var(--dur-slow) var(--ease-out);
-  will-change: transform;
-}
+/* ===== 10 鼠标光斑：已移除（2026-12-02 动效规范「不做光标跟随光斑」）===== */
 
 /* ===== 12 悬停下划线：从左长出、向右收走 =====
    2026-12-02（用户点名采用 hover underline）：

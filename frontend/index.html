@@ -7,6 +7,10 @@
     <title>中医电子病历智能结构化与数据质量控制系统</title>
     <!-- 首屏占位样式内联：需早于打包 CSS 生效，避免加载期白屏（UX-13 / UX-47） -->
     <style>
+      /* 首帧底色（2026-12-02 动效规范 3.1）：必须早于打包 CSS 到达，
+         否则刷新时会先白一下再变宣纸色 —— 那一下白闪比没有动效更显糙。
+         取值 = theme.css 的 --paper #f5f3ed。 */
+      html { background: #f5f3ed; }
       .boot-placeholder {
         min-height: 100vh;
         display: flex;

@@ -3,7 +3,7 @@
     <!-- 跳转链接：键盘用户可跳过侧栏直达主内容-->
     <a class="skip-link" href="#main-content">跳到主内容</a>
 
-    <header class="topbar">
+    <header class="topbar rise-1">
       <!-- 窄屏（<1024）才出现：开合侧栏抽屉 -->
       <button
         type="button"
@@ -158,7 +158,7 @@
     </header>
 
     <div class="layout">
-      <aside :class="{ 'is-drawer-open': drawerOpen }">
+      <aside class="rise-1" :class="{ 'is-drawer-open': drawerOpen }">
         <!-- 2026-12-02 三版（用户：层级靠三重信号、间距有节奏、hover/选中要有反馈）+ 四改（用户：
              「数据处理 / 系统配置不要能收起和展开」）：分组标题回到静态标签，不是按钮、没有三角、
              没有折叠状态；层级全交给字号/字重/颜色/缩进/引导线。
