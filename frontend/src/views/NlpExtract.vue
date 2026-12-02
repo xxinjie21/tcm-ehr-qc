@@ -24,7 +24,7 @@
       </div>
       <!-- compact：这条筛选放在窄左栏卡片里（约 450px），用紧凑两列排布；
            不传这个 prop 的其它页面仍按整页单行排 -->
-      <RangeFilter v-model="query" compact />
+      <RangeFilter v-model="query" compact @commit="onQuickRange" />
 
       <!-- max-height 与病历数据 / 人工复核同口径（420，2026-10-07 调档）：
            默认每页 20 行（2026-10-18 由 10 调为 20，与 Qc 页 AI 预检列表同口径），
@@ -478,6 +478,10 @@ const handleSizeChange = () => {
   page.value = 1
   search()
 }
+
+// 筛选条上的「今天」快捷：组件已把导入时间填成今天，这里直接按新条件查一次
+// （否则只看日期框变了、列表还是全库，按钮像没反应）
+const onQuickRange = () => search(1)
 
 // 重置筛选条件并回到第 1 页重新查询：清空全部条件（含导入时间），回到「全库」口径
 const resetFilters = () => {

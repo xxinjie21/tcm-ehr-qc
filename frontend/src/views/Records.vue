@@ -8,7 +8,7 @@
         <!-- 2026-12-02：卡头去掉 —— 页签已经写着「病历查询」，卡里再写一遍是重复占 49px。
              数据时间并入下方工具行，表格因此多出一行高度。 -->
         <PanelCard>
-          <RangeFilter v-model="query" />
+          <RangeFilter v-model="query" @commit="onQuickRange" />
           <div class="actions">
             <!-- 2026-12-02：查询/重置改纯图标（圆形按钮 + 悬停 title），一行里省出约 90px -->
             <el-button type="primary" circle :loading="searching" title="查 询" aria-label="查 询" @click="handleSearch">
@@ -381,6 +381,12 @@ useUrlFilters(query, page, pageSize, { keep: ['tab'] })
 
 // 查询列表：翻页 / 改筛选 / 重试共用同一入口
 const handleSearch = () => loadList()
+
+// 筛选条上的「今天」快捷：日期已填好，回第 1 页直接查（不然只有日期框在动，列表没反应）
+const onQuickRange = () => {
+  page.value = 1
+  handleSearch()
+}
 
 // B3 列头排序（评分 / 接诊时间）：更新查询并回第 1 页 —— 排序变了，旧页码没有意义。
 // sortBy/sortOrder 随 useUrlFilters 入 URL，刷新/分享可还原；空串不落 URL（默认序）。
