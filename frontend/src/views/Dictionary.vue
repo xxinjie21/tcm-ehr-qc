@@ -185,18 +185,26 @@
              只写归档快照留痕，不覆盖当前词典。没有草稿时不显示这颗按钮。 -->
         <el-button v-if="canWrite && draftCount" size="small" :loading="migrating"
           @click="migrateDrafts">迁移本地草稿（{{ draftCount }}）</el-button>
-        <span class="tip">
-          <!-- 归档按层分开存：先把「现在看的是哪一层」写明白，空列表才不会被误读成「系统没有历史版本」 -->
+        <!-- 2026-12-03（用户：文字太多，要方便答辩读）：原来这段是一整段 5 句说明，
+             答辩时要边讲边让人读，读不完。压成一句半，剩下的规则收进右侧 ⓘ：
+               留下 = 每次写入留快照 / 带「当前」的就是生效版 / 回滚前先备份 / 可用 N 份
+               收走 = 各层保留份数、元信息永久保留、「相对当前」的算法（列头已有同名提示） -->
+        <span class="tip arch-tip">
           <el-tag size="small" :type="archiveViewLayer === 'base' ? 'info' : 'success'" effect="plain"
             style="margin-right: 6px">当前显示：{{ archiveViewLayer === 'base' ? '系统默认词典' : '本组词典' }}</el-tag>
-          每次写入（导入 / 单条编辑 / 草稿迁移）都会留一份快照。带「当前」标签的就是此刻生效的内容；
-          「相对当前」是回滚到这一版会新增 / 删除多少条（与上一版无关）。正式快照保留最近 {{ MAX_SNAPSHOTS }} 份，
-          单条编辑与草稿迁移各保留 10 份且分开计数（不会互相挤掉）；版本元信息永久保留。
-          <b>回滚前会先把当前内容自动存成一份新快照</b>，所以切错了还能再切回来。
-          <template v-if="archives.length">
-            当前可用快照 <b>{{ snapshotCount }}</b> 份（正式类对比 {{ MAX_SNAPSHOTS }} 份上限<template
-              v-if="archiveFull">，已达上限</template>）。
-          </template>
+          每次写入自动留快照，带「当前」的就是此刻生效的那一版；回滚前会先备份当前内容，切错还能切回。
+          <template v-if="archives.length">可用快照 <b>{{ snapshotCount }}</b>/{{ MAX_SNAPSHOTS }} 份<template
+            v-if="archiveFull">（已满）</template>。</template>
+          <el-tooltip placement="bottom-end">
+            <template #content>
+              <div class="arch-tip-pop">
+                <p>正式快照保留最近 {{ MAX_SNAPSHOTS }} 份；单条编辑、草稿迁移各保留 10 份，分开计数、互不挤占。</p>
+                <p>版本元信息永久保留 —— 快照被清理的版本仍列在表里，只是不能再回滚。</p>
+                <p>「相对当前」= 回滚到这一版会新增 / 删除多少条，与上一版无关。</p>
+              </div>
+            </template>
+            <span class="arch-info" tabindex="0" aria-label="归档保留规则"><AppIcon name="info" :size="13" /></span>
+          </el-tooltip>
         </span>
       </div>
       <div class="fill-table">
@@ -1351,6 +1359,20 @@ onMounted(async () => {
 }
 .tip .ver.is-empty { cursor: help; }
 .tip .ver.is-empty:hover { color: var(--text-sub-strong); text-decoration: none; }
+/* 归档页签的说明行（2026-12-03）：一行读完；细则收进右侧 ⓘ 的悬停气泡 */
+.arch-tip { line-height: 1.6; }
+.arch-info {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 4px;
+  vertical-align: -1px;
+  color: var(--text-sub-strong);
+  cursor: help;
+}
+.arch-info:hover { color: var(--ink); }
+.arch-tip-pop { max-width: 360px; line-height: 1.6; }
+.arch-tip-pop p { margin: 0 0 4px; }
+.arch-tip-pop p:last-child { margin-bottom: 0; }
 /* 「较当前」的增减配色：多=ochre、少=danger、无变化=次级色 */
 .dl-up { color: var(--ochre-text); }
 .dl-down { color: var(--danger); }
