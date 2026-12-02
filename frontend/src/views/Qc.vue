@@ -237,18 +237,23 @@
     <!-- 2026-11-17 用户指令：最近重算任务 与 质控评分标准 由上下排列改为左右同一行 -->
     <div class="task-std-row" :class="{ 'task-std-row--taskless': !taskList.length }">
     <PanelCard v-if="taskList.length" title="最近重算任务" class="task-std-row__task">
-      <div class="rt-hd">
-        最多 {{ taskListLimit }} 条<span v-if="taskListTruncated" class="rt-trunc">已省略更早的任务</span>
-        <el-checkbox v-model="onlyFailedTasks" size="small" style="margin-left: var(--sp-3)">只看有失败的</el-checkbox>
-      </div>
+      <!-- 2026-12-02（用户：合并成一行）：条数口径与「只看有失败的」原本单独占正文首行，
+           和卡头各占一行、一共吃掉 73px。移到卡头右侧——同一行说完，正文只剩表格。 -->
+      <template #header>
+        <span>最近重算任务</span>
+        <span class="rt-hd">
+          最多 {{ taskListLimit }} 条<span v-if="taskListTruncated" class="rt-trunc">已省略更早的任务</span>
+          <el-checkbox v-model="onlyFailedTasks" size="small">只看有失败的</el-checkbox>
+        </span>
+      </template>
       <!-- 2026-10-18 用户指令：最多50条也要内滚，固定高度、超出表体内滚、不再随条数无限撑长。
-           2026-12-02 用户：下面两个列表要比上面两张卡矮 —— 表格高度跟着卡高一起收
-           （卡 = 表 + 120px 的头与提示行），上下限与 .task-std-row__* 的 height 一一对应。 -->
+           2026-12-02 用户：下面两个列表要比上面两张卡矮 —— 表格高度跟着卡高一起收；
+           卡头合并后正文只放表格，上限从「卡高 - 120」改到「卡高 - 96」（少掉提示行 24）。 -->
       <el-table
         :data="onlyFailedTasks ? taskList.filter((t) => t.failed > 0) : taskList"
         border
         size="small"
-        max-height="clamp(120px, calc(100vh - 872px), 200px)"
+        max-height="clamp(120px, calc(100vh - 834px), 224px)"
       >
         <!-- 2026-11-17：与 Top 表同改法 —— 移除 6 列固定 width（原 170/150/90/90/90/90），
              列宽交给样式段里按容器比例的 colgroup 规则，否则 EP 会把固定宽写进 th、CSS 白改 -->
@@ -276,20 +281,22 @@
     <PanelCard title="质控评分标准" class="task-std-row__std">
       <template #header>
         <span>质控评分标准</span>
+        <!-- 2026-12-02（用户：内容显示不完全）：卡底「查看完整规则说明」常驻折叠条高 49，
+             245 的卡里正文只有 195，塞不下。改到卡头一个链接，点开是只读弹窗，原文一条不少 -->
+        <el-button link type="primary" class="hd-action" @click="stdInfoVisible = true">口径说明</el-button>
         <!-- 无写权限时不隐藏按钮，而是禁用并常驻写明原因：
              藏起来用户只会以为「这页没有这个功能」，永远不知道是权限问题 -->
         <el-button link type="primary" class="hd-action" :disabled="!canWriteRules" @click="openRules">规则配置</el-button>
         <span v-if="!canWriteRules" class="tip">需本组组长才能改规则</span>
       </template>
       <!-- 2026-11-17 用户指令「不需要收起功能」：评分标准常开。
-           原 <details> 已换成普通 div —— Chrome 的 details 内部不给子元素做 flex 布局，
-           std-grid 无法吃满卡内高度（卡 480 / 正文 425，grid 只有 209，下部留白）。 -->
+           2026-12-02（用户：内容显示不完全）：正文原来要 292px（摘要行 29 + 字段 190 + 折叠条 49），
+           卡里只有 195。三刀下去压到 154：
+             ① 删摘要行 —— 「合格≥80／无效<60」「病历应包含6项」与下面 分级 / 病历应包含 两行重复；
+             ② 两列（.std-col）用 display:contents 拆开，8 项直接流进 2 列网格：
+                三行短值成对、两行长文本通栏，行高从 190 降到 154；
+             ③ 折叠条移出（见卡头「口径说明」）。 -->
       <div class="std-panel">
-        <div class="std-sum">
-          <span v-if="rules">合格 ≥ {{ rules.thresholds.reviewUpper }} 分 · 无效 &lt; {{ rules.thresholds.invalid }} 分 · 病历应包含 {{ rules.completeness.elements.length }} 项</span>
-          <span v-else>标准加载中…</span>
-          <span class="tip">展开查看完整评分口径</span>
-        </div>
         <!-- 内容区：吃满卡内剩余高度，标准项在其中均匀分布（常开，不再可收起） -->
         <div class="std-body">
       <div v-if="rules" class="std-grid">
@@ -343,12 +350,7 @@
           </div>
         </div>
       </div>
-      <!-- 完整规则说明收进折叠区：默认只看摘要，需要细节时再展开 -->
-      <el-collapse v-if="descriptions.length" class="std-detail">
-        <el-collapse-item title="查看完整规则说明" name="d">
-          <div v-for="(l, i) in descriptions" :key="i" class="std-desc">· {{ l }}</div>
-        </el-collapse-item>
-      </el-collapse>
+      <!-- 规则告警只在规则本身有问题时出现，概率低，让它在卡内滚也不会常态遮挡 -->
       <div v-if="ruleWarnings.length" class="trunc-hint">规则告警：{{ ruleWarnings.join('；') }}</div>
       <EmptyState v-if="!rules" text="标准加载中…" :image-size="60" />
         </div>
@@ -362,6 +364,17 @@
       :structured-data="detailStructured"
       :qualified="qualified"
     />
+
+    <!-- 评分口径（只读）：原先是评分标准卡底的「查看完整规则说明」折叠条，
+         245 高的卡塞不下，改为卡头链接 + 弹窗；不受「规则配置」的写权限限制，谁都能看 -->
+    <el-dialog v-model="stdInfoVisible" title="评分口径说明" width="640px" append-to-body>
+      <div v-for="(l, i) in descriptions" :key="i" class="std-desc">· {{ l }}</div>
+      <div v-if="!descriptions.length" class="std-desc">标准加载中…</div>
+      <div v-if="ruleWarnings.length" class="trunc-hint">规则告警：{{ ruleWarnings.join('；') }}</div>
+      <template #footer>
+        <el-button type="primary" @click="stdInfoVisible = false">知道了</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -404,6 +417,8 @@ const filters = reactive({ department: '', dateRange: null, grade: '', sortBy: '
 const rules = ref(null)
 const ruleWarnings = ref([])
 const descriptions = ref([])
+// 评分口径弹窗（卡底折叠条改到这里，见模板注释）
+const stdInfoVisible = ref(false)
 const catalogElements = ref([])
 const catalogFormats = ref([])
 const dedStats = ref(null)
@@ -945,11 +960,27 @@ onMounted(() => {
 .recompute-failures .rf-actions {
   margin-top: var(--sp-2);
 }
-/* 最近重算任务清单（T1）：2026-10-18 用户指令「最近任务用滑动条、不要无限增加长度」—— 表体固定 max-height 360（约9行），超出内滚，不再随任务条数撑高到页面底部 */
+/* 最近重算任务清单（T1）：2026-10-18 用户指令「最近任务用滑动条、不要无限增加长度」——
+   表体固定高度，超出内滚，不再随任务条数撑高到页面底部。
+   2026-12-02（用户：合并成一行）：这组「最多 N 条 / 只看有失败的」从正文首行挪进卡头右侧，
+   所以要取消卡头标题的字号与字重（否则提示语跟着变粗变大、行高被顶到 30+）。 */
 .rt-hd {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
   font-size: var(--fs-xs);
+  font-weight: normal;
   color: var(--text-sub-strong);
-  margin-bottom: var(--sp-2);
+  white-space: nowrap;
+}
+.rt-hd :deep(.el-checkbox) {
+  margin-left: var(--sp-2);
+  height: auto;
+}
+.rt-hd :deep(.el-checkbox__label) {
+  font-size: var(--fs-xs);
+  font-weight: normal;
 }
 .rt-trunc {
   margin-left: var(--sp-2);
@@ -1069,14 +1100,8 @@ onMounted(() => {
   min-width: 0;
   overflow: hidden;
 }
-/* 摘要行（▸ / 关键口径 / 「展开查看完整评分口径」）在窄卡里曾把 ▸ 挤成孤立一行；
-   卡宽回到第 2 列（宽屏 ≈960px）后仍是一行，这里只留「可收缩」兜底 */
-.task-std-row__std .std-sum {
-  row-gap: 2px;
-}
-/* 2026-11-17 用户反馈「下部显得空白」：卡高对齐到 480 后，标准项本身只有 ~350 高，
-   底部空一大截。让 details 在卡内撑满、std-grid 的行在可用高度里均匀分布（而不是全挤在顶部），
-   「查看完整规则说明」沉到底边 —— 展开折叠时才由 .panel-bd 的滚动条接手。 */
+/* 2026-11-17 用户反馈「下部显得空白」：让正文在卡内撑满（卡高固定，正文 flex:1）。
+   2026-12-02：摘要行、卡底折叠条都撤了，这里只负责把网格顶到正文顶、多余高度留卡底 */
 .task-std-row__std .std-panel {
   flex: 1 1 auto;
   min-height: 0;
@@ -1090,30 +1115,15 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
 }
-/* 标准项在撑满后的可用高度里均匀铺开（space-between：首行顶、末行贴折叠条、中间等分），
-   文字行本身保持紧凑，避免「上部挤成一团、下部一片空」 */
 .task-std-row__std .std-grid {
   flex: 1 1 auto;
-  /* 2026-12-02 可读性：原来 space-between 把 4 行均匀摊满整卡，行与行之间空出 40~100px 的
-     断层，同一组的标签/值被拉得互不相邻。改回顶对齐紧凑排列，多余高度留给卡底 */
   align-content: start;
-  row-gap: var(--sp-2);
-  /* 2026-11-17：补下内边距。std-grid 是 flex:1 撑满的，撑到极限时最后一组指标与下方
-     「查看完整规则说明」那条虚线（.std-detail 的 border-top）零距离贴合（实测 gap=0）。
-     放进 padding 而不是 margin：不改变「贴底」的布局意图，只让内容与分隔线之间留一档。 */
   padding-bottom: var(--sp-1);
 }
 .task-std-row__std .st {
   /* 顶对齐：长值（术语归一那串类型）折行时标签不再吊在行中间 */
   align-items: flex-start;
   min-height: 26px;
-}
-.task-std-row__std .std-detail {
-  margin-top: auto;
-  flex: 0 0 auto;
-}
-.task-std-row__std .std-sum span {
-  min-width: 0;
 }
 /* ===== P0-2：两卡等高 + 卡内表格吃满剩余高度，全部交给布局本身 =====
    等高：.grid-2 是 grid，行内两项默认 align-items: stretch，行高取两者较大的
@@ -1408,25 +1418,27 @@ onMounted(() => {
    原 flex-direction:column 每项独占一行，7 项 + 说明折叠区把展开态撑出一屏 */
 .std-grid {
   display: grid;
-  /* 2026-12-02：由「auto-fit 多列」改成固定的「左字段口径 / 右成段说明」两栏。
-     原来 3~4 列时，长句（术语归一、术语标准化）在行尾半途收住，右侧拖出几百像素空白；
-     现在左列放短值逐行、右列放两块长文，两栏都吃满卡宽 */
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  /* 2026-12-02（用户：内容显示不完全）：改成 2 列 × 4 行的紧凑网格 ——
+     短值成对（病历应包含｜缺失扣分 / 格式｜一致性 / 重复｜分级），
+     两段长文（术语归一、术语标准化）各占通栏。行高合计约 154，正文 163 装得下。
+     列用 minmax(0,1fr)：右列长句允许折行，不许把网格撑宽。 */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: start;
-  gap: var(--sp-4);
+  gap: 6px var(--sp-5);
 }
+/* 原来左短值 / 右长文两个 .std-col 包着；display:contents 让 8 个 .st 直接成为网格项，
+   顺序不变，只是不再各占一整列（这是取消「竖着排 6 行」的唯一改动，DOM 不动） */
 .std-col {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
+  display: contents;
   min-width: 0;
 }
-/* 右栏是「说明区」：左侧一条虚线分隔，与左栏的字段清单区分开，同时把右半张卡用起来 */
-.std-col--text {
-  gap: var(--sp-3);
-  padding-left: var(--sp-4);
-  border-left: 1px dashed var(--line-soft);
+/* 通栏项：术语归一 / 术语标准化（标签在左、长文本在右，省掉「标签单独一行」的 20px） */
+.st--block {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  gap: 10px;
 }
+.st--block .st-k { flex: none; }
 /* 一行：标签固定宽 + 值自适应。顶对齐（原来 baseline，长文本把标签吊在半空） */
 .st {
   display: flex;
@@ -1435,14 +1447,10 @@ onMounted(() => {
   font-size: var(--fs-xs);
   line-height: 1.6;
 }
-/* 成段说明：标签在上、正文在下，整块占满右栏宽度 */
-.st--block { flex-direction: column; gap: 4px; }
-.st--block .st-k { flex: none; }
-/* 窄一档（1448 屏，卡宽 765）：右栏文字折行更多，整块会超出卡高 12px —— 收紧行距与内距 */
+/* 成段说明：整块占满通栏宽度（标签在左，见上） */
+/* 窄一档（1448 屏）：列变窄后长句折行更多，收紧列间距 */
 @media (max-width: 1600px) {
-  .std-grid { gap: var(--sp-3); }
-  .std-col { gap: var(--sp-1); }
-  .std-col--text { gap: var(--sp-2); padding-left: var(--sp-3); }
+  .std-grid { gap: 6px var(--sp-3); }
 }
 .st-k {
   /* 110 → 96：把宽度让给值列，短值（-12 / 未结构化 -6）不再被挤断行 */
@@ -1464,25 +1472,11 @@ onMounted(() => {
   background: var(--ink-light);
   color: var(--ink);
 }
-/* 完整说明的折叠区 */
-.std-detail {
-  margin-top: var(--sp-2);
-  border-top: 1px dashed var(--line);
-}
-/* 2026-11-17 用户指令「不需要收起功能」：评分标准常开，摘要行只作关键口径说明，
-   不再有 ▸/▾ 三角、不再可点击收起（M20「默认收起」策略随之作废） */
+/* 完整说明（评分口径弹窗里的条目） */
+/* 2026-12-02：摘要行与卡底折叠条都已撤掉（摘要与网格内容重复、折叠条改到卡头弹窗），
+   正文直接贴着卡头，不再需要那条虚线分隔与上内边距 */
 .std-panel {
-  border-top: 1px dashed var(--line);
-  padding-top: var(--sp-2);
-}
-.std-sum {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--sp-2);
-  margin-bottom: var(--sp-2);
-  font-size: var(--fs-xs);
-  color: var(--text-sub-strong);
+  padding-top: 0;
 }
 /* 28.12：预检列表的缺陷行（分级非「合格」）整行浅赭石底。
    RecordTable 是本组件的子组件，行 DOM 在其内部，故用 :deep 穿透。 */
