@@ -1,5 +1,11 @@
 <template>
-  <PanelCard title="批量结构化解析">
+  <!-- 2026-12-02（用户：左右两栏表格的顶线/底线不论尺寸都要对齐）：卡头「批量结构化解析」与页签
+       「批量解析」重复，去掉；原来在表格上方的对比说明下移成表下脚注，脚注高度与左栏分页器一致，
+       这样右表的上沿、下沿都落在左表同一对水平线上（高度由页面注入的 --picker-table-h 决定）。 -->
+  <PanelCard>
+    <!-- 上半区：说明 + 筛选 + 处理范围 + 进度。给固定高度上限并内部滚动，
+         这样下面的任务表始终贴住「与左栏病历表同一条」顶/底线，不受这里内容多少影响 -->
+    <div class="bt-top">
     <div class="tip">
       选定范围后提交，由<b>后台任务</b>逐条抽取并写入病历。提交后可关闭本页，任务在服务端继续；
       进度与失败清单保存在服务端，随时回来查看。
@@ -40,11 +46,6 @@
         <el-button :disabled="submitting" @click="loadBatchList">刷新任务列表</el-button>
       </div>
     </div>
-    <p class="br-tip">
-      <b>批量解析</b>＝实体抽取＋术语归一，会重新调用 NLP 服务；<b>批量归一</b>＝只按最新词典重跑归一、
-      不重新抽取实体，补完词典后用这个快很多。范围越大跑得越久。
-    </p>
-
     <!-- 当前 / 选中任务 -->
     <div v-if="activeTask" class="batch-progress">
       <div class="bp-hd"><b>{{ statusText(activeTask) }}</b></div>
@@ -90,21 +91,23 @@
       </div>
     </div>
 
-    <!-- 最近任务 -->
-    <div v-if="batchTasks.length" class="batch-list">
+    <!-- 最近任务：整块贴底，表体高度与左栏病历表同值，
+         下方留出与左栏分页器等高的脚注位 —— 右表上下两条线与左表重合 -->
+    </div>
+    <div v-if="batchTasks.length" class="batch-list bt-band">
       <div class="bf-hd">
         最近任务（最多 {{ taskListLimit }} 条）<span v-if="taskListTruncated" class="bf-trunc">已省略更早的任务</span>
         <!-- 批次4：长任务要能一眼找到「哪些批次出过错」，不必逐条看状态 -->
         <el-checkbox v-model="onlyFailedTasks" size="small" style="margin-left: var(--sp-3)">只看有失败的</el-checkbox>
       </div>
-      <!-- 2026-10-18 用户最新指令：恢复固定高度 + 表体内滚，不再随任务条数无限撑长
-           （覆盖早前 V8b「去掉 max-height、不自开滚动层」的旧决策）。
-           max-height 360：约 9 行小尺寸表格高，超过即表体内部滚动；标题行条数上限与截断说明保留。 -->
+      <!-- 高度改由页面注入的 --picker-table-h 决定（＝左栏病历表高度），
+           与左表同一对水平线；任务再多也在表体内滚动。 -->
+      <div class="bt-table">
       <el-table
         :data="onlyFailedTasks ? batchTasks.filter((t) => t.failed > 0) : batchTasks"
         border
         size="small"
-        max-height="360"
+        height="100%"
       >
         <el-table-column label="提交时间" width="170">
           <template #default="{ row }">{{ fmtDateTime(row.createTime) }}</template>
@@ -127,6 +130,15 @@
           </template>
         </el-table-column>
       </el-table>
+      </div>
+    </div>
+
+    <!-- 脚注位：与左栏分页器等高（--picker-foot-h），说明常显不折叠 -->
+    <div class="bt-foot">
+      <p class="br-tip">
+        <b>批量解析</b>＝实体抽取＋术语归一，会重新调用 NLP 服务；<b>批量归一</b>＝只按最新词典重跑归一、
+        不重新抽取实体，补完词典后用这个快很多。范围越大跑得越久。
+      </p>
     </div>
 
     <RecordDetailDialog v-model="detailVisible" :record="detailRecord" />
@@ -612,6 +624,51 @@ onBeforeUnmount(() => {
 /* 折叠面板默认自带上下边框，会与外层虚线分隔叠成双线 —— 去掉其顶边 */
 .batch-failures :deep(.el-collapse) { border-top: none; }
 .batch-list { margin-top: var(--sp-4); border-top: 1px dashed var(--line-soft); padding-top: var(--sp-3); }
+/* 2026-12-02：任务表整块贴底，表体高度＝左栏病历表高度（--picker-table-h），
+   下方脚注位高度＝左栏分页器那一截（--picker-foot-h）—— 左右两表顶线/底线同高。
+   分隔虚线/上间距去掉，否则表格会整体下移、与左表错开。 */
+.bt-band {
+  margin-top: 0;
+  border-top: 0;
+  padding-top: 0;
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+}
+.bt-top {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+/* 间距统一由 .bt-top 的 gap 给，避免子块自带 margin 叠加把表挤下去 */
+.bt-top > * { margin-top: 0; margin-bottom: 0; }
+.bt-table {
+  height: var(--picker-table-h, 395px);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.bt-table :deep(.el-table) { flex: 1 1 auto; min-height: 0; }
+.bt-foot {
+  flex: 0 0 var(--picker-foot-h, 84px);
+  min-height: 0;
+  overflow: hidden;
+  padding-top: var(--sp-2);
+}
+.bt-foot .br-tip { margin: 0; }
+/* ≤1400：右栏变窄后筛选条要折成两三行，上半区已经比「左表上沿」更高，
+   再强行钉住表格只会把按钮组挤进内部滚动。这一段回到常规流 —— 内容全看得见、页面正常滚动；
+   1600 以上的常用宽度才是真正左右并排、顶/底线严格重合的形态。 */
+@media (max-width: 1400px) {
+  .bt-table { height: auto; }
+  /* el-table 的 height="100%" 是行内样式，这里必须 !important 才盖得住 */
+  .bt-table :deep(.el-table) { height: 360px !important; }
+  .bt-foot { flex: 0 0 auto; }
+  .bt-top { flex: 0 0 auto; overflow: visible; }
+}
 .bf-hd { font-size: var(--fs-xs); color: var(--text-sub-strong); margin-bottom: var(--sp-2); }
 /* 截断提示：用的是次要色而不是警示色 —— 列表被截断是正常上限行为，不是错误 */
 .bf-trunc { margin-left: var(--sp-2); color: var(--ochre-text); }

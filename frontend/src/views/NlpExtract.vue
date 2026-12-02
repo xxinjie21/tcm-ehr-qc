@@ -1,5 +1,5 @@
 <template>
-  <div class="nlp-page">
+  <div class="nlp-page" :style="pickerVars">
     <!-- 页级视图切换（2026-11-17 用户指令「单条解析 / 批量解析放到左侧去和其他页面一样的位置」）：
          原先切换器长在右栏内部（.pane:last-child），视觉落在页面中间偏右，与词典页 .dict-tabs 的
          位置口径不一致。现在提到整页顶部、左对齐；下方右栏的 el-tabs 退化为纯内容容器
@@ -383,6 +383,16 @@ const pickerPaneRef = ref(null)
 const pickerPaneH = ref('')
 let pickerRO = null
 
+// 2026-12-02（用户：左右两栏表格的顶线/底线不论什么尺寸都要对齐）：
+// 把左栏表格的高度、以及表格底边到卡底的距离（分页器那一截）量出来，交给批量解析页的
+// 任务表复用 —— 右表的表体高度和「底部留白」都与左表同值，两表顶线/底线自然重合。
+const pickerTableH = ref('')
+const pickerFootH = ref('')
+const pickerVars = computed(() => ({
+  '--picker-table-h': pickerTableH.value || '395px',
+  '--picker-foot-h': pickerFootH.value || '98px',
+}))
+
 function syncPickerPaneHeight() {
   const el = pickerPaneRef.value
   // 读左卡自身高度（不是 pane，也不是整个 split）：卡片才是「底边」的参照物
@@ -395,6 +405,18 @@ function syncPickerPaneHeight() {
   // 不允许被一次过早的测量压小。
   const floor = window.innerHeight - 162
   pickerPaneH.value = Math.max(card.offsetHeight, floor) + 'px'
+
+  const tbl = el.querySelector('.fill-table--picker .el-table')
+  if (tbl) {
+    const tb = tbl.getBoundingClientRect()
+    // 参照下界取卡内 panel-bd 的内容底（扣掉它自己的下内边距），右栏面板同样有下内边距，
+    // 这样右表底边才对得上左表底边
+    const bd = card.querySelector('.panel-bd') || card
+    const cs = getComputedStyle(bd)
+    const bdBottom = bd.getBoundingClientRect().bottom - parseFloat(cs.paddingBottom || 0)
+    if (tb.height > 0) pickerTableH.value = tb.height + 'px'
+    if (bdBottom - tb.bottom > 0) pickerFootH.value = bdBottom - tb.bottom + 'px'
+  }
 }
 
 // P0-2：左栏「选择病历」表格不再由 JS 定高 —— 左栏与右侧工作区等高（见 .split-picker 样式），
