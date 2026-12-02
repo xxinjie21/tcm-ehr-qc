@@ -26,6 +26,34 @@ export function installMotion() {
   /* 1~3 涟漪 / 磁吸 / 光斑：2026-12-02 动效规范明确不做，已整段移除。
      微反馈只留 CSS 的底色·投影·0.4% 收缩（见 styles/motion.css §1）。 */
 
+  /* ---------- 3 开关：按压瞬态类（触屏上 :active 不稳，用 pointerdown 兜住） ----------
+     全局委托一次，不在各页各挂一份；锚点跟着 checked 换边，CSS 只负责放大。 */
+  on(
+    document,
+    'pointerdown',
+    (e) => {
+      const sw = e.target?.closest?.('.el-switch')
+      if (!sw || sw.classList.contains('is-disabled')) return
+      sw.classList.add('is-press')
+      const action = sw.querySelector('.el-switch__action')
+      if (action) {
+        action.style.transformOrigin = sw.classList.contains('is-checked')
+          ? 'right center'
+          : 'left center'
+      }
+    },
+    { capture: true, passive: true }
+  )
+  const releasePress = () => {
+    document.querySelectorAll('.el-switch.is-press').forEach((sw) => {
+      sw.classList.remove('is-press')
+      const action = sw.querySelector('.el-switch__action')
+      if (action) action.style.transformOrigin = ''
+    })
+  }
+  on(document, 'pointerup', releasePress, { capture: true, passive: true })
+  on(document, 'pointercancel', releasePress, { capture: true, passive: true })
+
   /* ---------- 5 分段控件：白色滑块跟着选中项走 ---------- */
   // 位置从真实 DOM 量（不同文案宽度不一样，靠 100%/n 算会错位）；
   // 用 --seg-x / --seg-w 写给 CSS，过渡在 CSS 里做，这里只负责「量」和「写」。

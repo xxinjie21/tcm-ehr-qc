@@ -113,13 +113,30 @@
 }
 
 /* ===== 3 开关 / 复选 / 单选：切换的手感 =====
-   手册 42（拟物开关：滑块按下时变宽再回弹）。 */
+   手册 42（拟物开关：滑块按下时变宽再回弹）。
+   2026-12-02 批 4-2：滑块只往「离开的那一边」的反方向长，锚点跟着 checked 换边；
+   1.12 在 16px 的 knob 上只有 1px，实测看不出来，放大到 1.28（约 4.5px）。 */
 :root:root .el-switch__action {
   transition: transform var(--dur-base) var(--ease-spring),
-    left var(--dur-base) var(--ease-spring);
+    left var(--dur-base) var(--ease-spring),
+    transform-origin 0s;
+  will-change: transform;
 }
-:root:root .el-switch:active:not(.is-disabled) .el-switch__action {
-  transform: scaleX(1.12);
+/* 关→开：右侧长；开→关：左侧长。锚在「离开的那一边」，才是被挤开的物理感 */
+:root:root .el-switch:not(.is-checked):active:not(.is-disabled) .el-switch__action {
+  transform: scaleX(1.28);
+  transform-origin: left center;
+}
+:root:root .el-switch.is-checked:active:not(.is-disabled) .el-switch__action {
+  transform: scaleX(1.28);
+  transform-origin: right center;
+}
+/* 触屏：:active 在移动端不稳定，用 pointerdown 挂一个瞬态类（逻辑见 utils/motion.js） */
+.el-switch {
+  touch-action: manipulation;
+}
+.el-switch.is-press .el-switch__action {
+  transform: scaleX(1.28);
 }
 /* 勾选框：对勾描出来的那一下（手册 18 成功对勾的 draw，缩到 160ms） */
 .el-checkbox__inner::after {
@@ -642,6 +659,10 @@ main .el-button.is-link:not(.is-disabled):hover::after {
   }
   .mo-check {
     animation: none;
+  }
+  /* 开关：按下不放大（§3 的 scaleX 在这里整段失效），只留颜色即时变化 */
+  :root:root .el-switch__action {
+    transform: none !important;
   }
   /* 换页进程线已整段删除（§21），这里不再需要 reduce 例外 */
 }
