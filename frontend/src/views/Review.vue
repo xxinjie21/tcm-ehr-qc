@@ -20,12 +20,13 @@
            （overdueOnly），不是在前端筛当前页：否则用户看到一片干净、其它页却还有超期任务，
            等于状态撒谎。上与范围同轴放在页首筛选条内。 -->
       <el-checkbox v-model="overdueOnly" class="rv-check" @change="loadTaskDebounced">只看超期未复核</el-checkbox>
-      <el-button type="primary" size="default" :loading="loading || statsLoading"
-        title="范围对统计卡与任务列表同时生效" @click="applyFilters">
-        <AppIcon name="search" />查 询
+      <el-button type="primary" circle size="default" :loading="loading || statsLoading"
+        title="查 询（范围对统计卡与任务列表同时生效）" aria-label="查 询" @click="applyFilters">
+        <AppIcon name="search" />
       </el-button>
-      <el-button size="default" :disabled="loading || statsLoading" @click="resetFilters">
-        <AppIcon name="refresh" />重置
+      <el-button circle size="default" :disabled="loading || statsLoading"
+        title="重置筛选条件" aria-label="重置筛选条件" @click="resetFilters">
+        <AppIcon name="refresh" />
       </el-button>
     </ScopeBar>
     <!-- 28.18：复核页统计卡 —— 原来这一屏只有「状态下拉」，进来看不出待办总量与超期压力。

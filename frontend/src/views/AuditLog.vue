@@ -36,12 +36,13 @@
           end-placeholder="结束时间"
           class="fld fld--range"
         />
-        <el-button type="primary" :loading="loading" @click="loadLogs">
-          <AppIcon name="search" />查 询
+        <el-button type="primary" circle :loading="loading" title="查 询" aria-label="查 询" @click="loadLogs">
+          <AppIcon name="search" />
         </el-button>
-        <!-- 导出依赖「日志可用」：加载失败时禁用，避免对空列表做导出 -->
-        <el-button :loading="exporting" :disabled="logFailed" @click="handleExport">
-          <AppIcon name="download" />导出 CSV
+        <!-- 导出依赖「日志可用」：加载失败时禁用，避免对空列表做导出。
+             2026-12-02：与查询一致改纯图标，窄窗（1448）下这一行才放得下 -->
+        <el-button circle :loading="exporting" :disabled="logFailed" title="导出 CSV" aria-label="导出 CSV" @click="handleExport">
+          <AppIcon name="download" />
         </el-button>
         <span class="tip">共 {{ total }} 条</span>
       </div>

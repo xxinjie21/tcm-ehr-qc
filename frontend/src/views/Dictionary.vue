@@ -69,8 +69,8 @@
           class="search-input"
           @keyup.enter="loadTerms()"
         />
-        <el-button type="primary" :loading="loadingTerms" @click="loadTerms()">
-          <AppIcon name="search" />查 询
+        <el-button type="primary" circle :loading="loadingTerms" title="查 询" aria-label="查 询" @click="loadTerms()">
+          <AppIcon name="search" />
         </el-button>
         <span class="tip">
           共 {{ total }} 条<template v-if="versionLabel"> · 版本 {{ versionLabel }}</template>

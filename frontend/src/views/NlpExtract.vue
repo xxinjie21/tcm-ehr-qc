@@ -25,11 +25,11 @@
            不传这个 prop 的其它页面仍按整页单行排 -->
       <RangeFilter v-model="query" compact />
       <div class="actions">
-        <el-button type="primary" :loading="listLoading" @click="search(1)">
-          <AppIcon name="search" />查 询
+        <el-button type="primary" circle :loading="listLoading" title="查 询" aria-label="查 询" @click="search(1)">
+          <AppIcon name="search" />
         </el-button>
-        <el-button :disabled="listLoading" @click="resetFilters">
-          <AppIcon name="refresh" />重置
+        <el-button circle :disabled="listLoading" title="重置筛选条件" aria-label="重置筛选条件" @click="resetFilters">
+          <AppIcon name="refresh" />
         </el-button>
         <span class="tip">共 {{ total }} 条，点击行即载入该病历原文</span>
       </div>

@@ -29,12 +29,12 @@
       <RangeFilter v-model="filters" />
       <!-- F7：与同排 RangeFilter 的 32px 输入框等高，按钮 default 档；
            底对齐后不会再出现 24px 与 32px 混排 -->
-      <el-button type="primary" size="default" :loading="queryLoading"
-        title="范围对下方「扣分构成」与「AI 预检列表」同时生效" @click="applyFilters">
-        <AppIcon name="search" />查 询
+      <el-button type="primary" circle size="default" :loading="queryLoading"
+        title="查 询（范围对下方「扣分构成」与「AI 预检列表」同时生效）" aria-label="查 询" @click="applyFilters">
+        <AppIcon name="search" />
       </el-button>
-      <el-button size="default" :disabled="queryLoading" @click="resetFilters">
-        <AppIcon name="refresh" />重置
+      <el-button circle size="default" :disabled="queryLoading" title="重置筛选条件" aria-label="重置筛选条件" @click="resetFilters">
+        <AppIcon name="refresh" />
       </el-button>
       <!-- 业务动作并入本条（2026-11-17 用户指令）：margin-left:auto 推到右端；
            与筛选控件同一底边（.scope-bar 的 align-items:flex-end，32px 控件自动齐底）。

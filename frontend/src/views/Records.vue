@@ -10,11 +10,12 @@
         <PanelCard>
           <RangeFilter v-model="query" />
           <div class="actions">
-            <el-button type="primary" :loading="searching" @click="handleSearch">
-              <AppIcon name="search" />查 询
+            <!-- 2026-12-02：查询/重置改纯图标（圆形按钮 + 悬停 title），一行里省出约 90px -->
+            <el-button type="primary" circle :loading="searching" title="查 询" aria-label="查 询" @click="handleSearch">
+              <AppIcon name="search" />
             </el-button>
-            <el-button :disabled="searching" @click="resetFilters">
-              <AppIcon name="refresh" />重置
+            <el-button circle :disabled="searching" title="重置筛选条件" aria-label="重置筛选条件" @click="resetFilters">
+              <AppIcon name="refresh" />
             </el-button>
             <!-- 28.19-06：危险操作与主操作分离。
                  查询/重置留在左侧主操作区；两个删除动作收进右侧独立的 danger 区
