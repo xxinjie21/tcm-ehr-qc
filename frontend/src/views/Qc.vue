@@ -198,7 +198,7 @@
               :rows="precheckRows"
               :loading="precheckLoading"
               loading-text="正在预检待复核项…"
-              max-height="calc(100vh - 600px)"
+              height="100%"
               :action-width="100"
               :row-class-name="precheckRowClass"
               flush
@@ -1152,8 +1152,13 @@ onMounted(() => {
   width: 25% !important;
 }
 .fill-table--right {
-  /* 同样不撑高：右表模板给的是 max-height=360，表格按内容排、超出才内滚 */
-  flex: 0 0 auto;
+  /* 2026-12-02：改回吃满卡内剩余高度 —— 定 max-height 时表格在分页上方留一大块空白，
+     与左卡内容底边对不齐（用户截图指出）。表格 height="100%"、分页贴卡底。
+     contain:size 让这张表不再参与「卡该多高」的计算，卡片高度由左卡内容决定，
+     否则 height:100% 会与网格自动行高互相撑高（实测整行涨到 966）。 */
+  flex: 1 1 auto;
+  min-height: 0;
+  contain: size;
 }
 /* 2026-11-18（用户：「表格的外边距太大了导致，还是没解决」——他在 DevTools 里选中
    右表的 ::after 右边框线，发现那条线只有 790px 高、比卡片短一截）。
@@ -1166,9 +1171,6 @@ onMounted(() => {
   min-height: 0;
   display: flex;
   flex-direction: column;
-}
-.fill-table--right {
-  flex: 0 0 auto;
 }
 /* 2026-11-18 三轮（用户：右表也要解决「最后一行只露半截」）：
    右卡原先为「撑满卡片」补了一串 min-height（根 360 / inner-wrapper 360 / empty-block 328 定高），
