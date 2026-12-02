@@ -844,14 +844,15 @@ body {
    又会改回去，两套高度互相打架。 */
 :root:root .el-textarea__inner { resize: none; }
 /* 2026-12-02（用户批注：所有输入框的光标不在正中、偏上一点）：
-   根因是 EP 给 [type='number'] 单独写了 `line-height: 1` —— 放进我们统一成
-   30px（small 22px）高的输入框里，文字那一行只有 15px，光标随之贴顶，
-   比中心高 7px 左右；文本框本身看着还行，光标一看就歪。
-   这里把它拉回与输入框内高一致（--el-input-inner-height 由 EP 按尺寸给出：
-   default 30 / small 22 / large 38），文本与光标一起回正中。 */
+   根因是 EP 给 [type='number'] 单独写了 `line-height: 1`，光标只有一行字高、贴顶。
+   2026-12-03 二次修正（用户：光标与文字还是偏高）：改成「与控件内高一致」只是把
+   光标拉成整条框高（large 38px 的行高 = 一根贯穿全框的竖线，顶端贴着上边框，
+   看着仍像偏高）。输入框的文字由浏览器在内容区垂直居中，行高只决定光标多高，
+   所以这里交回浏览器默认的字体行高（line-height:normal，YaHei 14px 实测 19px）：
+   行盒高度＝字体升降之和，光标与字形同高、随字号自适应，文字正好落在内容区正中。 */
 :root:root .el-input__inner,
 :root:root .el-input__inner[type='number'] {
-  line-height: var(--el-input-inner-height, 30px);
+  line-height: normal;
 }
 /* 禁用态：底色退到纸色、描边回最浅，一眼看出不可编辑 */
 :root:root .el-input.is-disabled .el-input__wrapper,

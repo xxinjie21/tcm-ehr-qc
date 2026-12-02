@@ -36,13 +36,10 @@ function fit(el) {
   const t = el && el.querySelector ? el.querySelector('textarea') : null
   if (!t) return
   t.style.height = 'auto'
-  // 一行起步（2026-11-17）：内容为空时 scrollHeight 只有「行高 + 上下内边距」（实测 32px），
-  // 比同一排的单行控件矮一截（large 40 / 默认 32），同行里一眼就看出来不齐。
-  // 这里托到控件标准高；超出一行后 scrollHeight 更大，自然撑开。
-  // 用行内 height 而不是交给 CSS min-height：EP 的 textarea 高度本来就由行内 height 决定，
-  // 同一个函数里一次算清，不依赖两套规则谁压过谁。
-  // 2026-12-02：最小高度跟随控件尺寸档（large 40 / default 32 / small 24），
-  // 详情弹窗的编辑表单是 size="small"，按 32 托底会比同排单行控件高出一截。
-  const minH = t.closest('.el-input--large') ? 40 : t.closest('.el-input--small') ? 24 : 32
-  t.style.height = `${Math.max(t.scrollHeight, minH)}px`
+  // 2026-12-03（用户：字体在输入框里偏高、框的大小要随文字走）：
+  // 之前把空框托到控件标准高（large 40 / default 32 / small 24），一行的文本只占
+  // 行高 22.4 + 上下内边距 10 = 32.4，剩下的 7.6px 全落在下方 —— 文字与光标看着贴顶，
+  // 比框心高 3.8px（实测）。现在不再托底：框高＝内容高，一行就是 32px，
+  // 五行就 122px，文字天然居中（padding 上下各 5），框也跟着字长高。
+  t.style.height = `${t.scrollHeight}px`
 }
