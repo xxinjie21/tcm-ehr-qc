@@ -556,39 +556,15 @@ main .el-button.is-link:not(.is-disabled):hover::after {
   100% { transform: none; opacity: 1; }
 }
 
-/* ===== 21 换页：顶栏底边一道进程线（原「幕布」已删）=====
-   2026-12-02 批 2（用户决策）：整块幕布盖住内容区 560ms，观感是「应用被重置了一下」，
-   而且与 340ms 的转场叠着演两遍 —— 整段删除，连 JS 一起。
-   换成工单 3.12 里那条「可选的记忆点」：顶栏底边 2px 赭色线，换页时从左划到右再淡出，
-   不遮任何内容、不占高度、不挡点击。400ms 是它在「看得出发生过换页」与
-   「不用等它」之间的折中（令牌上限 420ms）；位移类 > 420ms 的红线针对的是**元素位移**，
-   这条是 2px 线的 scaleX 生长 + 淡出，生命周期 400ms，不算缺陷。
-   由 MainLayout 在 router.beforeEach 给 .topbar 挂 .is-routing，400ms 后自己摘掉。
-   ⚠️ 位置写在 .topbar 的 padding 盒内底边（bottom:0），不参与内容排布。 */
-.topbar {
-  position: relative;
-}
-.topbar::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  height: 2px;
-  width: 100%;
-  background: var(--ochre);
-  transform: scaleX(0);
-  transform-origin: left center;
-  opacity: 0;
-  pointer-events: none;
-}
-.topbar.is-routing::before {
-  animation: route-line 400ms var(--ease-out) both;
-}
-@keyframes route-line {
-  0% { transform: scaleX(0); opacity: 0.95; }
-  65% { transform: scaleX(1); opacity: 0.95; }
-  100% { transform: scaleX(1); opacity: 0; }
-}
+/* ===== 21 换页：顶栏不再有任何"进程线"（2026-12-02 批 3 返工 · 整段删除）=====
+   沿革：整块幕布（560ms）→ 换成顶栏底边 2px 赭色线（route-line 400ms）。
+   2026-12-02 用户逐帧实测：这条线每次切页都在 y=52 整宽闪一道，80ms opacity .95、
+   487ms 才归 0；和「幕布」是同一类"给换页发个信号"的做法。
+   换页的信号已经由内容块自己的 .rv-in（4px 上浮）承担，顶部不需要再加一条线，
+   故 .topbar::before / .topbar.is-routing::before / @keyframes route-line 全部删除，
+   MainLayout 也不再挂 is-routing。**不要再以任何形式把它加回来**（更淡、更窄都不行：
+   只要顶部还有东西出现，就会被读成闪）。
+   顶栏自身留下的只有 §8 的滚动进度线（.topbar::after，宽度跟 --scroll-p，不参与换页）。 */
 
 /* ===== 22 共享元素转场：从点击的那一行飞出来 =====
    2026-12-02（用户：点卡片，图和名字一路飞到详情页再放大；关掉时原路飞回）：
@@ -667,11 +643,6 @@ main .el-button.is-link:not(.is-disabled):hover::after {
   .mo-check {
     animation: none;
   }
-  /* 换页进程线：reduce 下不划，直接不显示（它只是「换页了」的装饰信号，
-     内容本身还有 160ms 的整体入场，缺这条不影响任何信息） */
-  .topbar.is-routing::before {
-    animation: none;
-    opacity: 0;
-  }
+  /* 换页进程线已整段删除（§21），这里不再需要 reduce 例外 */
 }
 

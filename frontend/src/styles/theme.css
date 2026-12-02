@@ -1134,7 +1134,7 @@ aside::-webkit-scrollbar,
 
      ① .page-fade   顶层路由切换（登录 ↔ 外壳）  淡入淡出 + 6px 上浮（出场反向）
      ①b .rv-in      内层路由入场（应用内切页）    内容子块 4px 上浮 + 淡入，逐块步进
-        （页根 .page-enter 已不再带动画，只作展开线的挂点；main 不做透明度动画）
+        （main 不做透明度动画；页根不再有任何线 / 动画，顶部也不放换页线）
      ② .panel-fade  组件 / 状态 / 页签切换  纯淡入淡出（不做位移）
      ③ .slide-x     侧边面板推入        淡入 + 12px 右移
      ④ .stagger-in  列表 / 卡片批量入场   同组元素错峰浮现
@@ -1205,7 +1205,7 @@ aside::-webkit-scrollbar,
    ⚠️ 批 3 返工：这条 animation 已删。它是切页「闪一下」的第二个根因 ——
       被 main.is-page-in > .page-enter { animation: none } 压住 240ms，
       类摘掉后整条从头重播，内容已完整却又掉回 0.25。
-      页根上的 .page-enter 现在只作为「展开线」(①c) 的挂点，不再带动画。
+      页根上的 .page-enter 现在没有任何 CSS 规则（①c 展开线也已删除），纯历史遗留类名。
    ⚠️ 代价：没有「出场」动画（旧页瞬间卸载，新页子块逐块长出来）。换来的是绝不会卡死、
       也不多一层 DOM —— 对高频切页的医护场景，稳比花哨重要。 */
 /* ①b2 页面内容入场（2026-12-02 批 3 返工：切页「闪一下」）---------------------
@@ -1220,36 +1220,12 @@ aside::-webkit-scrollbar,
    也不会劫持 el-dialog / el-select 的 fixed 包含块。
    ⚠️ 全仓只有这一套入场动画，别再往 main 或页根上加第二条。 */
 
-/* ①c 页面切换「展开线」—— 给每次换页一个不抢戏的展开信号 --------------------
-   触发时机：内层路由 :key 变化 → 新页根节点挂载（与 .page-in 同步）。
-   作用范围：仅主区页面根，不含面包屑；不包 Transition、不改 DOM 层级。
-   表现：顶部 3px 细线从左展开到整宽，随后淡出。页面内容本身只做原有淡入，
-   不位移、不缩放——避开「transform 劫持 fixed 弹层包含块」的已知坑。
-   时长：200ms（--dur-base），与翻页淡入同档；prefers-reduced-motion 下自动失效。
-   ⚠️ 批 3 返工实测：页面根能不能拿到 .page-enter **看路由**（Dashboard/Review 能，Records 不能，
-      `:is(vnode)` 的 class 合并不可靠），所以这条展开线是「有的页有、有的页没有」。
-      它只是装饰性的 3px 细线，不是内容入场；内容入场全仓只有 .rv-in 一套。 */
-main > .page-enter:not(.crumb) {
-  position: relative;
-}
-main > .page-enter:not(.crumb)::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  border-radius: 2px;
-  background: linear-gradient(90deg, rgba(61, 90, 76, 0.42), transparent 78%);
-  pointer-events: none;
-  transform-origin: left center;
-  animation: page-line-open var(--dur-base) var(--ease-out) both;
-}
-@keyframes page-line-open {
-  0% { transform: scaleX(0); opacity: 0.9; }
-  68% { transform: scaleX(1); opacity: 0.55; }
-  100% { transform: scaleX(1); opacity: 0; }
-}
+/* ①c 页面切换「展开线」—— **已整段删除**（2026-12-02 批 3 返工）
+   原来页面根顶部有一条 3px 的 page-line-open 展开线（200ms，左→右展开再淡出）。
+   用户逐帧实测：每次切页 y=97 处整条闪一下（284ms opacity .59，436ms 才归 0），
+   和顶栏那条 route-line 一样属于"给换页发个信号"的装饰，读起来就是闪。
+   换页信号已由内容块自己的 .rv-in 承担，顶部不再放任何线。
+   ⚠️ 不要改个颜色 / 改细一点再加回来：只要顶部还有东西出现，就会被读成闪。 */
 
 /* ①d 首屏分层：主区各区块自上而下依次淡入上浮（2026-12-02）
    参考用户笔记站的做法：单块 6px 上浮 + 淡入，块与块错开 18ms，

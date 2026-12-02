@@ -229,9 +229,10 @@
              滚动复原见下方 watch(route.path)。 -->
         <!-- ⚠️ 2026-12-02 批 3 返工（实测，别踩）：这个 class="page-enter" 落不落地**看路由**。
              Dashboard / Review 的页面根能拿到（实测 <DIV class="page-enter">），Records 的页面根
-             拿不到（实测只有 data-v-*，全页 .page-enter 只剩面包屑）—— router-view 的 slot 给的
-             Component 是 VNode，`<component :is="vnode">` 的 class 合并并不可靠。
-             结论：别把任何动画挂到 .page-enter 上（切页前它也确实是 511ms 那次二次淡入的承载者之一）。 -->
+             拿不到（实测只有 data-v-*）—— router-view 的 slot 给的 Component 是 VNode，
+             `<component :is="vnode">` 的 class 合并并不可靠。
+             结论：这个类现在已经没有任何 CSS 规则（切页前它确实是 511ms 那次二次淡入的承载者之一），
+             纯历史遗留，别再把动画挂上去。 -->
         <router-view v-slot="{ Component, route: r }">
           <KeepAlive :key="cacheVersion">
             <component :is="Component" :key="r.path" class="page-enter" />
@@ -304,7 +305,6 @@ const onMainScroll = () => {
 }
 // flush:'post' —— 等新页挂上、DOM 到位再写回：缓存页已是完整高度，写回有效；新页取 0。
 let lastPath = route.path
-let routeLineTimer = 0
 let stopReveal = null
 
 // 换页：**只有一套入场**（2026-12-02 批 3 返工：消掉「切页闪一下」）
@@ -315,7 +315,8 @@ let stopReveal = null
 //     511ms 内容已完整却又掉回 0.25 —— 第二次淡入，就是用户看到的「闪一下」；
 //   · 内容子块：按文档顺序挂 .rv-in（4px + 淡入，200ms，步进 24ms、最多 96ms），
 //     由 reveal.js 统一编号，全仓唯一一条入场动画；
-//   · 顶栏底边 2px 进程线（motion.css §21）保留，给一次「换页了」的信号。
+//   · 顶部不再有任何换页装饰线（顶栏 route-line、页根 page-line-open 均已删除），
+//     换页信号只由内容子块的 .rv-in 承担。
 // 必须在 nextTick 之后编号：flush:'post' 只保证 DOM 补丁完成，子块高度仍要等布局落定。
 const playRouteIn = () => {
   nextTick(() => {
@@ -335,22 +336,9 @@ watch(
   },
   { flush: 'post' }
 )
-// 三件事都不再做：幕布（整段删除）、View Transition（摘掉安装）、main 的整体透明度动画。
-//
-// ⚠️ 进程线必须在 beforeEach 里就挂上（2026-12-02 批 3）：放在路由 watch（flush:'post'）
-//    里要等新页组件挂载完才执行，实测 174ms 才加上 —— 那时页面已经换完了，
-//    「换页了」的信号比换页本身还晚。beforeEach 在导航确认时立刻执行，线先划、内容后到。
-const playRouteLine = (to, from) => {
-  if (!to || !from || to.path === from.path) return
-  const bar = document.querySelector('.topbar')
-  if (!bar) return
-  bar.classList.remove('is-routing')
-  // 强制回流：连续两次换页时，动画要能从头重播
-  void bar.offsetWidth
-  bar.classList.add('is-routing')
-  window.clearTimeout(routeLineTimer)
-  routeLineTimer = window.setTimeout(() => bar.classList.remove('is-routing'), 400)
-}
+// 三件事都不再做：幕布、View Transition、main 的整体透明度动画；
+// 加上 2026-12-02 批 3 返工删掉的「顶栏进程线」和「页根展开线」——
+// 顶部只要还有东西在换页时出现，就会被读成闪，一律不留。
 
 
 // 跨页且带 query 的跳转 = 显式指令（如通知跳 /records?grade=无效、带 recordId 的跨页查看）：
@@ -359,8 +347,6 @@ const playRouteLine = (to, from) => {
 //    这也会走守卫；若按「带 query 就清」处理，每改一次筛选就把当前页卸掉重挂 —— 灾难。
 const cacheVersion = ref(0)
 const removeQueryGuard = router.beforeEach((to, from) => {
-  // 顶栏进程线：导航一确认就划，不等新页挂载（见 playRouteLine 注释）
-  playRouteLine(to, from)
   if (to.path !== from.path && Object.keys(to.query || {}).length) {
     cacheVersion.value++
     scrollPos.clear()
@@ -383,7 +369,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   stopReveal?.()
   stopReveal = null
-  window.clearTimeout(routeLineTimer)
   disposeMotion?.()
   disposeMotion = null
 })
