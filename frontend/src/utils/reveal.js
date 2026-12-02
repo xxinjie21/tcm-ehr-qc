@@ -15,8 +15,8 @@
 import { isMotionReduced } from './motion-pref'
 
 const STEP_MS = 18 // 与参考站一致：每块比上一块晚 18ms
-const MAX_DELAY_MS = 300 // 总延迟封顶，避免长页面等到一秒后才动
-const DURATION_MS = 380 // 与 theme.css 的 .rv-in 一致
+const MAX_DELAY_MS = 200 // 总延迟封顶（2026-12-02 批 2：300 → 200，整段 ≤ 420ms）
+const DURATION_MS = 220 // 与 theme.css 的 .rv-in（--t-move）一致，380 → 220
 const SKIP_INNER = '.el-table, .el-pagination, .el-dialog, .el-overlay, [data-no-reveal]'
 // 主区里不属于「页面内容」的固定构件：面包屑自带淡入、h1 只是无障碍用、弹层是传送门宿主
 const SKIP_PAGE = '.crumb, .visually-hidden, .el-overlay, .skip-link, .el-loading-mask, .el-tabs__header'
@@ -43,18 +43,18 @@ function unwrap(el) {
   return cur
 }
 
-export function staggerReveal(container, { step = STEP_MS, maxDelay = MAX_DELAY_MS } = {}) {  if (!container) return
+export function staggerReveal(container, { step = STEP_MS, maxDelay = MAX_DELAY_MS } = {}) {
+  if (!container) return
   // 系统开了「减少动态效果」就整体跳过（无障碍）；?motion=1 强制播放时照常
   if (isMotionReduced()) return
 
   const root = unwrap(container)
 
-  // 文档顺序的两层块：先父块，再它的一级子块
-  const blocks = []
-  for (const l1 of visibleChildren(root)) {
-    blocks.push(l1)
-    for (const l2 of visibleChildren(l1)) blocks.push(l2)
-  }
+  // 只收一层（2026-12-02 批 2）：此前把 l1 和 l1 的子元素都收进来，父子各挂一次 .rv-in，
+  // 子块实际爬了 12px（父 6 + 子 6）且两者延迟差 18ms —— 观感是「往上爬两步、中间顿一下」，
+  // 这是切页抖的主因。工单原稿里那句 `blocks.some(b => b.contains(l1))` 是空操作
+  // （l1 之间互不包含，永远命不中），照抄旧句等于没改；真正的改法就是不收第二层。
+  const blocks = visibleChildren(root)
 
   // 先复位，保证缓存页切回来也能重播
   container.querySelectorAll('.rv-in').forEach((el) => {
@@ -78,4 +78,49 @@ export function staggerReveal(container, { step = STEP_MS, maxDelay = MAX_DELAY_
       el.style.removeProperty('--rv-d')
     })
   }, total)
+}
+
+/**
+ * 等页面「安静」了再演首屏分层（2026-12-02 批 2，工单 3.13 改法二）。
+ *
+ * <p>为什么要等：`nextTick` 只保证组件挂上了，接口还没回来。列表/图表一到位，
+ * 正在位移的块基准位置全变（实测 main.scrollHeight 908 → 1107 → 1069），
+ * 位移就变成「跳」。这里用 MutationObserver 盯连续 140ms 没有 DOM 变化 = 数据已落地，
+ * 才开始编号播放。</p>
+ *
+ * <p>硬兜底 900ms：再慢的接口也不能让首屏一直空着（内容此时是 opacity:1 的静态状态，
+ * 只是没有「长出来」的效果）。</p>
+ *
+ * <p>⚠️ 只给首屏用（首挂载 / 数据安静后一次）。路由切换与 KeepAlive 切回不再调用它，
+ * 否则就是「整体转场 + 逐块 stagger」叠着跑 —— 那正是「抖」与「死板」的另一半来源。</p>
+ *
+ * @returns {() => void} 取消函数（切页/卸载前调用，避免上一页的定时器打到新页上）
+ */
+export function staggerRevealWhenSettled(container, { quiet = 140, timeout = 900 } = {}) {
+  if (!container) return () => {}
+  let timer = 0
+  let mo = null
+  let stopped = false
+  const fire = () => {
+    if (stopped) return
+    stopped = true
+    mo?.disconnect()
+    window.clearTimeout(timer)
+    staggerReveal(container)
+  }
+  const bump = () => {
+    window.clearTimeout(timer)
+    timer = window.setTimeout(fire, quiet) // 连续 quiet 毫秒没有 DOM 变化 = 数据已落地
+  }
+  mo = new MutationObserver(bump)
+  // 只盯「元素增删」，不盯 characterData：进度文字每秒刷新会把静默期无限推后
+  mo.observe(container, { childList: true, subtree: true })
+  const hardStop = window.setTimeout(fire, timeout) // 接口极慢时也别让首屏一直空着
+  bump()
+  return () => {
+    stopped = true
+    mo?.disconnect()
+    window.clearTimeout(timer)
+    window.clearTimeout(hardStop)
+  }
 }

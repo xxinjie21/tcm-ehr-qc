@@ -12,7 +12,6 @@ import './styles/theme.css'
 import './styles/motion.css'
 import router from './router'
 import App from './App.vue'
-import { installViewTransition } from './utils/view-transition'
 import { installMotionPreference } from './utils/motion-pref'
 // 全站图标单一出口（2026-12-01）：页面里改用 <AppIcon name="…" />，
 // 不再用「› ▾ ← ▸」字体字形。全局注册一次即可，页面无需逐个 import。
@@ -24,6 +23,8 @@ installMotionPreference()
 app.component('AppIcon', AppIcon)
 app.use(createPinia())
 app.use(router)
-// 换页转场（2026-12-02）：浏览器支持 View Transitions 才装，否则硬切 —— 不做替代动画
-installViewTransition(router)
+// 换页转场：**不再安装 View Transition**（2026-12-02 批 2）。
+// 整页快照在表格页上要捕获 300–800ms，观感是「点了没反应 → 突然整页换掉」，比没有动画更像卡死；
+// 现在切页走的是零捕获的类名动画（MainLayout 的 is-page-in + 顶栏进程线，160ms）。
+// utils/view-transition.js 保留不引 —— 将来 3.11 的 A 方案（共享元素，只捕获小区域）还要用它。
 app.mount('#app')

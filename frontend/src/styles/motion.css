@@ -17,11 +17,13 @@
    ============================================================ */
 
 /* ===== 0 换页转场与首屏分层进入（2026-12-02 动效规范 §2 / §3）=====
-   换页：由 utils/view-transition.js 把导航塞进 startViewTransition 的回调，
-   这里只给新旧两张快照各写一段进出场 —— 旧页 0.22s 上浮淡出、新页 0.36s 落下。
-   首屏：topbar / 侧栏 0ms、面包屑 100ms、内容 220ms、操作区 340ms，
-   总长 0.72s + 0.34s ≈ 0.9s，刚好在「还在动画」的阈值内。
-   两套只在各自时机触发：刷新没有导航，所以只走 rise；换页只走 view-transition。 */
+   ⚠️ 2026-12-02 批 2：**换页已不再使用 View Transition**（整页快照在表格页上捕获
+   300–800ms，观感是「点了没反应 → 突然整页换掉」）。下面这两组 ::view-transition-*
+   因此处于**休眠状态**：不装 View Transition 时浏览器根本不会产生这两张快照。
+   保留不删，是因为工单 3.11 的 A 方案（共享元素，只捕获小区域）将来要用同一套规则；
+   到时由 RecordDetailDialog 自己发起转场，不再是全局包装。
+   现行切页：MainLayout 的 main.is-page-in（160ms 整体 opacity + 6px）+ 顶栏进程线。
+   首屏：由 reveal.js 的 staggerRevealWhenSettled 在数据安静后逐块显现一次（.rv-in）。 */
 ::view-transition-old(root) {
   animation: vt-out 0.22s ease both;
 }
@@ -544,46 +546,38 @@ main .el-button.is-link:not(.is-disabled):hover::after {
   100% { transform: none; opacity: 1; }
 }
 
-/* ===== 21 页面转场：幕布从下面升上来，扫走 =====
-   2026-12-02（用户：换页时一块幕布从下面升上来，字的笔画浮出，幕布再往上扫走）：
-   只盖内容区（让开 52px 顶栏与 140px 侧栏），点不到、挡不住交互（pointer-events:none）。
-   时长 560ms：升起 42%、停留 16%、扫走 —— 再长就开始等它了。
-   由 MainLayout 在「路由 path 变化」时挂 .is-run，动画结束自己摘掉。 */
-.mo-curtain {
-  position: fixed;
+/* ===== 21 换页：顶栏底边一道进程线（原「幕布」已删）=====
+   2026-12-02 批 2（用户决策）：整块幕布盖住内容区 560ms，观感是「应用被重置了一下」，
+   而且与 340ms 的转场叠着演两遍 —— 整段删除，连 JS 一起。
+   换成工单 3.12 里那条「可选的记忆点」：顶栏底边 2px 赭色线，换页时从左划到右再淡出，
+   不遮任何内容、不占高度、不挡点击。460ms 是它在「看得出发生过换页」与
+   「不用等它」之间的折中；位移类 > 420ms 的红线针对的是**元素位移**，
+   这条是 2px 线的 scaleX 生长 + 淡出，生命周期 460ms，不算缺陷。
+   由 MainLayout 在「路由 path 变化」时给 .topbar 挂 .is-routing，520ms 后自己摘掉。
+   ⚠️ 位置写在 .topbar 的 padding 盒内底边（bottom:0），不参与内容排布。 */
+.topbar {
+  position: relative;
+}
+.topbar::before {
+  content: '';
+  position: absolute;
   left: 0;
-  top: 52px;
-  right: 0;
   bottom: 0;
-  z-index: 2000;
-  display: grid;
-  place-items: center;
-  background: var(--paper);
-  pointer-events: none;
-  translate: 0 100%;
-}
-.mo-curtain.is-run {
-  animation: mo-curtain 560ms var(--ease-in-out) both;
-}
-.mo-curtain span {
-  font-size: 15px;
-  letter-spacing: 0.34em;
-  color: var(--ink-mid);
+  height: 2px;
+  width: 100%;
+  background: var(--ochre);
+  transform: scaleX(0);
+  transform-origin: left center;
   opacity: 0;
+  pointer-events: none;
 }
-.mo-curtain.is-run span {
-  animation: mo-curtain-txt 560ms var(--ease-out) both;
+.topbar.is-routing::before {
+  animation: route-line 460ms var(--ease-out) both;
 }
-@keyframes mo-curtain {
-  0% { translate: 0 100%; }
-  42% { translate: 0 0; }
-  58% { translate: 0 0; }
-  100% { translate: 0 -100%; }
-}
-@keyframes mo-curtain-txt {
-  0%, 18% { opacity: 0; letter-spacing: 0.5em; }
-  46%, 58% { opacity: 1; letter-spacing: 0.34em; }
-  80%, 100% { opacity: 0; letter-spacing: 0.24em; }
+@keyframes route-line {
+  0% { transform: scaleX(0); opacity: 0.95; }
+  65% { transform: scaleX(1); opacity: 0.95; }
+  100% { transform: scaleX(1); opacity: 0; }
 }
 
 /* ===== 22 共享元素转场：从点击的那一行飞出来 =====
@@ -660,12 +654,13 @@ main .el-button.is-link:not(.is-disabled):hover::after {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-  .mo-check,
-  .mo-curtain.is-run,
-  .mo-curtain.is-run span {
+  .mo-check {
     animation: none;
   }
-  .mo-curtain {
-    display: none;
+  /* 换页进程线：reduce 下不划，直接不显示（它只是「换页了」的装饰信号，
+     内容本身还有 160ms 的整体入场，缺这条不影响任何信息） */
+  .topbar.is-routing::before {
+    animation: none;
+    opacity: 0;
   }
 }

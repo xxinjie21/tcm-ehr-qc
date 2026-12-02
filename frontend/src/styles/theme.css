@@ -426,7 +426,10 @@ body {
      2026-12-02 动效规范：只过渡这五个具体属性。写成 .el-button.el-button 是为了压过
      EP 组件样式（按需注入，顺序在 theme.css 之后）。 */
   transition-property: color, background-color, border-color, box-shadow, transform;
-  transition-duration: var(--dur-1);
+  /* 2026-12-02 批 2：原来这里是 --dur-1（0.18s），比 --t-tap 慢一档，
+     全站按钮就成了「唯一一个走 180ms 的部件」（工单 §八 实测 0.18s 就是它）。
+     收进令牌，与 .el-tag / 输入框 / 分页 / 表头 同一节奏。 */
+  transition-duration: var(--t-tap);
   transition-timing-function: var(--ease-out);
 }
 
@@ -1190,18 +1193,32 @@ aside::-webkit-scrollbar,
      ② 页面根里挂着 el-dialog / el-select 弹层，transform 会劫持它们的
         position:fixed 包含块（本仓 PanelCard.vue 注释记录的既有故障），
         opacity 是唯一零风险的选择。
-   时长：200ms（--dur-base），落在 B 端 150~250ms 的建议区间内。
+   时长：200ms（--dur-base），落在 B 端 150~250ms 的建议区间内；**路由切换**另有一条
+   更快的整体入场（见 ①b2，160ms），本条只在没有 is-page-in 时作兜底。
    ⚠️ 代价：没有「出场」动画（旧页瞬间卸载，新页淡入）。换来的是绝不会卡死、
       也不多一层 DOM —— 对高频切页的医护场景，稳比花哨重要。 */
 .page-enter {
   animation: page-in var(--dur-base) var(--ease-out);
 }
+/* ①b2 路由切换的唯一入场（2026-12-02 工单批 2）----------------------------
+   前置决策：**同一时刻只允许一套入场**。
+     · 路由切换 / KeepAlive 切回 → 只播这一条：内容区整体 opacity + 6px 上浮，160ms；
+     · 逐块分层（.rv-in）只留给首屏（首挂载 + 数据安静后一次），两者不再叠加。
+   为什么挂在 main 的直接子元素上而不是 main 本身：main 是滚动容器，给它加 transform
+   会把内部所有 position:fixed 后代（弹层若没传送到 body）夹进它的包含块里。
+   为什么要用类名手动开关：KeepAlive 切回缓存页时 DOM 不重建，纯 CSS 动画不会重播。
+   `.page-enter` 与本条写的是同一组 keyframes，`main.is-page-in > *` 权重更高，
+   因此两者不会各演一遍（同元素上只有一条 animation 生效）。
+   位移取 6px：160ms 里移 6px 是人眼能跟上、又不足以让人看出「在飞」的量。 */
+main.is-page-in > * {
+  animation: page-in var(--t-tap) var(--ease-out) both;
+}
 /* P2-1：起点从 0 抬到 0.25 —— out-in 切走旧页后，新页若从 opacity:0 开始会先出现
    2 帧（约 33ms）全透明（实测定帧 0,0,0.076,0.68…）。0.25 消除「全透明帧」，
    代价只是淡入对比度略降，肉眼几乎不可感知。 */
 @keyframes page-in {
-  from { opacity: 0.25; }
-  to { opacity: 1; }
+  from { opacity: 0.25; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
 }
 
 /* ①c 页面切换「展开线」—— 给每次换页一个不抢戏的展开信号 --------------------
@@ -1232,15 +1249,18 @@ main > .page-enter:not(.crumb)::after {
   100% { transform: scaleX(1); opacity: 0; }
 }
 
-/* ①d 页面展开：主区各区块自上而下依次淡入上浮（2026-12-02）
+/* ①d 首屏分层：主区各区块自上而下依次淡入上浮（2026-12-02）
    参考用户笔记站的做法：单块 6px 上浮 + 淡入，块与块错开 18ms，
    越靠下的块越晚出现，形成「内容从上往下长出来」的观感。
    编号与延迟不写死在 CSS：页面子块数量随数据/v-if 变化，nth-child 会错位，
    且 KeepAlive 切回缓存页时 DOM 不重建、纯 CSS 无法重播 —— 由
    src/utils/reveal.js 在路由切换后统一编号并写 --rv-d。
-   只动子块自身的 opacity / 6px 位移，容器不设 transform，避开 fixed 弹层包含块被劫持的坑。 */
+   ⚠️ 批 2 起**只给首屏用**（首挂载 + 数据安静后一次，见 staggerRevealWhenSettled）；
+      路由切换与 KeepAlive 切回只播 ①b2 的整体 160ms，不再逐块爬。
+   只动子块自身的 opacity / 6px 位移，容器不设 transform，避开 fixed 弹层包含块被劫持的坑。
+   时长 --t-move（220ms）：比整体入场那 160ms 慢一档，因为它本来就该「一层层长出来」。 */
 .rv-in {
-  animation: page-rise 380ms var(--ease-out) both;
+  animation: page-rise var(--t-move) var(--ease-out) both;
   animation-delay: var(--rv-d, 0ms);
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1377,8 +1397,10 @@ main > .page-enter:not(.crumb)::after {
 .el-table th.el-table__cell {
   transition: background-color var(--t-tap) var(--ease-out);
 }
+/* 底色 6%：4% 合成后 Δ≈8/255，和批 1 之前那个「读不出来的输入框」同一级别；
+   6% 与分页的 7% 对齐，悬停在整行表头上是一块看得出的浅墨，而不是「好像深了一点」。 */
 .el-table th.el-table__cell.is-sortable:hover {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 .el-table th .caret-wrapper {
   opacity: 0.4;

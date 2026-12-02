@@ -231,12 +231,6 @@
           </KeepAlive>
         </router-view>
       </main>
-
-      <!-- 换页幕布（2026-12-02）：只在 path 真变了时升一次、扫走。
-           固定定位、pointer-events:none，不参与任何高度链，也不挡点击。 -->
-      <div v-if="curtain" class="mo-curtain is-run" aria-hidden="true">
-        <span>中医电子病历质控</span>
-      </div>
     </div>
 
     <!-- LLM 运行时配置；属「短平快的一次性配置」，按「短平快的一次性配置」的既有口径用弹窗 -->
@@ -280,7 +274,7 @@ import { getOverview } from '@/api/stats'
 import { governanceStats } from '@/api/governance'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { staggerReveal } from '@/utils/reveal'
+import { staggerRevealWhenSettled } from '@/utils/reveal'
 // 动效层（2026-12-02）：涟漪 / 磁吸 / 鼠标光斑 / 顶栏滚动进度，见 styles/motion.css 顶部说明。
 // 装在外壳上而不是各页里 —— 这些反馈是全站的，页面只负责结构。
 import { installMotion } from '@/utils/motion'
@@ -297,35 +291,50 @@ const userStore = useUserStore()
 // 那会把缓存页的滚动也一起清掉，与「完全复原」相悖）。滚动过程中持续记录（@scroll），
 // 离开时 map 里已是该页最后一次滚动位置。
 const mainRef = ref(null)
-const curtain = ref(false)
 const scrollPos = new Map()
 const onMainScroll = () => {
   if (mainRef.value) scrollPos.set(route.path, mainRef.value.scrollTop)
 }
 // flush:'post' —— 等新页挂上、DOM 到位再写回：缓存页已是完整高度，写回有效；新页取 0。
 let lastPath = route.path
-let curtainTimer = 0
-// 换页幕布：同一页内的 tab/筛选变化不演，只有真的换了页才升一次
-const playCurtain = () => {
-  curtain.value = false
-  requestAnimationFrame(() => {
-    curtain.value = true
-    clearTimeout(curtainTimer)
-    curtainTimer = setTimeout(() => { curtain.value = false }, 600)
-  })
+let routeLineTimer = 0
+let stopReveal = null
+
+// 换页：只做「一套入场」（2026-12-02 批 2 决策）
+//   ① 内容区整体 opacity + 6px 上浮，160ms（theme.css 的 main.is-page-in > *）；
+//   ② 顶栏底边 2px 进程线（motion.css §21），给一次「换页了」的信号。
+// 三件事都不再做：幕布（整段删除）、View Transition（摘掉安装）、逐块 stagger（改回首屏专用）。
+const playRouteIn = () => {
+  const main = mainRef.value
+  if (main) {
+    main.classList.remove('is-page-in')
+    void main.offsetWidth // 强制回流，缓存页切回时动画才会重播
+    main.classList.add('is-page-in')
+    window.setTimeout(() => main.classList.remove('is-page-in'), 240)
+  }
+  const bar = document.querySelector('.topbar')
+  if (bar) {
+    bar.classList.remove('is-routing')
+    requestAnimationFrame(() => {
+      bar.classList.add('is-routing')
+      window.clearTimeout(routeLineTimer)
+      routeLineTimer = window.setTimeout(() => bar.classList.remove('is-routing'), 520)
+    })
+  }
 }
+
 watch(
   () => [route.path, route.query.tab],
   (to) => {
     const pathChanged = to[0] !== lastPath
     lastPath = to[0]
-    if (pathChanged) playCurtain()
+    if (pathChanged) playRouteIn()
     if (mainRef.value) mainRef.value.scrollTop = scrollPos.get(to[0]) ?? 0
     // 抽屉里点了菜单就收起来，别让遮罩一直压在内容上
     closeDrawer()
-    // 页面内容自上而下依次显现（2026-12-02）：等路由组件挂上/缓存页显示后再编号，
-    // 缓存页切回来同样重播一遍；只对页面根节点的一级子块做，不动表内行
-    nextTick(() => staggerReveal(mainRef.value))
+    // ⚠️ 这里**不再**调 staggerReveal：同一时刻只允许一套入场，切页只播上面那条 160ms。
+    //    逐块分层留给首屏（onMounted 里的 staggerRevealWhenSettled），否则十来块依次爬一遍，
+    //    既是「抖」的主因，也是「死板」的另一半来源。
   },
   { flush: 'post' }
 )
@@ -349,15 +358,18 @@ onMounted(() => {
   userStore.refreshOrg()
   userStore.loadOrgs()
   loadNotices()
-  // 首屏同样走一遍「自上而下显现」（路由 watch 只在切换时触发）
-  nextTick(() => staggerReveal(mainRef.value))
+  // 首屏分层：等数据安静下来（连续 140ms 无 DOM 变化，硬兜底 900ms）再逐块显现一次。
+  // 只在这里用 —— 切页时再用一次就是「整体转场 + 逐块 stagger」叠着跑。
+  nextTick(() => { stopReveal = staggerRevealWhenSettled(mainRef.value) })
   // 全站指针微反馈：装一次、随外壳卸载一起摘掉（退出登录时不留监听与光斑节点）
   disposeMotion = installMotion()
 })
 onBeforeUnmount(() => {
+  stopReveal?.()
+  stopReveal = null
+  window.clearTimeout(routeLineTimer)
   disposeMotion?.()
   disposeMotion = null
-  clearTimeout(curtainTimer)
 })
 
 // 菜单项全量定义；实际渲染项由登录返回的 menus 过滤，
