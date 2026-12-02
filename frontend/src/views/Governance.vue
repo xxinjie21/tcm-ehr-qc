@@ -38,12 +38,16 @@
       </div>
     </section>
 
-    <!-- 数据清洗与术语归一（流程图） -->
-    <PanelCard title="数据清洗与术语自动归一">
-      <!-- 总述只保留这一处；每步的一句话解释回到步骤卡内-->
-      <div class="flow-tip">
-        清洗<b>不会填充医生未书写的内容</b>，也<b>不会删除任何病历</b>；术语按最新词典统一为标准写法。
-      </div>
+    <!-- 数据清洗与术语归一（流程图）
+         2026-12-02：原「总述」是一条浅底整宽说明条，独占一行。并入卡头同一行（弱化字号），
+         卡头以下直接就是流程图，省一行高度 -->
+    <PanelCard>
+      <template #header>
+        <span>数据清洗与术语自动归一</span>
+        <span class="hd-tip">
+          清洗<b>不会填充医生未书写的内容</b>，也<b>不会删除任何病历</b>；术语按最新词典统一为标准写法。
+        </span>
+      </template>
 
       <div class="flow-wrapper">
         <div v-for="(s, i) in STEPS" :key="s.title" class="flow-step">
@@ -100,23 +104,27 @@
             停止清洗
           </el-button>
         </div>
-        <!-- 归一开关：默认执行（保持原行为）。归一是五步里最耗时的一步，关掉可显著提速 -->
-        <div class="ca-opt">
-          <el-checkbox v-model="clean.doNormalize" :disabled="clean.loading" size="small">
-            执行术语归一
-          </el-checkbox>
-          <span class="ca-opt-hint">
-            {{ clean.doNormalize ? '把原文统一为标准词（较慢）' : '只做去重、清理、隔离（快）' }}
+        <!-- 两个开关并成一行（2026-12-02）：原来各占一行、各自 420px 两列网格，
+             整块多出 24px 高度，右侧还空着一大片 -->
+        <div class="ca-opts">
+          <!-- 归一开关：默认执行（保持原行为）。归一是五步里最耗时的一步，关掉可显著提速 -->
+          <span class="ca-opt">
+            <el-checkbox v-model="clean.doNormalize" :disabled="clean.loading" size="small">
+              执行术语归一
+            </el-checkbox>
+            <span class="ca-opt-hint">
+              {{ clean.doNormalize ? '把原文统一为标准词（较慢）' : '只做去重、清理、隔离（快）' }}
+            </span>
           </span>
-        </div>
-        <!-- 范围开关（2026-10-21）：清洗是数分钟级重活，通常只有新增/新解析的病历需要清洗；
-             默认不勾（保持「全范围清洗」的原行为），勾上则只处理 governed=0 的病历。 -->
-        <div class="ca-opt">
-          <el-checkbox v-model="clean.onlyUncleaned" :disabled="clean.loading" size="small">
-            只清洗未清洗的
-          </el-checkbox>
-          <span class="ca-opt-hint">
-            {{ clean.onlyUncleaned ? '跳过已清洗过的病历（快）' : '范围内全部重跑（慢）' }}
+          <!-- 范围开关（2026-10-21）：清洗是数分钟级重活，通常只有新增/新解析的病历需要清洗；
+               默认不勾（保持「全范围清洗」的原行为），勾上则只处理 governed=0 的病历。 -->
+          <span class="ca-opt">
+            <el-checkbox v-model="clean.onlyUncleaned" :disabled="clean.loading" size="small">
+              只清洗未清洗的
+            </el-checkbox>
+            <span class="ca-opt-hint">
+              {{ clean.onlyUncleaned ? '跳过已清洗过的病历（快）' : '范围内全部重跑（慢）' }}
+            </span>
           </span>
         </div>
         <!-- 执行期间说明「在做什么」；清洗已改异步，关页面不影响执行 -->
@@ -857,20 +865,7 @@ onMounted(() => {
 .scope-tip b { color: var(--ink); }
 
 /* ===== 流程说明条 =====
-   边框与圆角统一为 --line / 6px，与 .step-card、.level-dist .ld 同一套规格*/
-.flow-tip {
-  background: var(--ink-light);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  padding: var(--sp-3) var(--sp-4);
-  font-size: var(--fs-xs);
-  color: var(--ink-mid);
-  line-height: 1.7;
-  margin-bottom: var(--sp-4);
-}
-.flow-tip b {
-  color: var(--ink);
-}
+   2026-12-02：说明已并入卡头（.hd-tip），这条浅底说明条不再渲染，样式一并撤掉 */
 
 /* ===== 清洗流程图 ===== */
 .flow-wrapper {
@@ -1037,19 +1032,30 @@ onMounted(() => {
   gap: var(--sp-3);
 }
 
+/* 卡头里的口径说明：与标题同一行，弱化处理（原来独占一条浅底说明条） */
+.hd-tip {
+  font-weight: normal;
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+  color: var(--text-sub);
+  min-width: 0;
+}
+.hd-tip b { color: var(--text-sub-strong); }
+
 /* 归一开关行：次级视觉 —— 小字、次要色，与主按钮拉开层级，不抢注意力 */
-.clean-actions .ca-opt {
-  /* 2026-11-17：flex → 两列网格。「复选框 + 说明」原先靠 gap 连排，
-     第一列宽度随复选文案长度浮动（「执行术语归一」6 字 /「只清洗未清洗的」7 字），
-     两行的说明文字起点差了约一个字；两行总宽也不同，居中后左边缘还会错开。
-     改成定宽首列 + 两行等宽（max-width 420 与下方进度条同宽）：
-     复选框左对齐、说明文字统一左对齐到同一列。 */
-  display: grid;
-  grid-template-columns: 120px minmax(0, 1fr);
+.clean-actions .ca-opts {
+  display: flex;
   align-items: center;
-  column-gap: var(--sp-2);
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
   width: 100%;
-  max-width: 420px;
+}
+
+.clean-actions .ca-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
   min-height: 24px;
 }
 
