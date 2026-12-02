@@ -159,62 +159,35 @@
 
     <div class="layout">
       <aside :class="{ 'is-drawer-open': drawerOpen }">
-        <!-- 2026-12-02 三版（用户：层级靠三重信号、间距有节奏、hover/选中要有反馈、折叠不能硬跳）：
-             分组标题是 button（aria-expanded），子项是链接；折叠用 grid-template-rows 过渡，
-             状态存 localStorage（存「收起了哪些组」，这样默认全开、新增分组也不会被误收起）。
-             组内只展开「当前模块」的子视图 —— 三个模块的子项同时摊开会把树拉成两屏。 -->
+        <!-- 2026-12-02 三版（用户：层级靠三重信号、间距有节奏、hover/选中要有反馈）+ 四改（用户：
+             「数据处理 / 系统配置不要能收起和展开」）：分组标题回到静态标签，不是按钮、没有三角、
+             没有折叠状态；层级全交给字号/字重/颜色/缩进/引导线。
+             组内只摊开「当前模块」的子视图 —— 三个模块的子项同时摊开会把树拉成两屏。 -->
         <nav aria-label="主导航" @keydown="onNavKeydown">
           <ul class="menu">
-            <li
-              v-for="group in menuGroups"
-              :key="group.title"
-              class="nav-group"
-              :class="{ 'is-open': isOpen(group.title) }"
-              :data-group="group.title"
-            >
-              <button
-                type="button"
-                class="group-title"
-                :class="{ 'has-active': groupActive(group) && !isOpen(group.title) }"
-                :aria-expanded="isOpen(group.title)"
-                :aria-controls="'nav-g-' + group.title"
-                @click="toggleGroup(group.title)"
-              >
-                <span class="caret" aria-hidden="true">
-                  <svg viewBox="0 0 12 12" width="12" height="12">
-                    <path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor"
-                      stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-                  </svg>
-                </span>
-                <span class="gt-txt">{{ group.title }}</span>
-                <!-- 收起但本页在这个组里：文字变主色 + 右侧小圆点，避免「我在批量解析，菜单里却找不到」 -->
-                <span v-if="groupActive(group) && !isOpen(group.title)" class="gt-dot" aria-hidden="true" />
-              </button>
+            <li v-for="group in menuGroups" :key="group.title" class="nav-group">
+              <div class="group-title">{{ group.title }}</div>
 
-              <div :id="'nav-g-' + group.title" class="sub-list">
-                <div class="inner">
-                  <template v-for="item in group.items" :key="item.path">
+              <div class="sub-list">
+                <template v-for="item in group.items" :key="item.path">
+                  <router-link
+                    :to="item.path"
+                    class="nav-item"
+                    :class="{ 'is-active': isActive(item) }"
+                    :aria-current="isActive(item) ? 'page' : undefined"
+                  >{{ item.title }}</router-link>
+                  <!-- 只有当前模块摊开自己的子视图：一眼看到「病历查询 / 批量导入 / 单条新增」 -->
+                  <template v-if="item.children.length && moduleActive(item)">
                     <router-link
-                      :to="item.path"
-                      class="nav-item"
-                      :class="{ 'is-active': isActive(item) }"
-                      :aria-current="isActive(item) ? 'page' : undefined"
-                      :tabindex="isOpen(group.title) ? undefined : -1"
-                    >{{ item.title }}</router-link>
-                    <!-- 只有当前模块摊开自己的子视图：一眼看到「病历查询 / 批量导入 / 单条新增」 -->
-                    <template v-if="item.children.length && moduleActive(item)">
-                      <router-link
-                        v-for="child in item.children"
-                        :key="child.path + (child.tab || '')"
-                        :to="linkOf(child)"
-                        class="nav-sub"
-                        :class="{ 'is-active': isActive(child) }"
-                        :aria-current="isActive(child) ? 'page' : undefined"
-                        :tabindex="isOpen(group.title) ? undefined : -1"
-                      >{{ child.title }}</router-link>
+                      v-for="child in item.children"
+                      :key="child.path + (child.tab || '')"
+                      :to="linkOf(child)"
+                      class="nav-sub"
+                      :class="{ 'is-active': isActive(child) }"
+                      :aria-current="isActive(child) ? 'page' : undefined"
+                    >{{ child.title }}</router-link>
                     </template>
                   </template>
-                </div>
               </div>
             </li>
           </ul>
@@ -411,40 +384,16 @@ const ALL_MENUS = [
 
 const GROUP_ORDER = ['数据处理', '系统配置']
 
-// ===== 文件树（2026-12-02 三版）=====
-// 用户：层级靠三重信号、组间间距大于组内、hover/选中要有反馈、折叠不能硬跳。
-// 状态存「收起了哪些组」（默认全开），所以以后加分组不会莫名其妙是收着的。
+// ===== 文件树（2026-12-02 四改）=====
+// 用户：分层级靠三重信号、组间间距大于组内、hover/选中要有反馈；
+// 但「数据处理 / 系统配置不要能收起和展开」—— 分组标题是静态标签，没有折叠状态。
 
 /** 子视图链接：带 tab 的走 query（同一路由、不同页内视图），其余就是普通路由 */
 const linkOf = (node) => (node.tab ? { path: node.path, query: { tab: node.tab } } : node.path)
 
-/** 该分组里是否有当前页（模块本身或它的子视图命中）—— 收起时标题变主色并点亮圆点 */
-const groupActive = (group) =>
-  group.items.some((i) => isActive(i) || (i.children || []).some((c) => isActive(c)))
-
 /** 该模块是否要摊开自己的子视图（自己在当前页，或它的某个子视图在当前页） */
 const moduleActive = (item) =>
   isActive(item) || (item.children || []).some((c) => isActive(c))
-
-const NAV_KEY = 'tcm.nav.closed'
-const closedGroups = ref(new Set())
-try {
-  const saved = JSON.parse(localStorage.getItem(NAV_KEY) || '[]')
-  if (Array.isArray(saved)) closedGroups.value = new Set(saved.filter((x) => typeof x === 'string'))
-} catch {
-  // 存储被清或写坏就当全开，不影响进页面
-}
-const isOpen = (title) => !closedGroups.value.has(title)
-const toggleGroup = (title) => {
-  const next = new Set(closedGroups.value)
-  next.has(title) ? next.delete(title) : next.add(title)
-  closedGroups.value = next
-  try {
-    localStorage.setItem(NAV_KEY, JSON.stringify([...next]))
-  } catch {
-    // 无痕模式写不进去：本次会话内仍然生效
-  }
-}
 
 // 窄屏（<1024）侧栏变抽屉，由顶栏的菜单键开合
 const drawerOpen = ref(false)
@@ -453,15 +402,10 @@ const closeDrawer = () => {
   if (isNarrow()) drawerOpen.value = false
 }
 
-/**
- * 键盘：上下在菜单内移动，左右开合当前组。
- * 收起组里的链接 tabindex=-1，Tab 会跳过它们 —— 不会把焦点送进看不见的项目里。
- */
+/** 键盘：上下在菜单内移动、Esc 收抽屉。分组不再可折叠，所以没有左右开合 */
 const onNavKeydown = (e) => {
   const key = e.key
-  if (!['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft', 'Escape'].includes(key)) return
-  const rows = [...e.currentTarget.querySelectorAll('.group-title, .nav-item, .nav-sub')]
-  const cur = rows.indexOf(document.activeElement)
+  if (!['ArrowDown', 'ArrowUp', 'Escape'].includes(key)) return
   if (key === 'Escape') {
     if (drawerOpen.value) {
       drawerOpen.value = false
@@ -469,25 +413,12 @@ const onNavKeydown = (e) => {
     }
     return
   }
+  const rows = [...e.currentTarget.querySelectorAll('.nav-item, .nav-sub')]
+  const cur = rows.indexOf(document.activeElement)
   if (cur < 0) return
-  if (key === 'ArrowDown' || key === 'ArrowUp') {
-    e.preventDefault()
-    const step = key === 'ArrowDown' ? 1 : -1
-    const next = rows[(cur + step + rows.length) % rows.length]
-    next?.focus()
-    return
-  }
-  const groupLi = document.activeElement.closest('.nav-group')
-  const name = groupLi?.dataset?.group
-  if (!name) return
   e.preventDefault()
-  // 焦点在子项上时，左右键作用于它所属的分组：左＝收起并把焦点交回标题，右＝展开
-  const onTitle = document.activeElement.classList.contains('group-title')
-  if (key === 'ArrowLeft') {
-    if (isOpen(name)) toggleGroup(name)
-    if (!onTitle) groupLi.querySelector('.group-title')?.focus()
-  }
-  if (key === 'ArrowRight' && !isOpen(name)) toggleGroup(name)
+  const step = key === 'ArrowDown' ? 1 : -1
+  rows[(cur + step + rows.length) % rows.length]?.focus()
 }
 
 /**
@@ -1164,68 +1095,22 @@ aside::-webkit-scrollbar-track { background: transparent; }
 /* ---------- 一、层级：字号 / 缩进 / 引导线三重信号 ---------- */
 .nav-group + .nav-group { margin-top: 14px; }
 
-/* 分组标题：button（可点、可 aria-expanded），12px / 600 / .02em / 70% 墨色 */
+/* 分组标题：静态标签（用户：「不要能收起和展开」），12px / 600 / .02em / 70% 墨色。
+   不做 hover、不做焦点环 —— 它不是控件，点了不该有任何反应。 */
 .group-title {
   display: flex;
   align-items: center;
-  gap: 8px;
-  width: 100%;
   height: 34px;
   padding: 0 10px;
-  border: 0;
-  background: none;
-  font: inherit;
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.02em;
   color: color-mix(in srgb, var(--ink) 70%, transparent);
-  text-align: left;
   white-space: nowrap;
-  cursor: pointer;
-  transition: color 0.18s var(--ease-out), background-color 0.18s var(--ease-out);
 }
-.group-title:hover { color: color-mix(in srgb, var(--ink) 92%, transparent); }
-.group-title:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--ink) 55%, transparent);
-  outline-offset: -2px;
-  border-radius: 4px;
-}
-/* 收起但本页在这一组：标题变主色 + 右侧圆点，不让人以为「我这一页丢了」 */
-.group-title.has-active { color: var(--ink); }
-.gt-txt { flex: 1 1 auto; }
-.gt-dot {
-  width: 6px;
-  height: 6px;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  background: var(--ink);
-  opacity: 0.7;
-}
-.caret {
-  flex: 0 0 12px;
-  display: inline-flex;
-  color: color-mix(in srgb, var(--ink) 38%, transparent);
-  transition: transform 0.24s var(--ease-out);
-}
-.nav-group.is-open > .group-title .caret { transform: rotate(90deg); }
 
-/* ---------- 五、折叠：grid 行高过渡，先收透明度再收高度 ---------- */
+/* ---------- 引导线：子项被一根 1px 竖线串起来，归属一眼可见 ---------- */
 .sub-list {
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  transition:
-    grid-template-rows 0.3s var(--ease-out),
-    opacity 0.24s var(--ease-out);
-}
-.nav-group.is-open > .sub-list {
-  grid-template-rows: 1fr;
-  opacity: 1;
-}
-.sub-list > .inner {
-  min-height: 0;
-  overflow: hidden;
-  /* 引导线：一串子项被这根 1px 竖线串起来，归属一眼可见 */
   margin-left: 10px;
   border-left: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
 }
