@@ -1038,7 +1038,10 @@ onBeforeUnmount(() => {
   margin-left: var(--sp-2);
 }
 .split-picker > .pane:first-child :deep(.picker-pager .el-pagination__sizes .el-select) {
-  width: 84px;
+  /* 2026-12-02 遮挡诊断：84px 的盒子里「20条/页」只有 40px 可用（剩 30 给箭头），
+     后两个字被压在箭头底下。按内容算：50px 文字 + 30px 箭头 + 16px 内边距 = 96px，
+     只加这 12px，仍然保证「684」这类三位页码在左栏一行放得下。 */
+  width: 96px;
 }
 .split-picker > .pane:first-child :deep(.picker-pager .el-pagination__jump) {
   margin-left: var(--sp-2);

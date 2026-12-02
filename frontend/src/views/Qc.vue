@@ -266,16 +266,20 @@
       >
         <!-- 2026-11-17：与 Top 表同改法 —— 移除 6 列固定 width（原 170/150/90/90/90/90），
              列宽交给样式段里按容器比例的 colgroup 规则，否则 EP 会把固定宽写进 th、CSS 白改 -->
-        <el-table-column label="提交时间">
+        <!-- 2026-12-02 遮挡诊断（第 6 类：表格列宽不足）：6 列挤在 462px 里，
+             提交时间拿到 158px（19 字符日期需 168）、数字列拿到 58px（「34182」需 64），
+             首尾都被裁掉一截且无提示。改成按内容给宽度：日期 160 / 状态 66 /
+             三列数字 58 / 操作 58（合计 458，仍在一行内放下，不产生横滚）。 -->
+        <el-table-column label="提交时间" width="160">
           <template #default="{ row }">{{ fmtDateTime(row.createTime) }}</template>
         </el-table-column>
-        <el-table-column label="状态">
+        <el-table-column label="状态" width="66">
           <template #default="{ row }">{{ taskStatusText(row) }}</template>
         </el-table-column>
-        <el-table-column prop="total" label="条数" />
-        <el-table-column prop="success" label="成功" />
-        <el-table-column prop="failed" label="失败" />
-        <el-table-column label="操作">
+        <el-table-column prop="total" label="条数" width="58" />
+        <el-table-column prop="success" label="成功" width="58" />
+        <el-table-column prop="failed" label="失败" width="58" />
+        <el-table-column label="操作" width="58">
           <template #default="{ row }">
             <el-button link type="primary" @click="viewTask(row.id)">查看</el-button>
           </template>
@@ -1094,19 +1098,13 @@ onMounted(() => {
 .task-std-row__task {
   min-width: 0;
 }
-/* 任务清单表与 Top 表同病：6 列写死 170/150/90/90/90/90（合计 680），
-   卡片与第 1 列对齐后更窄（≈538），固定宽会横滚。
-   按容器比例分配：提交时间权重最大（19 字符日期串必须单行，实测 26% 会折成两行 → 33%），
-   其余按内容收紧。 */
-.task-std-row__task :deep(.el-table colgroup col:nth-child(1)) { width: 33% !important; }
-.task-std-row__task :deep(.el-table colgroup col:nth-child(2)) { width: 15% !important; }
-.task-std-row__task :deep(.el-table colgroup col:nth-child(3)) { width: 12% !important; }
-.task-std-row__task :deep(.el-table colgroup col:nth-child(4)) { width: 12% !important; }
-.task-std-row__task :deep(.el-table colgroup col:nth-child(5)) { width: 12% !important; }
-.task-std-row__task :deep(.el-table colgroup col:nth-child(6)) { width: 16% !important; }
-/* 单元格不换行：日期/状态被折成两行会让行高翻倍、表格看着发虚 */
+/* 任务清单表：列宽改由模板 width 决定（见上方注释），这里只负责密排行距。
+   6 列挤在 462px 里，20px 的左右内边距要占掉 120px —— 收到 6px，
+   日期与 5 位数字才站得下（不是靠内边距把溢出藏起来）。 */
 .task-std-row__task :deep(.el-table .cell) {
   white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
 }
 .task-std-row__std {
   min-width: 0;

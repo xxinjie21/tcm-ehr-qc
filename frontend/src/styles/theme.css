@@ -390,6 +390,19 @@ body {
   margin-top: var(--sp-3);
 }
 
+/* 每页条数下拉（2026-12-02 遮挡诊断 · 第 4 类：flex 子项被压窄）
+   EP 默认给 .el-select 84px：「20条/页」四个 13px 汉字约 50px，右侧箭头再占约 30px，
+   文字实际可用只有 40px —— 后两个字被压在箭头底下（诊断：selected-item 40/50）。
+   不是字号问题，是盒子不够宽：放宽到内容站得住，并让文字在极限时能省略而不是硬裁。 */
+.el-pagination__sizes .el-select {
+  width: 104px;
+}
+.el-pagination__sizes .el-select__selected-item {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* ===== 按钮（原型 btn 风格） ===== */
 .el-button {
   font-size: var(--fs-base);
