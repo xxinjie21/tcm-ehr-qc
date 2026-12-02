@@ -17,7 +17,7 @@ import { isMotionReduced } from './motion-pref'
 const STEP_MS = 18 // 与参考站一致：每块比上一块晚 18ms
 const MAX_DELAY_MS = 200 // 总延迟封顶（2026-12-02 批 2：300 → 200，整段 ≤ 420ms）
 const DURATION_MS = 200 // 与 theme.css 的 .rv-in（200ms / 4px / cubic-bezier(.22,.8,.2,1)）一致
-const MAX_BLOCKS = 6 // 「换层」后最多 6 块，超出截断（延迟共用最后一档）
+const MAX_BLOCKS = 10 // 「换层」后最多 10 块（延迟封顶 96ms，块数不影响总时长，只影响 DOM 数量）
 const SKIP_INNER = '.el-table, .el-pagination, .el-dialog, .el-overlay, [data-no-reveal]'
 // 主区里不属于「页面内容」的固定构件：面包屑自带淡入、h1 只是无障碍用、弹层是传送门宿主
 const SKIP_PAGE = '.crumb, .visually-hidden, .el-overlay, .skip-link, .el-loading-mask, .el-tabs__header'
@@ -44,6 +44,16 @@ function unwrap(el) {
   return cur
 }
 
+// 「栅格条」：display:grid + 3–6 个可见子元素 + 每个都矮于 200px（看板的 5 张指标卡就是这种）。
+// 判据全部走计算样式，不写死 .stats 之类的类名 —— 换主题/改结构也成立。
+// 这是「换层」之外唯一允许再拆一层的例外（2026-12-02 用户拍板，别扩大）。
+function isGridStrip(el) {
+  const cs = getComputedStyle(el)
+  if (!/grid/.test(cs.display)) return false
+  const kids = visibleChildren(el)
+  return kids.length >= 3 && kids.length <= 6 && kids.every((k) => k.getBoundingClientRect().height < 200)
+}
+
 export function staggerReveal(container, { step = STEP_MS, maxDelay = MAX_DELAY_MS } = {}) {
   if (!container) return
   // 系统开了「减少动态效果」就整体跳过（无障碍）；?motion=1 强制播放时照常
@@ -62,13 +72,15 @@ export function staggerReveal(container, { step = STEP_MS, maxDelay = MAX_DELAY_
   //      父块不参与动画 —— 任何时刻只有一层在位移；
   //   ② 替换后最多 4 个，总数不超过 6（MAX_BLOCKS），超出截断，其余共用最后一档延迟；
   //   ③ 只下钻一层、不递归；表格 / 分页 / 弹层永远不拆（visibleChildren 已用 SKIP_INNER 排除）。
-  // 为什么：页根顶层常只有 2–3 块（一块 815px 的容器里塞着 4 张卡），整块淡入既看不出「长出来」，
-  // 又让 .rv-in 数量低到 2；换层后看板 3 → 6（筛选条、待办、四张卡）。表格页主体是 el-table，不拆。
+  // 实测：页根顶层常只有 2–3 块（一块 815px 的容器里塞着 5 张卡），整块淡入既看不出「长出来」，
+  // .rv-in 数量又低到 2。换层后看板 3 → 6；表格页主体是 el-table，不拆。
   const expanded = []
   for (const b of blocks) {
     const h = b.getBoundingClientRect().height
-    if (h > 320 && !b.querySelector('.el-table')) {
-      const kids = visibleChildren(b).slice(0, 4)
+    const big = h > 320 && !b.querySelector('.el-table')
+    if (big || isGridStrip(b)) {
+      // 大块最多换 4 个；栅格条本身就是 3–6 条并列，按原样取
+      const kids = big ? visibleChildren(b).slice(0, 4) : visibleChildren(b)
       if (kids.length >= 2) {
         expanded.push(...kids)
         continue
@@ -76,7 +88,21 @@ export function staggerReveal(container, { step = STEP_MS, maxDelay = MAX_DELAY_
     }
     expanded.push(b)
   }
-  const finalBlocks = expanded.slice(0, MAX_BLOCKS)
+
+  // 「栅格拆条」（唯一例外，只此一层）：换层后如果拿到的是栅格容器（看板 div.stats 装 5 张卡），
+  // 再把它换成并列的小条 —— 否则 5 张卡还是一起蹦出来。不递归，条里的子块不再拆。
+  const striped = []
+  for (const b of expanded) {
+    if (isGridStrip(b)) {
+      const kids = visibleChildren(b)
+      if (kids.length >= 2) {
+        striped.push(...kids)
+        continue
+      }
+    }
+    striped.push(b)
+  }
+  const finalBlocks = striped.slice(0, MAX_BLOCKS)
 
   // 先复位，保证缓存页切回来也能重播
   window.clearTimeout(container.__rvTimer) // 上一次的收尾定时器不能打到新一轮上
