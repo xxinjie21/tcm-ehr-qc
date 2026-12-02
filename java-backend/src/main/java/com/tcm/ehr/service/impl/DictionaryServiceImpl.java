@@ -7,6 +7,7 @@ import com.tcm.ehr.common.utils.ExcelRawStreamReader;
 import com.tcm.ehr.common.utils.RequestUtils;
 import com.tcm.ehr.domain.po.TermEntry;
 import com.tcm.ehr.domain.vo.ImportResultVO;
+import com.tcm.ehr.service.IDictArchiveService;
 import com.tcm.ehr.service.IDictionaryService;
 import com.tcm.ehr.service.IDictionaryTermStore;
 import com.tcm.ehr.service.IEsTermIndexService;
@@ -59,6 +60,17 @@ public class DictionaryServiceImpl implements IDictionaryService {
     private final com.tcm.ehr.common.utils.DistLock distLock;
     private final com.tcm.ehr.service.IDictionaryTermStore termStore;
     private final ObjectMapper objectMapper;
+
+    /**
+     * 归档版本（页头「版本 vN」的数据源）。可选装配：单测直接 {@code new} 时为 null，
+     * 响应里就不带归档字段，页头退回「未归档」——其余行为不变。
+     */
+    private IDictArchiveService archiveService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setArchiveService(IDictArchiveService archiveService) {
+        this.archiveService = archiveService;
+    }
 
     @Override
     /**
@@ -150,8 +162,11 @@ public class DictionaryServiceImpl implements IDictionaryService {
         //      base     → 系统层版本
         //      effective→ 本组层有词就用本组层，本组层为空则回落系统层
         com.tcm.ehr.domain.po.DictionaryVersion v = termStore.findVersion(orgId, type);
+        // 版本行属于哪一层：effective 回落基础层时，归档版本号也必须取基础层的
+        String verOrg = orgId;
         if (IDictionaryTermStore.SCOPE_BASE.equals(scopeKey)) {
             v = termStore.findVersion("", type);
+            verOrg = "";
         } else if (IDictionaryTermStore.SCOPE_EFFECTIVE.equals(scopeKey)) {
             boolean orgLayerEmpty = v == null || v.getVersion() == null
                     || v.getVersion().startsWith(EMPTY_CONTENT_VERSION);
@@ -159,12 +174,23 @@ public class DictionaryServiceImpl implements IDictionaryService {
                 com.tcm.ehr.domain.po.DictionaryVersion baseV = termStore.findVersion("", type);
                 if (baseV != null) {
                     v = baseV;
+                    verOrg = "";
                 }
             }
         }
         out.put("orgId", orgId);
         out.put("version", v == null ? null : v.getVersion());
         out.put("indexedVersion", v == null ? null : v.getIndexedVersion());
+        // 7. 页头「版本 vN」（2026-12-03）：指纹末 8 位对用户没有信息量，改成归档版本号 ——
+        //    它和「归档版本」页签里的 vN 是同一套编号，点进去能看到被标成「当前」的那一行。
+        //    没归档过就如实返回 null，前端显示「未归档」（此时也确实没有可回滚的点）。
+        com.tcm.ehr.domain.po.DictArchiveVersion latest = archiveService == null
+                ? null : archiveService.latest(verOrg, type);
+        out.put("archiveLayer", verOrg.isEmpty() ? "base" : "org");
+        out.put("archiveVersionNo", latest == null ? null : latest.getVersionNo());
+        out.put("archiveMergeTime", latest == null || latest.getMergeTime() == null
+                ? null : latest.getMergeTime().toString());
+        out.put("archiveMergeUser", latest == null ? null : latest.getMergeUserId());
         return out;
     }
 

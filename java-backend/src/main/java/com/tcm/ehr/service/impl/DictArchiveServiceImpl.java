@@ -336,6 +336,18 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
     }
 
     /**
+     * 最新一条归档版本（页头「版本 vN」用）：只取元信息，不读快照、不算差异，
+     * 因此可以挂在每次词条查询上（比 {@link #list} 轻得多 —— 后者要顺带算
+     * 快照是否还在、与当前内容差几条）。
+     */
+    @Override
+    public DictArchiveVersion latest(String orgId, String type) {
+        return versionMapper.selectOne(new QueryWrapper<DictArchiveVersion>()
+                .eq("org_id", norm(orgId)).eq("type", type)
+                .orderByDesc("version_no").last("LIMIT 1"));
+    }
+
+    /**
      * 下一个版本号 = MAX(version_no) + 1；该 {@code (org_id, type)} 还没有归档时为 1。
      *
      * 聚合列必须别名成 version_no：结果集列名要能与实体属性对上

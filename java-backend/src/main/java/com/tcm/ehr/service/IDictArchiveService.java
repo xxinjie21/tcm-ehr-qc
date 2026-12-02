@@ -19,6 +19,15 @@ public interface IDictArchiveService {
     /** 列出某组织某类型的归档版本（含快照已被清理的版本） */
     List<DictArchiveVersion> list(String orgId, String type);
 
+    /**
+     * 取某层最新一条归档版本元信息（页头「版本 vN」用）；该层从未归档时返回 null。
+     *
+     * <p>2026-12-03：页头原来显示内容指纹末 8 位（{@code 版本 079f8492}），
+     * 对用户没有信息量、也没法和「归档版本」页签里的 vN 对应。版本号取自这里 ——
+     * 与归档列表同源，所以页头写 v12，点进去看到的就是被标成「当前」的那一行。</p>
+     */
+    DictArchiveVersion latest(String orgId, String type);
+
     /** 读指定归档版本的词条快照 */
     List<TermEntry> readSnapshot(String orgId, String type, int versionNo);
 

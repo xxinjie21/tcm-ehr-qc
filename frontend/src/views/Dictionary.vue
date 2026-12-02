@@ -72,8 +72,22 @@
         <el-button type="primary" circle :loading="loadingTerms" title="查 询" aria-label="查 询" @click="loadTerms()">
           <AppIcon name="search" />
         </el-button>
+        <!-- 2026-12-03（用户：版本显示可读性不高）：原先把内容指纹末 8 位当版本号印在页头
+             （「版本 079f8492」）—— 一串十六进制对人没有任何信息量，也没法和「归档版本」
+             页签里的 vN 对上。改成人类版本：本层最新归档的版本号 v12，与归档列表同源；
+             悬停给出「第几次归档 / 什么时候 / 谁写的」，点击直接跳到归档版本。
+             从未归档的层如实写「未归档」（那也确实没有可回滚的点），不再显示指纹。 -->
         <span class="tip">
-          共 {{ total }} 条<template v-if="versionLabel"> · 版本 {{ versionLabel }}</template>
+          共 {{ total }} 条<el-tooltip placement="top" :content="archiveTip" :show-after="150">
+            <button
+              v-if="archiveInfo.no"
+              type="button"
+              class="ver"
+              :aria-label="archiveTip"
+              @click="openArchives"
+            >&nbsp;· {{ archiveLayerName }} v{{ archiveInfo.no }}</button>
+            <span v-else class="ver is-empty" tabindex="0" :aria-label="archiveTip">&nbsp;· 未归档</span>
+          </el-tooltip>
         </span>
         <!-- 导出只在"组内"档给：导系统默认层等于把全站的初始词典带走，没必要开放 -->
         <el-button v-if="canWrite && viewScope === 'org'" size="small" plain
@@ -368,7 +382,7 @@
 <script setup>
 // 词典管理页：类型切换会同时刷新「词典查询」与「归档版本」两块数据。
 import { ref, reactive, computed, watch, onMounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import EmptyState from '@/components/EmptyState.vue'
 import PanelCard from '@/components/PanelCard.vue'
@@ -379,6 +393,7 @@ import {
 import { getQcRules, updateQcRules } from '@/api/qc'
 import { listOrgs } from '@/api/org'
 import { confirmBox } from '@/utils/confirm'
+import { fmtDateTime } from '@/utils/format'
 import { vAutoheight } from '@/utils/autoheight'
 import { useUserStore } from '@/stores/user'
 import { PAGE_SIZES_WIDE } from '@/utils/constants'
@@ -584,8 +599,37 @@ const autoFellBack = reactive({})
 // ===== 单条维护 + 版本对账（2026-11-18 精简方案新增）=====
 /** 当前层的内容版本；写接口必须带它，过期后端回 4091 */
 const termVersion = ref('')
-/** 页头显示的版本（只留末 8 位，整串哈希放提示里没意义还占宽） */
-const versionLabel = computed(() => (termVersion.value ? String(termVersion.value).slice(-8) : ''))
+/**
+ * 页头「版本 vN」用的归档信息（2026-12-03）。
+ *
+ * <p>为什么不显示 termVersion：它是 SHA-256 内容指纹，末 8 位（原来的「版本 079f8492」）
+ * 既不可读，也和归档版本号不是一套编号 —— 用户看到 v2 才知道「这是第 2 版、能回滚到 v2」。
+ * 两者都来自同一次 /dictionary/terms 响应，这里只留归档那几项。</p>
+ */
+const archiveInfo = ref({ no: null, at: '', by: '', layer: '' })
+/** 版本号前面的层名：页头只写 v2 会被问「哪个层的 v2」—— 归档页签本来就是分层列表 */
+const archiveLayerName = computed(() => (archiveInfo.value.layer === 'base' ? '系统词典' : '本组词典'))
+const archiveTip = computed(() => {
+  const a = archiveInfo.value
+  if (a.no) {
+    const when = a.at ? ` · ${fmtDateTime(a.at, 'minute')}` : ''
+    const who = a.by ? ` 由 ${a.by} 写入` : ''
+    return `${archiveLayerName.value}第 ${a.no} 次归档${when}${who}；点击查看这一层的全部归档版本`
+  }
+  // 空层（或从未走过归档入口的类型）如实说明：没有归档 = 没有可回滚的点
+  return '本层还没有归档版本：导入、编辑或回滚一次就会生成 v1；没有归档＝没有可回滚的点'
+})
+/** 页头版本号点进「归档版本」页签（页签状态由 URL 唯一驱动） */
+const router = useRouter()
+const openArchives = () => {
+  // 先把这个版本所在的层对齐到归档页签的浏览层，否则点进去看到的是另一层的列表
+  if (archiveInfo.value.layer && archiveViewLayer.value !== archiveInfo.value.layer) {
+    archiveViewLayer.value = archiveInfo.value.layer
+    archiveLayerPinned.value = true
+    loadArchives()
+  }
+  router.push({ path: '/dictionary', query: { ...route.query, tab: 'archives' } })
+}
 const exporting = ref(false)
 const termDialog = ref(false)
 const saving = ref(false)
@@ -821,6 +865,22 @@ const loadTerms = async (resetPage = true) => {
     // 4. 版本对账：后端每次读都会带回该层当前版本；写入成功后本地立刻更新它，
     //    于是"改完马上再点一次编辑"不会撞 4091。
     termVersion.value = res.data.version || termVersion.value
+    // 4b. 页头版本：同一次响应带回的「本层最新归档」（没归档过就是 null → 显示未归档）。
+    //     与 termVersion 相互独立：前者给人看（vN + 时间），后者是写接口的并发令牌。
+    archiveInfo.value = {
+      no: res.data.archiveVersionNo ?? null,
+      at: res.data.archiveMergeTime || '',
+      by: res.data.archiveMergeUser || '',
+      layer: res.data.archiveLayer || ''
+    }
+    // 4c. 让归档页签的浏览层跟页头版本对齐（理由见 archiveLayerPinned）。
+    //     只在「全部显示」下做：单层视图本来就等于页头那一层，不需要猜。
+    const wantLayer = archiveInfo.value.layer
+    if (viewScope.value === 'effective' && !archiveLayerPinned.value && wantLayer
+        && archiveViewLayer.value !== wantLayer) {
+      archiveViewLayer.value = wantLayer
+      loadArchives()
+    }
     // 5. 组内这一层空着就自动落到系统默认：一进来看到空表格，用户会以为"词典没数据"，
     //    而系统默认层其实有几千条。每个类型只回落一次，组长切回组内新增时不再被弹走。
     if (viewScope.value === 'org' && total.value === 0 && !keyword.value
@@ -994,8 +1054,19 @@ const willBePurged = (row) =>
  * 管理员两层都能看、都能回滚；组长没有基础层写权限，只看本组。</p>
  */
 const archiveViewLayer = ref('org')
+/**
+ * 用户手动切过浏览层没有（2026-12-03）。
+ *
+ * <p>「全部显示」口径下，本组层为空时页面内容整份来自系统层，页头版本也就指向系统层；
+ * 归档页签却默认停在「本组词典」，于是两边看着像两个版本（实测：页头 v2、归档列表 v3）。
+ * 规则：没手动切过 → 浏览层跟着页头版本的层走；手动切过 → 尊重用户，不再自动改。</p>
+ */
+const archiveLayerPinned = ref(false)
 const archiveLayer = computed(() => archiveViewLayer.value)
-const onArchiveLayerChange = () => loadArchives()
+const onArchiveLayerChange = () => {
+  archiveLayerPinned.value = true
+  loadArchives()
+}
 
 /**
  * 空态必须回答「为什么空、怎么才有内容」——原来一句「基线第一次变更后会自动生成」
@@ -1261,6 +1332,25 @@ onMounted(async () => {
   min-width: 200px;
   max-width: 460px;
 }
+/* 页头版本号（2026-12-03）：从「一串指纹」改成可点的 vN。
+   按钮形态只为可点 + 可聚焦，视觉上仍是行内文字：无边框、无底色、继承字号，
+   悬停才出现下划线（不用渐变，也不抢「共 N 条」那半句的分量） */
+.tip .ver {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--text-sub-strong);
+  cursor: pointer;
+  text-underline-offset: 3px;
+}
+.tip .ver:hover,
+.tip .ver:focus-visible {
+  color: var(--ink);
+  text-decoration: underline;
+}
+.tip .ver.is-empty { cursor: help; }
+.tip .ver.is-empty:hover { color: var(--text-sub-strong); text-decoration: none; }
 /* 「较当前」的增减配色：多=ochre、少=danger、无变化=次级色 */
 .dl-up { color: var(--ochre-text); }
 .dl-down { color: var(--danger); }
