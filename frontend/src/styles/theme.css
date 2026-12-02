@@ -1147,7 +1147,7 @@ aside::-webkit-scrollbar,
         （main 不做透明度动画；页根不再有任何线 / 动画，顶部也不放换页线）
      ② .panel-fade  组件 / 状态 / 页签切换  纯淡入淡出（不做位移）
      ③ .slide-x     侧边面板推入        淡入 + 12px 右移
-     ④ .stagger-in  列表 / 卡片批量入场   同组元素错峰浮现
+     ④ .stagger-in  —— **已删除**（批 6，与 ①b 双播会闪；见下方原位置说明）
    ============================================================ */
 
 /* ① 顶层路由切换（.page-fade）—— 仅「登录/注册 ↔ 应用外壳」--------------------
@@ -1247,10 +1247,11 @@ aside::-webkit-scrollbar,
       staggerReveal(main, { step: 24, maxDelay: 96 })，没有第二条动画源。
    只动子块自身的 opacity / 4px 位移，容器不设 transform，避开 fixed 弹层包含块被劫持的坑。
    时长 200ms、单块 4px：位移只在子块这一层，才能既「长出来」又不叠加。
-   ⚠️ 选择器写成 .rv-in.rv-in.rv-in（三连）：看板那 5 张指标卡的父容器带 .stagger-in，
+   ⚠️ 选择器写成 .rv-in.rv-in.rv-in（三连）：批 6 之前看板那 5 张指标卡的父容器带 .stagger-in，
       `.stagger-in > *`（0,1,0）会抢走 animation 简写，`.stagger-in > *:nth-child(n)`（0,2,0）
       会抢走 animation-delay —— 实测被抢时卡的 delay 变成 0/24/48 且步进错位（与 --rv-d 无关）。
-      三连把权重提到 (0,3,0)，单一来源才稳定是 .rv-in（本仓对 EP 的 :root:root 是同一种提权手法）。 */
+      .stagger-in 已删（见 ④），但三连保留：它把 .rv-in 的权重提到 (0,3,0)，任何后加的
+      「容器 > 子元素」类动效都抢不走它（本仓对 EP 的 :root:root 是同一种提权手法）。 */
 .rv-in.rv-in.rv-in {
   animation: page-rise 200ms cubic-bezier(0.22, 0.8, 0.2, 1) both;
   animation-delay: var(--rv-d, 0ms);
@@ -1299,38 +1300,13 @@ aside::-webkit-scrollbar,
 .slide-y-enter-from,
 .slide-y-leave-to { opacity: 0; transform: translateY(12px); }
 
-/* ④ 列表 / 卡片批量入场 ------------------------------------------------------
-   触发时机：一组同构元素首次渲染（看板统计卡、结果卡片组）。
-   作用范围：带 .stagger-in 的容器的**直接子元素**。
-   表现：逐个浮现（上浮 4px + 淡入），每个比前一个晚 24ms。
-   为什么错峰：同组元素同时出现时人眼会把它们当成「一整块」；错峰 24ms 能让人
-   感知到「这是一条一条来的」，从而看清数量。
-   ⚠️ 上限 6 个：第 7 个起与第 6 个同时，不继续累加延迟。
-   ⚠️ 表格行、长列表**不要**用 —— 几十行逐个浮现会变成拖沓的等待。 */
-.stagger-in > * {
-  /* fill 用 backwards 不用 both：终态就是元素自身的样式（opacity 1 / transform none），
-     forwards 那一半没有意义，却会让动画跑完后一直挂在 document.getAnimations() 里
-     （实测看板 5 张指标卡、顶栏/侧栏常驻 7 条 finished）。 */
-  animation: stagger-rise var(--dur-slow) var(--ease-out) backwards;
-}
-.stagger-in > *:nth-child(2) { animation-delay: 24ms; }
-.stagger-in > *:nth-child(3) { animation-delay: 48ms; }
-.stagger-in > *:nth-child(4) { animation-delay: 72ms; }
-.stagger-in > *:nth-child(5) { animation-delay: 96ms; }
-.stagger-in > *:nth-child(n + 6) { animation-delay: 120ms; }
-
-@keyframes stagger-rise {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: none; }
-}
-
-/* reduce 档：整段不挂动画。
-   必须写在这条规则**之后**（同权重后者胜），否则被上面那条抢回去；
-   也不能只靠 theme.css 全局的 animation-duration: 0.01ms —— 带 fill:both 的动画
-   跑完仍留在 document.getAnimations() 里（实测看板 5 张指标卡各挂一条）。 */
-@media (prefers-reduced-motion: reduce) {
-  .stagger-in > * { animation: none; }
-}
+/* ④ .stagger-in —— **已整段删除**（2026-12-02 批 6）
+   原来给看板「5 张指标卡错峰浮现」用，与 ①b 的 .rv-in 抢同一批节点：
+   .rv-in 播完被 reveal.js 摘掉 class 后，`.stagger-in > *` 立刻接管并从 opacity 0 重播，
+   实测第 3/4 张卡 opacity 0.81 → 0.18 → 1（先浮上来、又淡回去、再浮一次 = 用户说的「闪一下」），
+   而且挂载时它先播一次、reveal 再重播一次。看板已去掉该类名，5 张卡改由 .rv-in 单独编号
+   （.stats 是 grid 栅格条，reveal 的「栅格拆条」会拆开）。
+   ⚠️ 不要再以任何形式加回来：全仓入场动画只能有一个来源（①b .rv-in）。 */
 
 /* 页签内容切换 --------------------------------------------------------------
    Element Plus 的 el-tab-pane 用 v-show 控制显隐（非活动页签是 display:none），
