@@ -76,15 +76,19 @@
           筛选行的提示里展示，不重复）。分页器恒高、切分页不再改变页面长度。 -->
       <!-- 2026-12-02：查询/重置、共 N 条、数据时间已上移到筛选上方的一条工具条，
            这里只剩分页器 -->
+      <!-- 2026-12-02（用户：合并成一行）：原来「页码行 + 每页条数/跳页行」排两行 74px，
+           现在压成一行 32px，表格多吃一截高度；页码数收成 5 个（末页 1710 时也只有
+           「1 … 4 5 6 … 1710」7 格），每页条数与跳页缩到最小宽度，一行放得下、不换行 -->
       <el-pagination
         v-model:current-page="page"
         v-model:page-size="pageSize"
         :page-sizes="PAGE_SIZES_STANDARD"
-:total="total"
+        :total="total"
+        :pager-count="5"
         layout="prev, pager, next, sizes, jumper"
-            :disabled="listLoading"
-            class="picker-pager"
-            @current-change="search"
+        :disabled="listLoading"
+        class="picker-pager"
+        @current-change="search"
         @size-change="handleSizeChange"
       />
     </PanelCard>
@@ -1000,6 +1004,39 @@ onBeforeUnmount(() => {
   margin-top: var(--sp-3);
   padding-top: var(--sp-1);
   justify-content: flex-end;
+  /* 全局 .el-pagination 是 flex-wrap:wrap（防窄容器溢出），这里左栏分页要一行吃完，
+     改为不换行 + 收紧各段宽度；真放不下时由 .picker-pager 自己横向收敛，不外溢 */
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0;
+  overflow: hidden;
+}
+.split-picker > .pane:first-child :deep(.picker-pager .el-pager li) {
+  min-width: 24px;
+  padding: 0;
+  margin: 0;
+}
+.split-picker > .pane:first-child :deep(.picker-pager .el-pager) {
+  gap: 0;
+}
+.split-picker > .pane:first-child :deep(.picker-pager .btn-prev),
+.split-picker > .pane:first-child :deep(.picker-pager .btn-next) {
+  min-width: 24px;
+  margin: 0;
+  padding: 0;
+}
+.split-picker > .pane:first-child :deep(.picker-pager .el-pagination__sizes) {
+  margin-left: var(--sp-2);
+}
+.split-picker > .pane:first-child :deep(.picker-pager .el-pagination__sizes .el-select) {
+  width: 84px;
+}
+.split-picker > .pane:first-child :deep(.picker-pager .el-pagination__jump) {
+  margin-left: var(--sp-2);
+}
+.split-picker > .pane:first-child :deep(.picker-pager .el-pagination__jump .el-input) {
+  width: 38px;
+  margin: 0 4px;
 }
 /* 2026-10-18 用户最终方案「固定一边 + 滚动条」：右 pane 补等高链，穿透 el-tabs 两层。
    左栏已用 .fill-table--picker{max-height:700} 锚定行高 1111px；右栏从 pane 到 PanelCard
