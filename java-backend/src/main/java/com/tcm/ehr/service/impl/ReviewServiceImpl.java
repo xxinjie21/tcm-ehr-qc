@@ -54,7 +54,7 @@ public class ReviewServiceImpl extends ServiceImpl<ReviewTaskMapper, ReviewTask>
      * @param scope 范围过滤（科室 / 接诊时间 / 导入时间）；可空表示不限
      */
     private QueryWrapper<ReviewTask> buildTaskWrapper(String status, Boolean overdueOnly,
-                                                      FiltersDTO scope) {
+                                                      Boolean excludeOverdue, FiltersDTO scope) {
         QueryWrapper<ReviewTask> w = new QueryWrapper<>();
         w.eq("is_obsolete", 0);
         if (!RequestUtils.viewAllOrgs()) {
@@ -69,6 +69,12 @@ public class ReviewServiceImpl extends ServiceImpl<ReviewTaskMapper, ReviewTask>
         if (Boolean.TRUE.equals(overdueOnly)) {
             w.eq("status", dbStatus(QcScorer.GRADE_PENDING));
             w.lt("deadline_time", LocalDateTime.now());
+        } else if (Boolean.TRUE.equals(excludeOverdue)) {
+            // 2. 2026-12-03（用户：点「待复核任务」卡不要展示超时的）：与上面互为正反面 ——
+            // 未到截止时间（含此刻正好到期）的待复核任务。同样必须在 SQL 层过滤，
+            // 否则只是把当前页里的超时行藏起来，翻页时总数还是错的。
+            w.eq("status", dbStatus(QcScorer.GRADE_PENDING));
+            w.ge("deadline_time", LocalDateTime.now());
         }
         applyRecordScope(w, scope);
         return w;
@@ -138,7 +144,9 @@ public class ReviewServiceImpl extends ServiceImpl<ReviewTaskMapper, ReviewTask>
     }
 
     private long countOf(String status, Boolean overdueOnly, FiltersDTO scope) {
-        Long n = baseMapper.selectCount(buildTaskWrapper(status, overdueOnly, scope));
+        // 统计不做「排除超时」：pending 是待复核全量、overdue 是其中已超期的那部分，
+        // 「未超期待复核」由前端拿 pending - overdue 得到（两个数各自都能点开看到对应队列）
+        Long n = baseMapper.selectCount(buildTaskWrapper(status, overdueOnly, false, scope));
         return n == null ? 0 : n;
     }
 
@@ -153,18 +161,19 @@ public class ReviewServiceImpl extends ServiceImpl<ReviewTaskMapper, ReviewTask>
      * @param pageSize 每页条数，非法时取 20
      * @param status 状态筛选（可空，全部身份均生效）
      * @param overdueOnly 批次9：true 时只返回已超期且仍待复核的任务
+     * @param excludeOverdue 2026-12-03：true 时排掉已超期的（只留未到截止时间的待复核任务）
      * @param scope 范围过滤，可空表示不限
      * @return 命中总数与任务列表项
      */
     @Override
     public ReviewTasksVO listTasks(Integer page, Integer pageSize, String status, Boolean overdueOnly,
-                                   FiltersDTO scope) {
+                                   Boolean excludeOverdue, FiltersDTO scope) {
         // 1. 分页参数非法时回退为第 1 页 / 每页 20 条
         int p = page != null && page > 0 ? page : 1;
         int s = pageSize != null && pageSize > 0 ? pageSize : 20;
 
         // 2. 组装查询条件：未失效任务，按创建时间倒序
-        QueryWrapper<ReviewTask> w = buildTaskWrapper(status, overdueOnly, scope);
+        QueryWrapper<ReviewTask> w = buildTaskWrapper(status, overdueOnly, excludeOverdue, scope);
         w.orderByDesc("create_time");
 
         // 3. 分页查询

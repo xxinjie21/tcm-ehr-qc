@@ -46,6 +46,7 @@ public class ReviewController {
      * @param pageSize 每页条数，上限 {@value PageSizeGuard#MAX_PAGE_SIZE}（超出按上限截断）
      * @param status   任务状态，为空表示不限
      * @param overdueOnly 批次9：true 时只返回已超期且仍待复核的任务
+     * @param excludeOverdue 2026-12-03：true 时排掉已超期的（点「待复核任务」卡看到的队列）
      * @param department 科室，空表示不限
      * @param start      接诊时间下界（yyyy-MM-dd），与 end 同时给才生效
      * @param end        接诊时间上界（yyyy-MM-dd）
@@ -58,13 +59,14 @@ public class ReviewController {
                                        @RequestParam(defaultValue = "20") Integer pageSize,
                                        @RequestParam(required = false) String status,
                                        @RequestParam(required = false) Boolean overdueOnly,
+                                       @RequestParam(required = false) Boolean excludeOverdue,
                                        @RequestParam(required = false) String department,
                                        @RequestParam(required = false) String start,
                                        @RequestParam(required = false) String end,
                                        @RequestParam(required = false) String importStart,
                                        @RequestParam(required = false) String importEnd) {
         return Result.ok(reviewService.listTasks(page, PageSizeGuard.clamp(pageSize), status, overdueOnly,
-                filters(department, start, end, importStart, importEnd)));
+                excludeOverdue, filters(department, start, end, importStart, importEnd)));
     }
 
     /**

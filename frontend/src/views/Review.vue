@@ -15,11 +15,11 @@
           <el-option label="待复核" value="待复核" />
           <el-option label="已完成" value="已完成" />
         </el-select>
-      </div>
-      <!-- 批次9：worklist「只需我处理」—— 只看已超期且仍待复核的任务。过滤在服务端做
+      </div>      <!-- 批次9：worklist「只需我处理」—— 只看已超期且仍待复核的任务。过滤在服务端做
            （overdueOnly），不是在前端筛当前页：否则用户看到一片干净、其它页却还有超期任务，
-           等于状态撒谎。上与范围同轴放在页首筛选条内。 -->
-      <el-checkbox v-model="overdueOnly" class="rv-check" @change="loadTaskDebounced">只看超期未复核</el-checkbox>
+           等于状态撒谎。上与范围同轴放在页首筛选条内。
+           2026-12-03：取消勾选 = 回到「不含超时」的默认口径（见 excludeOverdue）。 -->
+      <el-checkbox v-model="overdueOnly" class="rv-check" @change="onOverdueToggle">只看超期未复核</el-checkbox>
       <el-button type="primary" circle size="default" :loading="loading || statsLoading"
         title="查 询（范围对统计卡与任务列表同时生效）" aria-label="查 询" @click="applyFilters">
         <AppIcon name="search" />
@@ -33,8 +33,11 @@
          卡片可点：点了直接切到对应筛选（沿用看板「指标即入口」的口径）。 -->
     <div class="rv-stats">
       <!-- note：口径说明，取自本页既有文案/查询语义（不编造业务数字） -->
-      <StatCard label="待复核任务" :value="reviewStats.pending" icon="pending" tone="ochre"
-        note="由质控评分产生" clickable @click="filterBy('pending')" />
+      <!-- 2026-12-03（用户：点「待复核任务」卡不要展示超时的）：这张卡的数改成
+           pending − overdue（未到截止时间的待复核任务），点进去就是这一批；
+           已超期的那部分只从「超时未复核」卡 / 勾选框进入。两张卡刚好把待复核队列分完。 -->
+      <StatCard label="待复核任务" :value="reviewStats.pending - reviewStats.overdue" icon="pending" tone="ochre"
+        note="未超期，由质控评分产生" clickable @click="filterBy('pending')" />
       <StatCard label="超时未复核" :value="reviewStats.overdue" icon="invalid" tone="red"
         note="待复核中已超期" clickable @click="filterBy('overdue')" />
       <StatCard label="已完成复核" :value="reviewStats.done" icon="rate" tone="green"
@@ -62,8 +65,25 @@
         :row-class-name="rowClass"
         highlight-current-row
       >
-        <el-table-column prop="taskId" label="任务ID" width="180" show-overflow-tooltip />
-        <el-table-column prop="recordId" label="病历ID" width="300" show-overflow-tooltip />
+        <!-- 2026-12-03（用户：任务ID / 病历ID 不全显示，看看其他页面）：
+             改成「病历数据」页（RecordTable.vue）同一套口径 —— 常态只给前 8 位
+             （够口头报出、够在日志里对上），整串 36 位 UUID 悬停可见。
+             整串要 318px（15px 字号实测），两列都要就吃掉 640px，表宽只有 1243，
+             必然横向溢出；收敛到 110×2 后，腾出的 260px 全给「问题类型」。 -->
+        <el-table-column label="任务ID" width="110">
+          <template #default="{ row }">
+            <el-tooltip :content="row.taskId || '—'" placement="top">
+              <span class="id-nowrap">{{ (row.taskId || '—').slice(0, 8) }}</span>
+            </el-tooltip>
+          </template>
+        </el-table-column>
+        <el-table-column label="病历ID" width="110">
+          <template #default="{ row }">
+            <el-tooltip :content="row.recordId || '—'" placement="top">
+              <span class="id-nowrap">{{ (row.recordId || '—').slice(0, 8) }}</span>
+            </el-tooltip>
+          </template>
+        </el-table-column>
         <el-table-column prop="issueType" label="问题类型" min-width="150" show-overflow-tooltip />
         <el-table-column prop="score" label="当前评分" width="90" />
         <el-table-column label="创建时间" width="150">
@@ -150,6 +170,10 @@ const status = ref('待复核')
 // 批次9：worklist「只需我处理」—— 只看已超期且仍待复核的任务。过滤在服务端做（overdueOnly），
 // 不是在前端筛当前页：否则用户看到一片干净、其它页却还有超期任务，等于状态撒谎。
 const overdueOnly = ref(false)
+// 2026-12-03（用户：点「待复核任务」卡不要展示超时的）：与 overdueOnly 互为正反面的服务端过滤。
+// 默认 true —— 本页是「现在还能按流程处理」的队列，超时的自成一批（红卡 / 勾选框）。
+// 为什么必须在服务端：前端只筛当前页，翻页时总数与后续页仍会混进超时任务。
+const excludeOverdue = ref(true)
 // P5.2：因关联病历已删而跳过的任务数
 const skippedMissing = ref(0)
 const page = ref(1)
@@ -161,7 +185,7 @@ const pageSize = ref(20)
 // 自动解包 ref 属性，写入会回到原 ref，因此这两个 ref 的既有用法一行都不用改。
 // 范围三键由页首 RangeFilter 就地维护（组件 v-model 就地改本对象，与病历数据 / 质控页
 // 同口径），随本对象一起入 URL：刷新 / 分享「某科室的待复核队列」，打开就是同一个视图。
-const urlFilters = reactive({ status, overdueOnly, department: '', dateRange: null, importRange: null })
+const urlFilters = reactive({ status, overdueOnly, excludeOverdue, department: '', dateRange: null, importRange: null })
 
 // 组装范围参数：dateRange / importRange 是 [起, 止] 两元素数组，缺任一端都视为未选 ——
 // 与后端 filters()「两端齐全才生效」同一口径，半截区间不发出去
@@ -177,14 +201,18 @@ const rangeParams = () => {
   }
 }
 
-useUrlFilters(urlFilters, page, pageSize)
+// 默认值显式声明：本页开屏就是「待复核 + 不含超时」，这两项等于默认时不该写进链接
+// （否则 /review 打开永远挂着一串 ?status=待复核&excludeOverdue=true）
+useUrlFilters(urlFilters, page, pageSize, {
+  defaults: { status: '待复核', overdueOnly: false, excludeOverdue: true }
+})
 // P2-9 data freshness: page read time (honest, no backend field, no guessing load internals)
 const loadedAt = ref(new Date().toLocaleString())
 
 // 列表骨架统一走 usePagedList：本页按原口径「失败只由拦截器提示 —— 不清空已有行、
 // 也不置失败标记」，故 clearOnFailure / trackFailure 都关掉
 const { list: rows, total, loading, load: loadTasks } = usePagedList({
-  fetcher: (signal) => listReviewTasks({ page: page.value, pageSize: pageSize.value, status: status.value, overdueOnly: overdueOnly.value, ...rangeParams() }, { signal }),
+  fetcher: (signal) => listReviewTasks({ page: page.value, pageSize: pageSize.value, status: status.value, overdueOnly: overdueOnly.value, excludeOverdue: excludeOverdue.value, ...rangeParams() }, { signal }),
   extract: (res) => ({ list: res.data?.tasks, total: res.data?.total }),
   onLoaded: (res) => { skippedMissing.value = res.data?.skippedMissing || 0 },
   clearOnFailure: false,
@@ -199,6 +227,12 @@ const load = async (p) => {
 // 状态/超期开关的连发防抖（性能审查 P1-5 收尾 / B5）：300ms 内连点只发最后一次查询。
 // AbortController 兜底「已发出的旧请求」，这里负责「干脆别发出」；按钮语义不变。
 const loadTaskDebounced = debounce(() => load(1), 300)
+// 勾选「只看超期」与「排除超期」是同一枚硬币的两面：勾上 = 只要超期，取消 = 只看未超期。
+// 两者同时为 true 会让服务端的 overdueOnly 分支优先，结果又变成「只有超期」，故在这里互斥。
+const onOverdueToggle = () => {
+  excludeOverdue.value = !overdueOnly.value
+  loadTaskDebounced()
+}
 
 // 每页条数变化：回到第 1 页再查，防止页码越界后拿到空列表
 const handleSizeChange = () => {
@@ -232,19 +266,25 @@ const applyFilters = () => {
   load(1)
   loadReviewStats()
 }
-// 重置范围并立即重查：本页默认口径就是「不限」（跨导入日期的积压队列），重置 = 清空全部范围条件
+// 重置范围并立即重查：本页默认口径就是「不限范围 + 待复核里不含超时的」（跨导入日期的积压队列），
+// 重置 = 清空全部范围条件并回到这个默认状态
 const resetFilters = () => {
   urlFilters.department = ''
   urlFilters.dateRange = null
   urlFilters.importRange = null
+  status.value = '待复核'
+  overdueOnly.value = false
+  excludeOverdue.value = true
   applyFilters()
 }
 
 // 点统计卡 = 套用对应筛选（与下拉框同一套状态，URL 分享仍然有效）
+// 「待复核任务」卡上的数是 pending − overdue，所以点进去必须是 excludeOverdue（否则数字对不上列表）；
+// 「超时未复核」卡与「已完成」卡各自只需要一半条件，另一个开关显式关掉。
 const filterBy = (kind) => {
-  if (kind === 'done') { status.value = '已完成'; overdueOnly.value = false }
-  else if (kind === 'overdue') { status.value = '待复核'; overdueOnly.value = true }
-  else { status.value = '待复核'; overdueOnly.value = false }
+  if (kind === 'done') { status.value = '已完成'; overdueOnly.value = false; excludeOverdue.value = false }
+  else if (kind === 'overdue') { status.value = '待复核'; overdueOnly.value = true; excludeOverdue.value = false }
+  else { status.value = '待复核'; overdueOnly.value = false; excludeOverdue.value = true }
   load(1)
 }
 
@@ -268,19 +308,28 @@ onMounted(() => {
 
 <style scoped>
 /* P0-1：页首筛选条改用共享 ScopeBar（.scope-bar 基类在 theme.css），
-   这里只补本页「状态」这项次级筛选的标签样式 —— 与 RangeFilter 的
-   `.rf-item label` 同口径（标签压在控件上方、字号 --fs-xs），保证同条内两项对齐。 */
+   这里只补本页「状态」这项次级筛选的样式。
+   2026-12-03（用户：这条筛选高度再低一点）：标签从「压在控件上方」改成行内 ——
+   与 RangeFilter 的 rf-item（本轮已改行内标签）同口径，整条高度从 86 落到 56：
+   标签行 18px 去掉，条内上下内边距 16 → 12（见下方 :deep(.scope-bar)）。 */
+.rv-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 150px;
+  max-width: 190px;
+}
 .rv-item .rv-lbl {
-  display: block;
   font-size: var(--fs-xs);
   color: var(--text-sub-strong);
-  margin-bottom: 3px;
+  white-space: nowrap;
 }
-/* 状态下拉：取消 140px 写死，随内容伸缩（窄屏时不挤占查询按钮） */
-.rv-item .rv-status { width: 100%; min-width: 130px; }
-.rv-item { min-width: 130px; max-width: 180px; }
-/* 勾选框没有「上方标签」，底对齐会与 32px 控件错位，单独下压一点对齐文字行 */
-.rv-check { margin-bottom: var(--sp-1); }
+/* 状态下拉：不写死宽度，随内容伸缩（窄屏时不挤占查询按钮） */
+.rv-item .rv-status { flex: 1 1 auto; width: auto; min-width: 110px; }
+/* 勾选框与 32px 控件同一个基线（标签行内后不再需要下压） */
+.rv-check { margin-bottom: 0; }
+/* 两列 ID 收敛成前 8 位 + 悬停全文（与 RecordTable 一致），单元格内不折行 */
+.id-nowrap { display: inline-block; white-space: nowrap; }
 /* 28.18：三张概览卡等宽排一行（窄屏换行） */
 .rv-stats {
   display: grid;
@@ -329,7 +378,13 @@ onMounted(() => {
 }
 /* 2026-12-02 用户：这条筛选必须一行。原来「重置 + 一句范围说明」被挤到第二行，
    说明文案移入「查询」按钮 title（信息不丢），日期区间与科室按本页收窄，条内禁换行 */
-.review-page :deep(.scope-bar) { flex-wrap: nowrap; gap: var(--sp-2); }
+.review-page :deep(.scope-bar) {
+  flex-wrap: nowrap;
+  gap: var(--sp-2);
+  /* 2026-12-03：整条压到 56px（原 86）—— 标签行内化省 18，上下内边距 16 → 12 再省 8 */
+  padding-top: var(--sp-3);
+  padding-bottom: var(--sp-3);
+}
 .review-page :deep(.rf-item--dept) { width: 140px; }
 .review-page :deep(.rf-item--date) { flex: 0 1 225px; width: 225px; min-width: 200px; }
 .review-page :deep(.rf-import .el-date-editor) { flex: 0 1 210px; min-width: 170px; }
