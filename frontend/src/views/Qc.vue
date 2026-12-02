@@ -121,7 +121,11 @@
          与右侧「AI 预检列表」并排；两卡底边由 grid 行拉平（等高），
          卡内要「吃满剩余高度」的表格由 CSS 弹性 + 百分比高度决定，不再用 JS 量像素 -->
     <div class="grid-2">
-      <PanelCard title="本范围扣分构成" class="ded-card">
+      <PanelCard
+        title="本范围扣分构成"
+        class="ded-card"
+        :data-run-beam="isActiveTask(recomputeProgress) ? 'true' : 'false'"
+      >
         <div>
           <!-- P0-3：原 v-loading 整块遮罩会把卡内已有文字（数字、表头）一起盖住 ——
                改为「还没有聚合结果时用骨架占位、已有结果时保持可见」，不再挂遮罩。
@@ -236,7 +240,12 @@
          「本范围扣分构成」卡尾，会把该卡撑到比右栏高出一截），且放在结果区之后。 -->
     <!-- 2026-11-17 用户指令：最近重算任务 与 质控评分标准 由上下排列改为左右同一行 -->
     <div class="task-std-row" :class="{ 'task-std-row--taskless': !taskList.length }">
-    <PanelCard v-if="taskList.length" title="最近重算任务" class="task-std-row__task">
+    <PanelCard
+      v-if="taskList.length"
+      title="最近重算任务"
+      class="task-std-row__task"
+      :data-run-beam="anyTaskActive ? 'true' : 'false'"
+    >
       <!-- 2026-12-02（用户：合并成一行）：条数口径与「只看有失败的」原本单独占正文首行，
            和卡头各占一行、一共吃掉 73px。移到卡头右侧——同一行说完，正文只剩表格。 -->
       <template #header>
@@ -629,6 +638,9 @@ let pollTimer = null
 
 // 终态判定：不再变化的状态
 const isActiveTask = (t) => !!t && (t.status === 'QUEUED' || t.status === 'RUNNING')
+
+// 「最近重算任务」清单里只要还有在跑的批次，卡片就点亮边框流光（进行中的视觉提示）
+const anyTaskActive = computed(() => (taskList.value || []).some(isActiveTask))
 
 // 按钮文案：运行中显示进度，终态回到常态
 const recomputeButtonText = computed(() => {

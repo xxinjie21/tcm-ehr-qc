@@ -277,6 +277,73 @@
   will-change: transform;
 }
 
+/* ===== 12 悬停下划线：从左长出、向右收走 =====
+   2026-12-02（用户点名采用 hover underline）：
+   - 悬停：transform-origin 在左，scaleX 0 → 1，线从左边「长」出来；
+   - 移开：origin 立刻切到右，scaleX 1 → 0，线往右「收」走，不是原路缩回。
+   移开那一瞬 scale 仍是 1、线还是满宽，origin 切换看不出跳。
+   ⚠️ 只给正文里的文字链接与链接型按钮（表格「查看」、卡头「规则配置」这类）。
+      侧栏 .menu a 有整块底色、页签有 active-bar，再叠下划线会两套提示打架，故排除。 */
+main a:not(.el-button):not(.el-link),
+main .el-button.is-link:not(.is-disabled) {
+  position: relative;
+}
+main a:not(.el-button):not(.el-link)::after,
+main .el-button.is-link:not(.is-disabled)::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: right center;
+  transition: transform 240ms var(--ease-out);
+  pointer-events: none;
+}
+main a:not(.el-button):not(.el-link):hover::after,
+main .el-button.is-link:not(.is-disabled):hover::after {
+  transform: scaleX(1);
+  transform-origin: left center;
+}
+
+/* ===== 13 边框流光：一道光沿卡片边缘跑圈（进行中状态用）=====
+   2026-12-02（用户：批量任务执行时用 border beam）：
+   用法 —— 容器上加 data-run-beam="true"，卡面本身完全不动。
+   实现 —— 项目禁用渐变，所以不用 conic-gradient 那套；改成让一个与卡片同尺寸的
+   ::after 沿「卡片外框」的矩形路径（offset-path: rect）匀速巡边，再用 clip-path
+   把它裁成 56×2 的一小段，看上去就是一束光在边缘跑。offset-rotate:auto 让它转弯时
+   自动贴边转向。整块包在 @supports 里：不认 offset-path 的浏览器什么都不画，
+   不会退化成「整块赭色盖住卡片」。 */
+@supports (offset-path: rect(0 0 0 0)) {
+  [data-run-beam='true'] {
+    position: relative;
+  }
+  [data-run-beam='true']::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    background: var(--ochre);
+    /* 只露左上角 56×2 一小段：inset(上 右 下 左) */
+    clip-path: inset(0 calc(100% - 56px) calc(100% - 2px) 0);
+    offset-path: rect(0 100% 100% 0 round var(--radius-md));
+    /* 盒子中心默认对准路径点，那样左上角那一段会被甩到卡外；
+       改成左上角对路径点、绕左上角转，光才贴着边走。 */
+    offset-anchor: left top;
+    transform-origin: left top;
+    offset-rotate: auto;
+    offset-distance: 0%;
+    animation: mo-beam 3.2s linear infinite;
+    pointer-events: none;
+  }
+  @keyframes mo-beam {
+    from { offset-distance: 0%; }
+    to { offset-distance: 100%; }
+  }
+}
+
 /* ===== 11 尊重「减少动效」 =====
    系统级 reduced-motion 打开时，所有新增动效一律退化为「直接到位」：
    不位移、不缩放、不呼吸，只保留颜色与透明度的即时变化。 */
@@ -312,5 +379,15 @@
   }
   .topbar::after {
     transition: none;
+  }
+  /* 下划线：不生长，直接显一条静态下划线；跑圈的流光直接停 */
+  main a:not(.el-button):not(.el-link)::after,
+  main .el-button.is-link:not(.is-disabled)::after {
+    transition: none;
+  }
+  /* 流光不跑了：改成卡顶一条静止的赭色细线，仍能看出「进行中」 */
+  [data-run-beam='true']::after {
+    animation: none;
+    clip-path: inset(0 0 calc(100% - 2px) 0);
   }
 }
