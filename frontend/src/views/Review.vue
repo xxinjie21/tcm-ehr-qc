@@ -20,13 +20,13 @@
            （overdueOnly），不是在前端筛当前页：否则用户看到一片干净、其它页却还有超期任务，
            等于状态撒谎。上与范围同轴放在页首筛选条内。 -->
       <el-checkbox v-model="overdueOnly" class="rv-check" @change="loadTaskDebounced">只看超期未复核</el-checkbox>
-      <el-button type="primary" size="default" :loading="loading || statsLoading" @click="applyFilters">
+      <el-button type="primary" size="default" :loading="loading || statsLoading"
+        title="范围对统计卡与任务列表同时生效" @click="applyFilters">
         <AppIcon name="search" />查 询
       </el-button>
       <el-button size="default" :disabled="loading || statsLoading" @click="resetFilters">
         <AppIcon name="refresh" />重置
       </el-button>
-      <span class="tip">范围对统计卡与任务列表同时生效</span>
     </ScopeBar>
     <!-- 28.18：复核页统计卡 —— 原来这一屏只有「状态下拉」，进来看不出待办总量与超期压力。
          卡片可点：点了直接切到对应筛选（沿用看板「指标即入口」的口径）。 -->
@@ -326,6 +326,12 @@ onMounted(() => {
      16/84 + 面包屑 ≈34）。 */
   min-height: calc(100vh - 186px);
 }
+/* 2026-12-02 用户：这条筛选必须一行。原来「重置 + 一句范围说明」被挤到第二行，
+   说明文案移入「查询」按钮 title（信息不丢），日期区间与科室按本页收窄，条内禁换行 */
+.review-page :deep(.scope-bar) { flex-wrap: nowrap; gap: var(--sp-2); }
+.review-page :deep(.rf-item--dept) { width: 140px; }
+.review-page :deep(.rf-item--date) { flex: 0 1 225px; width: 225px; min-width: 200px; }
+.review-page :deep(.rf-import .el-date-editor) { flex: 0 1 210px; min-width: 170px; }
 /* P5.2：跳过已删病历的提示 */
 .skip-hint { margin-top: var(--sp-2); font-size: var(--fs-xs); color: var(--text-sub-strong); }
 /* 28.13：空态引导文案，居中并限制行宽 */
