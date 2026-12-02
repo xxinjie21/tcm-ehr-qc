@@ -884,10 +884,13 @@ onMounted(() => {
 .scope-bar { flex-wrap: wrap; row-gap: var(--sp-2); }
 /* 两个「2026-12-02 18:20:00」并排约需 380（含分隔符/图标/内边距）—— 低于此就会截断日期；
    科室下拉收到 140，让整条仍在 (≥1620) 内同行 */
-.scope-bar :deep(.rf-item--dept) { width: 140px; }
-.scope-bar :deep(.rf-item--date) { flex: 0 1 390px; width: 390px; min-width: 375px; }
+.scope-bar :deep(.rf-item--dept) { width: 166px; }
+/* 2026-12-02 批 6：RangeFilter 的标签改到控件左侧（整条 32px 一行），
+   这里的高度/宽度口径要跟着走：日期项 = 标签 + 390，放不下就让这一条自己换行（scope-bar 本来就 wrap），
+   绝不压日期宽度、也不压字号 */
+.scope-bar :deep(.rf-item--date) { flex: 0 1 450px; width: 450px; min-width: 435px; }
 .scope-bar :deep(.rf-import .el-date-editor) { flex: 0 1 390px; width: 390px; min-width: 375px; }
-.scope-bar :deep(.range-filter) { flex-wrap: nowrap; }
+.scope-bar :deep(.range-filter) { flex-wrap: wrap; row-gap: var(--sp-2); }
 /* 再窄（≈1100 档）改两列网格：科室 140 + 就诊时间 占满剩余，导入时间 整行 —— 保持原字号与完整日期 */
 @media (max-width: 1180px) {
   .scope-bar .scope-ctrls { flex: 1 1 100%; }
@@ -1311,3 +1314,4 @@ label,
   .clean-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 </style>
+

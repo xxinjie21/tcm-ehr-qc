@@ -130,18 +130,23 @@ onMounted(reload)
   flex: 0 1 auto;
   min-width: 0;
 }
-/* 每个筛选项：标签在上、控件在下 */
+/* 每个筛选项：2026-12-02（用户批注「合并成同一行」）由「标签在上、控件在下」改成
+   标签在左、控件在右，一条就 32px 高（原来 label 18 + 间距 4 + 控件 32 = 54）。
+   省下的竖向空间换横向：每项宽度把标签算进去，控件本身宽度不变。 */
 .rf-item {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--sp-2);
   flex: 0 0 auto;
   min-width: 0;
 }
-.rf-item--dept { width: 160px; }
-.rf-item--grade { width: 140px; }
-/* 日期区间：可压缩到 240（两个「开始/截止」仍可读），上限 300 */
-.rf-item--date { flex: 0 1 260px; min-width: 220px; width: 260px; }
-.rf-item--import { flex: 0 1 auto; min-width: 0; }
+.rf-item--dept { flex: 0 1 196px; width: 196px; min-width: 120px; }
+.rf-item--grade { flex: 0 1 174px; width: 174px; min-width: 112px; }
+/* 日期区间：可压缩到 240（两个「开始/截止」仍可读），上限 300；加 60 给左侧标签 */
+.rf-item--date { flex: 0 1 320px; min-width: 240px; width: 320px; }
+/* 导入时间 = 标签 + 日期区间(260) + 「今天」按钮，宽度按这三段写死，别让它自己撑 */
+.rf-item--import { flex: 0 1 384px; width: 384px; min-width: 288px; }
 .rf-item .el-select,
 .rf-item .el-date-editor,
 .rf-item .el-input {
@@ -149,13 +154,18 @@ onMounted(reload)
   min-width: 0;
   max-width: 100%;
 }
-/* 标签压在各自控件上方。2026-11-17：与控件的间距从 3px 提到 4px（--sp-1），
-   label 与控件贴得太近时，视觉上会读成「标签属于上一个控件」 */
-.rf-item label { display: block; font-size: var(--fs-xs); color: var(--text-sub-strong); margin-bottom: var(--sp-1); }
+/* 标签与控件同排：不再占一整行，也不再压 4px 间距 */
+.rf-item label {
+  display: block;
+  flex: none;
+  white-space: nowrap;
+  font-size: var(--fs-xs);
+  color: var(--text-sub-strong);
+}
 /* 导入时间：日期区间与「今天」按钮同一行，按钮与 32px 输入框同高（不再用 size="small"，
    否则 24px 的按钮混在同页 32px 控件里，与「控件大小必须一致」的口径冲突），按控件底边对齐 */
 .rf-import { display: flex; align-items: flex-end; gap: var(--sp-2); min-width: 0; }
-.rf-import .el-date-editor { flex: 0 1 260px; min-width: 190px; }
+.rf-import .el-date-editor { flex: 0 1 260px; width: 260px; min-width: 190px; }
 .rf-import .el-button { flex: none; }
 /* 窄屏（≤1360）：允许换行，日期区间独占一行，避免「开始/截止」被压成 60px 各一半 */
 @media (max-width: 1360px) {
@@ -196,3 +206,4 @@ onMounted(reload)
 .range-filter.is-compact .rf-item--import { grid-column: 1 / -1; grid-row: 3; }
 .range-filter.is-compact .rf-import .el-date-editor { flex: 1 1 auto; width: auto; min-width: 0; }
 </style>
+
