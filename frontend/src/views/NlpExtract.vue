@@ -4,6 +4,26 @@
          （/nlp-extract?tab=single|batch），这里不再画 —— 与病历数据页同一口径。
          下方右栏的 el-tabs 仍是纯内容容器（header 已隐藏），等高链全部沿用。 -->
 
+    <!-- 服务状态提示条（25.7；2026-12-03 用户「改成顶部警告弹条」）：
+         加载时先探一次服务状态，用户点「执行抽取」之前就知道这次抽不抽得出东西。
+         前两版分别是「一整块红字」和「钉在右下角的悬浮卡」—— 前者挤占工作区，后者盖住
+         右下角内容、还得靠眼睛去找；这一版回到页面流最顶部，横贯内容区一条：
+         状态点 / 标题 / 一句正文 / 右侧「重新探测」。已有抽取结果时不显示
+         （结果自带的 emptyReason 说的是抽取那一刻的真相，见 probeHint）。 -->
+    <div
+      v-if="probeHint"
+      class="nlp-alert"
+      :class="probeTone"
+      role="status"
+      aria-live="polite"
+    >
+      <span class="na-mark" aria-hidden="true"><i class="na-halo"></i><i class="na-dot"></i></span>
+      <b class="na-hd">{{ probeTitle }}</b>
+      <span class="na-text">{{ probeText }}</span>
+      <!-- 探测结论是「此刻」的：服务恢复了但页面还是旧结论时，用户需要能手动再问一次 -->
+      <el-button class="na-act" link type="primary" :loading="nlpProbing" @click="probeNlp(true)">重新探测</el-button>
+    </div>
+
   <div class="split split-picker">
     <!-- ① 选择病历：看板式列表，常驻可见-->
     <div class="pane" ref="pickerPaneRef">
@@ -91,31 +111,6 @@
     </div>
     <!-- ② 工作区：高度跟随左卡实测值（pickerPaneH），内部滚动，底边与左卡齐 -->
     <div class="pane" :style="pickerPaneH ? { height: pickerPaneH } : null">
-
-    <!-- 服务状态预报（25.7）：加载时先探一次，用户点「执行抽取」之前就知道这次抽不抽得出东西
-         —— 原先只能先点、拿到空结果再猜。已有抽取结果时不显示：结果自带的 emptyReason
-         说的是抽取那一刻的真相，比事后探测更准。两个 Tab 都受服务状态影响，故放在标签之上。 -->
-    <!-- 2026-12-03（用户：美化一下啊动态效果）：从「一整块红字」改成一条有状态点、
-         标题 + 一句正文 + 动作的服务提示卡；三种原因各自一句话当标题，
-         正文只说「现在会怎样、该找谁」。动效只有两件：入场 280ms 上浮 14px，
-         左侧状态点一圈 2.6s 的呼吸环（box-shadow 扩散，不占布局）。 -->
-    <div
-      v-if="probeHint"
-      class="nlp-off nlp-probe"
-      :class="probeTone"
-      role="status"
-      aria-live="polite"
-    >
-      <span class="np-mark" aria-hidden="true"><i class="np-halo"></i><i class="np-dot"></i></span>
-      <div class="np-body">
-        <div class="np-top">
-          <span class="np-hd">{{ probeTitle }}</span>
-          <!-- 探测结论是「此刻」的：服务恢复了但页面还是旧结论时，用户需要能手动再问一次 -->
-          <el-button class="np-act" link type="primary" :loading="nlpProbing" @click="probeNlp(true)">重新探测</el-button>
-        </div>
-        <div class="np-text">{{ probeText }}</div>
-      </div>
-    </div>
 
     <el-tabs v-model="activeTab" class="nlp-tabs">
       <!-- ============ 单条解析 ============ -->
@@ -1350,57 +1345,50 @@ onBeforeUnmount(() => {
   line-height: 1.65;
   color: var(--text-sub-strong);
 }
-/* 服务状态横幅（25.7）：与「无产出」提示同款配色，区别在它是动手之前的预报；
-   正文用 span 包住，避免 flex 把每段文字拆成独立项而乱换行。
-   2026-12-03（用户：这个改成悬浮窗显示，不占用屏幕大小）：整条从页面流里摘出去，
-   钉在视口右下角 —— 原来它占着标签页上方 ~30px，服务不通时右栏工作区整体被推下去。
-   悬浮后页面按原高度排版，横幅只盖住右下角那块通常是空白的区域。 */
-.nlp-probe {
+/* 服务状态提示条（25.7；2026-12-03 用户「改成顶部警告弹条」）：
+   与「无产出」提示同款配色，区别在它是动手之前的预报。
+   三代演化：一整块红字（挤占工作区）→ 右下角悬浮卡（盖内容、要去找）→ 现在这条
+   横贯内容区顶部的窄条：状态点 / 标题 / 一句正文 / 右侧动作，一行 36px。
+   入场只动 transform + opacity（6px 下落），条内不出现任何会改变盒尺寸的动效。 */
+.nlp-alert {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--sp-2);
-  position: fixed;
-  right: 24px;
-  bottom: 24px;
-  z-index: 30;
-  width: 400px;
-  max-width: calc(100vw - 48px);
-  margin: 0;
-  padding: 9px var(--sp-3) 9px 12px;
-  box-shadow: 0 12px 32px rgba(20, 34, 26, 0.16), 0 2px 8px rgba(20, 34, 26, 0.08);
-  /* 入场：只动 transform / opacity（motion.css 的底线 1），280ms 走 --ease-out。
-     卡片是 v-if 挂载的，不需要离场动画；removed 由 Vue 直接摘掉。 */
-  animation: np-rise var(--dur-slow) var(--ease-out) both;
+  min-height: 36px;
+  margin-bottom: var(--sp-2);
+  padding: 6px var(--sp-3) 6px 12px;
+  background: var(--danger-surface);
+  border: 1px solid var(--danger-border-soft);
+  /* 左侧 3px 实心条：一眼分清「这是一条状态」而不是一张普通卡片 */
+  border-left: 3px solid var(--danger);
+  border-radius: var(--radius-md);
+  animation: na-drop var(--dur-base) var(--ease-out) both;
 }
-@keyframes np-rise {
-  from { opacity: 0; transform: translateY(14px) scale(0.98); }
-}
-@media (max-width: 760px) {
-  .nlp-probe { right: 12px; bottom: 12px; width: auto; left: 12px; max-width: none; }
+@keyframes na-drop {
+  from { opacity: 0; transform: translateY(-6px); }
 }
 /* 状态点：8px 实心圆 + 一圈 2.6s 呼吸环。环用 box-shadow 扩散（不占布局、不改盒尺寸），
    透明度收到 0.35 以内 —— 它是「这条是实时状态」的暗示，不是警示灯。 */
-.nlp-probe .np-mark {
+.nlp-alert .na-mark {
   position: relative;
   flex: 0 0 auto;
   width: 14px;
   height: 14px;
-  margin-top: 3px;
   display: grid;
   place-items: center;
 }
-.nlp-probe .np-dot {
+.nlp-alert .na-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--ochre);
+  background: var(--danger);
 }
-.nlp-probe .np-halo {
+.nlp-alert .na-halo {
   position: absolute;
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  box-shadow: 0 0 0 0 var(--ochre);
+  box-shadow: 0 0 0 0 var(--danger);
   opacity: 0.35;
   animation: np-halo 2.6s var(--ease-out) infinite;
 }
@@ -1408,39 +1396,38 @@ onBeforeUnmount(() => {
   0% { transform: scale(1); opacity: 0.32; }
   70%, 100% { transform: scale(2.9); opacity: 0; }
 }
-.nlp-probe.is-danger .np-dot { background: var(--danger); }
-.nlp-probe.is-danger .np-halo { box-shadow: 0 0 0 0 var(--danger); }
-/* 赭档（没开启 / 模型没加载）：底色与描边一起换，不用报错红 —— 系统是好的，只是抽得少。
-   描边用 ochre 的 32% 叠色，与 danger 那条 #e3c3bb 同一轻重（ochre 没有现成的浅边框令牌）。 */
-.nlp-probe.is-warn {
-  background: var(--ochre-surface);
-  border-color: rgba(150, 113, 79, 0.32);
-  border-left-color: var(--ochre);
-  color: var(--ochre-ink);
-}
-.nlp-probe .np-body { flex: 1 1 auto; min-width: 0; }
-/* 标题行：标题吃满、动作贴右 —— 动作不压在正文里，正文整行宽度够，不会被挤成三行 */
-.nlp-probe .np-top { display: flex; align-items: center; gap: var(--sp-2); }
-.nlp-probe .np-hd {
-  flex: 1 1 auto;
-  min-width: 0;
+/* 标题不折行、不吃满：一行里它只占自己的字宽，正文吃剩下的宽度；
+   窄窗下正文先换行，标题与动作始终在同一行首尾 */
+.nlp-alert .na-hd {
+  flex: 0 0 auto;
   font-size: var(--fs-base);
   font-weight: bold;
   line-height: 1.5;
+  white-space: nowrap;
   color: var(--danger);
 }
-.nlp-probe.is-warn .np-hd { color: var(--ochre-text); }
-.nlp-probe .np-text {
-  margin-top: 1px;
+.nlp-alert .na-text {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: var(--fs-xs);
-  line-height: 1.65;
+  line-height: 1.6;
   color: var(--text-sub-strong);
 }
-.nlp-probe .np-act { flex: 0 0 auto; }
-/* reduced-motion：环停、卡片直接就位 */
+.nlp-alert .na-act { flex: 0 0 auto; }
+/* 赭档（没开启 / 模型没加载）：底色、描边、点一起换，不用报错红 —— 系统是好的，只是抽得少。
+   描边用 ochre 的 32% 叠色，与 danger 那条 #e3c3bb 同一轻重（ochre 没有现成的浅边框令牌）。 */
+.nlp-alert.is-warn {
+  background: var(--ochre-surface);
+  border-color: rgba(150, 113, 79, 0.32);
+  border-left-color: var(--ochre);
+}
+.nlp-alert.is-warn .na-hd { color: var(--ochre-text); }
+.nlp-alert.is-warn .na-dot { background: var(--ochre); }
+.nlp-alert.is-warn .na-halo { box-shadow: 0 0 0 0 var(--ochre); }
+/* reduced-motion：环停、条直接就位 */
 @media (prefers-reduced-motion: reduce) {
-  .nlp-probe,
-  .nlp-probe .np-halo { animation: none !important; }
+  .nlp-alert,
+  .nlp-alert .na-halo { animation: none !important; }
 }
 
 /* 28.13：空态引导文案，居中但不喧宾夺主 */
