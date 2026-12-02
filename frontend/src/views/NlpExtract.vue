@@ -95,23 +95,26 @@
     <!-- 服务状态预报（25.7）：加载时先探一次，用户点「执行抽取」之前就知道这次抽不抽得出东西
          —— 原先只能先点、拿到空结果再猜。已有抽取结果时不显示：结果自带的 emptyReason
          说的是抽取那一刻的真相，比事后探测更准。两个 Tab 都受服务状态影响，故放在标签之上。 -->
-    <div v-if="probeHint" class="nlp-off nlp-probe">
-      <span class="np-text">
-        <template v-if="probeHint === 'DISABLED'">
-          自动抽取功能<b>当前没有开启</b>，现在点「执行抽取」只会得到空结果；
-          开启由系统管理员在服务端完成，页面上无法自助打开。
-        </template>
-        <template v-else-if="probeHint === 'SERVICE_UNREACHABLE'">
-          <b>抽取服务当前连不上</b>，现在点「执行抽取」只会得到空结果；
-          请联系系统管理员恢复抽取服务。
-        </template>
-        <template v-else>
-          抽取服务在跑，但<b>模型没有加载成功</b>，现在抽取只有规则兜底
-          （舌象、脉象、病因），识别出的要素会明显偏少。
-        </template>
-      </span>
-      <!-- 探测结论是「此刻」的：服务恢复了但页面还是旧结论时，用户需要能手动再问一次 -->
-      <el-button link type="primary" :loading="nlpProbing" @click="probeNlp(true)">重新探测</el-button>
+    <!-- 2026-12-03（用户：美化一下啊动态效果）：从「一整块红字」改成一条有状态点、
+         标题 + 一句正文 + 动作的服务提示卡；三种原因各自一句话当标题，
+         正文只说「现在会怎样、该找谁」。动效只有两件：入场 280ms 上浮 14px，
+         左侧状态点一圈 2.6s 的呼吸环（box-shadow 扩散，不占布局）。 -->
+    <div
+      v-if="probeHint"
+      class="nlp-off nlp-probe"
+      :class="probeTone"
+      role="status"
+      aria-live="polite"
+    >
+      <span class="np-mark" aria-hidden="true"><i class="np-halo"></i><i class="np-dot"></i></span>
+      <div class="np-body">
+        <div class="np-top">
+          <span class="np-hd">{{ probeTitle }}</span>
+          <!-- 探测结论是「此刻」的：服务恢复了但页面还是旧结论时，用户需要能手动再问一次 -->
+          <el-button class="np-act" link type="primary" :loading="nlpProbing" @click="probeNlp(true)">重新探测</el-button>
+        </div>
+        <div class="np-text">{{ probeText }}</div>
+      </div>
     </div>
 
     <el-tabs v-model="activeTab" class="nlp-tabs">
@@ -754,6 +757,29 @@ const probeHint = computed(() => {
   return nlpStatus.value?.unavailableReason || ''
 })
 
+/**
+ * 服务提示卡的标题 / 正文 / 色彩档（2026-12-03 美化）。
+ *
+ * <p>三档措辞各说一件事，正文不再重复标题里已有的结论：
+ * 「连不上」是故障（红），「没开启」「模型没加载」是配置降级（赭），
+ * 后者不该用报错红吓人 —— 系统本身是好的，只是抽得少。</p>
+ */
+const probeTone = computed(() => (probeHint.value === 'SERVICE_UNREACHABLE' ? 'is-danger' : 'is-warn'))
+const probeTitle = computed(() => {
+  if (probeHint.value === 'DISABLED') return '自动抽取未开启'
+  if (probeHint.value === 'SERVICE_UNREACHABLE') return '抽取服务连不上'
+  return '模型未加载 · 仅规则兜底'
+})
+const probeText = computed(() => {
+  if (probeHint.value === 'DISABLED') {
+    return '现在点「执行抽取」只会得到空结果。开启由系统管理员在服务端完成，页面上无法自助打开。'
+  }
+  if (probeHint.value === 'SERVICE_UNREACHABLE') {
+    return '现在点「执行抽取」只会得到空结果。请联系系统管理员恢复抽取服务。'
+  }
+  return '服务在跑，但模型没有加载成功；识别只剩舌象、脉象、病因这些规则要素，数量会明显偏少。'
+})
+
 // 结果来源标注：按原因各说一句，避免把「服务连不上」也说成「未开启」
 const sourceNote = computed(() => {
   const r = result.value
@@ -1252,22 +1278,91 @@ onBeforeUnmount(() => {
    悬浮后页面按原高度排版，横幅只盖住右下角那块通常是空白的区域。 */
 .nlp-probe {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--sp-2);
   position: fixed;
   right: 24px;
   bottom: 24px;
   z-index: 30;
-  width: 460px;
+  width: 400px;
   max-width: calc(100vw - 48px);
   margin: 0;
+  padding: 9px var(--sp-3) 9px 12px;
   box-shadow: 0 12px 32px rgba(20, 34, 26, 0.16), 0 2px 8px rgba(20, 34, 26, 0.08);
+  /* 入场：只动 transform / opacity（motion.css 的底线 1），280ms 走 --ease-out。
+     卡片是 v-if 挂载的，不需要离场动画；removed 由 Vue 直接摘掉。 */
+  animation: np-rise var(--dur-slow) var(--ease-out) both;
+}
+@keyframes np-rise {
+  from { opacity: 0; transform: translateY(14px) scale(0.98); }
 }
 @media (max-width: 760px) {
   .nlp-probe { right: 12px; bottom: 12px; width: auto; left: 12px; max-width: none; }
 }
-.nlp-probe .np-text { flex: 1 1 auto; }
-.nlp-probe .el-button { flex: 0 0 auto; }
+/* 状态点：8px 实心圆 + 一圈 2.6s 呼吸环。环用 box-shadow 扩散（不占布局、不改盒尺寸），
+   透明度收到 0.35 以内 —— 它是「这条是实时状态」的暗示，不是警示灯。 */
+.nlp-probe .np-mark {
+  position: relative;
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+  display: grid;
+  place-items: center;
+}
+.nlp-probe .np-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ochre);
+}
+.nlp-probe .np-halo {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 0 var(--ochre);
+  opacity: 0.35;
+  animation: np-halo 2.6s var(--ease-out) infinite;
+}
+@keyframes np-halo {
+  0% { transform: scale(1); opacity: 0.32; }
+  70%, 100% { transform: scale(2.9); opacity: 0; }
+}
+.nlp-probe.is-danger .np-dot { background: var(--danger); }
+.nlp-probe.is-danger .np-halo { box-shadow: 0 0 0 0 var(--danger); }
+/* 赭档（没开启 / 模型没加载）：底色与描边一起换，不用报错红 —— 系统是好的，只是抽得少。
+   描边用 ochre 的 32% 叠色，与 danger 那条 #e3c3bb 同一轻重（ochre 没有现成的浅边框令牌）。 */
+.nlp-probe.is-warn {
+  background: var(--ochre-surface);
+  border-color: rgba(150, 113, 79, 0.32);
+  border-left-color: var(--ochre);
+  color: var(--ochre-ink);
+}
+.nlp-probe .np-body { flex: 1 1 auto; min-width: 0; }
+/* 标题行：标题吃满、动作贴右 —— 动作不压在正文里，正文整行宽度够，不会被挤成三行 */
+.nlp-probe .np-top { display: flex; align-items: center; gap: var(--sp-2); }
+.nlp-probe .np-hd {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--fs-base);
+  font-weight: bold;
+  line-height: 1.5;
+  color: var(--danger);
+}
+.nlp-probe.is-warn .np-hd { color: var(--ochre-text); }
+.nlp-probe .np-text {
+  margin-top: 1px;
+  font-size: var(--fs-xs);
+  line-height: 1.65;
+  color: var(--text-sub-strong);
+}
+.nlp-probe .np-act { flex: 0 0 auto; }
+/* reduced-motion：环停、卡片直接就位 */
+@media (prefers-reduced-motion: reduce) {
+  .nlp-probe,
+  .nlp-probe .np-halo { animation: none !important; }
+}
 
 /* 28.13：空态引导文案，居中但不喧宾夺主 */
 .empty-hint { max-width: 360px; margin: 0 auto; font-size: var(--fs-xs); color: var(--text-sub-strong); line-height: 1.8; }
