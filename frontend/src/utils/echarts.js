@@ -9,6 +9,7 @@ import * as echarts from 'echarts/core'
 import { BarChart, LineChart, PieChart } from 'echarts/charts'
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
+import { isMotionReduced } from './motion-pref'
 
 echarts.use([
   BarChart,
@@ -24,8 +25,7 @@ echarts.use([
 // ECharts 是 canvas 自绘、不吃 CSS 规则 —— 系统开启「减弱动态效果」时图表入场动画照播。
 // 这里注册一个全局预处理器：减弱动效开启时给所有 setOption 关掉动画（zero risk：
 // 关的只是入场补间，数据渲染不受影响）。
-if (typeof window !== 'undefined' && window.matchMedia
-    && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+if (typeof window !== 'undefined' && isMotionReduced()) {
   echarts.registerPreprocessor((option) => {
     if (option) option.animation = false
   })

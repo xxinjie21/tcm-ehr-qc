@@ -17,7 +17,7 @@
  *       window.scrollTo 在这里无效）。</li>
  * </ul>
  */
-const REDUCED = '(prefers-reduced-motion: reduce)'
+import { isMotionReduced } from './motion-pref'
 
 /** 把目标解析成「路径」，用来判断是同路径换参数还是真换页 */
 function targetPath(router, to) {
@@ -35,7 +35,7 @@ function targetPath(router, to) {
 
 export function installViewTransition(router) {
   if (typeof document === 'undefined' || typeof document.startViewTransition !== 'function') return
-  if (window.matchMedia(REDUCED).matches) return
+  if (isMotionReduced()) return
 
   let running = false
   let active = null

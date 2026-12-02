@@ -32,6 +32,7 @@
 
 <script setup>
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
+import { isMotionReduced } from '../utils/motion-pref'
 
 // 指标卡片：大数字贴左 + 「图标+标签」贴右 + 可选口径说明；tone 决定数字配色（green / ochre / red）
 const props = defineProps({
@@ -73,9 +74,7 @@ const iconSvg = computed(() => {
    系统开了「减少动态效果」就直给终值，不做滚动。 */
 const shown = ref(null)
 let raf = 0
-const reduced = typeof window !== 'undefined'
-  && window.matchMedia
-  && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+const reduced = typeof window !== 'undefined' && isMotionReduced()
 
 /** 与目标值同样的小数位（合格率 84.2 滚到 84.2，不中途变成整数） */
 const decimalOf = (n) => (String(n).split('.')[1] || '').length

@@ -138,6 +138,7 @@ import { fieldOf } from '@/utils/format'
 import { fieldsWithWide } from '@/utils/recordFields'
 import { ENTITY_SECTIONS, entityName } from '@/utils/structured'
 import { updateRecord } from '@/api/records'
+import { isMotionReduced } from '@/utils/motion-pref'
 
 const props = defineProps({
   // 弹窗标题：病历数据页用「病历详情」，清洗页用「病历完整详情」
@@ -166,7 +167,7 @@ const emit = defineEmits(['updated'])
 const flyOrigin = ref(null)
 // 保存成功后的对勾态（按钮原地变勾 + 停一下再变回文字）
 const justSaved = ref(false)
-const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+const reducedMotion = () => isMotionReduced()
 const dialogEl = () => document.querySelector('.record-detail-dialog')
 // 由「行」到「窗」的位移与缩放：以两者中心对齐，缩放取宽度比（大屏最多放大到 1）
 const flyGeom = (from, to) => ({

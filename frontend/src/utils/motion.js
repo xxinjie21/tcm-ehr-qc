@@ -11,12 +11,11 @@
  *   - 全部挂 Passive 监听，且用 rAF 合并同一帧内的指针事件；
  *   - 系统开了「减少动效」时**整个模块直接不装**，连光斑 DOM 都不创建。
  */
-
-const REDUCED = '(prefers-reduced-motion: reduce)'
+import { isMotionReduced } from './motion-pref'
 
 export function installMotion() {
   if (typeof window === 'undefined') return () => {}
-  if (window.matchMedia(REDUCED).matches) return () => {}
+  if (isMotionReduced()) return () => {}
 
   const cleanups = []
   const on = (target, type, fn, opts) => {

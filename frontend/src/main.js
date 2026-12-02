@@ -13,11 +13,14 @@ import './styles/motion.css'
 import router from './router'
 import App from './App.vue'
 import { installViewTransition } from './utils/view-transition'
+import { installMotionPreference } from './utils/motion-pref'
 // 全站图标单一出口（2026-12-01）：页面里改用 <AppIcon name="…" />，
 // 不再用「› ▾ ← ▸」字体字形。全局注册一次即可，页面无需逐个 import。
 import AppIcon from './components/AppIcon.vue'
 
 const app = createApp(App)
+// 评审开关要在任何动效模块判断之前落地：?motion=1 强制播放、?motion=0 回到跟随系统
+installMotionPreference()
 app.component('AppIcon', AppIcon)
 app.use(createPinia())
 app.use(router)

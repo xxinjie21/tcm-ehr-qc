@@ -12,6 +12,8 @@
 // 为什么在 JS 里编号：① 子块数量受数据和 v-if 影响，nth-child 会错位；
 // ② KeepAlive 切回缓存页时 DOM 不重建，需要「摘 class → 强制回流 → 加回」才能重播。
 
+import { isMotionReduced } from './motion-pref'
+
 const STEP_MS = 18 // 与参考站一致：每块比上一块晚 18ms
 const MAX_DELAY_MS = 300 // 总延迟封顶，避免长页面等到一秒后才动
 const DURATION_MS = 380 // 与 theme.css 的 .rv-in 一致
@@ -41,10 +43,9 @@ function unwrap(el) {
   return cur
 }
 
-export function staggerReveal(container, { step = STEP_MS, maxDelay = MAX_DELAY_MS } = {}) {
-  if (!container) return
-  // 系统开了「减少动态效果」就整体跳过（无障碍）
-  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+export function staggerReveal(container, { step = STEP_MS, maxDelay = MAX_DELAY_MS } = {}) {  if (!container) return
+  // 系统开了「减少动态效果」就整体跳过（无障碍）；?motion=1 强制播放时照常
+  if (isMotionReduced()) return
 
   const root = unwrap(container)
 
