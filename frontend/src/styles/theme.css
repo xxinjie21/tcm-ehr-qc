@@ -651,6 +651,23 @@ body {
   padding: 0 var(--sp-5) var(--sp-4);
 }
 
+/* 2026-12-02（用户：病历详情弹窗有点偏下）：整窗高度锁进视口 —— 顶距 24px（组件里 top="24px"），
+   上下各留 24px，内容超出由正文内滚，不再出现「下沿越过屏幕 28px、整块往下坠」。
+   弹窗根节点由 el-dialog 的 teleport 生成、拿不到组件 scope 属性，所以这两条只能写全局；
+   组件内部的高度链（tabs → pane → 两栏）在 RecordDetailDialog.vue 里。 */
+.record-detail-dialog {
+  max-height: calc(100vh - 48px);
+  display: flex;
+  flex-direction: column;
+}
+.record-detail-dialog .el-dialog__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+
 /* 28.19-12：浮层与弹窗各加一档阴影表达层级（卡片保持描边，不加阴影）。
    Element Plus 自带的浮层阴影是按冷灰调的，落在宣纸底上偏脏；这里统一换成
    墨绿透明投影。!important 是必要的：EP 的 .el-popper.is-light 等选择器

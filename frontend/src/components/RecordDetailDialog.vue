@@ -1,11 +1,13 @@
 <template>
-  <!-- 宽度 min(1180px, 94vw) 保证窄屏不横向溢出；top 6vh 让弹窗偏上，
-       避免长内容把底部页脚顶出视口 -->
+  <!-- 宽度 min(1180px, 94vw) 保证窄屏不横向溢出。
+       2026-12-02（用户：弹窗位置有点偏下）：top 原来 6vh（997 高屏 ≈ 60px），加上正文
+       86vh-190 的定高，整窗 965 高、下沿 1025 越过视口 28px，看着整块往下坠。
+       改成贴顶 24px + 整窗高度不超过视口，差额由正文内滚承担（见样式段）。 -->
   <el-dialog
     v-model="visible"
     :title="title"
     width="min(1180px, 94vw)"
-    top="6vh"
+    top="24px"
     class="record-detail-dialog"
   >
     <!-- 两个页签（对标 D3）：详情是默认视图，「活动」里放这条病历的改动留痕。
@@ -284,13 +286,42 @@ const normDiffs = computed(() => {
   background: var(--line-soft);
   color: var(--text-sub-strong);
 }
+/* 2026-12-02（用户：弹窗有点偏下）：整窗高度锁在视口内 —— 顶部 24px 起、上下各留 24px，
+   内容超出由正文内滚，绝不再出现「弹窗下沿跑到屏幕外、整块看着往下坠」。
+   ⚠️ 弹窗根节点（.record-detail-dialog）是 el-dialog 内部的 teleport 产物，拿不到本组件的
+   scope 属性，scoped 选择器对它无效 —— 「整窗定高 + 正文 flex」两条写在 theme.css 里，
+   此处只负责组件内部的高度链（tabs → pane → 两栏）。每一环都要 min-height:0，
+   否则 flex 子项按内容高撑开、锁不住。 */
+.detail-tabs {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.detail-tabs :deep(.el-tabs__content) {
+  flex: 1 1 auto;
+  min-height: 0;
+  /* EP 默认 block：不改成 flex 的话内部高度链断在这里，pane 会按内容高 1250 撑开、
+     被 overflow:hidden 直接裁掉下半截 */
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.detail-tabs :deep(.el-tab-pane) {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 .detail-2col {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--sp-4);
   /* 用户要求「固定一栏 + 滑动条」：两栏等高锚定、不再整体滚动，
-     内容多时各自内部滚动（左原始字段固定、右结构化+AI 内容多走内滚） */
-  max-height: calc(86vh - 190px);
+     内容多时各自内部滚动（左原始字段固定、右结构化+AI 内容多走内滚）
+     2026-12-02：高度不再写死 86vh-190（那个数只为凑 6vh 的顶距），改成吃满弹窗剩余高度 */
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: auto;
 }
 /* min-width:0 让 grid 子项可收缩：grid 子项默认 min-width:auto，
