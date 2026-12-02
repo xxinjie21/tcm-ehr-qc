@@ -246,7 +246,7 @@
         :data="onlyFailedTasks ? taskList.filter((t) => t.failed > 0) : taskList"
         border
         size="small"
-        max-height="calc(100vh - 620px)"
+        max-height="calc(100vh - 660px)"
       >
         <!-- 2026-11-17：与 Top 表同改法 —— 移除 6 列固定 width（原 170/150/90/90/90/90），
              列宽交给样式段里按容器比例的 colgroup 规则，否则 EP 会把固定宽写进 th、CSS 白改 -->
@@ -1010,7 +1010,9 @@ onMounted(() => {
    右卡会被内容（尤其是折叠区展开后）顶高，行高跟着变，两卡就不等长了。 */
 .task-std-row__task,
 .task-std-row__std {
-  height: calc(100vh - 500px);
+  /* 2026-12-02 用户：第二排两卡要比上排「本范围扣分构成 / AI 预检列表」矮一点。
+     上排为内容驱动的 521，这里取 100vh-540（1695×897 下 357），约为上排的 2/3 */
+  height: calc(100vh - 540px);
   min-height: 0;
 }
 .task-std-row__task :deep(.panel-bd),
