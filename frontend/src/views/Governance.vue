@@ -857,15 +857,20 @@ onMounted(() => {
   border-left: 1px solid var(--line);
   padding-left: var(--sp-3);
 }
-/* 一行放得下的宽度（≥1331）：三项固定宽度，合计 166 + 288 + 356 + 间距 28 = 838，
-   加左侧统计簇 413（26px 数字、簇内间距 10）、条内间距 20、竖线 1 + 内边距 12 = 1284
-   （1707 视口内容宽 1415，余量 ~130）。
+/* 一行放得下的宽度（≥1331）：三项固定宽度，合计 194 + 288 + 356 + 间距 28 = 866，
+   加左侧统计簇 413（26px 数字、簇内间距 10）、条内间距 20、竖线 1 + 内边距 12 = 1312
+   （1707 视口内容宽 1415，余量 ~100）。
    2026-12-03（用户：就诊时间与导入时间两个框大小要一致、刚好放得下日期、别太长）：
    两个区间编辑器统一 228（= RangeFilter 里的 --rf-range-w），项宽跟着变成
    标签 52 + 间距 8 + 228 = 288；导入时间再加「今天」按钮 → 356。
    实测 210 时两个日期格 72px、scrollWidth 77 会截掉末位；228 时 82/82 完整。 */
 .scope-bar :deep(.range-filter) { flex: 1 1 auto; flex-wrap: nowrap; align-items: center; }
-.scope-bar :deep(.rf-item--dept) { flex: 0 1 166px; width: 166px; min-width: 158px; }
+/* 2026-12-03（用户：优化排版，文字被遮挡了）：科室项原来被钉成 166 宽（flex 0 1 166px），
+   而它的内容是「科室」26 + 间距 8 + 下拉 160 = 194 —— 少 28px，又因为下拉在 theme.css 里
+   是 width:160!important 压不下去，多出来的 28 就横向溢出，压住了后面「就诊时间」的
+   第一个字（实测下拉右沿 427.4、下一项左沿 415.5，重叠 12px，截图里「就」字被箭头盖掉）。
+   改成按内容定宽、不参与伸缩：宽度由标签 + 160 下拉自己算，项与项再也不会互相压。 */
+.scope-bar :deep(.rf-item--dept) { flex: 0 0 auto; width: auto; min-width: 0; }
 .scope-bar :deep(.rf-item--date) { flex: 0 0 288px; width: 288px; min-width: 288px; }
 .scope-bar :deep(.rf-item--import) { flex: 0 1 356px; width: 356px; min-width: 340px; }
 .scope-bar :deep(.rf-item--date .el-date-editor),
@@ -883,19 +888,24 @@ onMounted(() => {
 /* 阶梯瘦身：不压字号，只按「先减信息、再收控件」的顺序退，每档都不折字、不横向滚动。
    ⚠️ 必须写在上面那组基础宽度规则之后 —— 同一元素、同特异度，靠源码顺序生效 */
 @media (max-width: 1330px) {
-  /* 控件带改两列网格：科室 + 就诊时间 一行、导入时间 整行，仍是一整块、不再错落；
-     2026-12-03：列宽跟着两个日期框的固定宽度（228）走，就诊时间列 = 标签 52 + 8 + 228，
-     不再留 460 让日期框右边空一大截 */
+  /* 2026-12-03（用户：优化排版，文字被遮挡了）：这一段整体重排。
+     ① 控件带改成**独占一整行**（flex-basis 100%）：原先它是 1 1 auto，会和左侧统计挤在同一行，
+        统计只剩 427 宽、控件带拿到 570 后被挤成「科室 + 就诊时间 / 导入时间」两行，
+        第二行还从 677 起笔，整条像被切掉一角。
+     ② 撤掉两列网格（原来是 140px + 288px 的死列宽，140 比「科室 + 下拉」内容还窄，
+        下拉溢出 54px 压到右列标签上，遮挡就是这里来的）。
+        改成按内容定宽的弹性换行：条够宽（实测 1278 视口内容 984）时三个控件并排一行，
+        再窄就自然折行，任何宽度都不会互相压。 */
+  .scope-ctrls { flex: 1 1 100%; }
   .scope-bar :deep(.range-filter) {
-    display: grid;
-    grid-template-columns: 140px 288px;
-    gap: var(--sp-2);
-    flex-wrap: nowrap;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2) var(--sp-4);
     width: 100%;
   }
   .scope-bar :deep(.rf-item) { width: auto; min-width: 0; flex: none; }
-  .scope-bar :deep(.rf-item--date) { width: 288px; min-width: 0; max-width: 288px; }
-  .scope-bar :deep(.rf-item--import) { grid-column: 1 / -1; width: 356px; min-width: 0; }
+  .scope-bar :deep(.rf-item--date) { width: 288px; min-width: 0; max-width: none; }
+  .scope-bar :deep(.rf-item--import) { width: 356px; min-width: 340px; }
 }
 
 /* ===== 流程说明条 =====

@@ -385,7 +385,10 @@ onMounted(() => {
   padding-top: var(--sp-3);
   padding-bottom: var(--sp-3);
 }
-.review-page :deep(.rf-item--dept) { width: 140px; }
+/* 2026-12-03（用户：文字被遮挡了）：科室项原先被钉成 140 宽，而内容是「科室」26 + 间距 8 +
+   下拉 160 = 194 —— 少 54px，下拉在 theme.css 里是 width:160!important 压不下去，多出的
+   54px 横向溢出，把后面「就诊时间」的标签盖掉一半。改成按内容定宽，别处不再给它让位。 */
+.review-page :deep(.rf-item--dept) { width: auto; flex: 0 0 auto; }
 /* 2026-12-03：原先这里把日期区间按本页收窄（就诊 225 / 导入 210），
    和其余页面的 228 不是一副面孔，210 还会把「2026-12-03」截掉 7px。
    现在两个框都由 RangeFilter 的 --rf-range-w 统一给宽，本页不再各写一份。 */
