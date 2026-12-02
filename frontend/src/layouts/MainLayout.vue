@@ -147,57 +147,47 @@
     <div class="layout">
       <aside>
         <nav aria-label="主导航">
-          <!-- 2026-12-02（用户：侧边栏改成文件树，页内的「病历查询 / 批量导入 / 单条新增」这类
-               子视图标题收到树下面）：两级树 —— 分组（数据处理 / 系统配置）可折叠，
-               带子项的模块前面有展开箭头，子项缩进一级。展开状态存 localStorage。 -->
+          <!-- 2026-12-02（用户：不要手动收起；鼠标移到分组上自动展开子标题，移开自动收起；
+               宽度加大不让文字折两行）：
+               分组标题是静态标签（不再是按钮、没有三角），子标题默认收起，
+               悬停该分组或键盘焦点进入时平滑展开（grid-template-rows 0fr→1fr）；
+               当前页所在分组常驻展开，任何时候都看得见自己在哪。 -->
           <ul class="menu">
-            <template v-for="group in menuGroups" :key="group.title">
-              <li class="sec">
-                <button
-                  type="button"
-                  class="sec-btn"
-                  :aria-expanded="isOpen('g:' + group.title)"
-                  @click="toggleOpen('g:' + group.title)"
-                >
-                  <span class="caret" :class="{ open: isOpen('g:' + group.title) }" aria-hidden="true" />
-                  {{ group.title }}
-                </button>
-              </li>
-              <template v-if="isOpen('g:' + group.title)">
-                <template v-for="item in group.items" :key="item.path">
-                  <li class="row">
-                    <!-- 展开箭头独立成按钮：父项本身还要能点进页面（如「病历数据」= 病历查询） -->
-                    <button
-                      v-if="item.children.length"
-                      type="button"
-                      class="caret-btn"
-                      :class="{ open: isOpen(item.path) }"
-                      :aria-expanded="isOpen(item.path)"
-                      :aria-label="`展开或收起 ${item.title}`"
-                      @click="toggleOpen(item.path)"
-                    />
-                    <!-- 用 router-link 而非 javascript: 伪链接，保留真实 href 与浏览器导航语义-->
-                    <router-link
-                      :to="item.path"
-                      :class="{ on: isActive(item), 'has-caret': item.children.length }"
-                      :aria-current="isActive(item) ? 'page' : undefined"
-                    >{{ item.title }}</router-link>
-                  </li>
-                  <li
-                    v-for="child in item.children"
-                    v-show="isOpen(item.path)"
-                    :key="child.path + (child.tab || '')"
-                    class="sub"
-                  >
-                    <router-link
-                      :to="linkOf(child)"
-                      :class="{ on: isActive(child) }"
-                      :aria-current="isActive(child) ? 'page' : undefined"
-                    >{{ child.title }}</router-link>
-                  </li>
-                </template>
-              </template>
-            </template>
+            <li
+              v-for="group in menuGroups"
+              :key="group.title"
+              class="grp"
+              :class="{ 'is-current': groupActive(group) }"
+            >
+              <div class="grp-hd">{{ group.title }}</div>
+              <div class="grp-bd">
+                <ul class="grp-list">
+                  <template v-for="item in group.items" :key="item.path">
+                    <li class="row">
+                      <!-- 用 router-link 而非 javascript: 伪链接，保留真实 href 与浏览器导航语义-->
+                      <router-link
+                        :to="item.path"
+                        :class="{ on: isActive(item) }"
+                        :aria-current="isActive(item) ? 'page' : undefined"
+                      >{{ item.title }}</router-link>
+                      <!-- 子视图跟着模块走，进屋就补一个「当前」标记，收起时也知道还有下级 -->
+                      <span v-if="item.children.length" class="row-dot" aria-hidden="true" />
+                    </li>
+                    <li
+                      v-for="child in item.children"
+                      :key="child.path + (child.tab || '')"
+                      class="sub"
+                    >
+                      <router-link
+                        :to="linkOf(child)"
+                        :class="{ on: isActive(child) }"
+                        :aria-current="isActive(child) ? 'page' : undefined"
+                      >{{ child.title }}</router-link>
+                    </li>
+                  </template>
+                </ul>
+              </div>
+            </li>
           </ul>
         </nav>
       </aside>
@@ -321,8 +311,6 @@ watch(
     // 页面内容自上而下依次显现（2026-12-02）：等路由组件挂上/缓存页显示后再编号，
     // 缓存页切回来同样重播一遍；只对页面根节点的一级子块做，不动表内行
     nextTick(() => staggerReveal(mainRef.value))
-    // 侧栏文件树：进了哪个子视图就把它所在的分组/模块展开
-    nextTick(syncOpenWithRoute)
   },
   { flush: 'post' }
 )
@@ -350,8 +338,6 @@ onMounted(() => {
   nextTick(() => staggerReveal(mainRef.value))
   // 全站指针微反馈：装一次、随外壳卸载一起摘掉（退出登录时不留监听与光斑节点）
   disposeMotion = installMotion()
-  // 深链进来（如 /records?tab=import）时把对应模块在树里展开
-  nextTick(syncOpenWithRoute)
 })
 onBeforeUnmount(() => {
   disposeMotion?.()
@@ -391,43 +377,17 @@ const ALL_MENUS = [
 
 const GROUP_ORDER = ['数据处理', '系统配置']
 
-// ===== 文件树的展开状态（2026-12-02）=====
-// 键：分组用 'g:分组名'，模块用它的 path。默认分组全展开、模块收起；
-// 进到某个子视图时由 syncOpenWithRoute 自动展开它的父项，避免「点了链接看不到自己在哪」。
-const OPEN_KEY = 'tcm.nav.open'
-const opened = ref(new Set(GROUP_ORDER.map((g) => 'g:' + g)))
-try {
-  const saved = JSON.parse(localStorage.getItem(OPEN_KEY) || 'null')
-  // 只认可字符串数组；坏数据（手改 / 旧版本）回落到默认值，不让侧栏整块空掉
-  if (Array.isArray(saved) && saved.every((k) => typeof k === 'string')) opened.value = new Set(saved)
-} catch { /* 坏 JSON 当没存过 */ }
-const isOpen = (key) => opened.value.has(key)
-const toggleOpen = (key) => {
-  const next = new Set(opened.value)
-  next.has(key) ? next.delete(key) : next.add(key)
-  opened.value = next
-  localStorage.setItem(OPEN_KEY, JSON.stringify([...next]))
-}
+// ===== 文件树（2026-12-02 二版）=====
+// 用户：不要手动收起；悬停分组自动展开子标题、移开自动收起。
+// 展开/收起纯 CSS 做（见样式段 .grp-bd 的 grid-template-rows 过渡），
+// 这里只留「当前分组」的判定，用来让所在分组常驻展开。
+
 /** 子视图链接：带 tab 的走 query（同一路由、不同页内视图），其余就是普通路由 */
 const linkOf = (node) => (node.tab ? { path: node.path, query: { tab: node.tab } } : node.path)
 
-/**
- * 进到某个子视图时，把它所在的模块与分组展开（2026-12-02）。
- * 只「打开」不「关闭」：用户手动展开的其它模块保持原样，不会因为切页被收回去。
- */
-const syncOpenWithRoute = () => {
-  const next = new Set(opened.value)
-  for (const g of menuGroups.value) {
-    const hit = g.items.find((i) => isActive(i) || (i.children || []).some((c) => isActive(c)))
-    if (!hit) continue
-    next.add('g:' + g.title)
-    if ((hit.children || []).length) next.add(hit.path)
-  }
-  if (next.size !== opened.value.size) {
-    opened.value = next
-    localStorage.setItem(OPEN_KEY, JSON.stringify([...next]))
-  }
-}
+/** 该分组里是否有当前页（模块本身或它的子视图命中）—— 命中就常驻展开 */
+const groupActive = (group) =>
+  group.items.some((i) => isActive(i) || (i.children || []).some((c) => isActive(c)))
 
 /**
  * 侧栏高亮：当前路径落在该菜单项的范围里。
@@ -1059,14 +1019,11 @@ const handleLogout = async () => {
   overflow: hidden;
 }
 aside {
-  /* 2026-12-02（用户：宽度调整一下 → 还是太宽）：176 → 152 → 128。
-     实测最长项「结构化解析 / 术语批量导入」文字 75px；128 时一级项还剩 22px 余量、
-     二级项（缩进 20）剩 16px，不再折行。再窄到 120 也能放下，但右内边距只剩 8px，
-     悬停底色会贴到字上，故收在 128。
-     2026-12-02（侧栏改文件树）：树要给展开箭头 + 缩进腾位置，最长的子项
-     「病历批量导入 / 单条新增病历」6 字在 16px 字号下约 96px，128 下缩进后只剩 76px 会折行
-     → 140（子项缩进后的可用宽 106）。 */
-  width: 140px;
+  /* 2026-12-02（用户：宽度加大一点，别让文字占两行；分组不要手动收起，
+     鼠标移上去自动展开子标题、移开自动收起）：
+     140 → 176：子项缩进后的可用宽从 106 涨到 142，6 字标题（病历批量导入）
+     还有 40px 余量，任何一档都不折行。 */
+  width: 176px;
   background: var(--el-table-header-bg-color);
   border-right: 1px solid var(--line);
   flex-shrink: 0;
@@ -1074,15 +1031,58 @@ aside {
 }
 .menu {
   list-style: none;
-  padding-top: var(--sp-2);
+  padding: var(--sp-2) 0 var(--sp-5);
 }
+
+/* ---------- 分组：静态标题 ----------
+   不是按钮、没有三角：用户明确说「不需要能收起」，去掉可点与展开箭头，
+   标题只做一件事 —— 告诉人这一段属于什么。 */
+.grp + .grp .grp-hd {
+  border-top: 1px solid var(--line);
+}
+.grp-hd {
+  padding: 12px 14px 6px;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--text-sub-strong);
+  white-space: nowrap;
+}
+
+/* ---------- 子树：悬停展开、移开收起 ----------
+   grid-template-rows 0fr → 1fr 是不依赖具体高度的展开写法（max-height 猜不准，
+   条目多的组会「先快后顿」）。当前页所在分组 .is-current 常驻展开；
+   键盘 Tab 进来（:focus-within）也展开 —— 不能让人聚焦到一个看不见的链接。 */
+.grp-bd {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 240ms var(--ease-out),
+    opacity 180ms var(--ease-out);
+}
+.grp:hover .grp-bd,
+.grp:focus-within .grp-bd,
+.grp.is-current .grp-bd {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.grp-list {
+  /* 展开时的高度由这一层承担，min-height:0 才允许从 0 起 */
+  min-height: 0;
+  overflow: hidden;
+  /* 一道竖线贯穿整棵子树：层级一眼看得出来，比单纯缩进清楚 */
+  margin-left: 10px;
+  border-left: 1px solid var(--line-strong);
+}
+
 .menu a {
   display: block;
-  padding: var(--sp-3) 12px;
+  position: relative;
+  padding: 7px 12px 7px 11px;
   color: var(--el-text-color-regular);
   text-decoration: none;
   font-size: var(--fs-base);
-  border-left: 3px solid transparent;
+  border-left: 2px solid transparent;
   /* 树形导航一律不折行：条目折成两行会让树的行高忽高忽低，缩进也失去意义 */
   white-space: nowrap;
 }
@@ -1096,85 +1096,43 @@ aside {
   border-left-color: var(--ink);
   font-weight: bold;
 }
-.menu .sec {
-  padding: var(--sp-4) var(--sp-3) var(--sp-1);
+
+/* 一级项右侧的小圆点：收起时也看得出这个模块下面还有子标题 */
+.menu .row > a {
+  padding-right: 22px;
+  /* 一级项字色压深一档：与二级的浅灰拉开层级 */
+  color: var(--ink);
 }
-/* 分组标题：整行可点（收起/展开该组）。做成一枚按钮，键盘也能进 */
-.sec-btn {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-  text-align: left;
+.row-dot {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  width: 3px;
+  height: 3px;
+  margin-top: -1.5px;
+  border-radius: 50%;
+  background: var(--line-strong);
+  pointer-events: none;
+}
+.menu .row > a.on ~ .row-dot {
+  background: var(--ink-mid);
+}
+
+/* 二级（页内子视图）：再缩进一级，字号小一档，左端一道短线当「层级刻度」 */
+.menu .sub a {
+  padding-left: 26px;
+  padding-right: 10px;
   font-size: var(--fs-xs);
   color: var(--text-sub-strong);
 }
-.sec-btn:hover { color: var(--ink); }
-/* 展开箭头：CSS 画的实心三角（▸ 字形在 10px 下会糊成一个点）。
-   展开态旋转 90° 变成朝下。分组与模块共用同一套三角。 */
-.caret {
-  display: inline-flex;
-  flex: none;
-  width: 10px;
-  align-items: center;
-  justify-content: center;
-  color: currentColor;
-}
-.caret::before {
+.menu .sub a::before {
   content: '';
-  width: 0;
-  height: 0;
-  border-left: 4px solid currentColor;
-  border-top: 3.5px solid transparent;
-  border-bottom: 3.5px solid transparent;
-  transition: transform 160ms var(--ease-out);
-}
-.caret.open::before { transform: rotate(90deg); }
-
-/* 一级项：带子项时左侧留出箭头位，箭头本身绝对定位，
-   这样整行仍是可点的链接，箭头单独一小块控制展开 */
-.menu .row { position: relative; }
-.menu .row > a.has-caret { padding-left: 24px; }
-.caret-btn {
   position: absolute;
-  left: 7px;
+  left: 10px;
   top: 50%;
-  transform: translateY(-50%);
-  width: 14px;
-  height: 16px;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-  color: var(--ink-mid);
-  line-height: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.caret-btn::before {
-  content: '';
-  width: 0;
-  height: 0;
-  border-left: 4px solid currentColor;
-  border-top: 3.5px solid transparent;
-  border-bottom: 3.5px solid transparent;
-  transition: transform 160ms var(--ease-out);
-}
-.caret-btn.open::before { transform: rotate(90deg); }
-.caret-btn:hover { color: var(--ink); }
-
-/* 子项（文件树的第二级）：缩进一级，颜色弱一档，从属于父模块。
-   左 26 / 右 8：140 宽下可用 106px，够放 6 个汉字（「病历批量导入」）不折行 */
-.menu .sub a {
-  padding-left: 26px;
-  padding-right: 8px;
-  font-size: var(--fs-base);
-  color: var(--text-sub-strong);
+  width: 6px;
+  height: 1px;
+  background: var(--line-strong);
 }
 .menu .sub a:hover {
   background: var(--ink-light);
@@ -1185,6 +1143,17 @@ aside {
   color: var(--ink);
   border-left-color: var(--ink-mid);
   font-weight: bold;
+}
+.menu .sub a.on::before {
+  background: var(--ink-mid);
+}
+
+/* 触屏没有 hover：子标题一律展开，否则永远点不到 */
+@media (hover: none) {
+  .grp-bd {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
 }
 
 main {
