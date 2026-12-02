@@ -453,10 +453,13 @@ main .el-button.is-link:not(.is-disabled):hover::after {
   padding: 0 11px;
   border-radius: 7px;
   background: transparent;
+  display: flex;
+  align-items: center;
   transition: color var(--dur-base) var(--ease-out);
 }
 .mo-seg .el-radio__label {
   padding: 0;
+  line-height: 1;
   font-size: var(--fs-xs);
 }
 .mo-seg .el-radio__input {
@@ -472,6 +475,13 @@ main .el-button.is-link:not(.is-disabled):hover::after {
 .mo-seg .el-radio-button__inner {
   height: 24px;
   padding: 0 11px;
+  /* 文字必须盒内居中：Element 的 inner 是 inline-block + line-height:1em（13px），
+     在 24px 高的格子里字会贴住上沿（实测字形顶比格子顶还高 2.7px）。改成 flex 居中，
+     行高归 1，汉字上下各留 5~6px，看起来才在一格里。 */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
   border: 0 !important;
   border-radius: 7px !important;
   /* theme.css 给 radio-button 描了一圈 outline 当边框，分段控件里会变成一格一格的方框，抹掉；
