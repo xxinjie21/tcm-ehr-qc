@@ -135,7 +135,6 @@
              点开看当前身份、进「我的组织」、退出；本机开发模式下还能一键切演示账号。 -->
         <el-dropdown trigger="click" placement="bottom-end" @command="onAccountCommand">
           <button type="button" class="account-btn" :title="`${displayName} · ${roleLabel}`">
-            <span class="account-btn__avatar" aria-hidden="true">{{ (displayName || '?').slice(0, 1).toUpperCase() }}</span>
             <span class="account-btn__text">
               <span class="user-name">{{ displayName }}</span>
               <span class="user-role">{{ roleLabel }}</span>
@@ -1025,12 +1024,14 @@ const handleLogout = async () => {
 }
 /* 账号按钮：与组织切换同一触发器形态（32px 命中区、深色底浅色字、hover 浅底），
    内部仍用原来的 .user-name / .user-role 两个类，视觉与改造前一致，只是变成可点的 */
+/* 2026-12-03（用户：不要这个圆圈）：账号按钮开头的「姓名首字圆片」整个去掉，
+   姓名 + 角色直接起排。原先的 3px 左内边距是给圆片让位的，一并回到左右各 6px */
 .account-btn {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-2);
   min-height: 34px;
-  padding: 0 var(--sp-2) 0 3px;
+  padding: 0 var(--sp-2);
   margin: -4px 0;
   border: 1px solid transparent;
   border-radius: 999px;
@@ -1042,23 +1043,6 @@ const handleLogout = async () => {
   transition: background-color var(--dur-fast) var(--ease-out),
               border-color var(--dur-fast) var(--ease-out);
 }
-/* 头像位：深绿底上的浅色圆片，取姓名首字。22px 刚好与两行文字（13/11）等高，
-   顶栏右端只此一处有实心块，视线自然落到「这是谁」上。 */
-.account-btn__avatar {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.14);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
-  color: var(--el-color-primary-light-9);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
-  padding-top: 1px;                     /* 汉字在圆里视觉偏上，压 1px 回中线 */
-}
 .account-btn__text {
   display: flex;
   align-items: baseline;
@@ -1069,9 +1053,6 @@ const handleLogout = async () => {
 .account-btn:hover {
   background: rgba(255, 255, 255, 0.1);
   border-color: rgba(255, 255, 255, 0.18);
-}
-.account-btn:hover .account-btn__avatar {
-  background: rgba(255, 255, 255, 0.2);
 }
 /* el-dropdown 会给触发器挂 .el-tooltip__trigger，浏览器默认的蓝色 focus 描边落在深绿
    顶栏上很突兀。这里换成同色系浅描边 —— 键盘 Tab 过来仍然看得出焦点在哪 */
