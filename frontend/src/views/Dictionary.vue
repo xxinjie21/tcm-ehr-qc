@@ -371,6 +371,7 @@ import {
   archiveDraft, resetBaseFromFile
 } from '@/api/dictionary'
 import { getQcRules, updateQcRules } from '@/api/qc'
+import { listOrgs } from '@/api/org'
 import { confirmBox } from '@/utils/confirm'
 import { vAutoheight } from '@/utils/autoheight'
 import { useUserStore } from '@/stores/user'
@@ -501,6 +502,28 @@ const scopeLabel = computed(
 const writeLayer = computed(() => (viewScope.value === 'base' ? 'base' : 'org'))
 /** 写入层的中文名（弹窗底部提示用） */
 const writeLayerLabel = computed(() => (writeLayer.value === 'base' ? '系统默认词典' : '组内词典'))
+
+/**
+ * 系统层改动的影响面（2026-12-02）。
+ *
+ * <p>基础层是所有组织共用的一份（{@code org_id=''}），管理员一次编辑会立刻改变
+ * 所有「系统默认 / 全部显示」口径组织的归一结果。页面上原来只说「写入层 系统默认词典」，
+ * 读不出这是全平台动作，所以在写前确认里把组织数点出来。</p>
+ */
+const orgCount = ref(0)
+const loadOrgCount = async () => {
+  if (!userStore.isAdmin || orgCount.value) return
+  try {
+    const res = await listOrgs('active')
+    orgCount.value = (res.data || []).length
+  } catch {
+    // 拿不到就退回不带数字的文案，不阻断写入
+  }
+}
+const baseImpactNote = computed(() => (orgCount.value
+  ? `\n注意：系统默认词典由全部 ${orgCount.value} 个启用中的组织共用，改完立即对所有组织生效；`
+  : '\n注意：系统默认词典由所有组织共用，改完立即对所有组织生效；')
+  + '已抽取的病历不会自动重归一，需要重跑抽取/质控才会按新词更新。')
 /** 改名的额外说明：只有真的改了标准词才提示「先删后写」 */
 const renameNote = computed(
   () =>
@@ -648,6 +671,17 @@ const submitTerm = async () => {
     ElMessage.warning('标准词不能为空')
     return
   }
+  // 系统层是全平台共用的一份：写前必须让管理员看见影响面（组内层不打扰）
+  if (writeLayer.value === 'base') {
+    const verb = editing.oldTerm ? '保存修改' : '新增'
+    const ok = await confirmBox(
+      `${verb}「${std}」到「系统默认词典」？${baseImpactNote.value}`
+      + (renameNote.value ? `\n${renameNote.value}` : '')
+      + '\n该改动会留一份归档快照，可在「归档版本 → 系统默认词典」回滚。',
+      '修改系统词典', { type: 'warning' }
+    )
+    if (!ok) return
+  }
   saving.value = true
   try {
     const payload = {
@@ -680,9 +714,11 @@ const submitTerm = async () => {
 }
 
 const removeTerm = async (row) => {
+  const base = writeLayer.value === 'base'
   if (!(await confirmBox(
-    `删除「${row.standardTerm}」及其 ${(row.aliases || []).length} 个别名？删除后归一不再命中该词，可通过归档版本回滚。`,
-    '删除词条', { type: 'warning' }
+    `删除「${row.standardTerm}」及其 ${(row.aliases || []).length} 个别名？删除后归一不再命中该词，可通过归档版本回滚。`
+    + (base ? baseImpactNote.value : ''),
+    base ? '删除系统词典词条' : '删除词条', { type: 'warning' }
   ))) {
     return
   }
@@ -970,6 +1006,7 @@ const doRollback = async (row) => {
       : empty
         ? '注意：这一版归档时就是空词典，回滚会清空本层全部词条。'
         : '回滚前会先把当前内容自动归档一份，之后仍可切回来。')
+    + (layer === 'base' ? baseImpactNote.value : '')
     + delta,
     '版本回滚', { type: 'warning' }))) {
     return
@@ -1000,7 +1037,8 @@ const resetFromFile = async () => {
   const label = typeLabel(typeKey.value)
   if (!(await confirmBox(
     `用词典文件重置「${label}」的系统默认词典？\n`
-    + '重置前会自动把当前系统词典归档一份（可在「归档版本」里回滚）。',
+    + '重置前会自动把当前系统词典归档一份（可在「归档版本」里回滚）。'
+    + baseImpactNote.value,
     '从词典文件重置', { type: 'warning' }
   ))) {
     return
@@ -1042,6 +1080,8 @@ onMounted(async () => {
   }
   // 归档页签的初始层：跟着归一口径走一次（之后由页签里的切换器独立控制）
   archiveViewLayer.value = viewScope.value === 'base' ? 'base' : 'org'
+  // 系统层写入的确认框要报「影响几个组织」，管理员进页面时取一次
+  loadOrgCount()
   loadArchives()
   loadTerms()
 })
