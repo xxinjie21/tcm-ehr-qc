@@ -502,12 +502,18 @@ main .el-button.is-link:not(.is-disabled):hover::after {
   font-size: var(--fs-xs);
   /* Element 的选中态把字设成白色（配它自己的主色底）；这里底换成了纸色，字必须改回墨色 */
   color: var(--ink-mid) !important;
+  /* 2026-12-03（用户：切换时不要影响页面其他内容的尺寸大小）：
+     原先只有选中项 600、未选中 500，切一次字重一换，那一格的宽度就跟着变
+     （实测 GOVERNANCE 的 CSV 47.85 ↔ 46.97、JSON 55.79 ↔ 57.57），整组分段控件
+     111.62 → 112.52，右边「科室 / 就诊时间 / 导入时间 / 预览 / 下载」全部跟着平移 0.9px；
+     某些宽度下这 0.9px 还会把末尾按钮挤到下一行。
+     这里把字重固定成 600（选中与否都不改字重，只改颜色），宽度从此不随状态变化。 */
+  font-weight: 600;
   transition: color var(--dur-base) var(--ease-out),
     background-color var(--dur-fast) var(--ease-out);
 }
 .mo-seg .el-radio-button.is-active .el-radio-button__inner {
   color: var(--ink) !important;
-  font-weight: 600;
 }
 /* 未选中项悬停：给一层极淡的底，说明「这一格能点」，但不与滑块抢 */
 .mo-seg .el-radio-button__inner:hover {
