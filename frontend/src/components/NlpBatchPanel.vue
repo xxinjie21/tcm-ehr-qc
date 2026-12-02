@@ -602,18 +602,30 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-md);
 }
 /* 四项筛选项（科室 / 分级 / 就诊时间 / 导入时间）排成两列两行：
-   上排科室、分级，下排两个日期区间；每项各占半行，两个日期框落在同一条竖线上。
-   一行放不下是硬账（196+288+356+174+42 缝 = 1056 > 937），两列是唯一不截断日期的排法。 */
-.scope-card :deep(.range-filter) { flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); }
-.scope-card :deep(.rf-item) { flex: 1 1 calc(50% - 8px); width: auto; min-width: 0; }
+   上排科室、分级，下排两个日期区间。
+   2026-12-03（用户：排版好一点）：从「各占半行的 flex」改成两列网格 —— 列宽按内容定
+   （科室 218 / 分级 218 / 就诊 288 / 导入 356），两列分别贴住卡片左右沿。
+   原来第二列被钉在 50%（卡 967 时「分级」的标签落在 536），右侧空出 266px，整卡看着偏左。 */
+.scope-card :deep(.range-filter) {
+  display: grid;
+  grid-template-columns: max-content max-content;
+  justify-content: space-between;
+  align-items: end;
+  gap: var(--sp-2) var(--sp-4);
+}
+.scope-card :deep(.rf-item) { width: auto; min-width: 0; }
+/* 上排两个短下拉一左一右贴边：科室贴列左沿，分级贴列右沿（= 卡片右沿），
+   与下排「导入时间 + 今天」的右端落在同一条竖线上 */
+.scope-card :deep(.rf-item--dept) { justify-self: start; }
+.scope-card :deep(.rf-item--grade) { justify-self: end; }
 /* 折行顺序按「两列」重排：上排 科室 / 分级，下排 就诊时间 / 导入时间（DOM 顺序是
    科室→就诊→导入→分级，不重排会把就诊时间排到右上、分级掉到左下）。 */
 .scope-card :deep(.rf-item--dept) { order: 1; }
 .scope-card :deep(.rf-item--grade) { order: 2; }
 .scope-card :deep(.rf-item--date) { order: 3; }
 .scope-card :deep(.rf-item--import) { order: 4; }
-/* 四行两列的标签统一 52px 宽（「科室」两字只有 26px，不补齐会让上排控件比下排
-   日期框左移 26px，两列的控件边线错开）。补到 52 后四个控件同起于 946.2。 */
+/* 两列四个标签统一 52px 宽（「科室」两字只有 26px）：
+   补齐后「科室」与「就诊时间」的控件同起于列左沿，「分级」与「导入时间」同起于列右沿。 */
 .scope-card :deep(.rf-item label) { width: 52px; }
 .batch-row { display: flex; align-items: center; gap: 10px; margin: var(--sp-3) 0 var(--sp-1); }
 /* 处理范围：与筛选之间一条虚线，间距刻意压到 var(--sp-2)（6px）一侧 —— 再多 8px 就超出 131 */

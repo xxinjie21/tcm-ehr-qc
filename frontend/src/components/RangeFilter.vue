@@ -183,11 +183,14 @@ onMounted(reload)
   min-width: 0;
   max-width: none;
 }
-/* 标签与控件同排：不再占一整行，也不再压 4px 间距 */
+/* 标签与控件同排：不再占一整行，也不再压 4px 间距。
+   2026-12-03（用户：排版好一点）：标签一律右对齐 —— 紧凑档 / 批量页把标签补到 52px 后，
+   左对齐的「科室」会在字后拖 26px 空白，看起来像控件被推远了；右对齐让字紧贴控件。 */
 .rf-item label {
   display: block;
   flex: none;
   white-space: nowrap;
+  text-align: right;
   font-size: var(--fs-xs);
   color: var(--text-sub-strong);
 }
@@ -210,17 +213,21 @@ onMounted(reload)
    日期框压到隔壁右栏卡片上、「分级」被挤出卡外、查询按钮掉到第二行 —— 用户报的
    「窗口大小调整时乱位」就是这个。
    这里换成两列网格：科室 / 分级并排，就诊时间与导入时间各占一整行，宽度全部跟随容器。 */
+/* 2026-12-03（用户：排版好一点）：列宽按内容定、上排两个下拉一左一右贴住卡片两沿，
+   与批量解析页的同一套排法。原来是 1fr/1fr：「科室」占左半格、「分级」钉在中线，
+   两个 160 的下拉各自后面拖一大段空白，卡看着被切开。日期两行仍跨整行。 */
 .range-filter.is-compact {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--sp-3);
+  grid-template-columns: max-content max-content;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-3);
   align-items: end;
   flex: none;
   min-width: 0;
 }
 .range-filter.is-compact .rf-item { width: auto; min-width: 0; }
-.range-filter.is-compact .rf-item--dept { grid-column: 1; grid-row: 1; }
-.range-filter.is-compact .rf-item--grade { grid-column: 2; grid-row: 1; }
+.range-filter.is-compact .rf-item--dept { grid-column: 1; grid-row: 1; justify-self: start; }
+.range-filter.is-compact .rf-item--grade { grid-column: 2; grid-row: 1; justify-self: end; }
 /* 日期区间原先写死 width:300 / min-width:240，在窄栏里会把「开始、截止」压到挤，
    这里改回跟随容器：整行可用宽度给足，两个占位符都能读全 */
 .range-filter.is-compact .rf-item--date {
@@ -237,6 +244,17 @@ onMounted(reload)
    不补齐的话，上排下拉比下排日期框左移 26px，同一列的两条控件边线错开；
    批量解析那栏早先已按 52 对齐，这里跟上，全站同一副面孔。 */
 .range-filter.is-compact .rf-item label { width: 52px; }
+/* 窄卡（≤1500：左栏掉到 ~460 时内容区只有 430）放不下「52+6+160」两列 ——
+   上门两个下拉会各溢出十来个像素。这里改成单列四行，控件仍是不变的 160。 */
+@media (max-width: 1500px) {
+  .range-filter.is-compact {
+    grid-template-columns: minmax(0, 1fr);
+    justify-content: start;
+  }
+  .range-filter.is-compact .rf-item--grade { grid-column: 1; grid-row: 2; justify-self: start; }
+  .range-filter.is-compact .rf-item--date { grid-row: 3; }
+  .range-filter.is-compact .rf-item--import { grid-row: 4; }
+}
 /* 2026-12-03：结构化解析页的左栏里，两个日期框原来一个 535、一个 430 ——
    这里不再各自拉满，统一用 --rf-range-w，和其余页面同一副面孔。 */
 </style>
