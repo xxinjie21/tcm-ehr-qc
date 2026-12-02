@@ -350,11 +350,16 @@ main .el-button.is-link:not(.is-disabled):hover::after {
 [data-run-beam='true'] {
   position: relative;
 }
+/* 2026-12-03（用户：切到质控页顶栏上方冒出一条棕色条）：
+   这里必须 !important —— 光带的「关」是开关语义，不是普通外观规则。
+   原来只写 display:none，被 Qc 的 scoped 规则 `.grid-2 > .panel:first-child .panel-bd > *`
+   （0,4,0 且带 display:flex）压过：那道光带在卡片里没被隐藏，而卡片此刻是
+   position: static，SVG 的 inset:0 就落到**视口**上，于是沿整个窗口描边 ——
+   顶部那条 2px 赭色线段就是它。除了显示，动画也一并摘掉，
+   否则 document.getAnimations() 会一直留一条（实测 /qc-check 静止态）。 */
 [data-run-beam='false'] .run-beam {
-  display: none;
+  display: none !important;
 }
-/* 关掉时连动画一起摘：只 display:none 的话 rect 上的 3.2s 无限动画仍在跑，
-   document.getAnimations() 会一直留 1 条（实测 /qc-check 静止态）。 */
 [data-run-beam='false'] .run-beam rect {
   animation: none !important;
 }
