@@ -4,6 +4,19 @@
     <a class="skip-link" href="#main-content">跳到主内容</a>
 
     <header class="topbar">
+      <!-- 窄屏（<1024）才出现：开合侧栏抽屉 -->
+      <button
+        type="button"
+        class="nav-toggle"
+        :aria-expanded="drawerOpen"
+        aria-label="打开导航菜单"
+        @click="drawerOpen = !drawerOpen"
+      >
+        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+          <path d="M3 5.5h14M3 10h14M3 14.5h14" fill="none" stroke="currentColor"
+            stroke-width="1.6" stroke-linecap="round" />
+        </svg>
+      </button>
       <div class="brand">
         中医电子病历智能结构化与数据质量控制系统<em>TCM EHR Intelligent Structuring &amp; Data Quality Control</em>
       </div>
@@ -145,52 +158,71 @@
     </header>
 
     <div class="layout">
-      <aside>
-        <nav aria-label="主导航">
-          <!-- 2026-12-02（用户：不要手动收起；鼠标移到分组上自动展开子标题，移开自动收起；
-               宽度加大不让文字折两行）：
-               分组标题是静态标签（不再是按钮、没有三角），子标题默认收起，
-               悬停该分组或键盘焦点进入时平滑展开（grid-template-rows 0fr→1fr）；
-               当前页所在分组常驻展开，任何时候都看得见自己在哪。 -->
+      <aside :class="{ 'is-drawer-open': drawerOpen }">
+        <!-- 2026-12-02 三版（用户：层级靠三重信号、间距有节奏、hover/选中要有反馈、折叠不能硬跳）：
+             分组标题是 button（aria-expanded），子项是链接；折叠用 grid-template-rows 过渡，
+             状态存 localStorage（存「收起了哪些组」，这样默认全开、新增分组也不会被误收起）。
+             组内只展开「当前模块」的子视图 —— 三个模块的子项同时摊开会把树拉成两屏。 -->
+        <nav aria-label="主导航" @keydown="onNavKeydown">
           <ul class="menu">
             <li
               v-for="group in menuGroups"
               :key="group.title"
-              class="grp"
-              :class="{ 'is-current': groupActive(group) }"
+              class="nav-group"
+              :class="{ 'is-open': isOpen(group.title) }"
+              :data-group="group.title"
             >
-              <div class="grp-hd">{{ group.title }}</div>
-              <div class="grp-bd">
-                <ul class="grp-list">
+              <button
+                type="button"
+                class="group-title"
+                :class="{ 'has-active': groupActive(group) && !isOpen(group.title) }"
+                :aria-expanded="isOpen(group.title)"
+                :aria-controls="'nav-g-' + group.title"
+                @click="toggleGroup(group.title)"
+              >
+                <span class="caret" aria-hidden="true">
+                  <svg viewBox="0 0 12 12" width="12" height="12">
+                    <path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor"
+                      stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </span>
+                <span class="gt-txt">{{ group.title }}</span>
+                <!-- 收起但本页在这个组里：文字变主色 + 右侧小圆点，避免「我在批量解析，菜单里却找不到」 -->
+                <span v-if="groupActive(group) && !isOpen(group.title)" class="gt-dot" aria-hidden="true" />
+              </button>
+
+              <div :id="'nav-g-' + group.title" class="sub-list">
+                <div class="inner">
                   <template v-for="item in group.items" :key="item.path">
-                    <li class="row">
-                      <!-- 用 router-link 而非 javascript: 伪链接，保留真实 href 与浏览器导航语义-->
+                    <router-link
+                      :to="item.path"
+                      class="nav-item"
+                      :class="{ 'is-active': isActive(item) }"
+                      :aria-current="isActive(item) ? 'page' : undefined"
+                      :tabindex="isOpen(group.title) ? undefined : -1"
+                    >{{ item.title }}</router-link>
+                    <!-- 只有当前模块摊开自己的子视图：一眼看到「病历查询 / 批量导入 / 单条新增」 -->
+                    <template v-if="item.children.length && moduleActive(item)">
                       <router-link
-                        :to="item.path"
-                        :class="{ on: isActive(item) }"
-                        :aria-current="isActive(item) ? 'page' : undefined"
-                      >{{ item.title }}</router-link>
-                      <!-- 子视图跟着模块走，进屋就补一个「当前」标记，收起时也知道还有下级 -->
-                      <span v-if="item.children.length" class="row-dot" aria-hidden="true" />
-                    </li>
-                    <li
-                      v-for="child in item.children"
-                      :key="child.path + (child.tab || '')"
-                      class="sub"
-                    >
-                      <router-link
+                        v-for="child in item.children"
+                        :key="child.path + (child.tab || '')"
                         :to="linkOf(child)"
-                        :class="{ on: isActive(child) }"
+                        class="nav-sub"
+                        :class="{ 'is-active': isActive(child) }"
                         :aria-current="isActive(child) ? 'page' : undefined"
+                        :tabindex="isOpen(group.title) ? undefined : -1"
                       >{{ child.title }}</router-link>
-                    </li>
+                    </template>
                   </template>
-                </ul>
+                </div>
               </div>
             </li>
           </ul>
         </nav>
       </aside>
+
+      <!-- 窄屏抽屉的遮罩：点一下关掉（1024 以上不渲染） -->
+      <div v-if="drawerOpen" class="nav-scrim" @click="drawerOpen = false" />
 
       <main id="main-content" ref="mainRef" @scroll="onMainScroll">
         <!-- 面包屑：承载分组与当前位置。
@@ -308,6 +340,8 @@ watch(
     lastPath = to[0]
     if (pathChanged) playCurtain()
     if (mainRef.value) mainRef.value.scrollTop = scrollPos.get(to[0]) ?? 0
+    // 抽屉里点了菜单就收起来，别让遮罩一直压在内容上
+    closeDrawer()
     // 页面内容自上而下依次显现（2026-12-02）：等路由组件挂上/缓存页显示后再编号，
     // 缓存页切回来同样重播一遍；只对页面根节点的一级子块做，不动表内行
     nextTick(() => staggerReveal(mainRef.value))
@@ -377,17 +411,84 @@ const ALL_MENUS = [
 
 const GROUP_ORDER = ['数据处理', '系统配置']
 
-// ===== 文件树（2026-12-02 二版）=====
-// 用户：不要手动收起；悬停分组自动展开子标题、移开自动收起。
-// 展开/收起纯 CSS 做（见样式段 .grp-bd 的 grid-template-rows 过渡），
-// 这里只留「当前分组」的判定，用来让所在分组常驻展开。
+// ===== 文件树（2026-12-02 三版）=====
+// 用户：层级靠三重信号、组间间距大于组内、hover/选中要有反馈、折叠不能硬跳。
+// 状态存「收起了哪些组」（默认全开），所以以后加分组不会莫名其妙是收着的。
 
 /** 子视图链接：带 tab 的走 query（同一路由、不同页内视图），其余就是普通路由 */
 const linkOf = (node) => (node.tab ? { path: node.path, query: { tab: node.tab } } : node.path)
 
-/** 该分组里是否有当前页（模块本身或它的子视图命中）—— 命中就常驻展开 */
+/** 该分组里是否有当前页（模块本身或它的子视图命中）—— 收起时标题变主色并点亮圆点 */
 const groupActive = (group) =>
   group.items.some((i) => isActive(i) || (i.children || []).some((c) => isActive(c)))
+
+/** 该模块是否要摊开自己的子视图（自己在当前页，或它的某个子视图在当前页） */
+const moduleActive = (item) =>
+  isActive(item) || (item.children || []).some((c) => isActive(c))
+
+const NAV_KEY = 'tcm.nav.closed'
+const closedGroups = ref(new Set())
+try {
+  const saved = JSON.parse(localStorage.getItem(NAV_KEY) || '[]')
+  if (Array.isArray(saved)) closedGroups.value = new Set(saved.filter((x) => typeof x === 'string'))
+} catch {
+  // 存储被清或写坏就当全开，不影响进页面
+}
+const isOpen = (title) => !closedGroups.value.has(title)
+const toggleGroup = (title) => {
+  const next = new Set(closedGroups.value)
+  next.has(title) ? next.delete(title) : next.add(title)
+  closedGroups.value = next
+  try {
+    localStorage.setItem(NAV_KEY, JSON.stringify([...next]))
+  } catch {
+    // 无痕模式写不进去：本次会话内仍然生效
+  }
+}
+
+// 窄屏（<1024）侧栏变抽屉，由顶栏的菜单键开合
+const drawerOpen = ref(false)
+const isNarrow = () => window.matchMedia('(max-width: 1023px)').matches
+const closeDrawer = () => {
+  if (isNarrow()) drawerOpen.value = false
+}
+
+/**
+ * 键盘：上下在菜单内移动，左右开合当前组。
+ * 收起组里的链接 tabindex=-1，Tab 会跳过它们 —— 不会把焦点送进看不见的项目里。
+ */
+const onNavKeydown = (e) => {
+  const key = e.key
+  if (!['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft', 'Escape'].includes(key)) return
+  const rows = [...e.currentTarget.querySelectorAll('.group-title, .nav-item, .nav-sub')]
+  const cur = rows.indexOf(document.activeElement)
+  if (key === 'Escape') {
+    if (drawerOpen.value) {
+      drawerOpen.value = false
+      e.stopPropagation()
+    }
+    return
+  }
+  if (cur < 0) return
+  if (key === 'ArrowDown' || key === 'ArrowUp') {
+    e.preventDefault()
+    const step = key === 'ArrowDown' ? 1 : -1
+    const next = rows[(cur + step + rows.length) % rows.length]
+    next?.focus()
+    return
+  }
+  const groupLi = document.activeElement.closest('.nav-group')
+  const name = groupLi?.dataset?.group
+  if (!name) return
+  e.preventDefault()
+  // 焦点在子项上时，左右键作用于它所属的分组：左＝收起并把焦点交回标题，右＝展开
+  const onTitle = document.activeElement.classList.contains('group-title')
+  if (key === 'ArrowLeft') {
+    if (isOpen(name)) toggleGroup(name)
+    if (!onTitle) groupLi.querySelector('.group-title')?.focus()
+  }
+  if (key === 'ArrowRight' && !isOpen(name)) toggleGroup(name)
+}
 
 /**
  * 侧栏高亮：当前路径落在该菜单项的范围里。
@@ -1019,141 +1120,235 @@ const handleLogout = async () => {
   overflow: hidden;
 }
 aside {
-  /* 2026-12-02（用户：宽度加大一点，别让文字占两行；分组不要手动收起，
-     鼠标移上去自动展开子标题、移开自动收起）：
-     140 → 176：子项缩进后的可用宽从 106 涨到 142，6 字标题（病历批量导入）
-     还有 40px 余量，任何一档都不折行。 */
+  /* 2026-12-02 三版（用户：三层信号、间距有节奏、折叠要动、长列表好扫）：
+     176 宽是上一版实测值 —— 子项缩进 28 后 6 字标题仍有 40px 余量，不折行。 */
   width: 176px;
   background: var(--el-table-header-bg-color);
   border-right: 1px solid var(--line);
   flex-shrink: 0;
   overflow-y: auto;
+  /* 滚到侧栏底部不把主内容一起带走 */
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ink) 18%, transparent) transparent;
 }
+aside::-webkit-scrollbar { width: 6px; }
+aside::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ink) 18%, transparent);
+  border-radius: 3px;
+}
+aside::-webkit-scrollbar-track { background: transparent; }
+
+.nav-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin-right: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+.nav-toggle:hover { background: var(--ink-light); }
+
 .menu {
   list-style: none;
-  padding: var(--sp-2) 0 var(--sp-5);
+  margin: 0;
+  padding: 8px 0 24px;
 }
 
-/* ---------- 分组：静态标题 ----------
-   不是按钮、没有三角：用户明确说「不需要能收起」，去掉可点与展开箭头，
-   标题只做一件事 —— 告诉人这一段属于什么。 */
-.grp + .grp .grp-hd {
-  border-top: 1px solid var(--line);
-}
-.grp-hd {
-  padding: 12px 14px 6px;
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  color: var(--text-sub-strong);
+/* ---------- 一、层级：字号 / 缩进 / 引导线三重信号 ---------- */
+.nav-group + .nav-group { margin-top: 14px; }
+
+/* 分组标题：button（可点、可 aria-expanded），12px / 600 / .02em / 70% 墨色 */
+.group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: color-mix(in srgb, var(--ink) 70%, transparent);
+  text-align: left;
   white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.18s var(--ease-out), background-color 0.18s var(--ease-out);
 }
+.group-title:hover { color: color-mix(in srgb, var(--ink) 92%, transparent); }
+.group-title:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ink) 55%, transparent);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+/* 收起但本页在这一组：标题变主色 + 右侧圆点，不让人以为「我这一页丢了」 */
+.group-title.has-active { color: var(--ink); }
+.gt-txt { flex: 1 1 auto; }
+.gt-dot {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--ink);
+  opacity: 0.7;
+}
+.caret {
+  flex: 0 0 12px;
+  display: inline-flex;
+  color: color-mix(in srgb, var(--ink) 38%, transparent);
+  transition: transform 0.24s var(--ease-out);
+}
+.nav-group.is-open > .group-title .caret { transform: rotate(90deg); }
 
-/* ---------- 子树：悬停展开、移开收起 ----------
-   grid-template-rows 0fr → 1fr 是不依赖具体高度的展开写法（max-height 猜不准，
-   条目多的组会「先快后顿」）。当前页所在分组 .is-current 常驻展开；
-   键盘 Tab 进来（:focus-within）也展开 —— 不能让人聚焦到一个看不见的链接。 */
-.grp-bd {
+/* ---------- 五、折叠：grid 行高过渡，先收透明度再收高度 ---------- */
+.sub-list {
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
   transition:
-    grid-template-rows 240ms var(--ease-out),
-    opacity 180ms var(--ease-out);
+    grid-template-rows 0.3s var(--ease-out),
+    opacity 0.24s var(--ease-out);
 }
-.grp:hover .grp-bd,
-.grp:focus-within .grp-bd,
-.grp.is-current .grp-bd {
+.nav-group.is-open > .sub-list {
   grid-template-rows: 1fr;
   opacity: 1;
 }
-.grp-list {
-  /* 展开时的高度由这一层承担，min-height:0 才允许从 0 起 */
+.sub-list > .inner {
   min-height: 0;
   overflow: hidden;
-  /* 一道竖线贯穿整棵子树：层级一眼看得出来，比单纯缩进清楚 */
+  /* 引导线：一串子项被这根 1px 竖线串起来，归属一眼可见 */
   margin-left: 10px;
-  border-left: 1px solid var(--line-strong);
+  border-left: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
 }
 
-.menu a {
-  display: block;
+/* ---------- 二、三、四：行节奏 + 三态 + 选中竖条 ---------- */
+.nav-item,
+.nav-sub {
   position: relative;
-  padding: 7px 12px 7px 11px;
-  color: var(--el-text-color-regular);
+  display: flex;
+  align-items: center;
+  margin: 2px 8px 2px 0;
+  border-radius: 0 6px 6px 0;
   text-decoration: none;
-  font-size: var(--fs-base);
-  border-left: 2px solid transparent;
-  /* 树形导航一律不折行：条目折成两行会让树的行高忽高忽低，缩进也失去意义 */
   white-space: nowrap;
+  color: color-mix(in srgb, var(--ink) 88%, transparent);
+  transition:
+    background-color 0.18s var(--ease-out),
+    color 0.18s var(--ease-out);
 }
-.menu a:hover {
-  background: var(--ink-light);
-  color: var(--ink);
+.nav-item {
+  height: 34px;
+  padding: 0 10px 0 18px;
+  font-size: 13.5px;
+  font-weight: 450;
 }
-.menu a.on {
-  background: var(--ink-light);
-  color: var(--ink);
-  border-left-color: var(--ink);
-  font-weight: bold;
+.nav-sub {
+  height: 32px;
+  padding: 0 10px 0 34px;
+  font-size: 12.5px;
+  color: color-mix(in srgb, var(--ink) 74%, transparent);
 }
-
-/* 一级项右侧的小圆点：收起时也看得出这个模块下面还有子标题 */
-.menu .row > a {
-  padding-right: 22px;
-  /* 一级项字色压深一档：与二级的浅灰拉开层级 */
-  color: var(--ink);
-}
-.row-dot {
-  position: absolute;
-  right: 12px;
-  top: 50%;
-  width: 3px;
-  height: 3px;
-  margin-top: -1.5px;
-  border-radius: 50%;
-  background: var(--line-strong);
-  pointer-events: none;
-}
-.menu .row > a.on ~ .row-dot {
-  background: var(--ink-mid);
-}
-
-/* 二级（页内子视图）：再缩进一级，字号小一档，左端一道短线当「层级刻度」 */
-.menu .sub a {
-  padding-left: 26px;
-  padding-right: 10px;
-  font-size: var(--fs-xs);
-  color: var(--text-sub-strong);
-}
-.menu .sub a::before {
+/* 竖条长出来：只动 transform，上下各留 6px 不顶满 */
+.nav-item::before,
+.nav-sub::before {
   content: '';
   position: absolute;
-  left: 10px;
-  top: 50%;
-  width: 6px;
-  height: 1px;
-  background: var(--line-strong);
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 0 2px 2px 0;
+  background: var(--ink);
+  transform: scaleY(0);
+  transform-origin: center;
+  transition: transform 0.24s var(--ease-out);
 }
-.menu .sub a:hover {
-  background: var(--ink-light);
+/* 三态：只换底色与字色，不做位移（整列位移会「呼吸」，很廉价） */
+.nav-item:hover,
+.nav-sub:hover {
+  background-color: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
-.menu .sub a.on {
-  background: var(--ink-light);
-  color: var(--ink);
-  border-left-color: var(--ink-mid);
-  font-weight: bold;
+.nav-item:active,
+.nav-sub:active {
+  background-color: color-mix(in srgb, var(--ink) 9%, transparent);
+  transition-duration: 0.1s;
 }
-.menu .sub a.on::before {
-  background: var(--ink-mid);
+.nav-item.is-active,
+.nav-sub.is-active {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+  font-weight: 600;
+}
+.nav-item.is-active::before,
+.nav-sub.is-active::before { transform: scaleY(1); }
+/* 焦点环画在项内部，不会被侧栏裁掉一半 */
+.nav-item:focus-visible,
+.nav-sub:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
 }
 
-/* 触屏没有 hover：子标题一律展开，否则永远点不到 */
-@media (hover: none) {
-  .grp-bd {
-    grid-template-rows: 1fr;
-    opacity: 1;
+/* ---------- 八、窄屏（<1024）：侧栏变抽屉 ----------
+   破掉 .app-shell 的 1024 最小宽，否则 390 档整页横向滚动，抽屉根本出不来。 */
+@media (max-width: 1023px) {
+  .app-shell { min-width: 0; }
+  .nav-toggle { display: inline-flex; }
+  /* 顶栏在窄屏只留得下标题：英文副题收起，中文标题超长省略，别把整页撑出横向滚动 */
+  .brand {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 14px;
+    letter-spacing: 0;
   }
+  .brand em { display: none; }
+  .topbar .user { gap: 4px; }
+  /* 表格类内容自己在 main 里横滚，文档层不再溢出一整条 */
+  main { overflow-x: auto; }
+  aside {
+    position: fixed;
+    top: 52px;
+    bottom: 0;
+    left: 0;
+    z-index: 1200;
+    width: 240px;
+    transform: translateX(-100%);
+    transition: transform 0.3s var(--ease-out);
+    box-shadow: 0 12px 32px rgba(38, 32, 24, 0.18);
+    -webkit-tap-highlight-color: transparent;
+  }
+  aside.is-drawer-open { transform: translateX(0); }
+  /* 拇指点得准：行高加到 44 */
+  .nav-item, .nav-sub { height: 44px; }
+  .nav-sub { font-size: 13px; }
+  .group-title { height: 40px; }
+  .nav-scrim {
+    position: fixed;
+    inset: 52px 0 0 0;
+    z-index: 1190;
+    background: rgba(0, 0, 0, 0.28);
+    animation: scrim-in 0.2s var(--ease-out);
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+@media (min-width: 1024px) {
+  .nav-scrim { display: none; }
+}
+@keyframes scrim-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 main {
