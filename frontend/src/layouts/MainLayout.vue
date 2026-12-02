@@ -135,8 +135,11 @@
              点开看当前身份、进「我的组织」、退出；本机开发模式下还能一键切演示账号。 -->
         <el-dropdown trigger="click" placement="bottom-end" @command="onAccountCommand">
           <button type="button" class="account-btn" :title="`${displayName} · ${roleLabel}`">
-            <span class="user-name">{{ displayName }}</span>
-            <span class="user-role">{{ roleLabel }}</span>
+            <span class="account-btn__avatar" aria-hidden="true">{{ (displayName || '?').slice(0, 1).toUpperCase() }}</span>
+            <span class="account-btn__text">
+              <span class="user-name">{{ displayName }}</span>
+              <span class="user-role">{{ roleLabel }}</span>
+            </span>
             <AppIcon name="chevron-down" :size="12" class="account-btn__caret" />
           </button>
           <template #dropdown>
@@ -995,11 +998,17 @@ const handleLogout = async () => {
   white-space: nowrap;
 }
 .user-role {
-  padding: var(--sp-1) var(--sp-2);
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  border-radius: var(--radius-xs);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
   font-size: var(--fs-xs);
-  color: var(--nav-text-strong);          /* 徽标比用户名弱一档，与 --surface(var(--surface)) 区分 */
+  color: var(--nav-text);                 /* 角色降成姓名后缀：比姓名弱一档，不再抢成一个徽标 */
+  opacity: 0.72;
+}
+.user-role::before {
+  content: '·';
+  margin-right: 3px;
+  opacity: 0.8;
 }
 /* 账号按钮：与组织切换同一触发器形态（32px 命中区、深色底浅色字、hover 浅底），
    内部仍用原来的 .user-name / .user-role 两个类，视觉与改造前一致，只是变成可点的 */
@@ -1007,11 +1016,11 @@ const handleLogout = async () => {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-2);
-  min-height: 32px;
-  padding: 0 var(--sp-2);
+  min-height: 34px;
+  padding: 0 var(--sp-2) 0 3px;
   margin: -4px 0;
   border: 1px solid transparent;
-  border-radius: var(--radius-sm);
+  border-radius: 999px;
   background: transparent;
   color: var(--nav-text);
   font: inherit;
@@ -1020,9 +1029,36 @@ const handleLogout = async () => {
   transition: background-color var(--dur-fast) var(--ease-out),
               border-color var(--dur-fast) var(--ease-out);
 }
+/* 头像位：深绿底上的浅色圆片，取姓名首字。22px 刚好与两行文字（13/11）等高，
+   顶栏右端只此一处有实心块，视线自然落到「这是谁」上。 */
+.account-btn__avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+  color: var(--el-color-primary-light-9);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  padding-top: 1px;                     /* 汉字在圆里视觉偏上，压 1px 回中线 */
+}
+.account-btn__text {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  min-width: 0;
+  white-space: nowrap;                  /* 窄屏时宁可让姓名省略，也不许折成两行把顶栏顶高 */
+}
 .account-btn:hover {
   background: rgba(255, 255, 255, 0.1);
   border-color: rgba(255, 255, 255, 0.18);
+}
+.account-btn:hover .account-btn__avatar {
+  background: rgba(255, 255, 255, 0.2);
 }
 /* el-dropdown 会给触发器挂 .el-tooltip__trigger，浏览器默认的蓝色 focus 描边落在深绿
    顶栏上很突兀。这里换成同色系浅描边 —— 键盘 Tab 过来仍然看得出焦点在哪 */
@@ -1032,6 +1068,9 @@ const handleLogout = async () => {
   background: rgba(255, 255, 255, 0.1);
   border-color: rgba(255, 255, 255, 0.18);
   box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.28);
+}
+.account-btn:active {
+  background: rgba(255, 255, 255, 0.16);
 }
 .account-btn__caret {
   opacity: 0.7;

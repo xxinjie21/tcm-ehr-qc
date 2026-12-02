@@ -418,22 +418,29 @@ main .el-button.is-link:not(.is-disabled):hover::after {
   position: relative;
   display: inline-flex;
   gap: 2px;
-  padding: 2px;
-  border-radius: var(--radius-md);
+  padding: 3px;
+  border-radius: 9px;
   background: var(--paper);
-  box-shadow: inset 0 1px 3px rgba(20, 32, 26, 0.16), inset 0 0 0 1px rgba(20, 32, 26, 0.06);
+  /* 槽：上沿压暗（凹进去）+ 一圈极淡描边 + 下沿一道 1px 亮边（让槽“坐”在纸面上）。
+     全部用 inset / 位移阴影叠出来，不写渐变。 */
+  box-shadow: inset 0 1px 2px rgba(20, 32, 26, 0.18),
+    inset 0 0 0 1px rgba(20, 32, 26, 0.07),
+    0 1px 0 rgba(255, 255, 255, 0.6);
   vertical-align: middle;
 }
 .mo-seg::before {
   content: '';
   position: absolute;
-  top: 2px;
+  top: 3px;
   left: 0;
-  bottom: 2px;
+  bottom: 3px;
   width: var(--seg-w, 0px);
-  border-radius: calc(var(--radius-md) - 2px);
+  border-radius: 7px;
   background: var(--surface);
-  box-shadow: 0 1px 2px rgba(20, 32, 26, 0.16), 0 0 0 1px rgba(20, 32, 26, 0.05);
+  /* 滑块比槽高出一档：一圈 1px 描边定边，一层落地影给出「浮起」的层次 */
+  box-shadow: 0 1px 2px rgba(20, 32, 26, 0.14),
+    0 2px 6px -3px rgba(20, 32, 26, 0.22),
+    0 0 0 1px rgba(20, 32, 26, 0.06);
   transform: translateX(var(--seg-x, 0px));
   transition: transform 260ms var(--ease-spring), width 260ms var(--ease-spring);
   pointer-events: none;
@@ -442,9 +449,9 @@ main .el-button.is-link:not(.is-disabled):hover::after {
   position: relative;
   z-index: 1;
   margin: 0;
-  height: 22px;
-  padding: 0 10px;
-  border-radius: calc(var(--radius-md) - 2px);
+  height: 24px;
+  padding: 0 11px;
+  border-radius: 7px;
   background: transparent;
   transition: color var(--dur-base) var(--ease-out);
 }
@@ -463,10 +470,10 @@ main .el-button.is-link:not(.is-disabled):hover::after {
   box-shadow: none !important;
 }
 .mo-seg .el-radio-button__inner {
-  height: 22px;
-  padding: 0 10px;
+  height: 24px;
+  padding: 0 11px;
   border: 0 !important;
-  border-radius: calc(var(--radius-md) - 2px) !important;
+  border-radius: 7px !important;
   /* theme.css 给 radio-button 描了一圈 outline 当边框，分段控件里会变成一格一格的方框，抹掉；
      键盘聚焦时再用 outline 补回来（可访问性不能丢） */
   outline: 0 !important;
@@ -475,13 +482,20 @@ main .el-button.is-link:not(.is-disabled):hover::after {
   font-size: var(--fs-xs);
   /* Element 的选中态把字设成白色（配它自己的主色底）；这里底换成了纸色，字必须改回墨色 */
   color: var(--ink-mid) !important;
-  transition: color var(--dur-base) var(--ease-out);
+  transition: color var(--dur-base) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
 }
 .mo-seg .el-radio-button.is-active .el-radio-button__inner {
   color: var(--ink) !important;
+  font-weight: 600;
 }
+/* 未选中项悬停：给一层极淡的底，说明「这一格能点」，但不与滑块抢 */
 .mo-seg .el-radio-button__inner:hover {
   color: var(--ink) !important;
+  background: rgba(20, 32, 26, 0.05) !important;
+}
+.mo-seg .el-radio-button.is-active .el-radio-button__inner:hover {
+  background: transparent !important;
 }
 .mo-seg .el-radio-button__inner:focus-visible {
   outline: 2px solid var(--ink-mid) !important;

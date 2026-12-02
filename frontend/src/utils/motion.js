@@ -40,8 +40,9 @@ export function installMotion() {
     if (!on) return
     const a = seg.getBoundingClientRect()
     const b = on.getBoundingClientRect()
-    // ::before 的定位基准是 padding box，所以减掉 2px 内边距
-    seg.style.setProperty('--seg-x', `${(b.left - a.left - 2).toFixed(2)}px`)
+    // ::before 的定位基准是 padding box 外沿（等同 border box，槽没有边框），
+    // 所以位移直接取「选中项左边 − 槽左边」，不要再减内边距（实测实测差 3px 会露边）
+    seg.style.setProperty('--seg-x', `${(b.left - a.left).toFixed(2)}px`)
     seg.style.setProperty('--seg-w', `${b.width.toFixed(2)}px`)
   }
   const initSeg = (seg) => {
