@@ -89,7 +89,7 @@
       <!-- 等高链：术语表吃满卡内剩余高度（原 :max-height 随每页条数硬算，
            选少了卡底仍空一块）。height="100%"，当前页整铺开、行多时表体内滚 -->
       <div class="fill-table">
-        <el-table :data="terms" border stripe height="100%">
+        <el-table ref="termsTable" :data="terms" border stripe height="100%">
           <!-- 空态解释「为什么空、怎么才有内容」：走下方 #empty 插槽；:empty-text 是死代码已删 -->
           <!-- 2026-11-17：术语列与别名列比例调整。原来术语列只有 min-width 240、别名列没设宽度，
                el-table 把多余宽度全给了术语列（实测术语 670 / 别名 230），一条标准词占半屏，
@@ -778,6 +778,23 @@ const doExport = async () => {
   }
 }
 
+const termsTable = ref(null)
+let fadeTimer = 0
+/**
+ * 表格数据换代时 180ms 淡入一次（样式见 motion.css .mo-fade-in）。
+ * 起因：点「术语类型」是一整页词条瞬间换掉，同一块区域里 20 行内容硬切，
+ * 眼睛会读成「表格抖了一下」。淡入只动 opacity，不动高度与列宽。
+ */
+const fadeTermsIn = () => {
+  const el = termsTable.value?.$el
+  if (!el) return
+  el.classList.remove('mo-fade-in')
+  void el.offsetWidth // 强制回流，否则同名动画不会重播
+  el.classList.add('mo-fade-in')
+  clearTimeout(fadeTimer)
+  fadeTimer = setTimeout(() => el.classList.remove('mo-fade-in'), 240)
+}
+
 // 查询当前类型下的术语（关键字命中标准词或别名）
 // resetPage：切类型 / 搜索 / 导入后 / 回滚后都应回到第 1 页（数据集合已变），
 // 只有「翻页」「改每页条数」这两个纯翻页动作才传 false。
@@ -820,6 +837,8 @@ const loadTerms = async (resetPage = true) => {
     total.value = 0
   } finally {
     loadingTerms.value = false
+    // 6. 数据换代时淡入一次：切术语类型是一整页换内容，硬切看着像「表格抖了一下」
+    fadeTermsIn()
   }
 }
 
