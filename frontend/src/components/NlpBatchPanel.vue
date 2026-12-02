@@ -591,7 +591,11 @@ onBeforeUnmount(() => {
    卡头「筛选范围」已删 —— 右栏顶部可用高度由左表上沿锁死（1536 下 bt-top 131px），
    卡头光标题就要 27px，去掉后整卡 127px 才装得下，不再被压进内部滚动。 */
 .scope-card {
-  padding: var(--sp-3) var(--sp-4);
+  /* 2026-12-03（用户：范围卡「被上层遮挡了」）：.bt-top 是定高 + overflow:auto 的夹层，
+     可用高度由左表上沿反推（当前 91.088px），而卡按 10px 内边距 + 6px 两处缝做出来是
+     98.2px —— 卡底和「开始批量解析」按钮的下沿被裁掉一截、下边框整个消失。
+     这里把卡做矮 8px（上下内边距 10→8、虚线上下缝 6→4）刚好落回 90.2px，表格顶线不动。 */
+  padding: 8px var(--sp-4);
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
@@ -607,8 +611,8 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   row-gap: var(--sp-2);
   gap: var(--sp-2);
-  margin: var(--sp-2) 0 0;
-  padding-top: var(--sp-2);
+  margin: var(--sp-1) 0 0;
+  padding-top: var(--sp-1);
   border-top: 1px dashed var(--line-soft);
 }
 /* 工具行：处理范围 + 只解析未解析的 + 三个按钮同排。宽屏一行；窄窗（1448 卡宽 681）
