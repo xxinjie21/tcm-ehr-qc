@@ -44,7 +44,11 @@
            但「有写权限的人进来找不到编辑入口」是实测出来的真问题：原来按钮只写
            「归一词典层：全部显示（系统＋组内）」，读不出「点它能解决我不能编辑」这层因果。
            只读时把文案改成直说状态的版本，点击仍走原来的层设置弹窗。 -->
-      <el-button class="dg-action" size="small" plain
+      <!-- 2026-12-03（用户：切术语类型有抖动）：按钮文字是「归一词典层：{各类型各自的层名}」，
+           层名长短不同（「仅系统默认」/「全部显示（系统＋组内）」），切类型时按钮宽 168 ↔ 128，
+           整条引导行的类型筛选与右侧按钮跟着左右跳 40px。宽屏下按最长文案定宽，字变宽不变。
+           窄档（≤1140）本身已挤，不设下限，避免溢出。 -->
+      <el-button class="dg-action dg-scope" size="small" plain
         :title="showScopeHint ? '当前是全部显示（只读）并集视图；切到单层后可编辑（系统默认层归管理员，组内层归本组组长）' : ''"
         @click="openLayerDialog">
         {{ scopeBtnLabel }}
@@ -172,7 +176,7 @@
     <PanelCard class="arch-card">
       <div class="rv-row">
         <span class="arch-title">归档版本</span>
-        <el-button size="small" :loading="archivesLoading" @click="loadArchives">刷新归档</el-button>
+        <el-button class="rv-refresh" size="small" :loading="archivesLoading" @click="loadArchives">刷新归档</el-button>
         <!-- 归档的层不跟「归一取词层」绑死（2026-12-02）：归一取词层改的是全站归一口径，
              拿它当浏览开关等于「想看系统层历史，先改掉所有病历的归一规则」。
              这里给一个纯浏览用的层切换：管理员两层都能看、都能回滚；组长只看本组。 -->
@@ -193,8 +197,11 @@
           <el-tag size="small" :type="archiveViewLayer === 'base' ? 'info' : 'success'" effect="plain"
             style="margin-right: 6px">当前显示：{{ archiveViewLayer === 'base' ? '系统默认词典' : '本组词典' }}</el-tag>
           每次写入自动留快照，带「当前」的就是此刻生效的那一版；回滚前会先备份当前内容，切错还能切回。
-          <template v-if="archives.length">可用快照 <b>{{ snapshotCount }}</b>/{{ MAX_SNAPSHOTS }} 份<template
-            v-if="archiveFull">（已满）</template>。</template>
+          <!-- 2026-12-03（用户：切术语类型有抖动）：这段原来带 v-if="archives.length"，
+               有的类型有归档、有的没有，切一下就多/少「可用快照 2/5 份。」这一截（实测宽 893 ↔ 787），
+               后面的 ⓘ 与整行跟着跳。改为始终渲染，数字变、宽度不变。 -->
+          可用快照 <b>{{ snapshotCount }}</b>/{{ MAX_SNAPSHOTS }} 份<template
+            v-if="archiveFull">（已满）</template>。
           <el-tooltip placement="bottom-end">
             <template #content>
               <div class="arch-tip-pop">
@@ -1361,6 +1368,9 @@ onMounted(async () => {
 .tip .ver.is-empty:hover { color: var(--text-sub-strong); text-decoration: none; }
 /* 归档页签的说明行（2026-12-03）：一行读完；细则收进右侧 ⓘ 的悬停气泡 */
 .arch-tip { line-height: 1.6; }
+/* 2026-12-03（切术语类型有抖动）：不同类型的归档层不同，标签在「系统默认词典」(131px)
+   与「本组词典」(94px) 之间切换，整行说明跟着左右挪 37px。按长的那个定宽，字变宽不变。 */
+.arch-tip .el-tag { min-width: 132px; justify-content: center; }
 .arch-info {
   display: inline-flex;
   align-items: center;
@@ -1478,6 +1488,10 @@ onMounted(async () => {
   gap: var(--sp-2);
   flex-wrap: wrap;
 }
+/* 2026-12-03（切术语类型有抖动）：刷新按钮在 :loading 时会多出一颗转圈图标，
+   实测宽 76 → 93，把右边的层切换和整行说明推过去 17px、加载完再弹回。
+   按加载态定宽，转圈时不再撑开。 */
+.rv-refresh { min-width: 93px; }
 /* 归档卡标题：卡头去掉后并入工具行首 */
 .arch-title {
   font-size: var(--fs-base);
@@ -1555,6 +1569,11 @@ button.el-button--small.dg-action {
 .dg-action {
   margin-left: auto;
   align-self: center;
+}
+/* 2026-12-03：层名长短随类型变，按最长文案（「全部显示（系统＋组内）」168px）定宽，
+   切类型时按钮不再伸缩，右侧整簇不跟着左右跳。窄档不设下限，见模板注释。 */
+@media (min-width: 1141px) {
+  .dg-scope { min-width: 168px; }
 }
 /* ===== 词典范围：页面上只有一颗按钮（就在页头引导条那一行） ===== */
 /* 术语类型：已并入引导条同一行（2026-11-17），margin-left:auto 与右侧两颗按钮一起靠右；
