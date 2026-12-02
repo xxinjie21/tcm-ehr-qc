@@ -3,6 +3,7 @@ package com.tcm.ehr.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.tcm.ehr.common.utils.BatchInsert;
 import com.tcm.ehr.service.IDictArchiveService;
+import com.tcm.ehr.service.IDictionaryTermStore;
 import com.tcm.ehr.domain.po.DictArchiveTerm;
 import com.tcm.ehr.domain.po.DictArchiveVersion;
 import com.tcm.ehr.domain.po.TermEntry;
@@ -21,9 +22,11 @@ import tools.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 基线归档（批次 17）。
@@ -51,6 +54,17 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
     private final DictArchiveVersionMapper versionMapper;
     private final DictArchiveTermMapper termMapper;
     private final ObjectMapper objectMapper;
+
+    /**
+     * 当前层词条（用于判断「这一版就是现在用的」）。可选装配：单测直接 {@code new} 时为 null，
+     * 列表退化为不带「当前」标记与差异列，其余行为不变。
+     */
+    private IDictionaryTermStore termStore;
+
+    @Autowired(required = false)
+    public void setTermStore(IDictionaryTermStore termStore) {
+        this.termStore = termStore;
+    }
 
     /**
      * 批写通道（P2-8）。可选装配：单测直接 {@code new} 时为 {@code null} → 退化为逐条写，
@@ -173,6 +187,8 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
         // （本方法对版本数没有上界，逐条查是「版本数」次往返）
         Map<String, Integer> countByVersion = snapshotCounts(
                 rows.stream().map(DictArchiveVersion::getId).toList());
+        // 2. 每版快照的词条键集合（一次构造，既判「是否等于当前内容」，也和上一版做差）
+        Map<Integer, Set<String>> setsByNo = new HashMap<>(rows.size());
         for (DictArchiveVersion v : rows) {
             int n = countByVersion.getOrDefault(v.getId(), 0);
             v.setTermCount(n);
@@ -182,8 +198,61 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
             v.setSnapshotPresent(archived == null ? n > 0 : (n > 0 || archived == 0));
             // 层由 org_id 反推：空串＝基础层（见 DictArchiveVersion.orgId 的注释）
             v.setLayer(org.isEmpty() ? "base" : "org");
+            setsByNo.put(v.getVersionNo(), Boolean.TRUE.equals(v.getSnapshotPresent())
+                    ? snapshotKeySet(v.getId()) : null);
+        }
+        // 3. 「当前」= 快照内容与该层此刻内容一致；差异 = 相对上一版的 +N/−M。
+        //    内容比较按「标准词 + 排序后的别名」做集合比，与顺序无关；
+        //    快照被清理的版本两者都算不出来，留 null 让前端显示「—」。
+        Set<String> currentKeys = termStore == null ? null : termKeys(termStore.read(org, type));
+        for (DictArchiveVersion v : rows) {
+            Set<String> mine = setsByNo.get(v.getVersionNo());
+            if (mine != null) {
+                v.setCurrent(currentKeys != null && currentKeys.equals(mine));
+                Set<String> prev = setsByNo.get(v.getVersionNo() - 1);
+                if (prev != null) {
+                    v.setAddedCount(diffCount(mine, prev));
+                    v.setRemovedCount(diffCount(prev, mine));
+                }
+            }
         }
         return rows;
+    }
+
+    /** 某版快照的词条键集合（按 version_id 直接查，避免逐版再查一次元信息） */
+    private Set<String> snapshotKeySet(String versionId) {
+        List<DictArchiveTerm> rows = termMapper.selectList(new QueryWrapper<DictArchiveTerm>()
+                .eq("version_id", versionId));
+        Set<String> out = new HashSet<>(rows.size() * 2);
+        for (DictArchiveTerm t : rows) {
+            out.add(termKey(t.getStandardTerm(), readJson(t.getAliases())));
+        }
+        return out;
+    }
+
+    /** 词条键：标准词 + 排序后的别名（别名顺序不同不算差异） */
+    private static String termKey(String standardTerm, List<String> aliases) {
+        List<String> sorted = aliases == null ? List.of() : new ArrayList<>(aliases);
+        sorted.sort(String::compareTo);
+        return (standardTerm == null ? "" : standardTerm) + "|" + String.join("\u0001", sorted);
+    }
+
+    private static Set<String> termKeys(List<TermEntry> entries) {
+        Set<String> out = new HashSet<>(entries.size() * 2);
+        for (TermEntry e : entries) {
+            out.add(termKey(e.getStandardTerm(), e.getAliases()));
+        }
+        return out;
+    }
+
+    private static int diffCount(Set<String> a, Set<String> b) {
+        int n = 0;
+        for (String s : a) {
+            if (!b.contains(s)) {
+                n++;
+            }
+        }
+        return n;
     }
 
     /**

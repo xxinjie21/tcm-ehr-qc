@@ -64,4 +64,26 @@ public class DictArchiveVersion {
      */
     @TableField(exist = false)
     private String layer;
+
+    /**
+     * 这一版的快照内容是否与「该层此刻的内容」完全一致——非持久化。
+     *
+     * <p>2026-12-02：版本列表原先只有版本号与词条数，用户分不清哪一版是自己现在用的、
+     * 哪一版是上一版，回滚全靠猜。内容一致意味着回滚到它等于空操作（常见于刚导入完
+     * 而还没来得及改的那一版）。快照被清理时为 null（无从比较）。</p>
+     */
+    @TableField(exist = false)
+    private Boolean current;
+
+    /**
+     * 相对上一版（version_no - 1）新增/减少的词条数——非持久化。
+     *
+     * <p>上一版不存在或快照已清理时为 null（无法比较）。用「+N / -M」让人一眼看出
+     * 每一版改了什么，而不是拿两个词条数相减去猜。</p>
+     */
+    @TableField(exist = false)
+    private Integer addedCount;
+
+    @TableField(exist = false)
+    private Integer removedCount;
 }

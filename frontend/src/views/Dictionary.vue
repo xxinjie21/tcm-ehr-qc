@@ -155,8 +155,10 @@
           <!-- 归档按层分开存：先把「现在看的是哪一层」写明白，空列表才不会被误读成「系统没有历史版本」 -->
           <el-tag size="small" :type="archiveLayer === 'base' ? 'info' : 'success'" effect="plain"
             style="margin-right: 6px">当前显示：{{ archiveLayer === 'base' ? '系统默认词典' : '本组词典' }}</el-tag>
-          每次写入（导入 / 单条编辑 / 草稿迁移）都会留一份快照。正式快照保留最近 {{ MAX_SNAPSHOTS }} 份，
+          每次写入（导入 / 单条编辑 / 草稿迁移）都会留一份快照。带「当前」标签的就是此刻生效的内容；
+          「比上一版」只看词条增删。正式快照保留最近 {{ MAX_SNAPSHOTS }} 份，
           单条编辑与草稿迁移各保留 10 份且分开计数（不会互相挤掉）；版本元信息永久保留。
+          <b>回滚前会先把当前内容自动存成一份新快照</b>，所以切错了还能再切回来。
           <template v-if="archives.length">
             当前可用快照 <b>{{ snapshotCount }}</b> 份（正式类对比 {{ MAX_SNAPSHOTS }} 份上限<template
               v-if="archiveFull">，已达上限</template>）。
@@ -166,13 +168,35 @@
       <div class="fill-table">
         <el-table :data="archives" border size="small" height="100%"
           :empty-text="archivesEmptyText">
-        <el-table-column prop="versionNo" label="版本" width="80" />
+        <el-table-column label="版本" width="130">
+          <template #default="{ row }">
+            <span>v{{ row.versionNo }}</span>
+            <!-- 2026-12-02：内容与该层此刻完全一致＝「现在用的就是这一版」，
+                 回滚到它等于空操作。原来只有版本号，用户分不清哪个是当前版 -->
+            <el-tag v-if="row.current" size="small" type="success" effect="dark"
+              style="margin-left: 6px">当前</el-tag>
+          </template>
+        </el-table-column>
         <!-- 来源列（原「词典维护」页有、本页缺）：proposal_id 列在精简后承载来源标记 -->
         <el-table-column label="来源" width="110">
           <template #default="{ row }">{{ sourceLabel(row.proposalId) }}</template>
         </el-table-column>
         <el-table-column label="词条数" width="90">
           <template #default="{ row }">{{ row.termCount ?? '—' }}</template>
+        </el-table-column>
+        <!-- 相对上一版改了什么：+新增 / −减少。首版或上一版快照已清理时显示 — -->
+        <el-table-column label="比上一版" width="110">
+          <template #default="{ row }">
+            <template v-if="row.addedCount !== null && row.addedCount !== undefined">
+              <span class="delta-add">+{{ row.addedCount }}</span>
+              <span v-if="row.removedCount" class="delta-del">−{{ row.removedCount }}</span>
+              <el-tooltip v-if="!row.addedCount && !row.removedCount"
+                content="与上一版内容相同（同一份词典又存了一次）">
+                <span class="muted">无变化</span>
+              </el-tooltip>
+            </template>
+            <span v-else class="muted">—</span>
+          </template>
         </el-table-column>
         <el-table-column label="合并时间" min-width="160">
           <template #default="{ row }">{{ fmtTime(row.mergeTime) }}</template>
@@ -907,11 +931,19 @@ const doRollback = async (row) => {
   const layerName = layer === 'base' ? '系统默认词典' : '本组词典'
   // 空词典版本要额外说一句：回滚它等于把这一层清空，不是「恢复成有词的某一版」
   const empty = row.snapshotPresent && row.termCount === 0
+  // 2026-12-02：内容与此刻一致的版本，回滚是空操作 —— 先说清楚，免得以为「点了没反应」
+  const same = row.current
+  const delta = (row.addedCount === null || row.addedCount === undefined)
+    ? ''
+    : `\n这一版比上一版：新增 ${row.addedCount} 条${row.removedCount ? `，减少 ${row.removedCount} 条` : ''}。`
   if (!(await confirmBox(
     `把「${typeLabel(typeKey.value)}」（${layerName}）直接回滚到归档 v${row.versionNo}？`
-    + (empty
-      ? '注意：这一版归档时就是空词典，回滚会清空本层全部词条。'
-      : '当前内容会先自动归档一份，之后仍可回滚回来。'),
+    + (same
+      ? '\n这一版与当前内容完全一致，回滚等于空操作。'
+      : empty
+        ? '注意：这一版归档时就是空词典，回滚会清空本层全部词条。'
+        : '回滚前会先把当前内容自动归档一份，之后仍可切回来。')
+    + delta,
     '版本回滚', { type: 'warning' }))) {
     return
   }
@@ -1191,6 +1223,19 @@ onMounted(async () => {
 .rv-dirty {
   color: var(--ochre-text);
   margin-left: var(--sp-2);
+}
+/* 归档列表「比上一版」列（2026-12-02） */
+.delta-add {
+  color: var(--ok-text, #3f7a4f);
+  font-weight: 600;
+}
+.delta-del {
+  color: var(--danger-text, #b03a2e);
+  font-weight: 600;
+  margin-left: var(--sp-1);
+}
+.muted {
+  color: var(--text-sub);
 }
 .rv-pager {
   display: flex;

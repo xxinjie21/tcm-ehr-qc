@@ -77,7 +77,9 @@ public class DictionaryServiceImpl implements IDictionaryService {
      */
     public Map<String, Object> searchTerms(String type, String keyword, int page, int size, String scope)
             throws IOException {
-        return searchTerms(type, keyword, page, size, scope, null);
+        // 不传组织 = 当前组织（页面上「合并视图」要的就是"基础 ∪ 本组"）；
+        // 空串在这里已不再代表本组，必须显式取当前组织
+        return searchTerms(type, keyword, page, size, scope, RequestUtils.currentOrgId());
     }
 
     public Map<String, Object> searchTerms(String type, String keyword, int page, int size,
@@ -140,12 +142,16 @@ public class DictionaryServiceImpl implements IDictionaryService {
         return out;
     }
 
-    /** 空组织号一律视为"当前组织"；只有管理员会显式传别的组织（权限在 controller 判） */
+    /**
+     * 空组织号 = **系统基础层**（{@code org_id = ''}），不是"当前组织"。
+     *
+     * <p>2026-12-02 修：原实现把空串一律换成 currentOrgId()，而基础层恰恰用空串表示，
+     * 于是「基础层回滚 / 单条编辑」全被路由进了本组层 —— 回滚报成功、系统词典没动，
+     * 组内却多出一层影子词条，ES 随之翻倍。调用方要"当前组织"的，请显式传
+     * {@code RequestUtils.currentOrgId()}，不要指望这里兜底。</p>
+     */
     private static String resolveOrg(String orgIdParam) {
-        if (orgIdParam == null || orgIdParam.isBlank()) {
-            return RequestUtils.currentOrgId();
-        }
-        return orgIdParam.trim();
+        return orgIdParam == null ? "" : orgIdParam.trim();
     }
 
     @Override
