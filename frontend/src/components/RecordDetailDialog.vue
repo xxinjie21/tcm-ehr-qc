@@ -10,7 +10,6 @@
     top="24px"
     class="record-detail-dialog"
     :before-close="handleBeforeClose"
-    @open="playFlyIn"
   >
     <!-- 两个页签（对标 D3）：详情是默认视图，「活动」里放这条病历的改动留痕。
          留痕放页签而不是塞进右栏：它按时间增长，混在结构化数据里会把详情挤走。 -->
@@ -145,8 +144,8 @@ const props = defineProps({
   title: { type: String, default: '病历详情' },
   // 病历行对象，需含 21 个原始字段 + structuredData + score/grade
   record: { type: Object, default: null },
-  // 共享元素转场起点：点击的那一行的屏幕矩形（left/top/width/height）。
-  // 传了就「从行里飞出来」，关掉时按同一条路径飞回去；不传就是普通弹窗。
+  // ⚠️ 2026-12-02 批 4-1：origin 已不再使用（飞行入场整段删除），但父组件仍在传，
+  //    先保留这个 prop 不删，避免动到调用方；将来要不要摘由父组件那边统一决定。
   origin: { type: Object, default: null }
 })
 
@@ -158,54 +157,28 @@ const editing = defineModel('editing', { type: Boolean, default: false })
 // 保存成功：父组件据此重查这条病历并刷新列表（登记号/科室等摘要列可能变了）
 const emit = defineEmits(['updated'])
 
-/* ---------- 共享元素转场（2026-12-02）----------
-   用户：点卡片，卡片里的图和名字一路飞到详情页再放大；关掉时原路飞回。
-   本系统的「卡片」是表格行，所以起点取点击行的外框，终点是弹窗本体：
-   打开时从行的位置放大展开，关闭时按同一条路径缩回那一行。
-   用 WAAPI 而不是 CSS —— 起止位置每次都不同，只能运行时算。
-   只动 transform / opacity，弹窗的挂载点、宽高、内部滚动都不参与。 */
-const flyOrigin = ref(null)
+/* ---------- 入场 / 关闭（2026-12-02 批 4-1）----------
+   入场不再用 WAAPI 从「点击行」飞过来：实测飞行 330–340ms、起手 opacity .3、
+   translate(91.5px,-182px)、缩放恒 1，比平常弹窗重得多，而且起点随行位置变，
+   第一行和最后一页行开出来的观感不一样。
+   现在入场完全交给 motion.css 的 mo-dialog（220ms / translateY(10px) / scale(.985)），
+   本组件不再压它、也不再算几何 —— 全站弹窗一套参数。
+   关闭保留一段更短的「收」（见 handleBeforeClose），因为 done() 之后节点立刻卸载，
+   CSS 过渡没时间播完。 */
 // 保存成功后的对勾态（按钮原地变勾 + 停一下再变回文字）
 const justSaved = ref(false)
 const reducedMotion = () => isMotionReduced()
 const dialogEl = () => document.querySelector('.record-detail-dialog')
-// 由「行」到「窗」的位移与缩放：以两者中心对齐，缩放取宽度比（大屏最多放大到 1）
-const flyGeom = (from, to) => ({
-  dx: from.left + from.width / 2 - (to.left + to.width / 2),
-  dy: from.top + from.height / 2 - (to.top + to.height / 2),
-  s: Math.min(1, Math.max(0.18, from.width / to.width))
-})
 
-const playFlyIn = () => {
-  flyOrigin.value = props.origin ? { ...props.origin } : null
-  if (!flyOrigin.value || reducedMotion()) return
-  // 等一帧：@open 时弹窗刚挂上，宽度还没落定
-  requestAnimationFrame(() => {
-    const el = dialogEl()
-    if (!el || !flyOrigin.value) return
-    // 压掉 CSS 里的 mo-dialog，否则两套 transform 会抢同一个属性
-    el.classList.add('is-fly')
-    const to = el.getBoundingClientRect()
-    if (!to.width) return
-    const { dx, dy, s } = flyGeom(flyOrigin.value, to)
-    el.animate(
-      [
-        { transform: `translate(${dx}px, ${dy}px) scale(${s})`, opacity: 0.3 },
-        { transform: 'none', opacity: 1 }
-      ],
-      { duration: 340, easing: 'cubic-bezier(.22,.85,.3,1)' }
-    )
-  })
-}
-
-// 关闭（点 X / Esc / 点遮罩）先飞回去，动画结束再真正关；
-// 底部按钮直接改 v-model 的路径不走这里，退化成普通淡出，不影响功能。
+// 关闭（点 X / Esc / 点遮罩）：短促收一下再真正关。
+// 160ms / translateY(6px) / scale(.998) / opacity→0 —— 只做「收」，不做位移动画。
+// settled 守卫防 onfinish 与兜底 setTimeout 双触发；200ms 兜底 > 160ms 动画。
+// closeAnim 记住这次关闭动画：它带 fill:forwards 把 opacity 0 定格在元素上，
+// 不取消就会压住下一次的 mo-dialog 入场（同一节点复用，EP 不销毁弹窗）。
+let closeAnim = null
 const handleBeforeClose = (done) => {
   const el = dialogEl()
-  const from = flyOrigin.value
-  if (!el || !from || reducedMotion()) return done()
-  const to = el.getBoundingClientRect()
-  const { dx, dy, s } = flyGeom(from, to)
+  if (!el || reducedMotion()) return done()
   let settled = false
   const finish = () => {
     if (settled) return
@@ -215,19 +188,16 @@ const handleBeforeClose = (done) => {
   const an = el.animate(
     [
       { transform: 'none', opacity: 1 },
-      { transform: `translate(${dx}px, ${dy}px) scale(${s})`, opacity: 0.25 }
+      { transform: 'translateY(6px) scale(0.998)', opacity: 0 }
     ],
-    { duration: 240, easing: 'cubic-bezier(.4,0,.6,1)' }
+    // fill:forwards 是「收完就停住」的必要条件：WAAPI 默认收尾即失效，
+    // 实测 160ms 后会弹回 opacity 1，一直亮到 EP 自己 300ms 离场跑完（→ 约 380ms 才看不见）。
+    { duration: 160, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }
   )
+  closeAnim = an
   an.onfinish = finish
-  setTimeout(finish, 320)
+  setTimeout(finish, 200)
 }
-
-watch(visible, (v) => {
-  if (v) return
-  dialogEl()?.classList.remove('is-fly')
-  flyOrigin.value = null
-})
 
 // 当前页签与活动条数（对标 D3）。条数由子组件回传，用于页签上的计数。
 const tab = ref('detail')
@@ -280,7 +250,13 @@ const saveOriginal = async () => {
 
 // 关闭即退出编辑态，下次打开回到只读，避免半填状态被误保存
 watch(visible, (v) => {
-  if (!v) editing.value = false
+  if (!v) {
+    editing.value = false
+    return
+  }
+  // 打开：先撤掉上一次关闭留下的 forwards 定格，否则 mo-dialog 入场被压在 opacity 0 下面
+  closeAnim?.cancel()
+  closeAnim = null
 })
 
 // 编辑态也可能由父组件直接打开（列表行的「编辑」入口），这条路径不会走 startEdit ——

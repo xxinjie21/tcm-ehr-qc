@@ -566,13 +566,13 @@ main .el-button.is-link:not(.is-disabled):hover::after {
    只要顶部还有东西出现，就会被读成闪）。
    顶栏自身留下的只有 §8 的滚动进度线（.topbar::after，宽度跟 --scroll-p，不参与换页）。 */
 
-/* ===== 22 共享元素转场：从点击的那一行飞出来 =====
-   2026-12-02（用户：点卡片，图和名字一路飞到详情页再放大；关掉时原路飞回）：
-   位移与缩放由 RecordDetailDialog 用 WAAPI 现算（每次起止位置都不同），
-   这里只负责一件事 —— 转场期间压掉 CSS 的弹窗入场动画，别两套 transform 抢。 */
-.record-detail-dialog.is-fly {
-  animation: none !important;
-}
+/* ===== 22 共享元素转场 —— **已整段删除**（2026-12-02 批 4-1）=====
+   原来这里只有一条 `.record-detail-dialog.is-fly { animation: none !important }`，
+   配合 RecordDetailDialog 的 WAAPI 飞行入场：从点击行的位置飞 330–340ms、起手 opacity .3、
+   translate(91.5px,-182px)、缩放恒 1，起飞点随行位置变。
+   现在飞行整段删掉，入场完全交回 mo-dialog（220ms / translateY(10px) / scale(.985)），
+   全站弹窗同一套参数；关掉弹窗是一段 160ms 的「收」（WAAPI，在组件里）。
+*/
 
 /* ===== 11 尊重「减少动效」 =====
    系统级 reduced-motion 打开时，所有新增动效一律退化为「直接到位」：
