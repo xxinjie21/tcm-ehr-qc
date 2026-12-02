@@ -784,7 +784,9 @@ onMounted(() => {
   cursor: help;
 }
 .gs b {
-  font-size: var(--fs-page);
+  /* 2026-12-03 二次调整（用户：字调大一点）：22 → 26px，仍比原先独占一行的 30px 小，
+     但要跟右侧三个控件挤在同一行，宽度只能从这里出：见下面 .rf-item--* 的收窄 */
+  font-size: 26px;
   color: var(--ink);
   margin-right: 4px;
 }
@@ -831,7 +833,7 @@ onMounted(() => {
 .gs-group {
   display: flex;
   align-items: baseline;
-  gap: var(--sp-4);
+  gap: 10px;
   flex: 0 0 auto;
   flex-wrap: nowrap;
   line-height: 1.15;
@@ -850,19 +852,21 @@ onMounted(() => {
   border-left: 1px solid var(--line);
   padding-left: var(--sp-3);
 }
-/* 一行放得下的宽度（≥1331）：三项固定宽度，合计 176 + 430 + 348 + 间距 28 = 982，
-   加左侧统计簇 399、条内间距 20、竖线 1 + 内边距 12 = 1414（1707 视口内容宽 1415）。
-   日期框 430（两个「2026-12-02」并排约需 420，min 425 兜住，窄于此会把值截断）。
-   导入时间的编辑器收到 220 —— 它只显示日期，原来给 285 把整项撑到 396px */
+/* 一行放得下的宽度（≥1331）：三项固定宽度，合计 166 + 424 + 348 + 间距 28 = 966，
+   加左侧统计簇 413（26px 数字、簇内间距 10）、条内间距 20、竖线 1 + 内边距 12 = 1412
+   （1707 视口内容宽 1415）。
+   日期框 424（两个「2026-12-02」并排约需 420，min 420 兜住，窄于此会把值截断）。
+   导入时间的编辑器 220 —— 实测 210 时两个日期框 72px、scrollWidth 77，末尾会被截掉 5px；
+   220 时 78/78 正好放下 */
 .scope-bar :deep(.range-filter) { flex: 1 1 auto; flex-wrap: nowrap; align-items: center; }
-.scope-bar :deep(.rf-item--dept) { flex: 0 1 176px; width: 176px; min-width: 160px; }
-.scope-bar :deep(.rf-item--date) { flex: 0 1 430px; width: 430px; min-width: 425px; }
-.scope-bar :deep(.rf-item--import) { flex: 0 1 348px; width: 348px; min-width: 330px; }
-.scope-bar :deep(.rf-import .el-date-editor) { flex: 0 1 220px; width: 220px; min-width: 200px; }
-/* 竖线只在真能单行时出现：单行需要条内 ≥ 399 + 20 + 1 + 12 + 982 = 1414（条宽 1442，
-   视口 1706 —— 左侧栏固定 220 + 页边距）。窄于此筛选会折到第二行，
+.scope-bar :deep(.rf-item--dept) { flex: 0 1 166px; width: 166px; min-width: 158px; }
+.scope-bar :deep(.rf-item--date) { flex: 0 1 424px; width: 424px; min-width: 420px; }
+.scope-bar :deep(.rf-item--import) { flex: 0 1 348px; width: 348px; min-width: 334px; }
+.scope-bar :deep(.rf-import .el-date-editor) { flex: 0 1 220px; width: 220px; min-width: 205px; }
+/* 竖线只在真能单行时出现：单行需要条内 ≥ 413 + 20 + 1 + 12 + 966 = 1412（条宽 1440，
+   视口约 1704 —— 左侧栏固定 220 + 页边距）。窄于此筛选会折到第二行，
    那时 border-left 会变成第二行行首一根孤零零的短线 */
-@media (max-width: 1705px) {
+@media (max-width: 1702px) {
   .scope-ctrls { border-left-color: transparent; padding-left: 0; }
 }
 /* 阶梯瘦身：不压字号，只按「先减信息、再收控件」的顺序退，每档都不折字、不横向滚动。
