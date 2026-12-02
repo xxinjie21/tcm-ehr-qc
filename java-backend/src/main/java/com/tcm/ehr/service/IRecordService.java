@@ -18,7 +18,7 @@ import java.util.Map;
 /**
  * 病历数据服务：导入、新增、查看、修改、删除、多条件查询。
  *
- * 原始 21 字段一经写入只读，允许修改的只有结构化数据。
+ * 修改接口可写 21 个原始字段与 structuredData；改动原文会留操作日志并重算去重哈希。
  */
 public interface IRecordService extends IService<Record> {
 
@@ -59,10 +59,12 @@ public interface IRecordService extends IService<Record> {
     RawRecordVO getRawRecord(String recordId);
 
     /**
-     * 修改病历的结构化数据。
+     * 修改病历：结构化数据，或 21 个原始字段中的任意几项（部分更新）。
+     *
+     * 只认原始字段名与 {@code structuredData} 两类键；改原文会重算去重哈希并留操作日志。
      *
      * @param recordId 病历ID
-     * @param body     只接受 structuredData 键，携带原始字段按只读冲突抛 400
+     * @param body     structuredData 与（或）要改的原始字段
      */
     void updateRecord(String recordId, Map<String, Object> body);
 

@@ -137,6 +137,9 @@ public class ReviewWriteServiceImpl implements IReviewWriteService {
         } catch (JacksonException e) {
             throw new IllegalStateException("评分结果写入失败", e);
         }
+        // 2.5 「有人复核过」与判定结果分开记：只保存/仍待复核也要置位，
+        //     否则列表上的「人工复核」标记会漏掉复核员看过但没结案的那批
+        recordMapper.markReviewed(recordId);
 
         // 3. 任务流转：仍待复核 → 保持 pending 并刷新；判为无效 → 与批量路径同一口径作废；否则完成
         ReviewResultVO result = new ReviewResultVO();
@@ -240,6 +243,8 @@ public class ReviewWriteServiceImpl implements IReviewWriteService {
                 "invalid", QcScorer.GRADE_INVALID);
         // 2. 作废未办结任务：completed_time 记作作废时刻，审计可追溯
         reviewTaskMapper.obsoleteActive(recordId, LocalDateTime.now().withNano(0));
+        // 3. 「人工复核」标记：不通过也是人看过并下的结论，列表要能看出来
+        recordMapper.markReviewed(recordId);
 
         ReviewResultVO vo = new ReviewResultVO();
         vo.setStatus("无效");

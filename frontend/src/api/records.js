@@ -22,7 +22,7 @@ export function getRawRecord(recordId) {
   return request.get(`/records/raw/${recordId}`)
 }
 
-// F·7.3 修改（仅 structuredData）/ 批量删除
+// F·7.3 修改：结构化数据，或 21 个原始字段里的任意几项（只认这两类键）
 export function updateRecord(recordId, data) {
   return request.put(`/records/${recordId}`, data)
 }

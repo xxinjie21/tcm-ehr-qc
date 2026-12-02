@@ -142,6 +142,16 @@ public interface RecordMapper extends BaseMapper<Record> {
     int markGoverned(@Param("id") String id);
 
     /**
+     * 人工复核标记（V11）：复核提交 / 复核不通过时置 1。
+     *
+     * 单独一条 SQL 而不是跟着 updateScoreFields 一起写：复核有「只保存、仍待复核」这一档，
+     * 那个分支不更新分数也能说明「有人看过了」，标记必须独立成立。
+     * 自动评分链路不调用本方法，避免把「机器判合格」标成人工复核。
+     */
+    @Update("UPDATE records SET reviewed = 1 WHERE id = #{id}")
+    int markReviewed(@Param("id") String id);
+
+    /**
      * 回写原始文本哈希。
      *
      * 清洗会 trim / 置空 gender、age、pattern、prescription —— 这四列都参与 21 字段哈希，

@@ -97,8 +97,8 @@ class RecordServiceImplWriteGuardTest {
     }
 
     @Test
-    @DisplayName("修改：原始 21 字段只读 —— 显式携带即拒绝，且拒绝发生在落库之前")
-    void updateRecordRejectsOriginalFields() {
+    @DisplayName("修改：只认原文 21 字段与 structuredData —— orgId 这类列提交即拒，且拒绝发生在落库之前")
+    void updateRecordRejectsFieldsOutsideWhitelist() {
         RecordMapper mapper = mock(RecordMapper.class);
         Record r = new Record();
         r.setId("r1");
@@ -109,8 +109,8 @@ class RecordServiceImplWriteGuardTest {
             // 归属校验要过：先确认这条记录在测试上下文里是可访问的
             assertTrue(RecordFilter.canAccess(r), "前置条件：org-A 的 member 应可访问 org-A 的病历");
             IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                    () -> svc(mapper).updateRecord("r1", Map.of("chiefComplaint", "改一改")));
-            assertEquals("原始字段不允许修改", ex.getMessage());
+                    () -> svc(mapper).updateRecord("r1", Map.of("orgId", "org-B")));
+            assertEquals("不支持的字段：orgId", ex.getMessage());
         } finally {
             RequestContextHolder.resetRequestAttributes();
         }

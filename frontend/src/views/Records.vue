@@ -48,13 +48,14 @@
             loading-text="正在检索病历…"
             selectable
             :row-class-name="rowClass"
-            :max-height="620"
-            :action-width="150"
+            max-height="calc(100vh - 470px)"
+            :action-width="190"
             @selection-change="onSelectionChange"
             @sort-change="onSortChange"
           >
             <template #action="{ row }">
                 <el-button link type="primary" @click="openDetail(row.id)">查看</el-button>
+                <el-button link type="primary" @click="openDetail(row.id, true)">编辑</el-button>
                 <el-button link type="danger" @click="handleDelete(row.id)">删除</el-button>
             </template>
             <template #empty>
@@ -78,7 +79,12 @@
 
         <!-- 详情改回弹窗：用户明确指定用弹窗，属  的例外。
              弹窗内仍是左右两栏对照，排版与「病历完整详情」共用同一组件 -->
-        <RecordDetailDialog v-model="detailVisible" :record="raw" />
+        <RecordDetailDialog
+          v-model="detailVisible"
+          v-model:editing="detailEditing"
+          :record="raw"
+          @updated="onDetailUpdated"
+        />
       </el-tab-pane>
 
       <!-- ============ 病历批量导入 ============ -->
@@ -382,14 +388,16 @@ const resetFilters = () => {
 // ===== 详情=====
 const raw = ref(null)
 const detailVisible = ref(false)
+// 详情弹窗是否以「编辑态」打开（列表行「编辑」入口）；「查看」入口为 false
+const detailEditing = ref(false)
 const activeId = ref('')
 
 // 当前查看行高亮，便于在长表里对上号
 const rowClass = ({ row }) => (row.id === activeId.value ? 'row-active' : '')
 
 // 打开详情弹窗：按 id 回查原始病历（列表行只有摘要，完整字段不在列表数据里）；
-// 失败不弹窗，由拦截器提示
-const openDetail = async (id) => {
+// 失败不弹窗，由拦截器提示。edit = true 时直接进编辑态（列表行「编辑」入口）
+const openDetail = async (id, edit = false) => {
   try {
     // 1. 按 id 回查原始病历（列表行只有摘要，完整字段不在列表数据里）
     const res = await getRawRecord(id)
@@ -397,10 +405,22 @@ const openDetail = async (id) => {
     // 2. 记下当前 id，供列表行高亮对上号
     activeId.value = id
     // 3. 数据就绪后才打开弹窗；失败不弹窗
+    detailEditing.value = edit
     detailVisible.value = true
   } catch {
     // 拦截器已提示
   }
+}
+
+// 原文保存成功：重查这条病历（详情里的人参数字段已变）+ 刷新列表（登记号/科室等摘要列可能变）
+const onDetailUpdated = async () => {
+  try {
+    const res = await getRawRecord(activeId.value)
+    raw.value = res.data
+  } catch {
+    // 拦截器已提示；列表照常刷新
+  }
+  handleSearch()
 }
 
 // 只收起弹窗、保留 raw：否则关闭动画期间内容会闪空

@@ -98,8 +98,8 @@ class RecordServiceImplUpdateStampTest {
     }
 
     @Test
-    @DisplayName("缺 structuredData ⇒ 拒绝，且不落库")
-    void rejectsMissingStructuredData() {
+    @DisplayName("白名单外的字段 ⇒ 拒绝，且不落库")
+    void rejectsUnknownField() {
         RecordMapper mapper = mock(RecordMapper.class);
         when(mapper.selectById(any())).thenReturn(accessibleRecord());
         context();
@@ -107,7 +107,7 @@ class RecordServiceImplUpdateStampTest {
             IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                     () -> svc(mapper, mock(IDictionaryTermStore.class))
                             .updateRecord("r1", Map.of("somethingElse", "x")));
-            assertEquals("未提供结构化数据", ex.getMessage());
+            assertEquals("不支持的字段：somethingElse", ex.getMessage());
             verify(mapper, org.mockito.Mockito.never()).updateStructuredData(anyString(), anyString());
         } finally {
             RequestContextHolder.resetRequestAttributes();
@@ -115,7 +115,7 @@ class RecordServiceImplUpdateStampTest {
     }
 
     @Test
-    @DisplayName("body 为 null ⇒ 同样按「未提供结构化数据」拒绝，不 NPE")
+    @DisplayName("body 为 null ⇒ 报「请提交要修改的内容」，不 NPE")
     void rejectsNullBodyWithoutNpe() {
         RecordMapper mapper = mock(RecordMapper.class);
         when(mapper.selectById(any())).thenReturn(accessibleRecord());
@@ -123,7 +123,7 @@ class RecordServiceImplUpdateStampTest {
         try {
             IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                     () -> svc(mapper, mock(IDictionaryTermStore.class)).updateRecord("r1", null));
-            assertEquals("未提供结构化数据", ex.getMessage());
+            assertEquals("请提交要修改的内容", ex.getMessage());
             assertFalse(false);
         } finally {
             RequestContextHolder.resetRequestAttributes();

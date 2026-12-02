@@ -601,7 +601,10 @@ components:
           description: 读时指纹（SHA-256）；复核提交时原样回传，用于并发写校验（批次 25.15）
     UpdateRecordDTO:
       type: object
-      description: 修改病历请求（入参，仅结构化数据，原始字段不可修改）
+      description: 修改病历请求（入参）。可写 21 个原始字段（registrationNo / outpatientNo / gender / age /
+        visitCount / westernDiagnosis / tcmDiagnosis / presentIllness / chiefComplaint / selfReport / inspection /
+        pulse / tongue / physicalExam / pattern / prescription / followUp / treatmentEffect / department / doctorId /
+        visitTime）与 structuredData；部分更新，未提交的字段不动。其余列（orgId / score / grade …）提交即 400。
       properties:
         structuredData:
           $ref: '#/components/schemas/StructuredData'
@@ -2293,8 +2296,10 @@ paths:
     put:
       tags:
         - 病历管理
-      summary: 病历修改（仅元数据）
-      description: 【权限：登录即可】修改病历元数据（就诊时间、科室、标签、归档状态），原始文本不可修改
+      summary: 病历修改（原文 / 结构化数据）
+      description: 【权限：登录即可 + 数据域】部分更新：提交 21 个原始字段中的任意几项与/或 structuredData。
+        orgId / score / grade 等派生或权限列不在白名单内，提交即 400。改原文会重算去重哈希并记操作日志，
+        且不会自动重跑解析与质控（需在「结构化解析」重新解析后再质控）。
       parameters:
         - name: recordId
           in: path
@@ -2308,6 +2313,8 @@ paths:
             schema:
               $ref: '#/components/schemas/UpdateRecordDTO'
             example:
+              prescription: 黄芪 30g、当归 10g
+              followUp: 一周后复诊
               structuredData:
                 symptoms:
                   - content: 发热

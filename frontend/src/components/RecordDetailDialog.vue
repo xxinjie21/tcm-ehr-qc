@@ -33,14 +33,57 @@
         </div>
         <div class="detail-2col">
           <div class="detail-col">
-            <div class="col-hd">原始字段</div>
-            <el-descriptions :column="2" border size="small">
-              <el-descriptions-item v-for="f in FIELDS" :key="f.key" :label="f.label" :span="f.wide ? 2 : 1">
-                {{ fieldOf(record, f.key) || '—' }}
-              </el-descriptions-item>
-              <el-descriptions-item label="评分">{{ record.score ?? '—' }}</el-descriptions-item>
-              <el-descriptions-item label="分级">{{ record.grade || '—' }}</el-descriptions-item>
-            </el-descriptions>
+            <div class="col-hd">
+              <span>原始字段</span>
+              <el-button v-if="!editing" link type="primary" size="small" @click="startEdit">修改原文</el-button>
+            </div>
+            <!-- 编辑态：21 个原始字段全量可改。保存后结构化数据/质控结果不自动重算，
+                 所以按钮旁明确写出「需要重新解析」—— 别让人以为改完原文分就跟着变了 -->
+            <el-form v-if="editing" :model="draft" label-width="72px" size="small" class="orig-form">
+              <el-form-item v-for="f in ALL_FIELDS" :key="f.key" :label="f.label">
+                <el-select
+                  v-if="f.key === 'gender'"
+                  v-model="draft.gender"
+                  clearable
+                  placeholder="请选择"
+                  style="width: 100%"
+                >
+                  <el-option label="男" value="男" />
+                  <el-option label="女" value="女" />
+                  <el-option label="未知的性别" value="未知的性别" />
+                </el-select>
+                <el-date-picker
+                  v-else-if="f.key === 'visitTime'"
+                  v-model="draft.visitTime"
+                  type="datetime"
+                  value-format="YYYY-MM-DDTHH:mm:ss"
+                  placeholder="接诊时间"
+                  style="width: 100%"
+                />
+                <el-input
+                  v-else
+                  v-model="draft[f.key]"
+                  :type="f.multi ? 'textarea' : 'text'"
+                  :rows="f.multi ? 2 : undefined"
+                  :maxlength="f.max"
+                  clearable
+                />
+              </el-form-item>
+              <div class="orig-tip">保存只改原文：结构化数据与质控结论不会自动重算，需重新解析后再质控。</div>
+              <div class="orig-actions">
+                <el-button type="primary" size="small" :loading="saving" @click="saveOriginal">保存修改</el-button>
+                <el-button size="small" :disabled="saving" @click="editing = false">取消</el-button>
+              </div>
+            </el-form>
+            <template v-else>
+              <el-descriptions :column="2" border size="small">
+                <el-descriptions-item v-for="f in FIELDS" :key="f.key" :label="f.label" :span="f.wide ? 2 : 1">
+                  {{ fieldOf(record, f.key) || '—' }}
+                </el-descriptions-item>
+                <el-descriptions-item label="评分">{{ record.score ?? '—' }}</el-descriptions-item>
+                <el-descriptions-item label="分级">{{ record.grade || '—' }}</el-descriptions-item>
+              </el-descriptions>
+            </template>
           </div>
           <div class="detail-col">
             <div class="col-hd">结构化数据（术语已归一，灰色小字为归一前原文）</div>
@@ -66,24 +109,31 @@
 
 <script setup>
 // 病历详情弹窗（共用）：病历数据页与清洗页都用它，差别只在标题。
-// 左栏为原始 21 字段只读，右栏为结构化数据 + AI 解读，左右同屏可比对。
-import { computed, ref } from 'vue'
+// 左栏原始 21 字段默认只读，可切到编辑态改原文（改动留痕）；右栏为结构化数据 + AI 解读。
+import { computed, ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
 import StructuredDataCard from './StructuredDataCard.vue'
 import AiInterpretCard from './AiInterpretCard.vue'
 import RecordActivityTimeline from './RecordActivityTimeline.vue'
 import { fieldOf } from '@/utils/format'
 import { fieldsWithWide } from '@/utils/recordFields'
 import { ENTITY_SECTIONS, entityName } from '@/utils/structured'
+import { updateRecord } from '@/api/records'
 
 const props = defineProps({
-  // 弹窗标题：病历数据页用「病历详情（原始字段只读）」，清洗页用「病历完整详情」
-  title: { type: String, default: '病历详情（原始字段只读）' },
+  // 弹窗标题：病历数据页用「病历详情」，清洗页用「病历完整详情」
+  title: { type: String, default: '病历详情' },
   // 病历行对象，需含 21 个原始字段 + structuredData + score/grade
   record: { type: Object, default: null }
 })
 
 // 显隐由父组件 v-model 控制（defineModel），本组件不持有开关状态
 const visible = defineModel({ type: Boolean, default: false })
+// 编辑态：父组件可用 v-model:editing 直接以「编辑」打开（列表行的「编辑」入口）
+const editing = defineModel('editing', { type: Boolean, default: false })
+
+// 保存成功：父组件据此重查这条病历并刷新列表（登记号/科室等摘要列可能变了）
+const emit = defineEmits(['updated'])
 
 // 当前页签与活动条数（对标 D3）。条数由子组件回传，用于页签上的计数。
 const tab = ref('detail')
@@ -96,6 +146,51 @@ const FIELDS = fieldsWithWide([
   'westernDiagnosis', 'tcmDiagnosis', 'chiefComplaint', 'selfReport', 'presentIllness',
   'inspection', 'tongue', 'physicalExam', 'pattern', 'prescription', 'followUp'
 ])
+
+// 编辑态用全量 21 项：展示态只挑 11 项长文本，编辑时不能只让人改一半
+const ALL_FIELDS = fieldsWithWide([])
+const draft = ref({})
+const saving = ref(false)
+
+// 进入编辑：把当前记录拷进草稿。visitTime 取原始 ISO 串 ——
+// 展示用的 fieldOf 会格式化成「日期 时间」，日期控件按 value-format 解析不了
+const startEdit = () => {
+  draft.value = ALL_FIELDS.reduce((o, f) => {
+    o[f.key] = f.key === 'visitTime'
+      ? (props.record?.visitTime || '')
+      : (fieldOf(props.record, f.key) || '')
+    return o
+  }, {})
+  editing.value = true
+}
+
+// 保存：整表提交，后端只写真正变化的列（没变的列既不写库也不刷统计）
+const saveOriginal = async () => {
+  if (!String(draft.value.registrationNo || '').trim()) return ElMessage.warning('登记号不能为空')
+  if (!String(draft.value.outpatientNo || '').trim()) return ElMessage.warning('门诊号不能为空')
+  saving.value = true
+  try {
+    await updateRecord(props.record.id, { ...draft.value })
+    editing.value = false
+    ElMessage.success('原文已保存；结构化数据与质控结论未更新，需重新解析后再质控')
+    emit('updated')
+  } catch {
+    // 拦截器已提示
+  } finally {
+    saving.value = false
+  }
+}
+
+// 关闭即退出编辑态，下次打开回到只读，避免半填状态被误保存
+watch(visible, (v) => {
+  if (!v) editing.value = false
+})
+
+// 编辑态也可能由父组件直接打开（列表行的「编辑」入口），这条路径不会走 startEdit ——
+// 不在这里补初始化，进去看到的就是 21 个空框、原文像丢了一样
+watch([editing, () => props.record], ([on, rec]) => {
+  if (on && rec) startEdit()
+})
 
 // 标准化差异摘要：从 structuredData 的 sourceText/content 直接算，零后端改动。
 // 与 StructuredDataCard.vue:65 的展示判据、CSV「标准化对照」列同源；只列真正改写项。
@@ -221,11 +316,38 @@ const normDiffs = computed(() => {
 .detail-col:first-child :deep(.el-descriptions__table) {
   height: 100%;
 }
-/* 栏标题：小字次级色，只作分区提示 */
+/* 栏标题：小字次级色，只作分区提示；编辑入口靠右，别把标题挤成两行 */
 .col-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
   font-size: var(--fs-xs);
   color: var(--text-sub-strong);
   margin-bottom: var(--sp-2);
+}
+/* 原文编辑表单：左栏较窄，标签左置、控件吃满剩余宽度 */
+.orig-form :deep(.el-form-item) {
+  margin-bottom: 6px;
+}
+.orig-form :deep(.el-form-item__label) {
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+}
+.orig-tip {
+  margin: var(--sp-2) 0;
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+  color: var(--text-muted);
+}
+.orig-actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  gap: var(--sp-2);
+  padding: var(--sp-2) 0;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
 }
 /* 窄屏（<900px）两栏塌成单列，避免每栏过窄导致长文本逐字换行 */
 @media (max-width: 900px) {

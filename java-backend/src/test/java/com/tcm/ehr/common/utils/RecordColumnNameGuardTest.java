@@ -32,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class RecordColumnNameGuardTest {
 
-    /** tcm_ehr.records 的真实列清单（SHOW COLUMNS 采集，2026-10-08） */
+    /** tcm_ehr.records 的真实列清单（SHOW COLUMNS 采集，2026-10-08；V11 补 reviewed） */
     private static final Set<String> RECORDS_COLUMNS = new HashSet<>(Arrays.asList(
             "id", "registration_no", "outpatient_no", "gender", "age", "visit_count",
             "western_diagnosis", "tcm_diagnosis", "present_illness", "chief_complaint",
@@ -40,7 +40,7 @@ class RecordColumnNameGuardTest {
             "prescription", "follow_up", "treatment_effect", "department", "doctor_id",
             "visit_time", "structured_data", "qc_results", "score", "grade", "status",
             "create_time", "update_time", "governed", "org_id", "text_hash",
-            "manually_edited"));
+            "manually_edited", "reviewed"));
 
     private static final Path SRC = Path.of("src/main/java");
 

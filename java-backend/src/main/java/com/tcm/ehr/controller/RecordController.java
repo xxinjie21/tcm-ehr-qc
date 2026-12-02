@@ -111,32 +111,30 @@ public class RecordController {
     }
 
     /**
-     * 修改病历的结构化数据。
+     * 修改病历：结构化数据，或 21 个原始字段中的任意几项。
      *
-     * 【权限：登录即可】只允许改 structuredData，携带原始字段按只读冲突返回 400。
+     * 【权限：登录即可 + 数据域】只认原始字段名与 structuredData 两类键，
+     * orgId / score / grade 这类派生或权限字段提交即 400。原文按提交的列写库并重算去重哈希。
      *
-     * 入参是「部分更新」语义的有序 Map（带原始字段要报冲突，不能收窄成 DTO），
-     * 所以无法用 Bean Validation，改在入口做守卫：空体与不带 structuredData 一律 400。
+     * 入参是「部分更新」语义的有序 Map，所以无法用 Bean Validation，校验在 service 内做。
      *
      * @param recordId 病历ID
-     * @param body     仅接受 structuredData 键
+     * @param body     structuredData 与（或）要改的原始字段
      * @return 无数据体，仅成功标记
      */
     @PutMapping("/{recordId}")
     public Result<Void> updateRecord(@PathVariable String recordId, @RequestBody Map<String, Object> body) {
-        // 1. 入口守卫：空体 / 不带 structuredData 直接拒，避免空更新被当成成功
+        // 1. 入口守卫：空体直接拒，避免空更新被当成成功
         if (body == null || body.isEmpty()) {
-            throw new IllegalArgumentException("请提交要修改的内容（structuredData）");
+            throw new IllegalArgumentException("请提交要修改的内容");
         }
-        if (!body.containsKey("structuredData")) {
-            throw new IllegalArgumentException("只允许修改结构化数据（structuredData）");
-        }
-        // 2. 只改结构化数据；带原始字段的冲突由 service 抛 IllegalArgumentException（400）
+        // 2. 结构校验（白名单 / 字段级）与落库都在 service
         recordService.updateRecord(recordId, body);
-        // 3. 留痕：改了什么病历必须可查。
+        // 3. 留痕：改了什么病历、动了哪些字段必须可查。
         //    对标 D3：带上对象标识，这样病历详情页才能查出「这条病历被谁改过」，
         //    而不是让人去审计页翻「病历修改」再肉眼比对 detail。
-        operationLogger.logOnObject("病历修改", recordId, "更新结构化数据", "record", recordId);
+        operationLogger.logOnObject("病历修改", recordId,
+                "修改字段：" + String.join("、", body.keySet()), "record", recordId);
         return Result.ok("修改成功", null);
     }
 

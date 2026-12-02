@@ -939,7 +939,7 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 .fill-table--picker {
-  min-height: 420px;
+  min-height: 260px;
   /* 2026-10-18 用户最终方案「固定一边 + 滚动条」：左列表固定高度锚定，行多时表体内滚。
      max-height 700：左卡自然高 = 45(标签行下移) + 366(非表格块) + 700(表高) = 1111px，
      作为左右两栏的锚定行高；默认 20 行（约 752px 内容）超过 700 上限 → 表体内部滚动，
@@ -947,8 +947,8 @@ onBeforeUnmount(() => {
      2026-10-19：锚定的**确定性**改由右栏承担（.pane:last-child 固定 height:1111px，
      见下方）——网格行高恒定后，左卡/本容器/表格恒为 700，max-height 降级为防御性封顶；
      分页 20↔50 只改变行数与表体内滚，不再改变任何长度。 */
-  height: 700px;
-  max-height: 700px;
+  height: calc(100vh - 640px);
+  max-height: calc(100vh - 640px);
 }
 /* V5：分页紧跟表格（表格已吃满卡片剩余高度，多余空间落在表体内部），padding 只保证 12px 间距。
    这里**不能**写 margin-top:auto —— 自动外边距会被 getComputedStyle 解析成一个具体像素值，
@@ -981,7 +981,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   /* 详见下方 @media (min-width:1201px)：两栏时靠 contain:size 让本栏脱开行高计算；
      单列（≤1200px，两栏上下堆叠）时没有「齐底边」这回事，用固定高度保证内部滚动。 */
-  height: 1066px;
+  height: calc(100vh - 230px);
 }
 .split-picker > .pane:last-child .nlp-tabs {
   flex: 1;

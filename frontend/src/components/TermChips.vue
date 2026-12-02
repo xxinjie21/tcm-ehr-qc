@@ -25,6 +25,7 @@
       <input
         v-if="herb"
         class="chip-dose"
+        :style="{ width: doseWidth(node.dosage) }"
         :value="node.dosage || ''"
         placeholder="剂量(选填)"
         @input="setDose(i, $event.target.value)"
@@ -245,6 +246,16 @@ function setDose(i, val) {
   emit('update:modelValue', next)
 }
 
+/**
+ * 剂量格宽度跟着内容走：空值时也要刚好放得下「剂量(选填)」，
+ * 填了「10-15g」「三片」这类长剂量再自动加宽，避免占位文字被裁掉半截。
+ */
+function doseWidth(val) {
+  let w = 0
+  for (const ch of String(val || '')) w += /[\u0000-\u00ff]/.test(ch) ? 7 : 12
+  return Math.min(140, Math.max(74, w + 14)) + 'px'
+}
+
 /** 输入框为空时退格，删掉最后一个节点（按节点管理时的常见手感） */
 function onBackspace() {
   if (keyword.value) return
@@ -310,15 +321,19 @@ watch(
   text-overflow: ellipsis;
 }
 .chip-dose {
-  width: 54px;
+  width: 74px;
+  min-width: 74px;
   height: 18px;
   padding: 0 4px;
+  box-sizing: border-box;
   border: 1px dashed currentColor;
   border-radius: 2px;
   background: transparent;
   font-size: 12px;
   color: inherit;
   outline: none;
+  text-align: center;
+  transition: width 0.12s ease;
 }
 .chip-dose::placeholder {
   color: currentColor;

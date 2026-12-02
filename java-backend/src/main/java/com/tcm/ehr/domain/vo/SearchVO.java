@@ -54,6 +54,14 @@ public class SearchVO {
          */
         private Boolean manuallyEdited;
 
+        /**
+         * 是否经过人工复核（复核提交 / 复核不通过时置 1）。
+         *
+         * 与 {@link #manuallyEdited} 互补：复核通过但一个字没改，这里为 true、上面为 false；
+         * 自动评分判合格两者都是 false。列表的「人工复核」标记读它。
+         */
+        private Boolean reviewed;
+
         public Item() {
         }
 

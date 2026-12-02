@@ -198,7 +198,7 @@
               :rows="precheckRows"
               :loading="precheckLoading"
               loading-text="正在预检待复核项…"
-              :max-height="360"
+              max-height="calc(100vh - 600px)"
               :action-width="100"
               :row-class-name="precheckRowClass"
               flush
@@ -246,7 +246,7 @@
         :data="onlyFailedTasks ? taskList.filter((t) => t.failed > 0) : taskList"
         border
         size="small"
-        max-height="360"
+        max-height="calc(100vh - 620px)"
       >
         <!-- 2026-11-17：与 Top 表同改法 —— 移除 6 列固定 width（原 170/150/90/90/90/90），
              列宽交给样式段里按容器比例的 colgroup 规则，否则 EP 会把固定宽写进 th、CSS 白改 -->
@@ -935,7 +935,7 @@ onMounted(() => {
      默认的 1fr（= minmax(auto,1fr)）撑破 —— 整行越出 main 右缘、页面出现横向滚动条
      （1366/1600 两档实测踩到）。minmax(0,…) 允许列收缩，表内容由表格自身的横向滚动
      承接（滚动条已全局放开，可见可拖）。 */
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr);
   gap: var(--sp-3);
   margin-bottom: var(--sp-3);
 }
@@ -973,7 +973,7 @@ onMounted(() => {
    与同一个 gap，两行卡才会逐像素对齐。 */
 .task-std-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr);
   gap: var(--sp-3);
   margin-bottom: var(--sp-3);
   align-items: start;
@@ -991,7 +991,7 @@ onMounted(() => {
    右卡会被内容（尤其是折叠区展开后）顶高，行高跟着变，两卡就不等长了。 */
 .task-std-row__task,
 .task-std-row__std {
-  height: 480px;
+  height: calc(100vh - 500px);
   min-height: 0;
 }
 .task-std-row__task :deep(.panel-bd),

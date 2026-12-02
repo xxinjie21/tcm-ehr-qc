@@ -37,14 +37,14 @@
          不适合冒充「病历 ID」，故不在此处替换。
          slim 时收到 110：前 8 位 UUID 加单元格内边距约 80px，110 列宽留足余量；
          span 强制 nowrap，避免行高被折成两行。 -->
-    <el-table-column label="病历ID" :width="slim ? 110 : 130">
+    <el-table-column label="病历ID" :width="slim ? 110 : 120">
       <template #default="{ row }">
         <el-tooltip :content="row.id || '—'" placement="top">
           <span class="id-nowrap">{{ (row.id || '—').slice(0, 8) }}</span>
         </el-tooltip>
       </template>
     </el-table-column>
-    <el-table-column prop="summary" label="摘要" min-width="240" show-overflow-tooltip />
+    <el-table-column prop="summary" label="摘要" min-width="200" show-overflow-tooltip />
     <!-- 以下 5 列在 slim 模式下不渲染（v-if）：窄栏只承担「挑一份」的职责，
          评分/分级/来源/接诊时间/年龄·性别在 NlpExtract 页载入病历后的右侧详情区可见；
          默认模式（不传 slim）这些列原样渲染，列序、宽度与配色均不变。 -->
@@ -67,7 +67,7 @@
     </el-table-column>
     <!-- 人工修改标记：该条结构化数据被人工改过（复核修正 / 手工改结构化数据），
          不是模型原样抽的。标出来是为了评估模型准确率时能排除它。 -->
-    <el-table-column v-if="!slim" label="来源" width="86">
+    <el-table-column v-if="!slim" label="来源" width="80">
       <template #default="{ row }">
         <el-tooltip
           v-if="row.manuallyEdited"
@@ -76,19 +76,27 @@
         >
           <el-tag size="small" type="warning" effect="plain">人工修改</el-tag>
         </el-tooltip>
+        <!-- 复核通过但一个字没改：manuallyEdited=false，只有 reviewed 能说明「人看过」 -->
+        <el-tooltip
+          v-else-if="row.reviewed"
+          content="该病历经过人工复核（结构化数据未被改动）；机器自动判定不算"
+          placement="top"
+        >
+          <el-tag size="small" type="info" effect="plain">人工复核</el-tag>
+        </el-tooltip>
         <span v-else class="tip">模型</span>
       </template>
     </el-table-column>
     <!-- 接诊时间：常态只到日，悬停给秒级原值。
          只到日是有意的 —— 演示数据的时间分量是脱敏噪声（57% 落在非门诊时段，
          会出现凌晨 2 点接诊），常态展示等于把噪声摆在列表上 -->
-    <el-table-column v-if="!slim" prop="visit_time" label="接诊时间" width="110" sortable="custom">
+    <el-table-column v-if="!slim" prop="visit_time" label="接诊时间" width="120" sortable="custom">
       <template #default="{ row }">
         <VisitTimeCell :visit-time="row.visitTime" />
       </template>
     </el-table-column>
     <!-- 年龄/性别：单块自包含，两字段后端追加、向后兼容 -->
-    <el-table-column v-if="!slim" label="年龄/性别" width="110">
+    <el-table-column v-if="!slim" label="年龄/性别" width="90">
       <template #default="{ row }">
         <AgeGenderCell :age="row.age" :gender="row.gender" />
       </template>

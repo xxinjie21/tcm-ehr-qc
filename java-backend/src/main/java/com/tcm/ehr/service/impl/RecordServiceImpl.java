@@ -5,11 +5,13 @@ import com.tcm.ehr.common.utils.excel.ExcelHeaderFields;
 import com.tcm.ehr.common.utils.excel.ExcelCellParser;
 import com.tcm.ehr.common.cache.StatsCacheInvalidator;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import tools.jackson.databind.ObjectMapper;
 import com.tcm.ehr.common.utils.TextUtil;
 import com.tcm.ehr.common.exception.ForbiddenException;
+import com.tcm.ehr.common.utils.DistLock;
 import com.tcm.ehr.common.utils.RecordFilter;
 import com.tcm.ehr.common.utils.RecordUtil;
 import com.tcm.ehr.common.utils.ReviewTaskUtil;
@@ -36,11 +38,17 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -67,13 +75,33 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
     /** 写回结构化数据时打词典版本戳（与解析链路同口径，保证可追溯） */
     private final com.tcm.ehr.service.IDictionaryTermStore termStore;
 
-    /** 原始 21 字段（禁止通过修改接口变更，命中即 400） */
+    /** 原始 21 字段：修改接口允许改的就是这一组；其余键（orgId / score / grade …）提交即 400 */
     private static final Set<String> ORIGINAL_FIELDS = Set.of(
             "registrationNo", "outpatientNo", "gender", "age", "visitCount",
             "westernDiagnosis", "tcmDiagnosis", "presentIllness", "chiefComplaint", "selfReport",
             "inspection", "pulse", "tongue", "physicalExam", "pattern", "prescription",
             "followUp", "treatmentEffect", "department", "doctorId", "visitTime");
     private static final int MAX_FILES = 20;
+
+    /** 单个文本字段的修改上限（列是 TEXT，64KB；留足多字节字符的余量） */
+    private static final int MAX_TEXT_LEN = 20000;
+
+    /** 有列宽限制的短字段（与 database-init.sql 的 VARCHAR 宽度一致） */
+    private static final Map<String, Integer> TEXT_LIMITS = Map.of(
+            "registrationNo", 50, "outpatientNo", 50, "gender", 10, "age", 20,
+            "department", 50, "doctorId", 50);
+
+    /** 字段标识 → 中文名（复用导入表头的唯一映射，避免再维护一份标签表） */
+    private static final Map<String, String> FIELD_LABELS = ExcelHeaderFields.MAP.entrySet().stream()
+            .collect(java.util.stream.Collectors.toMap(Map.Entry::getValue, Map.Entry::getKey, (a, b) -> a));
+
+    /** 接诊时间可接受的输入格式（前端 datetime 控件给的是 ISO，兼容手填的空格写法） */
+    private static final DateTimeFormatter[] TIME_FORMATS = {
+            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss"),
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"),
+            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm"),
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+    };
 
     /** 21 列表头中文名 → 字段标识 已随批次 13 · 13.3 搬到 {@link ExcelHeaderFields} */
 
@@ -396,15 +424,19 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
     }
 
     /**
-     * 更新病历的结构化数据（原始 21 字段只读）。
+     * 更新病历：结构化数据，或 21 个原始字段里的任意几项（部分更新语义）。
      *
-     * 请求体若显式携带任一原始字段即整体拒绝；仅接受 structuredData，序列化后打上
-     * 当前词典版本戳再落库，保证结构化结果可追溯。
+     * 请求体只认两类键：{@code structuredData} 与原始字段名（登记号 / 主诉 / 草药 …）。
+     * orgId、score、grade 这类派生或权限字段不在白名单里，提交即 400 —— 免得顺手改掉不该改的列。
+     *
+     * 原文按「提交了哪几列就 SET 哪几列」写库，并同步重算 text_hash（它参与去重唯一键）。
+     * 不做整行回写：解析 / 质控在后台并发跑，整行回写会把人家刚写好的结果盖成旧值。
      *
      * @param recordId 病历 ID
-     * @param body 请求体，需含 structuredData
-     * @throws IllegalArgumentException 病历不存在、携带原始字段、缺少 structuredData 或序列化失败时抛出
+     * @param body     structuredData 与（或）要改的原始字段
+     * @throws IllegalArgumentException 病历不存在、含不可写字段、校验不通过或改完与已有病历重复时抛出
      */
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public void updateRecord(String recordId, Map<String, Object> body) {
         // 1. 取病历，不存在即拒绝
@@ -412,43 +444,201 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
         if (r == null) {
             throw new IllegalArgumentException("病历不存在");
         }
-        // 2. § 6.3 缺点 5：不能改别组病历。用 ForbiddenException而不是 404：
+        // 2. § 6.3 缺点 5：不能改别组病历。用 ForbiddenException 而不是 404：
         // 这是写操作，攻击者看到的应是「不许」而不是「不存在」。
         if (!RecordFilter.canAccess(r)) {
             throw new ForbiddenException("无权修改该病历");
         }
-        // 3. 原始 21 字段只读：显式携带原始字段即拒绝（由 GlobalExceptionHandler 统一转 400）
-        if (body != null) {
-            for (String key : body.keySet()) {
-                if (ORIGINAL_FIELDS.contains(key)) {
-                    throw new IllegalArgumentException("原始字段不允许修改");
-                }
+        if (body == null || body.isEmpty()) {
+            throw new IllegalArgumentException("请提交要修改的内容");
+        }
+        // 3. 分出「真的变了」的原文列：逐个校验；没变的列既不写库也不刷统计
+        Map<String, Object> changed = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> entry : body.entrySet()) {
+            String key = entry.getKey();
+            if ("structuredData".equals(key)) {
+                continue;
+            }
+            if (!ORIGINAL_FIELDS.contains(key)) {
+                throw new IllegalArgumentException("不支持的字段：" + key);
+            }
+            Object next = normalizeField(key, entry.getValue());
+            if (!Objects.equals(currentValue(r, key), next)) {
+                changed.put(key, next);
             }
         }
-        // 2. 只接受 structuredData，缺失即拒绝
-        Object sd = body == null ? null : body.get("structuredData");
-        if (sd == null) {
-            throw new IllegalArgumentException("未提供结构化数据");
+        Object sd = body.get("structuredData");
+        // 3.5 人工修正优先（方案 A）：结构化数据一旦被人工复核改过，自动解析结果不得覆盖。
+        //     否则解析页点一次「写回结构化数据」，人工修正连同 manuallyEdited 标记一起被冲掉，
+        //     后面再「排除人工补过的数据算准确率」也就无从谈起。
+        if (sd != null && Boolean.TRUE.equals(r.getManuallyEdited())) {
+            throw new IllegalArgumentException("该病历已被人工复核修正，自动解析结果不再覆盖；如需调整请走复核页");
         }
-        // 3. 序列化结构化数据（格式错误转成参数错误，不落到 500）
+        if (sd == null && changed.isEmpty()) {
+            throw new IllegalArgumentException("没有可保存的修改");
+        }
+        // 4. 原文有改动：先把新值合并进实体（重算 text_hash 用），再只 SET 改动列
+        if (!changed.isEmpty()) {
+            changed.forEach((k, v) -> setField(r, k, v));
+            r.setTextHash(RecordUtil.textHash(r));
+            UpdateWrapper<Record> uw = new UpdateWrapper<Record>().eq("id", recordId);
+            changed.forEach((k, v) -> uw.set(snakeCase(k), v));
+            uw.set("text_hash", r.getTextHash());
+            try {
+                baseMapper.update(null, uw);
+            } catch (DataIntegrityViolationException dup) {
+                // 唯一键 uk_records_org_text_hash：改完与同组另一条 21 字段全一致
+                throw new IllegalArgumentException("修改后与已有病历完全重复（21 个字段全一致），请核对");
+            }
+        }
+        // 5. 结构化数据：原逻辑不变（打词典版本戳 → 落库）
+        if (sd != null) {
+            writeStructuredData(recordId, sd);
+        }
+        // 6. 统计词频过期：提交后再失效，避免并发读按旧数据回填（W2）
+        DistLock.afterCommit(StatsCacheInvalidator::invalidateStats);
+    }
+
+    /**
+     * 写结构化数据：序列化 → 打当前词典版本戳 → 落库。
+     *
+     * 这条路径是解析页的「写回结构化数据」：内容来自模型抽取 / 规则兜底，是模型产出，
+     * 不是人工修正 —— 打 manuallyEdited 会让「评估模型准确率时排除人工补过的数据」
+     * 这个唯一用途失真，而且清洗会按方案 A 永久跳过该病历。
+     * 人工修改标记只由复核路径（correctedData）写，见 ReviewServiceImpl。
+     */
+    private void writeStructuredData(String recordId, Object sd) {
         String json;
         try {
             json = objectMapper.writeValueAsString(sd);
         } catch (Exception e) {
             throw new IllegalArgumentException("structuredData 格式错误");
         }
-        // 4. 落库：打上当前词典版本戳（与解析链路的 processOne 同口径），
-        //    这样这份结构化数据「依据哪一版词典」可追溯。
-        //    这条路径是解析页的「写回结构化数据」：内容来自模型抽取 / 规则兜底，是模型产出，
-        //    不是人工修正 —— 打 manuallyEdited 会让「评估模型准确率时排除人工补过的数据」
-        //    这个唯一用途失真，而且清洗会按方案 A 永久跳过该病历。
-        //    人工修改标记只由复核路径（correctedData）写，见 ReviewServiceImpl。
         json = StructuredDataMeta.stamp(objectMapper, json,
                 termStore.effectiveDictVersion(RequestUtils.currentOrgId()),
                 termStore.effectiveTermCount(RequestUtils.currentOrgId()));
         baseMapper.updateStructuredData(recordId, json);
-        // 7. 结构化数据 → 统计词频过期，主动失效（B1）
-        StatsCacheInvalidator.invalidateStats();
+    }
+
+    /** 取某列的当前值：文本列走 RecordUtil.column（空白视作无值），就诊次数与接诊时间单独取 */
+    private static Object currentValue(Record r, String key) {
+        return switch (key) {
+            case "visitCount" -> r.getVisitCount();
+            case "visitTime" -> r.getVisitTime();
+            default -> RecordUtil.column(r, key);
+        };
+    }
+
+    /** 把校验后的值合进实体内存副本：只用于重算 text_hash，落库走第 4 步的按列 SET */
+    private static void setField(Record r, String key, Object v) {
+        switch (key) {
+            case "registrationNo" -> r.setRegistrationNo((String) v);
+            case "outpatientNo" -> r.setOutpatientNo((String) v);
+            case "gender" -> r.setGender((String) v);
+            case "age" -> r.setAge((String) v);
+            case "visitCount" -> r.setVisitCount((Integer) v);
+            case "westernDiagnosis" -> r.setWesternDiagnosis((String) v);
+            case "tcmDiagnosis" -> r.setTcmDiagnosis((String) v);
+            case "presentIllness" -> r.setPresentIllness((String) v);
+            case "chiefComplaint" -> r.setChiefComplaint((String) v);
+            case "selfReport" -> r.setSelfReport((String) v);
+            case "inspection" -> r.setInspection((String) v);
+            case "pulse" -> r.setPulse((String) v);
+            case "tongue" -> r.setTongue((String) v);
+            case "physicalExam" -> r.setPhysicalExam((String) v);
+            case "pattern" -> r.setPattern((String) v);
+            case "prescription" -> r.setPrescription((String) v);
+            case "followUp" -> r.setFollowUp((String) v);
+            case "treatmentEffect" -> r.setTreatmentEffect((String) v);
+            case "department" -> r.setDepartment((String) v);
+            case "doctorId" -> r.setDoctorId((String) v);
+            case "visitTime" -> r.setVisitTime((LocalDateTime) v);
+            default -> { }
+        }
+    }
+
+    /**
+     * 单个原文列的入参校验与规整。
+     *
+     * 空白一律存 null（与清洗同口径，避免「空串」和「没填」被当成两种状态）；
+     * 登记号 / 门诊号是业务主键，不允许清空。
+     */
+    private static Object normalizeField(String key, Object raw) {
+        if ("visitCount".equals(key)) {
+            if (raw == null || String.valueOf(raw).isBlank()) {
+                return null;
+            }
+            int n = parseInt(raw, "就诊次数需为不小于 1 的整数");
+            if (n < 1) {
+                throw new IllegalArgumentException("就诊次数需为不小于 1 的整数");
+            }
+            return n;
+        }
+        if ("visitTime".equals(key)) {
+            return parseTime(raw);
+        }
+        String s = raw == null ? null : String.valueOf(raw).trim();
+        if (s == null || s.isEmpty()) {
+            if ("registrationNo".equals(key) || "outpatientNo".equals(key)) {
+                throw new IllegalArgumentException("请填写" + label(key));
+            }
+            return null;
+        }
+        if ("gender".equals(key) && !Set.of("男", "女", "未知的性别").contains(s)) {
+            throw new IllegalArgumentException("性别只能选「男」「女」或「未知的性别」");
+        }
+        if ("age".equals(key)) {
+            try {
+                double d = Double.parseDouble(s);
+                if (d < 0 || d > 150) {
+                    throw new NumberFormatException();
+                }
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("年龄需为 0~150 的数值");
+            }
+        }
+        int max = TEXT_LIMITS.getOrDefault(key, MAX_TEXT_LEN);
+        if (s.length() > max) {
+            throw new IllegalArgumentException(label(key) + "不超过 " + max + " 字");
+        }
+        return s;
+    }
+
+    private static int parseInt(Object raw, String message) {
+        try {
+            return Integer.parseInt(String.valueOf(raw).trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(message);
+        }
+    }
+
+    /** 接诊时间：空 → null；只给日期按当天 00:00:00；其余按登记的几种格式解析 */
+    private static LocalDateTime parseTime(Object raw) {
+        if (raw == null || String.valueOf(raw).isBlank()) {
+            return null;
+        }
+        String s = String.valueOf(raw).trim();
+        if (s.length() == 10) {
+            s = s + "T00:00:00";
+        }
+        for (DateTimeFormatter f : TIME_FORMATS) {
+            try {
+                return LocalDateTime.parse(s, f);
+            } catch (DateTimeParseException ignored) {
+                // 换下一种格式再试
+            }
+        }
+        throw new IllegalArgumentException("接诊时间格式不正确，应为 yyyy-MM-dd HH:mm:ss");
+    }
+
+    /** 驼峰 → 下划线列名（21 个字段全符合该规则，不必再维护一份列名表） */
+    private static String snakeCase(String key) {
+        return key.replaceAll("([a-z0-9])([A-Z])", "$1_$2").toLowerCase(Locale.ROOT);
+    }
+
+    /** 字段中文名：复用导入表头的唯一映射，避免再维护一份标签表 */
+    private static String label(String key) {
+        return FIELD_LABELS.getOrDefault(key, key);
     }
 
     /**
@@ -533,7 +723,7 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
         //    （manually_edited 是 STORED 生成列，与 _meta.manuallyEdited 同源）。
         //    列名与 RecordFilter / Record 实体列一致，改动时同步维护 RecordColumnNameGuardTest 的列名守卫。
         wrapper.select("id", "grade", "visit_time", "gender", "age", "score",
-                "chief_complaint", "tcm_diagnosis", "western_diagnosis", "manually_edited");
+                "chief_complaint", "tcm_diagnosis", "western_diagnosis", "manually_edited", "reviewed");
         // 2. 分页查询（条件已含数据域与用户筛选）
         Page<Record> p = baseMapper.selectPage(new Page<>(page, size), wrapper);
         // 3. 组装返回：总数与当前页列表项
@@ -542,8 +732,11 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
         for (Record r : p.getRecords()) {
             // 6. 人工标记读标量列（性能审查 P1-2#2）：列表不再为读这一个布尔值解析 ~3.7KB JSON
             boolean manual = Boolean.TRUE.equals(r.getManuallyEdited());
-            vo.getRecords().add(new SearchVO.Item(r.getId(), summarize(r), r.getGrade(),
-                    r.getVisitTime(), r.getGender(), r.getAge(), r.getScore(), manual));
+            SearchVO.Item item = new SearchVO.Item(r.getId(), summarize(r), r.getGrade(),
+                    r.getVisitTime(), r.getGender(), r.getAge(), r.getScore(), manual);
+            // 7. 复核标记同样读标量列：复核通过但没改字时，只有这个标记能说明「人看过」
+            item.setReviewed(Boolean.TRUE.equals(r.getReviewed()));
+            vo.getRecords().add(item);
         }
         return vo;
     }

@@ -1,11 +1,11 @@
 -- =====================================================================
 -- 部署说明（本文件 = 唯一建库脚本）
 -- ---------------------------------------------------------------------
--- 【全新部署】只执行本文件即可，不必手工执行 db/migration/V2~V10：
+-- 【全新部署】只执行本文件即可，不必手工执行 db/migration/V2~V11：
 --   mysql -u root -p --default-character-set=utf8mb4 < database-init.sql
 --   文件首部的 SET NAMES utf8mb4 保证客户端未指定字符集时中文也不乱码。
 --
--- 【本文件即 Flyway V2~V10 全部迁移后的终态】，逐项对应：
+-- 【本文件即 Flyway V2~V11 全部迁移后的终态】，逐项对应：
 --   V2 nlp_task.mode / nlp_task.failed_ids / qc_task.failed_ids
 --   V3 user_llm_config.interpret_enabled / review_enabled / term_suggest_enabled
 --      （同批加入的 chat_enabled 已被 V6 删除，本文件不含该列，不是遗漏）
@@ -14,6 +14,7 @@
 --   V7 idx_records_org_status_vt / idx_records_status_vt
 --   V8 idx_records_org_agg          V9 clean_task 表
 --   V10 dict_archive_version.archived_count（区分「空词典快照」与「快照已被清理」）
+--   V11 records.reviewed（是否经过人工复核：复核提交 / 不通过置 1，自动判定不置位）
 --
 -- 【数据范围】建表 + 演示种子：4 个账号、默认组织与 4 个成员、词典归档 4 版
 --   （基础层 1 版 1,303 条病名快照 + 演示组 0/3/6 条三版）。
@@ -24,6 +25,7 @@
 -- 【结构来源】建表语句整段取自 2026-12-01 开发库 tcm_ehr 的 SHOW CREATE TABLE，
 --   不是手抄；同批核对过 18 张表的列名、类型、默认值、索引与列注释。
 --   2026-12-02 复查（MySQL 9.7.2）：列、默认值、索引、外键与开发库 tcm_ehr 逐项比对 0 差异。
+--   同日新增 V11（records.reviewed），已并入下方 records 建表语句，未单独留 ALTER。
 --
 -- 【应用启动】spring.flyway baseline-version=1，以本文件建的库为基线接管；
 --   V2~V10 都是 information_schema 守卫的幂等脚本，新库上空操作，不会重复改表。
@@ -111,6 +113,7 @@ CREATE TABLE IF NOT EXISTS records (
   create_time datetime DEFAULT CURRENT_TIMESTAMP,
   update_time datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   text_hash char(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '21 字段 MD5；NULL = 不参与唯一约束',
+  reviewed tinyint NOT NULL DEFAULT '0' COMMENT '是否经过人工复核（复核提交/不通过置1；自动判定不置位）',
   PRIMARY KEY (id),
   UNIQUE KEY uk_records_org_text_hash (org_id,text_hash),
   KEY idx_records_org_vt_id (org_id,visit_time DESC,id),

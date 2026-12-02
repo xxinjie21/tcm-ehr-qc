@@ -73,6 +73,15 @@ public class Record {
     private Boolean manuallyEdited;
 
     /**
+     * 是否经过人工复核（复核提交 / 复核不通过时置 1）。
+     *
+     * 与 {@link #manuallyEdited} 是两个口径：复核通过但没改一个字，reviewed=1、
+     * manually_edited=0；自动评分判合格两者都是 0。
+     * 只由复核写库段置位（见 ReviewWriteServiceImpl），列表据此显示「人工复核」标记。
+     */
+    private Boolean reviewed;
+
+    /**
      * 21 字段文本哈希（见 RecordUtil.textHash），去重的 DB 层兜底。
      *
      * 与 orgId 组成联合唯一键 uk_records_org_text_hash：
