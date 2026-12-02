@@ -5,7 +5,7 @@
          右边范围选择 + 当前范围文案，右侧留白由控件吃掉，不再裸露。
          统计的加载 / 失败态（含重试按钮）原样保留，但只挂在数字组上：
          给整条加 loading 遮罩会让统计刷新期间范围筛选也点不了。 -->
-    <section class="scope-bar">
+    <section class="scope-bar" :title="`当前范围：${scopeText}`">
       <div class="gs-group" :class="{ 'is-loading': statsLoading }">
         <!-- 2026-12-02：这三个数是全库口径，而下方筛选默认「今天导入」——
              同一屏两套范围，不标出来就会让人以为「显示 28804 就点了导出，结果导 0 条」。 -->
@@ -869,10 +869,44 @@ onMounted(() => {
   text-overflow: ellipsis;
   max-width: 300px;
 }
-/* 左簇数字行本身不折行，整簇可收缩 */
-.gs-group { flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; }
+/* 左簇数字：内容不裁切（数字被切＝被遮挡），整簇不参与收缩 */
+.gs-group { flex: 0 0 auto; flex-wrap: nowrap; }
 .gs-group .gs,
 .gs-group .gs-scope { white-space: nowrap; }
+.gs-group .gs b { flex: none; }
+/* 阶梯瘦身：一行放不下时按「先减信息、再压尺寸」的顺序退，
+   每一档都仍是单行，不叠字、不裁字、不横向滚动 */
+@media (max-width: 1620px) {
+  /* 先撤「当前范围」文案（整条已有 title），把宽度让给日期控件 */
+  .scope-bar .scope-row { display: none; }
+  .scope-bar :deep(.rf-item--date) { flex: 0 1 220px; width: 220px; min-width: 200px; }
+  .scope-bar :deep(.rf-import .el-date-editor) { flex: 0 1 210px; min-width: 170px; }
+}
+@media (max-width: 1440px) {
+  .scope-bar { gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); }
+  /* 覆盖 RangeFilter 自带的 1360 换行规则，本页必须单行 */
+  .scope-bar :deep(.range-filter) { flex-wrap: nowrap; }
+  .scope-bar .gs b { font-size: 22px; }
+  .scope-bar .gs-scope { display: none; }
+  .scope-bar :deep(.rf-item--dept) { width: 120px; }
+  .scope-bar :deep(.rf-item--date) { flex: 0 0 190px; width: 190px; min-width: 0; }
+  .scope-bar :deep(.rf-import .el-date-editor) { flex: 0 0 184px; width: 184px; min-width: 0; }
+}
+@media (max-width: 1280px) {
+  .scope-bar .gs b { font-size: 18px; }
+  .scope-bar .gs { font-size: var(--fs-xs); }
+  .scope-bar :deep(.rf-item--dept) { width: 104px; }
+  .scope-bar :deep(.rf-item--date) { flex: 0 0 174px; width: 174px; }
+  .scope-bar :deep(.rf-import .el-date-editor) { flex: 0 0 170px; width: 170px; }
+}
+/* 最窄一档（≈1024 下限）：日期再收、「今天」快捷键让位（两个日期框本身可直接改） */
+@media (max-width: 1200px) {
+  .scope-bar { padding: var(--sp-2) var(--sp-3); gap: var(--sp-1); }
+  .scope-bar :deep(.rf-item--dept) { width: 96px; }
+  .scope-bar :deep(.rf-item--date) { flex: 0 0 158px; width: 158px; }
+  .scope-bar :deep(.rf-import .el-date-editor) { flex: 0 0 152px; width: 152px; }
+  .scope-bar :deep(.rf-import .el-button) { display: none; }
+}
 /* 窄屏（1366 这一档）：缩小间距，让筛选与「当前范围」仍尽量同行 */
 @media (max-width: 1560px) {
   .scope-bar {
