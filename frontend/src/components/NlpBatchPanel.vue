@@ -10,12 +10,17 @@
       <RangeFilter v-model="batchFilters" />
     </div>
 
-    <div class="batch-row">
-      <span>处理范围</span>
-      <el-radio-group v-model="batchMode" :disabled="submitting" size="small">
-        <el-radio value="all">全部</el-radio>
-        <el-radio value="limit">指定前 N 条</el-radio>
-      </el-radio-group>
+    <!-- 2026-12-02：原来「处理范围」「只解析未解析的」「三个按钮」「口径说明」各占一行，
+         整块 250px 高、把下面的任务列表挤下去。现在除筛选范围外全部并成一条工具行，
+         说明文案改挂 Element 的悬浮气泡（hover 淡入，不用浏览器原生 title 的死板提示） -->
+    <div class="batch-row batch-row--main">
+      <span class="br-k">处理范围</span>
+      <el-tooltip content="条数多时后台跑得久，可关闭页面稍后回来" placement="top" :show-after="180">
+        <el-radio-group v-model="batchMode" :disabled="submitting" size="small">
+          <el-radio value="all">全部</el-radio>
+          <el-radio value="limit">指定前 N 条</el-radio>
+        </el-radio-group>
+      </el-tooltip>
       <el-input-number
         v-if="batchMode === 'limit'"
         v-model="batchLimit"
@@ -25,25 +30,22 @@
         size="small"
         :disabled="submitting"
       />
-      <span class="tip">条数多时后台跑得久，可关闭页面稍后回来</span>
-    </div>
-
-    <div class="batch-row">
       <!-- 只对「批量解析」生效：只抽从未解析过的病历，不重跑已解析的几万条 -->
-      <el-checkbox v-model="onlyUnparsed" :disabled="submitting" size="small">
-        只解析未解析的（跳过已有结构化数据的病历）
-      </el-checkbox>
-    </div>
+      <el-tooltip content="只对「批量解析」生效：跳过已有结构化数据的病历，不重跑已解析的几万条" placement="top" :show-after="180">
+        <el-checkbox v-model="onlyUnparsed" :disabled="submitting" size="small">
+          只解析未解析的
+        </el-checkbox>
+      </el-tooltip>
 
-    <div class="actions">
-      <el-button type="primary" :loading="submitting" @click="submitBatch">开始批量解析</el-button>
-      <el-button :loading="submitting" @click="submitNormalizeOnly">开始批量归一</el-button>
-      <el-button :disabled="submitting" @click="loadBatchList">刷新任务列表</el-button>
-    </div>
-
-    <div class="tip">
-      <b>批量解析</b>＝实体抽取 + 术语归一（会重新调用 NLP 服务）；
-      <b>批量归一</b>＝只按最新词典重跑归一，不重新抽取实体（补词典后用，快很多）。
+      <div class="actions">
+        <el-tooltip content="实体抽取 ＋ 术语归一（会重新调用 NLP 服务）" placement="top" :show-after="180">
+          <el-button type="primary" :loading="submitting" @click="submitBatch">开始批量解析</el-button>
+        </el-tooltip>
+        <el-tooltip content="只按最新词典重跑归一，不重新抽取实体（补词典后用，快很多）" placement="top" :show-after="180">
+          <el-button :loading="submitting" @click="submitNormalizeOnly">开始批量归一</el-button>
+        </el-tooltip>
+        <el-button :disabled="submitting" @click="loadBatchList">刷新任务列表</el-button>
+      </div>
     </div>
 
     <!-- 当前 / 选中任务 -->
@@ -570,6 +572,18 @@ onBeforeUnmount(stopPoll)
 }
 .bf-title { font-size: var(--fs-xs); color: var(--text-sub-strong); margin-bottom: var(--sp-2); }
 .batch-row { display: flex; align-items: center; gap: 10px; margin: var(--sp-3) 0 var(--sp-1); }
+/* 工具行：处理范围 + 只解析未解析的 + 三个按钮同排。宽屏一行；窄窗（1448 卡宽 681）
+   放不下时整组按钮整块换到第二行，不把单选/复选压成两行（之前 radio 被挤成 90×48） */
+.batch-row--main { flex-wrap: wrap; row-gap: var(--sp-2); gap: var(--sp-2); }
+.batch-row--main .br-k { flex: none; font-size: var(--fs-xs); color: var(--text-sub-strong); }
+.batch-row--main .actions { margin: 0 0 0 auto; flex-wrap: nowrap; }
+.batch-row--main :deep(.el-radio-group),
+.batch-row--main :deep(.el-checkbox),
+.batch-row--main :deep(.el-input-number) { flex: none; }
+/* 窄窗（1448）下这一行正好差十几像素：标签一律不折行，按钮文字也不折 */
+.batch-row--main :deep(.el-checkbox__label),
+.batch-row--main :deep(.el-radio__label),
+.batch-row--main :deep(.el-button > span) { white-space: nowrap; }
 .batch-progress {
   margin-top: var(--sp-3);
   padding: var(--sp-3) var(--sp-4);
