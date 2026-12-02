@@ -309,18 +309,21 @@
           <span class="st-k">一致性</span>
           <span class="st-v">{{ rules.consistencySummary || '—' }}</span>
         </div>
-        <div class="st">
+        <div class="st st--wide">
           <span class="st-k">术语归一</span>
           <span class="st-v">{{ normTypeNames.length ? normTypeNames.join('、') : '全部不归一' }}</span>
         </div>
-        <div class="st">
+        <div class="st st--full">
           <span class="st-k">术语标准化</span>
-          <span class="st-v">{{ rules.standardization.enabled
+          <span class="st-v" :title="rules.standardization.enabled
+            ? ('未命词典每个 -' + rules.standardization.weightEach
+               + '；超过 ' + rules.standardization.cap + ' 个后每再满 ' + rules.standardization.cap
+               + ' 个追加一档（分段扣分，避免大量未归一时触顶、分数失去区分度）')
+              : ''">{{ rules.standardization.enabled
             ? ('开 · 计分类型 ' + (scoredTypeNames.length ? scoredTypeNames.join('、') : '无')
-               + '；未命中词典的每个 -' + rules.standardization.weightEach
-               + '；超过 ' + rules.standardization.cap + ' 个后，每再满 '
-               + rules.standardization.cap + ' 个追加一档（分段扣分，避免大量未归一时触顶、分数失去区分度）'
-               + (excludedTypeNames.length ? '；已勾选但未开归一、不计分：' + excludedTypeNames.join('、') : ''))
+               + '；未命中词典每个 -' + rules.standardization.weightEach
+               + '；满 ' + rules.standardization.cap + ' 个升一档（分段扣分）'
+               + (excludedTypeNames.length ? '；未开归一不计分：' + excludedTypeNames.join('、') : ''))
             : '已关闭' }}</span>
         </div>
         <div class="st">
@@ -1078,15 +1081,18 @@ onMounted(() => {
    文字行本身保持紧凑，避免「上部挤成一团、下部一片空」 */
 .task-std-row__std .std-grid {
   flex: 1 1 auto;
-  align-content: space-between;
-  row-gap: var(--sp-3);
+  /* 2026-12-02 可读性：原来 space-between 把 4 行均匀摊满整卡，行与行之间空出 40~100px 的
+     断层，同一组的标签/值被拉得互不相邻。改回顶对齐紧凑排列，多余高度留给卡底 */
+  align-content: start;
+  row-gap: var(--sp-2);
   /* 2026-11-17：补下内边距。std-grid 是 flex:1 撑满的，撑到极限时最后一组指标与下方
      「查看完整规则说明」那条虚线（.std-detail 的 border-top）零距离贴合（实测 gap=0）。
      放进 padding 而不是 margin：不改变「贴底」的布局意图，只让内容与分隔线之间留一档。 */
   padding-bottom: var(--sp-2);
 }
 .task-std-row__std .st {
-  align-items: center;
+  /* 顶对齐：长值（术语归一那串类型）折行时标签不再吊在行中间 */
+  align-items: flex-start;
   min-height: 26px;
 }
 .task-std-row__std .std-detail {
@@ -1389,19 +1395,29 @@ onMounted(() => {
    原 flex-direction:column 每项独占一行，7 项 + 说明折叠区把展开态撑出一屏 */
 .std-grid {
   display: grid;
+  /* 2026-12-02 可读性：列数固定为 3（auto-fit 在窄容器里会忽 3 忽 4，同一页两次进来看法不同），
+     行不再被拉高——原来 align-content 默认 stretch，三行之间空出近百像素的裂口 */
+  /* 列数随卡宽自适应：卡宽 ≈765（1448 屏）落 2 列、≈1000 落 3 列。
+     固定 3 列时窄卡每列仅 230，短值会被拦腰折断（「未结 构化 -6」） */
   grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: var(--sp-2) var(--sp-4);
+  align-content: start;
+  gap: var(--sp-3) var(--sp-4);
 }
-/* 一行：标签固定宽 + 值自适应 */
+/* 一行：标签固定宽 + 值自适应。顶对齐（原来 baseline，长文本把标签吊在半空） */
 .st {
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   gap: 10px;
   font-size: var(--fs-xs);
-  line-height: 1.8;
+  line-height: 1.6;
 }
+/* 术语标准化这句最长：独占一整行，铺满宽度只折两行，别挤在 1/3 列里折成七行 */
+.st--full { grid-column: 1 / -1; }
+/* 术语归一的类型串同样偏长，跨两列（与左侧「一致性」同排），窄屏也只是一两行 */
+.st--wide { grid-column: span 2; }
 .st-k {
-  flex: 0 0 110px;
+  /* 110 → 96：把宽度让给值列，短值（-12 / 未结构化 -6）不再被挤断行 */
+  flex: 0 0 96px;
   color: var(--text-sub-strong);
 }
 .st-v {
