@@ -207,9 +207,11 @@
 
       <main id="main-content" ref="mainRef" @scroll="onMainScroll">
         <!-- 面包屑：承载分组与当前位置。
-             随路由一起淡入 —— 与主内容同一套 .page-enter 动画、同一触发时机，
-             否则主内容在淡入、面包屑却「啪」地换成新文字，两个节奏对不上。 -->
-        <nav v-if="breadcrumb.length" :key="route.path" class="crumb page-enter" aria-label="面包屑">
+             ⚠️ 2026-12-02 批 3 返工：这里原来带 class="page-enter"（继承 theme.css 的 page-fade
+             整体淡入）。逐帧实测：它和页根各有一条 page-fade，被 main.is-page-in 压住后
+             又各自从头重播 —— 511ms 掉回 opacity 0.25 的第二次淡入就有它一份。
+             现在 .page-enter 上已没有任何动画，这个类留着只会是下次踩坑的引子，故摘掉。 -->
+        <nav v-if="breadcrumb.length" :key="route.path" class="crumb" aria-label="面包屑">
           <template v-for="(c, i) in breadcrumb" :key="c">
             <span class="crumb-item">{{ c }}</span>
             <span v-if="i < breadcrumb.length - 1" class="crumb-sep">/</span>
@@ -225,6 +227,11 @@
              刻意**不用** <Transition mode="out-in">（Vue 3.5 下对不同组件类型的分支会卡死，
              详见 theme.css ①b）；也刻意不加 include（本 router-view 的子路由即全部业务页）。
              滚动复原见下方 watch(route.path)。 -->
+        <!-- ⚠️ 2026-12-02 批 3 返工（实测，别踩）：这个 class="page-enter" 落不落地**看路由**。
+             Dashboard / Review 的页面根能拿到（实测 <DIV class="page-enter">），Records 的页面根
+             拿不到（实测只有 data-v-*，全页 .page-enter 只剩面包屑）—— router-view 的 slot 给的
+             Component 是 VNode，`<component :is="vnode">` 的 class 合并并不可靠。
+             结论：别把任何动画挂到 .page-enter 上（切页前它也确实是 511ms 那次二次淡入的承载者之一）。 -->
         <router-view v-slot="{ Component, route: r }">
           <KeepAlive :key="cacheVersion">
             <component :is="Component" :key="r.path" class="page-enter" />
@@ -274,7 +281,7 @@ import { getOverview } from '@/api/stats'
 import { governanceStats } from '@/api/governance'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { staggerRevealWhenSettled } from '@/utils/reveal'
+import { staggerReveal, staggerRevealWhenSettled } from '@/utils/reveal'
 // 动效层（2026-12-02）：涟漪 / 磁吸 / 鼠标光斑 / 顶栏滚动进度，见 styles/motion.css 顶部说明。
 // 装在外壳上而不是各页里 —— 这些反馈是全站的，页面只负责结构。
 import { installMotion } from '@/utils/motion'
@@ -300,14 +307,35 @@ let lastPath = route.path
 let routeLineTimer = 0
 let stopReveal = null
 
-// 换页：只做「一套入场」（2026-12-02 批 2 决策，批 3 按用户实测改版）
-//   ① main 只做 opacity 0.25→1，120ms，**不带位移**；
-//   ② 页根的直接子块做一层轻 stagger：4px + 淡入，单块 200ms、步进 24ms、最多 6 块；
-//   ③ 顶栏底边 2px 进程线（motion.css §21），给一次「换页了」的信号。
-// 位移只在子块那一层（父不位移，不会叠加成 10px）。类名保留 340ms：
-// 最后一块是 96ms 延迟 + 200ms，320ms 才结束，提前摘类会把 4px 位移硬切回去。
-let pageInTimer = 0
-// 三件事都不再做：幕布（整段删除）、View Transition（摘掉安装）、逐块 stagger（改回首屏专用）。
+// 换页：**只有一套入场**（2026-12-02 批 3 返工：消掉「切页闪一下」）
+//   · main：不做任何透明度动画。旧实现是 `main.is-page-in` 的 page-fade 从 0.25 起步，
+//     实测 181ms 新页首帧被压到 0.25、343ms 才回到 1 —— 第一次淡入；
+//   · 页根 `.page-enter`：不再带动画。旧实现靠 `main.is-page-in > .page-enter
+//     { animation: none }` 压住，is-page-in 一摘选择器就失配，那条 page-fade 从头重播，
+//     511ms 内容已完整却又掉回 0.25 —— 第二次淡入，就是用户看到的「闪一下」；
+//   · 内容子块：按文档顺序挂 .rv-in（4px + 淡入，200ms，步进 24ms、最多 96ms），
+//     由 reveal.js 统一编号，全仓唯一一条入场动画；
+//   · 顶栏底边 2px 进程线（motion.css §21）保留，给一次「换页了」的信号。
+// 必须在 nextTick 之后编号：flush:'post' 只保证 DOM 补丁完成，子块高度仍要等布局落定。
+const playRouteIn = () => {
+  nextTick(() => {
+    staggerReveal(mainRef.value, { step: 24, maxDelay: 96 })
+  })
+}
+
+watch(
+  () => [route.path, route.query.tab],
+  (to) => {
+    const pathChanged = to[0] !== lastPath
+    lastPath = to[0]
+    if (pathChanged) playRouteIn()
+    if (mainRef.value) mainRef.value.scrollTop = scrollPos.get(to[0]) ?? 0
+    // 抽屉里点了菜单就收起来，别让遮罩一直压在内容上
+    closeDrawer()
+  },
+  { flush: 'post' }
+)
+// 三件事都不再做：幕布（整段删除）、View Transition（摘掉安装）、main 的整体透明度动画。
 //
 // ⚠️ 进程线必须在 beforeEach 里就挂上（2026-12-02 批 3）：放在路由 watch（flush:'post'）
 //    里要等新页组件挂载完才执行，实测 174ms 才加上 —— 那时页面已经换完了，
@@ -324,32 +352,6 @@ const playRouteLine = (to, from) => {
   routeLineTimer = window.setTimeout(() => bar.classList.remove('is-routing'), 400)
 }
 
-const playRouteIn = () => {
-  const main = mainRef.value
-  if (main) {
-    main.classList.remove('is-page-in')
-    void main.offsetWidth // 强制回流，缓存页切回时动画才会重播
-    main.classList.add('is-page-in')
-    window.clearTimeout(pageInTimer)
-    pageInTimer = window.setTimeout(() => main.classList.remove('is-page-in'), 340)
-  }
-}
-
-watch(
-  () => [route.path, route.query.tab],
-  (to) => {
-    const pathChanged = to[0] !== lastPath
-    lastPath = to[0]
-    if (pathChanged) playRouteIn()
-    if (mainRef.value) mainRef.value.scrollTop = scrollPos.get(to[0]) ?? 0
-    // 抽屉里点了菜单就收起来，别让遮罩一直压在内容上
-    closeDrawer()
-    // ⚠️ 这里**不再**调 staggerReveal：同一时刻只允许一套入场，切页只播上面那条 160ms。
-    //    逐块分层留给首屏（onMounted 里的 staggerRevealWhenSettled），否则十来块依次爬一遍，
-    //    既是「抖」的主因，也是「死板」的另一半来源。
-  },
-  { flush: 'post' }
-)
 
 // 跨页且带 query 的跳转 = 显式指令（如通知跳 /records?grade=无效、带 recordId 的跨页查看）：
 // 清空整份缓存，让目标页按 query 重新挂载 —— 否则 KeepAlive 会复用旧实例、无视 query。

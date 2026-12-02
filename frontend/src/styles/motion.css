@@ -22,8 +22,9 @@
    因此处于**休眠状态**：不装 View Transition 时浏览器根本不会产生这两张快照。
    保留不删，是因为工单 3.11 的 A 方案（共享元素，只捕获小区域）将来要用同一套规则；
    到时由 RecordDetailDialog 自己发起转场，不再是全局包装。
-   现行切页：MainLayout 的 main.is-page-in（160ms 整体 opacity + 6px）+ 顶栏进程线。
-   首屏：由 reveal.js 的 staggerRevealWhenSettled 在数据安静后逐块显现一次（.rv-in）。 */
+   现行切页：main 不做任何透明度动画，内容子块走 reveal.js 的 staggerReveal
+   （.rv-in：4px + 淡入 200ms，步进 24ms、最多 96ms）+ 顶栏进程线。
+   首屏：同一套 .rv-in，只是由 staggerRevealWhenSettled 在数据安静后播一次。 */
 ::view-transition-old(root) {
   animation: vt-out 0.22s ease both;
 }

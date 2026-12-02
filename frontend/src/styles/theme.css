@@ -1133,7 +1133,8 @@ aside::-webkit-scrollbar,
    不再自己写时长/曲线。四类的触发时机 / 作用范围 / 表现 / 时长曲线如下：
 
      ① .page-fade   顶层路由切换（登录 ↔ 外壳）  淡入淡出 + 6px 上浮（出场反向）
-     ①b .page-enter 内层路由入场（应用内切页）    纯淡入（顶层可用 out-in，内层不可，见 ①b）
+     ①b .rv-in      内层路由入场（应用内切页）    内容子块 4px 上浮 + 淡入，逐块步进
+        （页根 .page-enter 已不再带动画，只作展开线的挂点；main 不做透明度动画）
      ② .panel-fade  组件 / 状态 / 页签切换  纯淡入淡出（不做位移）
      ③ .slide-x     侧边面板推入        淡入 + 12px 右移
      ④ .stagger-in  列表 / 卡片批量入场   同组元素错峰浮现
@@ -1147,7 +1148,7 @@ aside::-webkit-scrollbar,
    表现：淡入 + 6px 上浮。**刻意不做整屏滑动** —— 本项目主区是长表格 / 长表单，
    整块位移会让大面积内容扫过视口，观感晕；且主区自身是滚动容器（main），
    位移与内部滚动叠加后方向感会混乱。6px 只够让「换了一页」被感知到。
-   时长：入场 200ms / 出场 120ms。出场快一档，连续切换时才不觉得在等动画。
+   时长：120ms 出场 / 200ms 入场。出场快一档，连续切换时才不觉得在等动画。
 
    ⚠️ 关于 transform 的既有约定：PanelCard.vue 的注释写明「容器上加 transform 会
    劫持 position:fixed 后代的包含块」。那条针对的是 **hover 持续态**（鼠标在面板内
@@ -1198,63 +1199,36 @@ aside::-webkit-scrollbar,
        （曾为让 Transition 能包裹而加了一层 div，height:auto 的它把百分比
        min-height 吃掉了，逼得 .page-fill 改用 calc(100vh - 186px) 硬推）。
 
-   表现：**纯淡入，不做位移**。理由有两条：
-     ① 医疗系统要「轻量化、稳重」，位移属于额外表演；
-     ② 页面根里挂着 el-dialog / el-select 弹层，transform 会劫持它们的
-        position:fixed 包含块（本仓 PanelCard.vue 注释记录的既有故障），
-        opacity 是唯一零风险的选择。
-   时长：200ms（--dur-base），落在 B 端 150~250ms 的建议区间内；**路由切换**另有一条
-   更快的整体入场（见 ①b2，160ms），本条只在没有 is-page-in 时作兜底。
-   ⚠️ 代价：没有「出场」动画（旧页瞬间卸载，新页淡入）。换来的是绝不会卡死、
+   表现：**纯淡入，不做位移**（页面根里挂着 el-dialog / el-select，transform 会劫持
+     它们的 position:fixed 包含块 —— 本仓 PanelCard.vue 注释记录的既有故障）。
+   时长：200ms（--dur-base），落在 B 端 150~250ms 的建议区间内。
+   ⚠️ 批 3 返工：这条 animation 已删。它是切页「闪一下」的第二个根因 ——
+      被 main.is-page-in > .page-enter { animation: none } 压住 240ms，
+      类摘掉后整条从头重播，内容已完整却又掉回 0.25。
+      页根上的 .page-enter 现在只作为「展开线」(①c) 的挂点，不再带动画。
+   ⚠️ 代价：没有「出场」动画（旧页瞬间卸载，新页子块逐块长出来）。换来的是绝不会卡死、
       也不多一层 DOM —— 对高频切页的医护场景，稳比花哨重要。 */
-.page-enter {
-  animation: page-fade var(--dur-base) var(--ease-out);
-}
-/* ①b2 路由切换的唯一入场（2026-12-02 工单批 2 · 改版）----------------------
-   前置决策：**同一时刻只允许一套入场，且位移只出现在子块这一层**。
-     · main：只做 opacity 0.25→1，120ms（--t-tap），**不带 translateY**；
-     · 页根的直接子块：translateY(4px) + 淡入，单块 200ms，步进 24ms，最多 6 块；
-     · 首屏（首挂载 / 数据安静后）用同一套参数，只播一次（见 reveal.js）。
-   main 不位移，就不会出现「父 6px + 子 4px = 10px」的叠加抖动
-   （2026-12-02 用户实测反馈：整体位移让页面读作「整块在飞」，没有展开感）。
-   为什么要用类名手动开关：KeepAlive 切回缓存页时 DOM 不重建，纯 CSS 动画不会重播。
-   ⚠️ 子块选择器必须排掉 `.el-overlay` / `.el-overlay-dialog` 的子树：
-      词典页有两个遮罩是 main 的直接子元素（弹窗没传送到 body），
-      它们是 fixed 全屏层，不该跟着做 4px 位移与淡入。 */
-main.is-page-in {
-  animation: page-fade 120ms var(--ease-out) both;
-}
-/* 子块入场期间，页根自己那条 .page-enter（200ms 整体淡入）要停掉：
-   否则「main 120ms + 页根 200ms + 子块 200ms」三层叠着演，观感是发灰、发慢。 */
-main.is-page-in > .page-enter {
-  animation: none;
-}
-/* P2-1：起点从 0 抬到 0.25 —— out-in 切走旧页后，新页若从 opacity:0 开始会先出现
-   2 帧（约 33ms）全透明（实测定帧 0,0,0.076,0.68…）。0.25 消除「全透明帧」，
-   代价只是淡入对比度略降，肉眼几乎不可感知。 */
-@keyframes page-fade {
-  from { opacity: 0.25; }
-  to { opacity: 1; }
-}
-/* 子块：一层，4px，24ms 步进，最多 6 块（第 5 块起共用 96ms，总 ≤ 320ms） */
-main.is-page-in > *:not(.crumb):not(.el-overlay):not(.el-overlay-dialog) > * {
-  animation: block-rise 200ms var(--ease-out) both;
-}
-main.is-page-in > *:not(.crumb):not(.el-overlay):not(.el-overlay-dialog) > *:nth-child(2) { animation-delay: 24ms; }
-main.is-page-in > *:not(.crumb):not(.el-overlay):not(.el-overlay-dialog) > *:nth-child(3) { animation-delay: 48ms; }
-main.is-page-in > *:not(.crumb):not(.el-overlay):not(.el-overlay-dialog) > *:nth-child(4) { animation-delay: 72ms; }
-main.is-page-in > *:not(.crumb):not(.el-overlay):not(.el-overlay-dialog) > *:nth-child(n + 5) { animation-delay: 96ms; }
-@keyframes block-rise {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: none; }
-}
+/* ①b2 页面内容入场（2026-12-02 批 3 返工：切页「闪一下」）---------------------
+   现场实测（用户逐帧采的）：切页后 181ms 新页首帧 main=0.25 → 343ms 回到 1 →
+   511ms 页根又掉回 0.25 再淡一次。两个根因都在 CSS：
+     ① main.is-page-in 的 page-fade 从 0.25 起步，整页先压暗再亮；
+     ② `main.is-page-in > .page-enter { animation: none }` 是陷阱 —— is-page-in
+        在 240ms 后摘掉，选择器不再匹配，.page-enter 上那条 page-fade 从头重播。
+   现在：**main 不做任何透明度动画**，切页入场只在内容子块这一层，由 reveal.js
+   编号后挂 .rv-in（staggerReveal(main, { step: 24, maxDelay: 96 })）。
+   位移只出现在子块（4px），容器不位移 —— 不会出现「父 6px + 子 4px = 10px」的叠加，
+   也不会劫持 el-dialog / el-select 的 fixed 包含块。
+   ⚠️ 全仓只有这一套入场动画，别再往 main 或页根上加第二条。 */
 
 /* ①c 页面切换「展开线」—— 给每次换页一个不抢戏的展开信号 --------------------
    触发时机：内层路由 :key 变化 → 新页根节点挂载（与 .page-in 同步）。
    作用范围：仅主区页面根，不含面包屑；不包 Transition、不改 DOM 层级。
    表现：顶部 3px 细线从左展开到整宽，随后淡出。页面内容本身只做原有淡入，
    不位移、不缩放——避开「transform 劫持 fixed 弹层包含块」的已知坑。
-   时长：200ms（--dur-base），与翻页淡入同档；prefers-reduced-motion 下自动失效。 */
+   时长：200ms（--dur-base），与翻页淡入同档；prefers-reduced-motion 下自动失效。
+   ⚠️ 批 3 返工实测：页面根能不能拿到 .page-enter **看路由**（Dashboard/Review 能，Records 不能，
+      `:is(vnode)` 的 class 合并不可靠），所以这条展开线是「有的页有、有的页没有」。
+      它只是装饰性的 3px 细线，不是内容入场；内容入场全仓只有 .rv-in 一套。 */
 main > .page-enter:not(.crumb) {
   position: relative;
 }
@@ -1283,19 +1257,19 @@ main > .page-enter:not(.crumb)::after {
    编号与延迟不写死在 CSS：页面子块数量随数据/v-if 变化，nth-child 会错位，
    且 KeepAlive 切回缓存页时 DOM 不重建、纯 CSS 无法重播 —— 由
    src/utils/reveal.js 在路由切换后统一编号并写 --rv-d。
-   ⚠️ 批 2 起**只给首屏用**（首挂载 + 数据安静后一次，见 staggerRevealWhenSettled）；
-      路由切换与 KeepAlive 切回只播 ①b2 的整体 160ms，不再逐块爬。
-   只动子块自身的 opacity / 6px 位移，容器不设 transform，避开 fixed 弹层包含块被劫持的坑。
-   时长 --t-move（220ms）：比整体入场那 160ms 慢一档，因为它本来就该「一层层长出来」。 */
+   ⚠️ 批 3 起**切页与首屏共用这一套**：MainLayout 在路由 watch 里 nextTick 后调
+      staggerReveal(main, { step: 24, maxDelay: 96 })，没有第二条动画源。
+   只动子块自身的 opacity / 4px 位移，容器不设 transform，避开 fixed 弹层包含块被劫持的坑。
+   时长 200ms、单块 4px：位移只在子块这一层，才能既「长出来」又不叠加。 */
 .rv-in {
-  animation: page-rise var(--t-move) var(--ease-out) both;
+  animation: page-rise 200ms cubic-bezier(0.22, 0.8, 0.2, 1) both;
   animation-delay: var(--rv-d, 0ms);
 }
 @media (prefers-reduced-motion: reduce) {
   .rv-in { animation: none; }
 }
 @keyframes page-rise {
-  from { opacity: 0; transform: translateY(6px); }
+  from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: none; }
 }
 
