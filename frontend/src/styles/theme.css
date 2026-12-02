@@ -1000,6 +1000,32 @@ aside :focus-visible,
   background: var(--line-strong, #b9b2a1);
 }
 
+/* 2026-12-02（用户：滚动条隐藏但还能滑动，必须出现的除外）
+   分三类：能滑但不画 → 页面主滚动、侧栏、弹窗/抽屉正文；
+           必须画     → 表格内滚（EP 自绘 .el-scrollbar__bar，静止隐形、悬停浮出，
+                        见「.el-table .el-scrollbar__bar」那组规则）、文本域（长文能不能
+                        上下看必须一眼知道，也要能拖）；
+           其余       → 沿用上面 7px 的悬停显形口径。
+   ⚠️ 只把条的宽度设为 0，不动 overflow —— 滚轮、触控板、Home/End、拖选都不受影响；
+      main 因此多出 7px 宽度，一屏高度链用的是 vh，不受影响。 */
+main,
+aside,
+.el-dialog__body,
+.el-drawer__body,
+.el-message-box__content {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+main::-webkit-scrollbar,
+aside::-webkit-scrollbar,
+.el-dialog__body::-webkit-scrollbar,
+.el-drawer__body::-webkit-scrollbar,
+.el-message-box__content::-webkit-scrollbar,
+.el-scrollbar__wrap::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
 /* ============================================================
    切换过渡动效（统一动效语言）
    ------------------------------------------------------------
