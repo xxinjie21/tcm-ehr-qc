@@ -915,8 +915,8 @@ body {
    骨架屏只占「还没有内容可看」的位置：有内容时不动它（刷新时用 .spin-inline 在角落转圈），
    没内容时用骨架条把将来的形状先占出来，读起来是「内容正在来」而不是「白屏 / 遮住」。
    视觉语言与既有两处骨架屏（AiInterpretCard .aii-skeleton、StandardizationReport .sk-*）
-   同口径：**纯色块 + opacity 呼吸**，1.2s ease-in-out infinite。
-   ⚠️ 项目硬规则：禁止渐变 —— 所以不要改成 background-image/线性渐变扫光。
+   同口径：**纯色块 + 一道斜切白光扫过**，1.4s ease-out infinite。
+   ⚠️ 项目硬规则：禁止渐变 —— 扫光是一块斜切白条（纯 rgba + skewX）平移，不是 linear-gradient。
    颜色只走既有令牌（--line-soft），不再引第三种骨架底色
    （此前两处分别是 #e8e4da / #f0ede4，本组件起统一到令牌）。 */
 .load-skel {
@@ -931,10 +931,31 @@ body {
   margin-bottom: var(--sp-1);
 }
 .load-skel__row {
+  position: relative;
+  overflow: hidden;
   height: 14px;
   border-radius: var(--radius-sm);
   background: var(--line-soft);
-  animation: sk 1.2s ease-in-out infinite;
+}
+/* 一道光扫过去（2026-12-02 用户：「内容没到先放灰块，一道光扫过去，别让页面看着像卡死」）。
+   ⚠️ 项目禁止渐变，所以扫光不是一个 linear-gradient 色带，而是一块斜切的白条
+   （纯 rgba 色 + skew）从左侧平移出去；边缘靠父级 overflow:hidden 裁齐，
+   视觉上就是「光扫过灰块」，实现里零渐变。 */
+.load-skel__row::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 42%;
+  background: color-mix(in srgb, var(--surface) 62%, transparent);
+  transform: translateX(-140%) skewX(-18deg);
+  animation: sk-sweep 1.4s var(--ease-out) infinite;
+}
+@keyframes sk-sweep {
+  0% { transform: translateX(-140%) skewX(-18deg); }
+  55%,
+  100% { transform: translateX(340%) skewX(-18deg); }
 }
 /* 变体只改行高：表格行更高、图表块更厚，占位形状贴近真实内容 */
 .load-skel--table .load-skel__row { height: 18px; }
@@ -1317,14 +1338,14 @@ main > .page-enter:not(.crumb)::after {
   .el-loading-spinner .circular,
   .el-loading-spinner .path,
   .spin-inline,
-  .load-skel__row {
+  .load-skel__row::after {
     animation-iteration-count: infinite !important;
   }
   .el-icon.is-loading,
   .el-loading-spinner .circular { animation-duration: 2s !important; }
   .el-loading-spinner .path { animation-duration: 1.5s !important; }
   .spin-inline { animation-duration: 0.7s !important; }
-  .load-skel__row { animation-duration: 1.2s !important; }
+  .load-skel__row::after { animation-duration: 1.4s !important; }
 }
 
 /* P2-16（2026-10-05）：补「浅暖分隔线」token。

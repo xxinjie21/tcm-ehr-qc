@@ -10,7 +10,7 @@
     用法：只在**没有内容**的分支上挂它，不要包住已有内容：
       <LoadingSkeleton v-if="loading && !rows.length" variant="table" :rows="5" />
       <el-table v-else ... />
-    颜色/动画/变体全部来自 theme.css 的 .load-skel，组件本身只管形状与行数。
+    动画（一道斜切白光扫过灰块）与变体全部来自 theme.css 的 .load-skel，组件本身只管形状与行数。
   -->
   <div
     class="load-skel"

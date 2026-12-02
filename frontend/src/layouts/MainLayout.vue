@@ -170,24 +170,29 @@
 
               <div class="sub-list">
                 <template v-for="item in group.items" :key="item.path">
-                  <router-link
-                    :to="item.path"
-                    class="nav-item"
-                    :class="{ 'is-active': isActive(item) }"
-                    :aria-current="isActive(item) ? 'page' : undefined"
-                  >{{ item.title }}</router-link>
-                  <!-- 只有当前模块摊开自己的子视图：一眼看到「病历查询 / 批量导入 / 单条新增」 -->
-                  <template v-if="item.children.length && moduleActive(item)">
+                  <div class="node" :class="{ 'is-open': moduleActive(item) }">
                     <router-link
-                      v-for="child in item.children"
-                      :key="child.path + (child.tab || '')"
-                      :to="linkOf(child)"
-                      class="nav-sub"
-                      :class="{ 'is-active': isActive(child) }"
-                      :aria-current="isActive(child) ? 'page' : undefined"
-                    >{{ child.title }}</router-link>
-                    </template>
-                  </template>
+                      :to="item.path"
+                      class="nav-item"
+                      :class="{ 'is-active': isActive(item) }"
+                      :aria-current="isActive(item) ? 'page' : undefined"
+                    >{{ item.title }}</router-link>
+                    <!-- 二级：整行（或整组）都能展开，不是「只有小三角能点」——
+                         悬停这一行就摊开，点行本身仍是正常跳转；当前模块常驻展开。 -->
+                    <div v-if="item.children.length" class="nav-kids">
+                      <div class="kids-inner">
+                        <router-link
+                          v-for="child in item.children"
+                          :key="child.path + (child.tab || '')"
+                          :to="linkOf(child)"
+                          class="nav-sub"
+                          :class="{ 'is-active': isActive(child) }"
+                          :aria-current="isActive(child) ? 'page' : undefined"
+                        >{{ child.title }}</router-link>
+                      </div>
+                    </div>
+                  </div>
+                </template>
               </div>
             </li>
           </ul>
@@ -413,7 +418,11 @@ const onNavKeydown = (e) => {
     }
     return
   }
-  const rows = [...e.currentTarget.querySelectorAll('.nav-item, .nav-sub')]
+  // 只算看得见的行：收起的二级（grid 0fr）不参与上下移动，否则焦点会跳到看不见的链接上
+  const rows = [...e.currentTarget.querySelectorAll('.nav-item, .nav-sub')].filter((el) => {
+    const kids = el.closest('.nav-kids')
+    return !kids || parseFloat(getComputedStyle(kids).gridTemplateRows) > 1
+  })
   const cur = rows.indexOf(document.activeElement)
   if (cur < 0) return
   e.preventDefault()
@@ -1113,6 +1122,32 @@ aside::-webkit-scrollbar-track { background: transparent; }
 .sub-list {
   margin-left: 10px;
   border-left: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
+}
+
+/* ---------- 二级：悬停整行即展开，不用去找小三角 ----------
+   grid-template-rows 0fr→1fr 不需要量高，条目多少都不会先快后顿；
+   鼠标仍在这条 node 里（子项也算）就不会收起，不会抖。 */
+.nav-kids {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.28s var(--ease-out),
+    opacity 0.2s var(--ease-out);
+}
+.node.is-open .nav-kids,
+.node:hover .nav-kids,
+.node:focus-within .nav-kids {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.kids-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+/* 触屏没有 hover：直接摊开，否则永远点不到二级 */
+@media (hover: none) {
+  .nav-kids { grid-template-rows: 1fr; opacity: 1; }
 }
 
 /* ---------- 二、三、四：行节奏 + 三态 + 选中竖条 ---------- */
