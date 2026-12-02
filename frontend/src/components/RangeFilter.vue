@@ -184,13 +184,15 @@ onMounted(reload)
   max-width: none;
 }
 /* 标签与控件同排：不再占一整行，也不再压 4px 间距。
-   2026-12-03（用户：排版好一点）：标签一律右对齐 —— 紧凑档 / 批量页把标签补到 52px 后，
-   左对齐的「科室」会在字后拖 26px 空白，看起来像控件被推远了；右对齐让字紧贴控件。 */
+   2026-12-03（用户：x 轴 y 轴要对齐）：标签一律左对齐 —— 紧凑档 / 批量页把标签补齐到 52px 后，
+   右对齐会让「科室」「分级」两个两字标签往后缩 26px，同一列里「科室」的字头比
+   「就诊时间」的字头晚 26px 起笔，四条标签的左沿排不成一条竖线。左对齐后字头同起，
+   控件起点仍由 52px 标签盒 + 6px 间距定死，控件列不受影响。 */
 .rf-item label {
   display: block;
   flex: none;
   white-space: nowrap;
-  text-align: right;
+  text-align: left;
   font-size: var(--fs-xs);
   color: var(--text-sub-strong);
 }

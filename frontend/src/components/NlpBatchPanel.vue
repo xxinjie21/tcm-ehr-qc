@@ -617,10 +617,14 @@ onBeforeUnmount(() => {
   gap: var(--sp-2) var(--sp-4);
 }
 .scope-card :deep(.rf-item) { width: auto; min-width: 0; }
-/* 上排两个短下拉一左一右贴边：科室贴列左沿，分级贴列右沿（= 卡片右沿），
-   与下排「导入时间 + 今天」的右端落在同一条竖线上 */
+/* 上排两个短下拉一左一右贴边：科室贴列左沿，分级贴列右沿（= 卡片右沿）。
+   2026-12-03（用户：x 轴 y 轴要对齐）：分级不再 justify-self:end —— 贴右沿只能让「分级」
+   与「导入时间」的**右端**落在同一条竖线上（实测两者右端都是 1823.6），但标签左沿差
+   135.8、控件左沿差 136，同一列的两行看着是错开的。改成贴列左沿后，第二列两行共用
+   同一条标签竖线（1467.8）与同一条控件竖线（1525.8）；代价是「分级」下拉右边空出
+   136px，由下方「今天」按钮补到卡右沿。 */
 .scope-card :deep(.rf-item--dept) { justify-self: start; }
-.scope-card :deep(.rf-item--grade) { justify-self: end; }
+.scope-card :deep(.rf-item--grade) { justify-self: start; }
 /* 折行顺序按「两列」重排：上排 科室 / 分级，下排 就诊时间 / 导入时间（DOM 顺序是
    科室→就诊→导入→分级，不重排会把就诊时间排到右上、分级掉到左下）。 */
 .scope-card :deep(.rf-item--dept) { order: 1; }
