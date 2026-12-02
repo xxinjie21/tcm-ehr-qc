@@ -8,7 +8,7 @@
         <!-- 2026-12-02：卡头去掉 —— 页签已经写着「病历查询」，卡里再写一遍是重复占 49px。
              数据时间并入下方工具行，表格因此多出一行高度。 -->
         <PanelCard>
-          <RangeFilter v-model="query" @commit="onQuickRange" />
+          <RangeFilter v-model="query" />
           <div class="actions">
             <!-- 2026-12-02：查询/重置改纯图标（圆形按钮 + 悬停 title），一行里省出约 90px -->
             <el-button type="primary" circle :loading="searching" title="查 询" aria-label="查 询" @click="handleSearch">
@@ -24,7 +24,10 @@
             <FreshnessTag class="fresh-inline" :time="loadedAt" reason="数据为本次页面读取时刻；解析/质控更新后请刷新" />
             <span class="danger-zone">
               <span class="danger-note">
-                {{ searching ? '正在查询…' : (hasFilter ? `删除范围内全部匹配病历（共 ${total} 条）` : '需先设置筛选范围') }}
+                {{ searching ? '正在查询…'
+                  : filtersDirty ? '筛选已改，按「查询」后按新范围统计'
+                  : hasFilter ? `删除范围内全部匹配病历（共 ${total} 条）`
+                  : '需先设置筛选范围' }}
               </span>
               <el-button
                 type="danger"
@@ -344,12 +347,23 @@ const hasFilter = computed(() => {
 })
 const page = ref(1)
 const pageSize = ref(20)
+// 2026-12-03：筛选条的「今天」只填时间、不再自动查，于是「筛选值」与「列表当前口径」
+// 会出现短暂不一致。这里记下最后一次真正发起查询时的筛选指纹，用于把两者区分开 ——
+// 否则「删除范围内全部匹配病历（共 N 条）」会把上一次查询的 total 说成新范围的条数。
+const appliedSig = ref('')
+const filterSig = computed(() =>
+  JSON.stringify([query.department, query.dateRange, query.grade, query.importRange])
+)
+const filtersDirty = computed(() => appliedSig.value !== filterSig.value)
 // 列表骨架统一走 usePagedList：本页失败**保留已有行**、但仍要标记失败
 // （空态据此区分「加载失败」与「确实无数据」），故 clearOnFailure: false
 const {
   list: rows, total, loading: searching, failed: listFailed, load: loadList
 } = usePagedList({
-  fetcher: (signal) => searchRecords({ ...query, page: page.value, pageSize: pageSize.value }, { signal }),
+  fetcher: (signal) => {
+    appliedSig.value = filterSig.value
+    return searchRecords({ ...query, page: page.value, pageSize: pageSize.value }, { signal })
+  },
   extract: (res) => ({ list: res.data?.records, total: res.data?.total }),
   clearOnFailure: false
 })
@@ -382,11 +396,7 @@ useUrlFilters(query, page, pageSize, { keep: ['tab'] })
 // 查询列表：翻页 / 改筛选 / 重试共用同一入口
 const handleSearch = () => loadList()
 
-// 筛选条上的「今天」快捷：日期已填好，回第 1 页直接查（不然只有日期框在动，列表没反应）
-const onQuickRange = () => {
-  page.value = 1
-  handleSearch()
-}
+// 2026-12-03（用户）：筛选条上的「今天」只填导入时间，不自动查 —— 查询统一走「查 询」按钮。
 
 // B3 列头排序（评分 / 接诊时间）：更新查询并回第 1 页 —— 排序变了，旧页码没有意义。
 // sortBy/sortOrder 随 useUrlFilters 入 URL，刷新/分享可还原；空串不落 URL（默认序）。

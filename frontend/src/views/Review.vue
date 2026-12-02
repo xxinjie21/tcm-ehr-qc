@@ -5,7 +5,7 @@
          范围对统计卡与任务列表同时生效 —— 卡片是「点进去看到的队列」的入口，
          数字必须与点击后的列表一致（「指标即入口」口径）。 -->
     <ScopeBar>
-      <RangeFilter v-model="urlFilters" :show-grade="false" @commit="applyFilters" />
+      <RangeFilter v-model="urlFilters" :show-grade="false" />
       <!-- P0-1：状态与「只看超期」原在卡内 .rv-bar，与页首范围筛选分两处维护 ——
            一页两套筛选、动线割裂。现与范围同轴收进这一条：筛选只有一处，
            卡片里只留「刷新 / 提示 / 数据新鲜度」这类列表自身的动作与说明。 -->

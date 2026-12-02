@@ -89,7 +89,7 @@ const props = defineProps({
     default: false
   }
 })
-const emit = defineEmits(['update:modelValue', 'commit'])
+const emit = defineEmits(['update:modelValue'])
 
 // v-model 桥接：读直接透传 props，写立刻 emit 回父组件
 // （不在本地复制一份状态，避免出现双份真相）
@@ -106,9 +106,9 @@ const todayImport = () => {
   // 不能走 inner.value = {...} —— 父组件用 const filters = reactive({...}) 接 v-model，
   // 整体赋值会编译成对 const 的赋值而抛错。父对象是 reactive，新键同样是响应式的。
   inner.value.importRange = [s, s]
-  // 2026-12-03（用户：按钮失效）：只把日期填进输入框、不触发查询的话，页面看起来
-  // 一点反应都没有 —— 列表还是全库，用户得自己找「查询」按钮。改完值后主动通知父页跑一次查询。
-  emit('commit', { importRange: [s, s] })
+  // 2026-12-03（用户：只填时间、不要触发搜索）：这里到此为止，不再 emit 任何「提交」事件。
+  // 快捷按钮只负责把导入时间填成今天，查不查由用户按自己的「查 询」按钮决定 ——
+  // 与「改科室/改日期不自动查」同一口径，避免只看一眼日期就把列表刷掉。
 }
 
 // U11：科室选项由后端动态获取（records.department DISTINCT），缓存收敛到 useDepartments

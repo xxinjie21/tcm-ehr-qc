@@ -26,7 +26,7 @@
          去卡壳的细工具栏，形态与语义对齐「清洗与导出」页的 .scope-bar。
          P0-1：壳子改用共享 ScopeBar 组件（外形与位置全站一份定义）。 -->
     <ScopeBar class="qc-scope">
-      <RangeFilter v-model="filters" @commit="applyFilters" />
+      <RangeFilter v-model="filters" />
       <!-- F7：与同排 RangeFilter 的 32px 输入框等高，按钮 default 档；
            底对齐后不会再出现 24px 与 32px 混排 -->
       <el-button type="primary" circle size="default" :loading="queryLoading"
