@@ -137,10 +137,10 @@ onMounted(reload)
   flex: 0 0 auto;
   min-width: 0;
 }
-.rf-item--dept { width: 180px; }
+.rf-item--dept { width: 160px; }
 .rf-item--grade { width: 140px; }
 /* 日期区间：可压缩到 240（两个「开始/截止」仍可读），上限 300 */
-.rf-item--date { flex: 0 1 300px; min-width: 240px; width: 300px; }
+.rf-item--date { flex: 0 1 260px; min-width: 220px; width: 260px; }
 .rf-item--import { flex: 0 1 auto; min-width: 0; }
 .rf-item .el-select,
 .rf-item .el-date-editor,
@@ -155,7 +155,7 @@ onMounted(reload)
 /* 导入时间：日期区间与「今天」按钮同一行，按钮与 32px 输入框同高（不再用 size="small"，
    否则 24px 的按钮混在同页 32px 控件里，与「控件大小必须一致」的口径冲突），按控件底边对齐 */
 .rf-import { display: flex; align-items: flex-end; gap: var(--sp-2); min-width: 0; }
-.rf-import .el-date-editor { flex: 0 1 300px; min-width: 200px; }
+.rf-import .el-date-editor { flex: 0 1 260px; min-width: 190px; }
 .rf-import .el-button { flex: none; }
 /* 窄屏（≤1360）：允许换行，日期区间独占一行，避免「开始/截止」被压成 60px 各一半 */
 @media (max-width: 1360px) {

@@ -25,17 +25,17 @@
          「只作用于那张卡」。这里保留「不占一张空卡」的结论，只把它放回两张卡的共同上方：
          去卡壳的细工具栏，形态与语义对齐「清洗与导出」页的 .scope-bar。
          P0-1：壳子改用共享 ScopeBar 组件（外形与位置全站一份定义）。 -->
-    <ScopeBar>
+    <ScopeBar class="qc-scope">
       <RangeFilter v-model="filters" />
       <!-- F7：与同排 RangeFilter 的 32px 输入框等高，按钮 default 档；
            底对齐后不会再出现 24px 与 32px 混排 -->
-      <el-button type="primary" size="default" :loading="queryLoading" @click="applyFilters">
+      <el-button type="primary" size="default" :loading="queryLoading"
+        title="范围对下方「扣分构成」与「AI 预检列表」同时生效" @click="applyFilters">
         <AppIcon name="search" />查 询
       </el-button>
       <el-button size="default" :disabled="queryLoading" @click="resetFilters">
         <AppIcon name="refresh" />重置
       </el-button>
-      <span class="tip">范围对下方「扣分构成」与「AI 预检列表」同时生效</span>
       <!-- 业务动作并入本条（2026-11-17 用户指令）：margin-left:auto 推到右端；
            与筛选控件同一底边（.scope-bar 的 align-items:flex-end，32px 控件自动齐底）。
            重算是异步任务（§七 L5）：提交后按钮立刻解锁，进度单独显示，别让它一直转圈 -->
@@ -895,6 +895,25 @@ onMounted(() => {
   justify-content: flex-end;
   gap: var(--sp-3);
   flex-wrap: wrap;
+}
+/* 2026-12-02：整条强制一行 —— 说明文字可收窄省略，筛选与右侧动作按钮不再折行。
+   原先「质控评分计算」会被挤到第二行右端，读起来像另一组的操作。 */
+.qc-scope {
+  flex-wrap: nowrap;
+  gap: var(--sp-2);
+}
+.qc-scope .range-filter {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* 筛选控件不参与收缩：宁可整条留白变窄，也不把日期框压成一个图标 */
+.qc-scope .rf-item,
+.qc-scope .rf-import .el-date-editor {
+  flex-shrink: 0;
+}
+.qc-scope .bar-actions {
+  flex: none;
+  margin-left: auto;
 }
 /* 重算进度条：贴在按钮行下方，限宽避免横贯整块面板 */
 .recompute-progress {

@@ -1142,10 +1142,22 @@ onMounted(() => {
 /* ===== 导出区 ===== */
 .export-row {
   display: flex;
-  gap: var(--sp-4);
+  gap: var(--sp-3);
   align-items: flex-end;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   padding-bottom: 2px;
+}
+/* 范围控件所在的那一格吃掉剩余宽度：日期框按需收缩，导出/预览按钮不再被挤到第二行 */
+.export-row > div:nth-child(2) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* 导出格式那一组不收缩：压窄会让 CSV / JSON 竖着摞起来 */
+.export-row > div:first-child {
+  flex: none;
+}
+.export-row > .el-button {
+  flex: none;
 }
 /* 字段视觉标签：单选按钮组不能用 <label for>，改用 span，故与 label 共用同一套样式 */
 label,

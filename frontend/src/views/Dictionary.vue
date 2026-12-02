@@ -10,8 +10,8 @@
     <div class="dict-guide">
       <!-- 2026-12-01：原来只写「切成单层后可增删改」，但能不能改跟切不切层无关、
            而跟这一层归谁管有关 —— 补上归属说明，免得组员以为切过去就能改 -->
-      <span class="dg-item"><b>词典查询</b>按归一取词层显示；切成单层后可增删改（系统默认层归管理员，组内层归本组组长）</span>
-      <span class="dg-item"><b>归档版本</b>历史快照，可回滚</span>
+      <span class="dg-item" title="系统默认层归管理员，组内层归本组组长"><b>词典查询</b>按归一层显示，切单层可增删改</span>
+      <span class="dg-item" title="历史快照，可回滚到任一版本"><b>归档版本</b>可回滚</span>
       <!-- 归一词典层是全站唯一入口，就在这一行末尾：点开可对 8 类术语词典各选一层，
            保存进组织规则集（normalization.dictScopes），刷新后保持。
            按钮文字带当前层名，所以它同时是状态显示，页面上不再另摆一排 radio。 -->
@@ -44,7 +44,9 @@
            但「有写权限的人进来找不到编辑入口」是实测出来的真问题：原来按钮只写
            「归一词典层：全部显示（系统＋组内）」，读不出「点它能解决我不能编辑」这层因果。
            只读时把文案改成直说状态的版本，点击仍走原来的层设置弹窗。 -->
-      <el-button class="dg-action" size="small" plain @click="openLayerDialog">
+      <el-button class="dg-action" size="small" plain
+        :title="showScopeHint ? '当前是全部显示（只读）并集视图；切到单层后可编辑（系统默认层归管理员，组内层归本组组长）' : ''"
+        @click="openLayerDialog">
         {{ scopeBtnLabel }}
       </el-button>
     </div>
@@ -450,7 +452,7 @@ const canRollbackHere = computed(() =>
 const showScopeHint = computed(
   () => viewScope.value === 'effective' && (userStore.canWriteBaseDict || userStore.canWriteOrgDict))
 const scopeBtnLabel = computed(() =>
-  (showScopeHint.value ? '全部显示（只读）· 切到单层编辑' : `归一词典层：${scopeLabel.value}`))
+  (showScopeHint.value ? '全部显示（只读）' : `归一词典层：${scopeLabel.value}`))
 
 // ===== 归一词典层（三档，持久化在组织规则集 normalization.dictScopes）=====
 // 三档对应三种召回口径（不是同一份数据的三种视图）：
@@ -1355,8 +1357,8 @@ onMounted(async () => {
 /* 一句话交代四个页签管什么：对���名词页签，新用户只能靠猜 */
 .dict-guide {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2) var(--sp-4);
+  flex-wrap: nowrap;
+  gap: var(--sp-2) var(--sp-3);
   margin-bottom: var(--sp-3);
   padding: var(--sp-2) var(--sp-3);
   background: var(--surface-sub);
@@ -1367,6 +1369,17 @@ onMounted(async () => {
 .dg-item b {
   color: var(--ink);
   margin-right: 2px;
+}
+/* 一行放不下时宁可让说明文字收窄，也不把按钮折到第二行 */
+.dict-guide > .dg-item {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dict-guide > .dg-types,
+.dict-guide > .dg-action {
+  flex: none;
 }
 /* 词典范围按钮：推到引导条行末，与引导项同一行；窄屏换行时也自成一个块 */
 .dg-action {
