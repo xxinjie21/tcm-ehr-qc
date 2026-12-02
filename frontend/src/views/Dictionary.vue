@@ -1421,16 +1421,23 @@ onMounted(async () => {
   color: var(--ink);
   margin-right: 2px;
 }
-/* 一行放不下时宁可让说明文字收窄，也不把按钮折到第二行 */
+/* 一行放不下时宁可让说明文字收窄，也不把按钮折到第二行。
+   2026-12-02 批 5：只给 min-width: 0 不够，flex-basis 还是 auto，
+   收的是「可收缩的富余」而不是文本本身；补 flex: 1 1 auto 才真的会窄。
+   max-width: max-content 是给宽屏用的：有余量时不把说明撑开（撑开会把右侧按钮组顶左）。 */
 .dict-guide > .dg-item {
+  flex: 1 1 auto;
+  max-width: max-content;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* 类型筛选与按钮不参与收缩：按钮文案不许截断 */
 .dict-guide > .dg-types,
-.dict-guide > .dg-action {
-  flex: none;
+.dict-guide > .dg-action,
+button.el-button--small.dg-action {
+  flex: 0 0 auto;
 }
 /* 词典范围按钮：推到引导条行末，与引导项同一行；窄屏换行时也自成一个块 */
 .dg-action {
@@ -1446,6 +1453,15 @@ onMounted(async () => {
   align-items: center;
   gap: var(--sp-2);
   margin-left: auto;
+}
+/* 2026-12-02 批 5：1024 档引导条只有 760 宽，类型筛选 + 三颗按钮的固定部分要 855，
+   说明项即使收到 0 仍溢出 51px。这里只在窄档收类型筛选的内边距（字号不动、不折行、
+   按钮文案不截），8 颗 × 各收 6px 共让出 96px。1536/1280 不进这段，观感不变。 */
+@media (max-width: 1140px) {
+  .dict-guide .mo-seg :deep(.el-radio-button__inner) {
+    padding-left: 5px;
+    padding-right: 5px;
+  }
 }
 .dh-label {
   font-size: var(--fs-xs);
