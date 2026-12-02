@@ -17,6 +17,7 @@ import { isMotionReduced } from './motion-pref'
 const STEP_MS = 18 // 与参考站一致：每块比上一块晚 18ms
 const MAX_DELAY_MS = 200 // 总延迟封顶（2026-12-02 批 2：300 → 200，整段 ≤ 420ms）
 const DURATION_MS = 200 // 与 theme.css 的 .rv-in（200ms / 4px / cubic-bezier(.22,.8,.2,1)）一致
+const MAX_BLOCKS = 6 // 「换层」后最多 6 块，超出截断（延迟共用最后一档）
 const SKIP_INNER = '.el-table, .el-pagination, .el-dialog, .el-overlay, [data-no-reveal]'
 // 主区里不属于「页面内容」的固定构件：面包屑自带淡入、h1 只是无障碍用、弹层是传送门宿主
 const SKIP_PAGE = '.crumb, .visually-hidden, .el-overlay, .skip-link, .el-loading-mask, .el-tabs__header'
@@ -56,17 +57,38 @@ export function staggerReveal(container, { step = STEP_MS, maxDelay = MAX_DELAY_
   // （l1 之间互不包含，永远命不中），照抄旧句等于没改；真正的改法就是不收第二层。
   const blocks = visibleChildren(root)
 
+  // 「换层」（2026-12-02 用户拍板，替代整体拆粒度）—— 三条规则，缺一条就回到叠加抖动：
+  //   ① 只换不叠：某块高度 > 320px 且内部没有 .el-table 时，用**它自己的**可见子块替换它，
+  //      父块不参与动画 —— 任何时刻只有一层在位移；
+  //   ② 替换后最多 4 个，总数不超过 6（MAX_BLOCKS），超出截断，其余共用最后一档延迟；
+  //   ③ 只下钻一层、不递归；表格 / 分页 / 弹层永远不拆（visibleChildren 已用 SKIP_INNER 排除）。
+  // 为什么：页根顶层常只有 2–3 块（一块 815px 的容器里塞着 4 张卡），整块淡入既看不出「长出来」，
+  // 又让 .rv-in 数量低到 2；换层后看板 3 → 6（筛选条、待办、四张卡）。表格页主体是 el-table，不拆。
+  const expanded = []
+  for (const b of blocks) {
+    const h = b.getBoundingClientRect().height
+    if (h > 320 && !b.querySelector('.el-table')) {
+      const kids = visibleChildren(b).slice(0, 4)
+      if (kids.length >= 2) {
+        expanded.push(...kids)
+        continue
+      }
+    }
+    expanded.push(b)
+  }
+  const finalBlocks = expanded.slice(0, MAX_BLOCKS)
+
   // 先复位，保证缓存页切回来也能重播
   window.clearTimeout(container.__rvTimer) // 上一次的收尾定时器不能打到新一轮上
   container.querySelectorAll('.rv-in').forEach((el) => {
     el.classList.remove('rv-in')
     el.style.removeProperty('--rv-d')
   })
-  if (!blocks.length) return
+  if (!finalBlocks.length) return
   // 读一次布局，把「摘 class」提交掉，下一帧加回去才会重新计时
   void container.offsetWidth
 
-  blocks.forEach((el, i) => {
+  finalBlocks.forEach((el, i) => {
     el.style.setProperty('--rv-d', Math.min(i * step, maxDelay) + 'ms')
     el.classList.add('rv-in')
   })
@@ -74,9 +96,9 @@ export function staggerReveal(container, { step = STEP_MS, maxDelay = MAX_DELAY_
   // 播完摘掉：留着 animation 会常驻合成层，表格滚动会发涩。
   // 收尾 = 最后一个块的延时 + 单块时长 + 40ms 余量（原来留 120ms，实测切页 360ms 时类还挂着，
   // 与「360ms 后归 0」不符；40ms ≈ 2.5 帧，够覆盖样式应用的那一两帧抖动，又不会提前切断动画）。
-  const total = Math.min((blocks.length - 1) * step, maxDelay) + DURATION_MS + 40
+  const total = Math.min((finalBlocks.length - 1) * step, maxDelay) + DURATION_MS + 40
   container.__rvTimer = window.setTimeout(() => {
-    blocks.forEach((el) => {
+    finalBlocks.forEach((el) => {
       el.classList.remove('rv-in')
       el.style.removeProperty('--rv-d')
     })
