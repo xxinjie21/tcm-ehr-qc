@@ -291,48 +291,54 @@
         <!-- 内容区：吃满卡内剩余高度，标准项在其中均匀分布（常开，不再可收起） -->
         <div class="std-body">
       <div v-if="rules" class="std-grid">
-        <div class="st">
-          <span class="st-k">病历应包含</span>
-          <span class="st-v">
-            <span v-for="e in rules.completeness.elements" :key="e.name" class="chip">{{ e.name }}</span>
-          </span>
+        <!-- 左列：字段级口径（短值，逐行） -->
+        <div class="std-col">
+          <div class="st">
+            <span class="st-k">病历应包含</span>
+            <span class="st-v">
+              <span v-for="e in rules.completeness.elements" :key="e.name" class="chip">{{ e.name }}</span>
+            </span>
+          </div>
+          <div class="st">
+            <span class="st-k">缺失扣分</span>
+            <span class="st-v">完全缺失 -{{ rules.completeness.elements[0]?.weightFull ?? 12 }} ／ 未结构化 -{{ rules.completeness.elements[0]?.weightPartial ?? 6 }}</span>
+          </div>
+          <div class="st">
+            <span class="st-k">格式</span>
+            <span class="st-v">{{ rules.format.map((f) => f.label || f.field).join('、') || '未配置' }}</span>
+          </div>
+          <div class="st">
+            <span class="st-k">一致性</span>
+            <span class="st-v">{{ rules.consistencySummary || '—' }}</span>
+          </div>
+          <div class="st">
+            <span class="st-k">重复</span>
+            <span class="st-v">-{{ rules.duplicateWeight }}</span>
+          </div>
+          <div class="st">
+            <span class="st-k">分级</span>
+            <span class="st-v">合格 ≥{{ rules.thresholds.reviewUpper }} ／ 无效 &lt;{{ rules.thresholds.invalid }}</span>
+          </div>
         </div>
-        <div class="st">
-          <span class="st-k">缺失扣分</span>
-          <span class="st-v">完全缺失 -{{ rules.completeness.elements[0]?.weightFull ?? 12 }} ／ 未结构化 -{{ rules.completeness.elements[0]?.weightPartial ?? 6 }}</span>
-        </div>
-        <div class="st">
-          <span class="st-k">格式</span>
-          <span class="st-v">{{ rules.format.map((f) => f.label || f.field).join('、') || '未配置' }}</span>
-        </div>
-        <div class="st">
-          <span class="st-k">一致性</span>
-          <span class="st-v">{{ rules.consistencySummary || '—' }}</span>
-        </div>
-        <div class="st st--wide">
-          <span class="st-k">术语归一</span>
-          <span class="st-v">{{ normTypeNames.length ? normTypeNames.join('、') : '全部不归一' }}</span>
-        </div>
-        <div class="st st--full">
-          <span class="st-k">术语标准化</span>
-          <span class="st-v" :title="rules.standardization.enabled
-            ? ('未命词典每个 -' + rules.standardization.weightEach
-               + '；超过 ' + rules.standardization.cap + ' 个后每再满 ' + rules.standardization.cap
-               + ' 个追加一档（分段扣分，避免大量未归一时触顶、分数失去区分度）')
-              : ''">{{ rules.standardization.enabled
-            ? ('开 · 计分类型 ' + (scoredTypeNames.length ? scoredTypeNames.join('、') : '无')
-               + '；未命中词典每个 -' + rules.standardization.weightEach
-               + '；满 ' + rules.standardization.cap + ' 个升一档（分段扣分）'
-               + (excludedTypeNames.length ? '；未开归一不计分：' + excludedTypeNames.join('、') : ''))
-            : '已关闭' }}</span>
-        </div>
-        <div class="st">
-          <span class="st-k">重复</span>
-          <span class="st-v">-{{ rules.duplicateWeight }}</span>
-        </div>
-        <div class="st">
-          <span class="st-k">分级</span>
-          <span class="st-v">合格 ≥{{ rules.thresholds.reviewUpper }} ／ 无效 &lt;{{ rules.thresholds.invalid }}</span>
+        <!-- 右列：成段的口径说明（长文本），两块并排填满右半张卡 -->
+        <div class="std-col std-col--text">
+          <div class="st st--block">
+            <span class="st-k">术语归一</span>
+            <span class="st-v">{{ normTypeNames.length ? normTypeNames.join('、') : '全部不归一' }}</span>
+          </div>
+          <div class="st st--block">
+            <span class="st-k">术语标准化</span>
+            <span class="st-v" :title="rules.standardization.enabled
+              ? ('未命词典每个 -' + rules.standardization.weightEach
+                 + '；超过 ' + rules.standardization.cap + ' 个后每再满 ' + rules.standardization.cap
+                 + ' 个追加一档（分段扣分，避免大量未归一时触顶、分数失去区分度）')
+                : ''">{{ rules.standardization.enabled
+              ? ('开 · 计分类型 ' + (scoredTypeNames.length ? scoredTypeNames.join('、') : '无')
+                 + '；未命中词典每个 -' + rules.standardization.weightEach
+                 + '；满 ' + rules.standardization.cap + ' 个升一档（分段扣分）'
+                 + (excludedTypeNames.length ? '；未开归一不计分：' + excludedTypeNames.join('、') : ''))
+              : '已关闭' }}</span>
+          </div>
         </div>
       </div>
       <!-- 完整规则说明收进折叠区：默认只看摘要，需要细节时再展开 -->
@@ -1088,7 +1094,7 @@ onMounted(() => {
   /* 2026-11-17：补下内边距。std-grid 是 flex:1 撑满的，撑到极限时最后一组指标与下方
      「查看完整规则说明」那条虚线（.std-detail 的 border-top）零距离贴合（实测 gap=0）。
      放进 padding 而不是 margin：不改变「贴底」的布局意图，只让内容与分隔线之间留一档。 */
-  padding-bottom: var(--sp-2);
+  padding-bottom: var(--sp-1);
 }
 .task-std-row__std .st {
   /* 顶对齐：长值（术语归一那串类型）折行时标签不再吊在行中间 */
@@ -1395,13 +1401,24 @@ onMounted(() => {
    原 flex-direction:column 每项独占一行，7 项 + 说明折叠区把展开态撑出一屏 */
 .std-grid {
   display: grid;
-  /* 2026-12-02 可读性：列数固定为 3（auto-fit 在窄容器里会忽 3 忽 4，同一页两次进来看法不同），
-     行不再被拉高——原来 align-content 默认 stretch，三行之间空出近百像素的裂口 */
-  /* 列数随卡宽自适应：卡宽 ≈765（1448 屏）落 2 列、≈1000 落 3 列。
-     固定 3 列时窄卡每列仅 230，短值会被拦腰折断（「未结 构化 -6」） */
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  align-content: start;
-  gap: var(--sp-3) var(--sp-4);
+  /* 2026-12-02：由「auto-fit 多列」改成固定的「左字段口径 / 右成段说明」两栏。
+     原来 3~4 列时，长句（术语归一、术语标准化）在行尾半途收住，右侧拖出几百像素空白；
+     现在左列放短值逐行、右列放两块长文，两栏都吃满卡宽 */
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: start;
+  gap: var(--sp-4);
+}
+.std-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+/* 右栏是「说明区」：左侧一条虚线分隔，与左栏的字段清单区分开，同时把右半张卡用起来 */
+.std-col--text {
+  gap: var(--sp-3);
+  padding-left: var(--sp-4);
+  border-left: 1px dashed var(--line-soft);
 }
 /* 一行：标签固定宽 + 值自适应。顶对齐（原来 baseline，长文本把标签吊在半空） */
 .st {
@@ -1411,10 +1428,15 @@ onMounted(() => {
   font-size: var(--fs-xs);
   line-height: 1.6;
 }
-/* 术语标准化这句最长：独占一整行，铺满宽度只折两行，别挤在 1/3 列里折成七行 */
-.st--full { grid-column: 1 / -1; }
-/* 术语归一的类型串同样偏长，跨两列（与左侧「一致性」同排），窄屏也只是一两行 */
-.st--wide { grid-column: span 2; }
+/* 成段说明：标签在上、正文在下，整块占满右栏宽度 */
+.st--block { flex-direction: column; gap: 4px; }
+.st--block .st-k { flex: none; }
+/* 窄一档（1448 屏，卡宽 765）：右栏文字折行更多，整块会超出卡高 12px —— 收紧行距与内距 */
+@media (max-width: 1600px) {
+  .std-grid { gap: var(--sp-3); }
+  .std-col { gap: var(--sp-1); }
+  .std-col--text { gap: var(--sp-2); padding-left: var(--sp-3); }
+}
 .st-k {
   /* 110 → 96：把宽度让给值列，短值（-12 / 未结构化 -6）不再被挤断行 */
   flex: 0 0 96px;
