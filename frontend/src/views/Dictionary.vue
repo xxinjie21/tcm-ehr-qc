@@ -55,8 +55,10 @@
     <el-tabs v-model="tab" class="dict-tabs">
 
     <el-tab-pane label="词典查询" name="baseline">
-    <PanelCard :title="`词典查询（${typeLabel(typeKey)}）`" class="q-card">
+    <!-- 2026-12-02：卡头并入搜索行 —— 页签已写「词典查询」，标题只补类型 -->
+    <PanelCard class="q-card">
       <div class="search-row">
+        <span class="q-title">词典查询（{{ typeLabel(typeKey) }}）</span>
         <!-- 只给 placeholder 的搜索框没有无障碍名称，补 aria-label
              （Chrome 的「No label associated with a form field」检查不认 placeholder） -->
         <el-input
@@ -1213,6 +1215,13 @@ onMounted(async () => {
   gap: var(--sp-3);
   align-items: center;
   flex-wrap: wrap;
+}
+/* 卡头去掉后，标题并入搜索行首（页签已写「词典查询」，这里只补类型） */
+.q-title {
+  font-size: var(--fs-base);
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
 }
 .search-row .search-input {
   flex: 1 1 320px;

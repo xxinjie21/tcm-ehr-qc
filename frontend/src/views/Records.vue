@@ -87,9 +87,9 @@
 
       <!-- ============ 病历批量导入 ============ -->
       <el-tab-pane label="病历批量导入" name="import" lazy>
-        <PanelCard title="病历批量导入">
-          <div class="tip">
-            支持 .xlsx / .xls，单文件 ≤50MB、单次 ≤20 个文件；按「登记号」等 21 字段解析入库，
+        <!-- 卡头并入正文首行：页签已写着「病历批量导入」 -->
+        <PanelCard>
+          <div class="tip"><b class="pane-title">病历批量导入</b>支持 .xlsx / .xls，单文件 ≤50MB、单次 ≤20 个文件；按「登记号」等 21 字段解析入库，
             与数据清洗同一去重口径（21 字段完全一致视为重复，跳过并记录）。
           </div>
           <div class="import-auto">
@@ -169,7 +169,8 @@
 
       <!-- ============ 单条新增病历 ============ -->
       <el-tab-pane label="单条新增病历" name="create" lazy>
-        <PanelCard title="单条新增病历">
+        <!-- 卡头去掉：页签「单条新增病历」已经说明这是哪张表 -->
+        <PanelCard>
           <!-- 控件尺寸由 el-form 的 size="large" 决定（40px / 14px）。
                多行字段高度由 v-autoheight 指令按内容自适应（不再用 Element autosize ——
                实测它在病历载入 / 手动输入时都不撑高，内容超出就出内部滚动条）。 -->
@@ -852,6 +853,8 @@ onMounted(async () => {
   display: none;
 }
 .tip { line-height: 1.7; margin-bottom: var(--sp-3); }
+/* 卡头去掉后，列表名并入正文首行（与页签同名，只作位置锚点） */
+.pane-title { color: var(--ink); margin-right: var(--sp-2); }
 .tip-inline {
   font-size: var(--fs-xs);
   color: var(--text-sub-strong);
