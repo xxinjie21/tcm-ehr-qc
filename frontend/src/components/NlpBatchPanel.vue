@@ -575,6 +575,9 @@ onBeforeUnmount(() => {
    放不下时整组按钮整块换到第二行，不把单选/复选压成两行（之前 radio 被挤成 90×48） */
 .batch-row--main { flex-wrap: wrap; row-gap: var(--sp-2); gap: var(--sp-2); }
 .batch-row--main .br-k { flex: none; font-size: var(--fs-xs); color: var(--text-sub-strong); }
+/* 同一行的文字与控件同基线：单选/复选框是 24px 行盒，这里把标签与灰字小注也设成 24px 行高 */
+.batch-row--main .br-k,
+.batch-row--main .br-note { line-height: 24px; }
 .batch-row--main .actions { margin: 0 0 0 auto; flex-wrap: nowrap; }
 .batch-row--main :deep(.el-radio-group),
 .batch-row--main :deep(.el-checkbox),

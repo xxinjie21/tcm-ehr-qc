@@ -674,6 +674,16 @@ const handleLogout = async () => {
   font-size: var(--fs-base);
   color: var(--nav-text);
 }
+/* 同一条顶栏线上的文字必须同一基线：三处文字原先各用各的行盒（按钮内 span / 组织名 /
+   账号名），实测底边差 1.4px。统一 20px 行高后，加上父级 align-items:center，
+   文字底边严格对齐；而控件本身仍是 32px 高的命中区，不受影响。 */
+.topbar .user :deep(.el-button) { font-family: inherit; }
+.topbar .user :deep(.el-button span),
+.topbar .user .org-switch__name,
+.topbar .user .user-name,
+.topbar .user .user-role {
+  line-height: 32px;
+}
 /* 导入 LLM 入口：与「退出」同为顶栏次级操作，样式保持一致。
    P1-2（第三轮）：文字链接实测 36×21 / 69×21（padding:2px），命中区只有 21px 高，
    而同排通知铃铛已修到 32×32 —— 三个操作只修了中间那个。这里补齐：
