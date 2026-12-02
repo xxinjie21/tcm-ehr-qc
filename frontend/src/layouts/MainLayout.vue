@@ -104,6 +104,19 @@
             </el-dropdown-menu>
           </template>
         </el-dropdown>
+        <!-- 管理员：同一位置只读展示所属组织。管理员「看全部数据」，切换无意义，所以不做下拉；
+             但「别人有、管理员空着」会让人以为是加载失败，故保留同名标签。 -->
+        <span
+          v-else-if="isAdmin && userStore.orgs.length"
+          class="org-switch org-switch--static"
+          :title="`所属组织：${currentOrgName}（管理员看全部数据，无需切换）`"
+        >
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+            <path d="M3 21V8l7-5 7 5v13h-5v-6H8v6H3z" fill="none" stroke="currentColor"
+                  stroke-width="1.6" stroke-linejoin="round" />
+          </svg>
+          <span class="org-switch__name">{{ currentOrgName }}</span>
+        </span>
         <!-- 账号按钮（2026-12-02）：原先是「用户名（纯文本）+ 角色徽标 + 退出」三个并列元素，
              退出要单独找一个 21px 高的文字链接，演示时来回切身份更麻烦。收成一个按钮：
              点开看当前身份、进「我的组织」、退出；本机开发模式下还能一键切演示账号。 -->
@@ -706,6 +719,13 @@ const handleLogout = async () => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* 管理员：只读展示同一个组织标签，没有下拉、不可点，故不做悬停高亮 */
+.org-switch--static,
+.org-switch--static:hover {
+  cursor: default;
+  background: transparent;
+  color: var(--nav-text);
 }
 .org-switch__caret {
   font-size: var(--fs-xs);
