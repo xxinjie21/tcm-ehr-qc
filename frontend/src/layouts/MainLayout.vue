@@ -177,8 +177,8 @@
                       :class="{ 'is-active': isActive(item) }"
                       :aria-current="isActive(item) ? 'page' : undefined"
                     >{{ item.title }}</router-link>
-                    <!-- 二级：整行（或整组）都能展开，不是「只有小三角能点」——
-                         悬停这一行就摊开，点行本身仍是正常跳转；当前模块常驻展开。 -->
+                    <!-- 二级：只跟路由走 —— 进了这个模块才摊开子视图，
+                         不响应 hover（用户明确不要「悬停整行就展开、移开收起」）。 -->
                     <div v-if="item.children.length" class="nav-kids">
                       <div class="kids-inner">
                         <router-link
@@ -1124,9 +1124,9 @@ aside::-webkit-scrollbar-track { background: transparent; }
   border-left: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
 }
 
-/* ---------- 二级：悬停整行即展开，不用去找小三角 ----------
-   grid-template-rows 0fr→1fr 不需要量高，条目多少都不会先快后顿；
-   鼠标仍在这条 node 里（子项也算）就不会收起，不会抖。 */
+/* ---------- 二级：只跟路由走（2026-12-02 用户：删掉悬停展开/移开收起）----------
+   进了这个模块才摊开子视图，切换模块时用 grid 行高过渡，不硬跳；
+   不响应 hover —— 鼠标划过不该让菜单自己长出来再收回去。 */
 .nav-kids {
   display: grid;
   grid-template-rows: 0fr;
@@ -1135,19 +1135,13 @@ aside::-webkit-scrollbar-track { background: transparent; }
     grid-template-rows 0.28s var(--ease-out),
     opacity 0.2s var(--ease-out);
 }
-.node.is-open .nav-kids,
-.node:hover .nav-kids,
-.node:focus-within .nav-kids {
+.node.is-open .nav-kids {
   grid-template-rows: 1fr;
   opacity: 1;
 }
 .kids-inner {
   min-height: 0;
   overflow: hidden;
-}
-/* 触屏没有 hover：直接摊开，否则永远点不到二级 */
-@media (hover: none) {
-  .nav-kids { grid-template-rows: 1fr; opacity: 1; }
 }
 
 /* ---------- 二、三、四：行节奏 + 三态 + 选中竖条 ---------- */
