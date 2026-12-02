@@ -49,10 +49,10 @@
     transform: translateY(10px);
   }
 }
-.rise-1 { animation: mo-rise 0.72s var(--ease-soft) both; }
-.rise-2 { animation: mo-rise 0.72s var(--ease-soft) 0.1s both; }
-.rise-3 { animation: mo-rise 0.72s var(--ease-soft) 0.22s both; }
-.rise-4 { animation: mo-rise 0.72s var(--ease-soft) 0.34s both; }
+.rise-1 { animation: mo-rise 0.72s var(--ease-soft) backwards; }
+.rise-2 { animation: mo-rise 0.72s var(--ease-soft) 0.1s backwards; }
+.rise-3 { animation: mo-rise 0.72s var(--ease-soft) 0.22s backwards; }
+.rise-4 { animation: mo-rise 0.72s var(--ease-soft) 0.34s backwards; }
 
 /* 数据到达后替换骨架：180ms 淡入，不重建整页 */
 .mo-fade-in {
@@ -353,6 +353,11 @@ main .el-button.is-link:not(.is-disabled):hover::after {
 [data-run-beam='false'] .run-beam {
   display: none;
 }
+/* 关掉时连动画一起摘：只 display:none 的话 rect 上的 3.2s 无限动画仍在跑，
+   document.getAnimations() 会一直留 1 条（实测 /qc-check 静止态）。 */
+[data-run-beam='false'] .run-beam rect {
+  animation: none !important;
+}
 
 /* ===== 14 弹窗：后面变暗又变模糊 =====
    2026-12-02（用户：modal 后面变暗变模糊，Esc 与点空白都能关）：
@@ -638,6 +643,15 @@ main .el-button.is-link:not(.is-disabled):hover::after {
   /* 开关：按下不放大（§3 的 scaleX 在这里整段失效），只留颜色即时变化 */
   :root:root .el-switch__action {
     transform: none !important;
+  }
+  /* 外壳入场：theme.css 只把时长压到 0.01ms，animation 还在，fill:both 会让它
+     永远挂在 document.getAnimations() 里（实测顶栏 + 侧栏常驻 2 条）。整段撤掉。 */
+  .rise-1,
+  .rise-2,
+  .rise-3,
+  .rise-4,
+  .mo-fade-in {
+    animation: none;
   }
   /* 换页进程线已整段删除（§21），这里不再需要 reduce 例外 */
 }

@@ -1183,13 +1183,23 @@ aside::-webkit-scrollbar-track { background: transparent; }
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
+  /* 收起时连焦点一起收：只写 0fr + opacity 0 的话，里面的 .nav-sub 仍可 Tab 到，
+     焦点环落在高度 0 的盒子里，看起来就是「Tab 跳了两下没反应」。 */
+  visibility: hidden;
   transition:
     grid-template-rows 0.28s var(--ease-out),
-    opacity 0.2s var(--ease-out);
+    opacity 0.2s var(--ease-out),
+    visibility 0s 0.2s;
 }
 .node.is-open .nav-kids {
   grid-template-rows: 1fr;
   opacity: 1;
+  visibility: visible;
+  /* 展开时先把可见性打开（0s 0s）再长高，否则前 0.2s 里内容仍不可见 */
+  transition:
+    grid-template-rows 0.28s var(--ease-out),
+    opacity 0.2s var(--ease-out),
+    visibility 0s 0s;
 }
 .kids-inner {
   min-height: 0;

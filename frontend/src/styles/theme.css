@@ -1298,7 +1298,10 @@ aside::-webkit-scrollbar,
    ⚠️ 上限 6 个：第 7 个起与第 6 个同时，不继续累加延迟。
    ⚠️ 表格行、长列表**不要**用 —— 几十行逐个浮现会变成拖沓的等待。 */
 .stagger-in > * {
-  animation: stagger-rise var(--dur-slow) var(--ease-out) both;
+  /* fill 用 backwards 不用 both：终态就是元素自身的样式（opacity 1 / transform none），
+     forwards 那一半没有意义，却会让动画跑完后一直挂在 document.getAnimations() 里
+     （实测看板 5 张指标卡、顶栏/侧栏常驻 7 条 finished）。 */
+  animation: stagger-rise var(--dur-slow) var(--ease-out) backwards;
 }
 .stagger-in > *:nth-child(2) { animation-delay: 24ms; }
 .stagger-in > *:nth-child(3) { animation-delay: 48ms; }
@@ -1309,6 +1312,14 @@ aside::-webkit-scrollbar,
 @keyframes stagger-rise {
   from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: none; }
+}
+
+/* reduce 档：整段不挂动画。
+   必须写在这条规则**之后**（同权重后者胜），否则被上面那条抢回去；
+   也不能只靠 theme.css 全局的 animation-duration: 0.01ms —— 带 fill:both 的动画
+   跑完仍留在 document.getAnimations() 里（实测看板 5 张指标卡各挂一条）。 */
+@media (prefers-reduced-motion: reduce) {
+  .stagger-in > * { animation: none; }
 }
 
 /* 页签内容切换 --------------------------------------------------------------
