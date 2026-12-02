@@ -141,43 +141,12 @@
             </template>
           </div>
 
-          <!-- 无产出时把原因讲清楚：
-               术语归一依赖上游实体，没有实体就没有可归的内容，不能让用户以为「归一没执行」。
-               只能把「功能没开」与「服务挂了」合写成一句「未开启，或…」，用户看不出该找谁；
-               后端下发 unavailableReason，这里按原因分别给结论与下一步，四态各说一件事。
-               这段是给用户看的，一律说人话 —— 配置项、端口、字段名等技术细节
-               已挪到后端 slf4j 日志（PythonNlpClient 启动时 warn 一次），此处不再出现。 -->
-          <div v-if="emptyReason" class="nlp-off">
-            <template v-if="emptyReason === 'DISABLED'">
-              <b>本次没有抽取到病历要素</b>（疾病、证候、症状、中药等）——
-              自动抽取功能<b>当前还没有开启</b>，所以没有产出内容。
-              这不是「术语归一」没执行：<b>归一一直在跑</b>，只是没有可归的要素。
-              开启由系统管理员在服务端完成，页面上无法自助打开。
-            </template>
-            <template v-else-if="emptyReason === 'SERVICE_UNREACHABLE'">
-              <b>本次没有抽取到病历要素</b>（疾病、证候、症状、中药等）——
-              自动抽取功能<b>已经开启，但抽取服务当前连不上</b>（服务可能未启动或中途停止了），
-              所以这次没有产出内容。这不是「术语归一」没执行：<b>归一一直在跑</b>，只是没有可归的要素。
-              请联系系统管理员恢复抽取服务后重试。
-            </template>
-            <template v-else-if="emptyReason === 'MODEL_MISSING'">
-              <b>本次只识别出很少的要素</b> —— 抽取服务已经启动，但<b>模型没有加载成功</b>，
-              这次只跑了规则兜底（舌象、脉象、病因）。这不是「术语归一」没执行：
-              <b>归一一直在跑</b>。请联系系统管理员检查抽取服务的模型文件。
-            </template>
-            <template v-else-if="emptyReason === 'UNKNOWN'">
-              <!-- 仅在后端未下发 unavailableReason（版本未同步）时出现：
-                   退回原先的合并说法，不冒充「原文没写要素」误导用户。 -->
-              <b>本次没有抽取到病历要素</b>（疾病、证候、症状、中药等）。
-              自动抽取功能当前未开启，或抽取服务暂时不可用，所以没有产出内容。
-              这不是「术语归一」没执行：<b>归一一直在跑</b>，只是没有可归的要素。
-              请联系系统管理员。
-            </template>
-            <template v-else>
-              抽取已正常执行，但这段原文里没有识别出可归一的要素（疾病、证候、症状、中药等）。
-              请确认原文是否写了主诉、四诊、辨证结论、用药等内容。
-            </template>
-          </div>
+          <!-- 2026-12-03（用户：优化一下抽取未生效的前端）：原先这里还有一条横贯整卡的红字块，
+               说「没抽到要素 / 归一一直在跑 / 请找管理员」，而右栏「抽取结果」里又叠着
+               「自动抽取未生效」「本次没有抽取到要素（原因见上方提示）」「抽取不完整」
+               「已抽取，但没有识别出要素」四段 —— 同一件事在一屏里说了五遍，还有互相打架的。
+               现在只留「抽取结果」栏里那一块（.np-empty-result）：结论、原因、归一状态在
+               信息发生的那一栏一次说清，这里不再重复。 -->
 
           <!-- 原文与结果**左右并排**：这一页的核心动作就是「对着原文核实体」，
                上下排会把两者推到两屏之外，用户得来回滚 —— 比输入框窄更难受。
@@ -258,8 +227,10 @@
               <div class="pane-hd">
                 抽取结果
                 <!-- 来源标注同样按原因细分：原先只有「模型抽取 + 规则补充」与
-                     「自动抽取未开启」两种，后者会把「服务连不上」也说成「未开启」。 -->
-                <span v-if="result" class="src-note" :class="{ warn: !result.modelAvailable }">
+                     「自动抽取未开启」两种，后者会把「服务连不上」也说成「未开启」。
+                     2026-12-03：空结果时不再标 —— 下方整块已经把原因说全，
+                     再标一次就是同一句话在同一个栏里出现两遍。 -->
+                <span v-if="result && !resultEmpty" class="src-note" :class="{ warn: !result.modelAvailable }">
                   {{ sourceNote }}
                 </span>
               </div>
@@ -273,14 +244,11 @@
                 文本超长已截断，<b>尾部实体可能丢失</b> —— 模型侧只看得到前若干 token（规则兜底仍用全文）。
                 可分段抽取后合并。
               </div>
-              <!-- 归一状态行：明说「归一跑没跑、跑出了什么」 -->
-              <div v-if="result" class="norm-note" :class="{ warn: !!emptyReason }">
-                <template v-if="emptyReason">
-                  本次没有抽取到要素，<b>术语归一没有可归的内容</b>（原因见上方提示）。
-                </template>
-                <template v-else>
-                  已归一为<b>标准术语</b>，灰色小字是原文。
-                </template>
+              <!-- 归一状态行：明说「归一跑没跑、跑出了什么」。
+                   空结果不走这里（原因与「归一没内容」已在下方空结果块里一并说清），
+                   否则同一栏会出现「原因见上方提示」这类指来指去的套话。 -->
+              <div v-if="result && !resultEmpty" class="norm-note">
+                已归一为<b>标准术语</b>，灰色小字是原文。
               </div>
 
               <!-- 归一汇总：正文只留「数字行 + 两行图例」，ES 口径与三档含义收进 ⓘ。
@@ -325,7 +293,25 @@
                    （占位注释常驻、新旧都不渲染），换成同类型根节点后才有正确的
                    类型匹配与 key 替换路径。 -->
               <Transition name="panel-fade" mode="out-in">
-                <div v-if="result" key="result" class="sd-branch">
+                <!-- 空结果块（2026-12-03）：此前这一栏同时出现四段说法 ——
+                     「自动抽取未生效」「本次没有抽取到要素…（原因见上方提示）」「抽取不完整：服务连不上」
+                     「已抽取，但没有识别出要素：原文里没有可归一的要素」，最后一句与前三句互相矛盾。
+                     现在收成一块：标题一句结论、正文一句原因、脚注一句「归一跑过但没内容」、右侧一个重试。
+                     入场沿用外层 Transition 的 panel-fade（纯淡入），块内不再叠第二段位移。 -->
+                <div v-if="result && resultEmpty" key="empty-result" class="sd-branch empty-center">
+                  <div class="np-empty-result" :class="emptyTone">
+                    <div class="ner-hd">
+                      <i class="ner-dot"></i>
+                      <span>{{ emptyTitle }}</span>
+                    </div>
+                    <p class="ner-text">{{ emptyText }}</p>
+                    <div class="ner-foot">
+                      <span class="ner-sub">术语归一已执行，只是没有可归的内容。</span>
+                      <el-button size="small" :loading="extracting" @click="runExtract">重新抽取</el-button>
+                    </div>
+                  </div>
+                </div>
+                <div v-else-if="result" key="result" class="sd-branch">
                   <StructuredDataCard :data="result" locatable @locate="locateSourceText" />
                 </div>
                 <!-- 28.13：空态补行动引导 —— 此前只有「尚未抽取」四个字，
@@ -744,6 +730,41 @@ const emptyReason = computed(() => {
   if (!r || !resultEmpty.value) return ''
   if (r.unavailableReason) return r.unavailableReason
   return r.modelAvailable ? 'NO_ENTITY' : 'UNKNOWN'
+})
+
+/**
+ * 空结果块的标题 / 正文 / 色彩档（2026-12-03 收口）。
+ *
+ * <p>五种原因各给一句结论 + 一句原因，不再让「抽取不完整」「已抽取但没有要素」
+ * 同时出现互相打架（前者说服务没跑，后者说原文没写）。色彩沿用服务提示卡：
+ * 连不上＝故障红，没开启 / 模型没加载＝配置降级赭石，正常无要素＝中性墨色。</p>
+ */
+const emptyTone = computed(() => {
+  if (emptyReason.value === 'SERVICE_UNREACHABLE') return 'is-danger'
+  if (emptyReason.value === 'DISABLED' || emptyReason.value === 'MODEL_MISSING') return 'is-warn'
+  return 'is-neutral'
+})
+const emptyTitle = computed(() => {
+  if (emptyReason.value === 'DISABLED') return '自动抽取未开启，这次没有产出要素'
+  if (emptyReason.value === 'SERVICE_UNREACHABLE') return '抽取服务连不上，这次没有产出要素'
+  if (emptyReason.value === 'MODEL_MISSING') return '模型没有加载成功，这次没有产出要素'
+  if (emptyReason.value === 'NO_ENTITY') return '抽取已完成，没有识别出要素'
+  return '这次没有产出要素'
+})
+const emptyText = computed(() => {
+  if (emptyReason.value === 'DISABLED') {
+    return '模型侧没有运行，结果里不会有识别出的要素 —— 不是原文没写。开启自动抽取需要管理员在服务端操作，开启后再抽一次即可。'
+  }
+  if (emptyReason.value === 'SERVICE_UNREACHABLE') {
+    return '模型侧没有任何返回 —— 不是原文没写要素。服务恢复后点「重新抽取」即可，期间原文与字段照常可改。'
+  }
+  if (emptyReason.value === 'MODEL_MISSING') {
+    return '这次只跑了规则兜底（舌象 / 脉象 / 病因），没有识别出要素；模型恢复后重新抽取，结果会更完整。'
+  }
+  if (emptyReason.value === 'NO_ENTITY') {
+    return '抽取正常执行，这段原文里确实没有可识别的疾病 / 症状 / 证候 / 方剂 / 中药，不算抽取失败。'
+  }
+  return '后端没有下发具体原因（可能版本未同步），可稍后点「重新抽取」再确认一次。'
 })
 
 /**
@@ -1271,6 +1292,78 @@ onBeforeUnmount(() => {
   color: var(--el-color-danger-dark-2);
 }
 .nlp-off b { color: var(--danger); }
+/* 空结果块（2026-12-03）：替换掉原先叠在右栏里的四段说法。
+   结构 = 状态点 + 一句结论 / 一句原因 / 脚注（归一没内容 + 不写回）+ 重试；
+   配色沿用服务提示卡三档（故障红 / 配置降级赭 / 正常无要素中性），
+   同一栏里不再出现两种颜色讲同一件事。 */
+.np-empty-result {
+  width: 100%;
+  padding: 14px var(--sp-3) 12px 14px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--ink-mid);
+  border-radius: var(--radius-md);
+}
+.np-empty-result.is-danger {
+  background: var(--danger-surface);
+  border-color: var(--danger-border-soft);
+  border-left-color: var(--danger);
+}
+.np-empty-result.is-warn {
+  background: var(--ochre-surface);
+  border-color: rgba(150, 113, 79, 0.32);
+  border-left-color: var(--ochre);
+}
+.ner-hd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-base);
+  font-weight: bold;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.np-empty-result.is-danger .ner-hd { color: var(--danger); }
+.np-empty-result.is-warn .ner-hd { color: var(--ochre-text); }
+/* 状态点不带呼吸环：这一栏表示的是「这一次抽取的结果」，是留痕不是实时状态，
+   会呼吸的只有右下角那张实时探测卡 */
+.ner-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink-mid);
+}
+.np-empty-result.is-danger .ner-dot { background: var(--danger); }
+.np-empty-result.is-warn .ner-dot { background: var(--ochre); }
+.ner-text {
+  margin: 6px 0 0;
+  font-size: var(--fs-xs);
+  line-height: 1.75;
+  color: var(--text-sub-strong);
+}
+.np-empty-result.is-warn .ner-text { color: var(--ochre-ink); }
+/* 脚注与动作同一行：文案可换行、按钮不换行不压缩。
+   窄屏（右栏被压到 200 出头，如 1222 宽）时两者放不下一行，按钮整颗落到下一行，
+   不把文案挤成一列两个字、也不让按钮压在文字上。 */
+.ner-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px var(--sp-3);
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.ner-sub {
+  flex: 1 1 160px;
+  min-width: 0;
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+  color: var(--text-sub-strong);
+}
+.ner-foot .el-button { flex: 0 0 auto; white-space: nowrap; }
 /* 服务状态横幅（25.7）：与「无产出」提示同款配色，区别在它是动手之前的预报；
    正文用 span 包住，避免 flex 把每段文字拆成独立项而乱换行。
    2026-12-03（用户：这个改成悬浮窗显示，不占用屏幕大小）：整条从页面流里摘出去，
