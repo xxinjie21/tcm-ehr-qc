@@ -1208,30 +1208,44 @@ aside::-webkit-scrollbar,
    ⚠️ 代价：没有「出场」动画（旧页瞬间卸载，新页淡入）。换来的是绝不会卡死、
       也不多一层 DOM —— 对高频切页的医护场景，稳比花哨重要。 */
 .page-enter {
-  animation: page-in var(--dur-base) var(--ease-out);
+  animation: page-fade var(--dur-base) var(--ease-out);
 }
-/* ①b2 路由切换的唯一入场（2026-12-02 工单批 2）----------------------------
-   前置决策：**同一时刻只允许一套入场**。
-     · 路由切换 / KeepAlive 切回 → 只播这一条：内容区整体 opacity + 6px 上浮，160ms；
-     · 逐块分层（.rv-in）只留给首屏（首挂载 + 数据安静后一次），两者不再叠加。
-   为什么挂在 main 的直接子元素上而不是 main 本身：main 是滚动容器，给它加 transform
-   会把内部所有 position:fixed 后代（弹层若没传送到 body）夹进它的包含块里。
+/* ①b2 路由切换的唯一入场（2026-12-02 工单批 2 · 改版）----------------------
+   前置决策：**同一时刻只允许一套入场，且位移只出现在子块这一层**。
+     · main：只做 opacity 0.25→1，120ms（--t-tap），**不带 translateY**；
+     · 页根的直接子块：translateY(4px) + 淡入，单块 200ms，步进 24ms，最多 6 块；
+     · 首屏（首挂载 / 数据安静后）用同一套参数，只播一次（见 reveal.js）。
+   main 不位移，就不会出现「父 6px + 子 4px = 10px」的叠加抖动
+   （2026-12-02 用户实测反馈：整体位移让页面读作「整块在飞」，没有展开感）。
    为什么要用类名手动开关：KeepAlive 切回缓存页时 DOM 不重建，纯 CSS 动画不会重播。
-   `.page-enter` 与本条写的是同一组 keyframes，本条权重更高，
-   因此两者不会各演一遍（同元素上只有一条 animation 生效）。
-   ⚠️ 必须排掉 `.el-overlay` / `.el-overlay-dialog`：词典页有两个遮罩是 main 的直接子元素
-      （弹窗没传送到 body）。它们是 fixed 全屏层，套上这条会跟着做 6px 位移、且 opacity
-      从 0.25 起 —— 换页瞬间遮罩会「闪一下再落定」，而遮罩本身没有「换页了」的信息要传达。
-      排除后它们照常由 Element 自己的淡入控制。
-   位移取 6px：160ms 里移 6px 是人眼能跟上、又不足以让人看出「在飞」的量。 */
-main.is-page-in > :not(.el-overlay):not(.el-overlay-dialog) {
-  animation: page-in var(--t-tap) var(--ease-out) both;
+   ⚠️ 子块选择器必须排掉 `.el-overlay` / `.el-overlay-dialog` 的子树：
+      词典页有两个遮罩是 main 的直接子元素（弹窗没传送到 body），
+      它们是 fixed 全屏层，不该跟着做 4px 位移与淡入。 */
+main.is-page-in {
+  animation: page-fade 120ms var(--ease-out) both;
+}
+/* 子块入场期间，页根自己那条 .page-enter（200ms 整体淡入）要停掉：
+   否则「main 120ms + 页根 200ms + 子块 200ms」三层叠着演，观感是发灰、发慢。 */
+main.is-page-in > .page-enter {
+  animation: none;
 }
 /* P2-1：起点从 0 抬到 0.25 —— out-in 切走旧页后，新页若从 opacity:0 开始会先出现
    2 帧（约 33ms）全透明（实测定帧 0,0,0.076,0.68…）。0.25 消除「全透明帧」，
    代价只是淡入对比度略降，肉眼几乎不可感知。 */
-@keyframes page-in {
-  from { opacity: 0.25; transform: translateY(6px); }
+@keyframes page-fade {
+  from { opacity: 0.25; }
+  to { opacity: 1; }
+}
+/* 子块：一层，4px，24ms 步进，最多 6 块（第 5 块起共用 96ms，总 ≤ 320ms） */
+main.is-page-in > *:not(.crumb):not(.el-overlay):not(.el-overlay-dialog) > * {
+  animation: block-rise 200ms var(--ease-out) both;
+}
+main.is-page-in > *:not(.crumb):not(.el-overlay):not(.el-overlay-dialog) > *:nth-child(2) { animation-delay: 24ms; }
+main.is-page-in > *:not(.crumb):not(.el-overlay):not(.el-overlay-dialog) > *:nth-child(3) { animation-delay: 48ms; }
+main.is-page-in > *:not(.crumb):not(.el-overlay):not(.el-overlay-dialog) > *:nth-child(4) { animation-delay: 72ms; }
+main.is-page-in > *:not(.crumb):not(.el-overlay):not(.el-overlay-dialog) > *:nth-child(n + 5) { animation-delay: 96ms; }
+@keyframes block-rise {
+  from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: none; }
 }
 
@@ -1572,4 +1586,5 @@ h1, h2, h3 {
   padding-right: 10px;
   line-height: 20px;
 }
+
 

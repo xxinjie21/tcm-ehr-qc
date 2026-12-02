@@ -559,10 +559,10 @@ main .el-button.is-link:not(.is-disabled):hover::after {
    2026-12-02 批 2（用户决策）：整块幕布盖住内容区 560ms，观感是「应用被重置了一下」，
    而且与 340ms 的转场叠着演两遍 —— 整段删除，连 JS 一起。
    换成工单 3.12 里那条「可选的记忆点」：顶栏底边 2px 赭色线，换页时从左划到右再淡出，
-   不遮任何内容、不占高度、不挡点击。460ms 是它在「看得出发生过换页」与
-   「不用等它」之间的折中；位移类 > 420ms 的红线针对的是**元素位移**，
-   这条是 2px 线的 scaleX 生长 + 淡出，生命周期 460ms，不算缺陷。
-   由 MainLayout 在「路由 path 变化」时给 .topbar 挂 .is-routing，520ms 后自己摘掉。
+   不遮任何内容、不占高度、不挡点击。400ms 是它在「看得出发生过换页」与
+   「不用等它」之间的折中（令牌上限 420ms）；位移类 > 420ms 的红线针对的是**元素位移**，
+   这条是 2px 线的 scaleX 生长 + 淡出，生命周期 400ms，不算缺陷。
+   由 MainLayout 在 router.beforeEach 给 .topbar 挂 .is-routing，400ms 后自己摘掉。
    ⚠️ 位置写在 .topbar 的 padding 盒内底边（bottom:0），不参与内容排布。 */
 .topbar {
   position: relative;
@@ -581,7 +581,7 @@ main .el-button.is-link:not(.is-disabled):hover::after {
   pointer-events: none;
 }
 .topbar.is-routing::before {
-  animation: route-line 460ms var(--ease-out) both;
+  animation: route-line 400ms var(--ease-out) both;
 }
 @keyframes route-line {
   0% { transform: scaleX(0); opacity: 0.95; }
@@ -673,3 +673,4 @@ main .el-button.is-link:not(.is-disabled):hover::after {
     opacity: 0;
   }
 }
+

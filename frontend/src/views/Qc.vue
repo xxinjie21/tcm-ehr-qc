@@ -126,7 +126,7 @@
         class="ded-card"
         :data-run-beam="isActiveTask(recomputeProgress) ? 'true' : 'false'"
       >
-        <div>
+        <div ref="dedBodyRef">
           <!-- P0-3：原 v-loading 整块遮罩会把卡内已有文字（数字、表头）一起盖住 ——
                改为「还没有聚合结果时用骨架占位、已有结果时保持可见」，不再挂遮罩。
                刷新时的动效由页首「查 询」按钮的 loading 圈承担（它才是触发者）。 -->
@@ -396,7 +396,7 @@
 // 有写权限者另有「规则配置」弹窗，保存后规则立即生效，无需重启后端。
 import VisitTimeCell from '@/components/cells/VisitTimeCell.vue'
 import AgeGenderCell from '@/components/cells/AgeGenderCell.vue'
-import { reactive, ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { reactive, ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { confirmBox } from '@/utils/confirm'
 import EmptyState from '@/components/EmptyState.vue'
@@ -406,6 +406,7 @@ import RecordTable from '@/components/RecordTable.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import QcRulesDialog from '@/components/QcRulesDialog.vue'
 import QcDeductionDialog from '@/components/QcDeductionDialog.vue'
+import { swapFade } from '@/utils/settle'
 import PanelCard from '@/components/PanelCard.vue'
 import RangeFilter from '@/components/RangeFilter.vue'
 import ScopeBar from '@/components/ScopeBar.vue'
@@ -436,6 +437,13 @@ const catalogElements = ref([])
 const catalogFormats = ref([])
 const dedStats = ref(null)
 const dedLoading = ref(false)
+// 本范围扣分构成的卡身（2026-12-02 批 3 · B3：统计卡定高，数据到达只淡入、不演高度）
+const dedBodyRef = ref(null)
+watch(dedStats, (v) => {
+  if (!v || !dedBodyRef.value) return
+  // out: 0 —— 只做淡入 160ms。卡片定高，数据换一批时高度不变，不必也不该演高度
+  swapFade(dedBodyRef.value, null, { out: 0, inn: 160 })
+})
 
 /**
  * 千分位：本卡片里横条、表格、分级分布的数字必须一个写法。

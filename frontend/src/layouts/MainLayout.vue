@@ -300,9 +300,13 @@ let lastPath = route.path
 let routeLineTimer = 0
 let stopReveal = null
 
-// 换页：只做「一套入场」（2026-12-02 批 2 决策）
-//   ① 内容区整体 opacity + 6px 上浮，160ms（theme.css 的 main.is-page-in > …）；
-//   ② 顶栏底边 2px 进程线（motion.css §21），给一次「换页了」的信号。
+// 换页：只做「一套入场」（2026-12-02 批 2 决策，批 3 按用户实测改版）
+//   ① main 只做 opacity 0.25→1，120ms，**不带位移**；
+//   ② 页根的直接子块做一层轻 stagger：4px + 淡入，单块 200ms、步进 24ms、最多 6 块；
+//   ③ 顶栏底边 2px 进程线（motion.css §21），给一次「换页了」的信号。
+// 位移只在子块那一层（父不位移，不会叠加成 10px）。类名保留 340ms：
+// 最后一块是 96ms 延迟 + 200ms，320ms 才结束，提前摘类会把 4px 位移硬切回去。
+let pageInTimer = 0
 // 三件事都不再做：幕布（整段删除）、View Transition（摘掉安装）、逐块 stagger（改回首屏专用）。
 //
 // ⚠️ 进程线必须在 beforeEach 里就挂上（2026-12-02 批 3）：放在路由 watch（flush:'post'）
@@ -317,7 +321,7 @@ const playRouteLine = (to, from) => {
   void bar.offsetWidth
   bar.classList.add('is-routing')
   window.clearTimeout(routeLineTimer)
-  routeLineTimer = window.setTimeout(() => bar.classList.remove('is-routing'), 460)
+  routeLineTimer = window.setTimeout(() => bar.classList.remove('is-routing'), 400)
 }
 
 const playRouteIn = () => {
@@ -326,7 +330,8 @@ const playRouteIn = () => {
     main.classList.remove('is-page-in')
     void main.offsetWidth // 强制回流，缓存页切回时动画才会重播
     main.classList.add('is-page-in')
-    window.setTimeout(() => main.classList.remove('is-page-in'), 240)
+    window.clearTimeout(pageInTimer)
+    pageInTimer = window.setTimeout(() => main.classList.remove('is-page-in'), 340)
   }
 }
 
@@ -1395,5 +1400,6 @@ main > * {
   color: var(--ink);
 }
 </style>
+
 
 

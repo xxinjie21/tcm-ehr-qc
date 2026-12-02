@@ -508,11 +508,11 @@ const resetFilters = () => {
 onMounted(() => {
   loadAll()
   window.addEventListener('resize', handleResize)
-  // 2026-12-02 批 3（工单 3.14 B1）：看板冷启动时，图表与排名区数据回来会把页面
-  // 一次性撑长 421px（实测 1096 → 1517）。这是内容决定的，CSS 修不掉，用 220ms
-  // 高度过渡演过去。挂在本页根节点上而不是某张卡上 —— 长高的是整块内容区。
-  // ⚠️ 容器里有 ECharts：smoothHeight 内部用 rAF 合并 + busy 互斥，图表自身的
-  //    ResizeObserver 最多每帧被触发一次，不会和高度过渡来回震荡。
+  // 2026-12-02 批 3（工单 3.14 B1，按用户逐帧实测返工）：冷启动时数据落地会把页面
+  // 一次性撑长（实测 164 / 445 两次硬跳）。挂在本页根节点上：挂载即钉住当前高度，
+  // 数据到达后按距离 180/260/320ms 走**一次连续过渡**。
+  // ⚠️ 容器里有 ECharts：钳位在 ResizeObserver 回调里同步做（本帧尚未绘制），
+  //    不会出现「先画出去再拉回来」的硬跳；且不调 chart.resize()，那是图表自己的事。
   stopHeight = smoothHeight(pageRef.value)
 })
 
