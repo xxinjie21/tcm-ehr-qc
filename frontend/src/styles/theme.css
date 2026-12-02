@@ -430,6 +430,15 @@ body {
 .el-button > .app-icon {
   margin-right: 6px;
 }
+/* 2026-12-02（用户：所有查询/重置按钮大小与样式要一样）：圆形图标按钮里没有文案，
+   上面那 6px 会让图标整体偏左、看着像「没对齐」。圆形按钮一律归零，
+   再用 min-width 锁死等比 —— 全站的筛查询/重置/导出都是这一个圆形规格。 */
+:root:root .el-button.is-circle {
+  padding: 0;
+}
+:root:root .el-button.is-circle > .app-icon {
+  margin-right: 0;
+}
 :root:root .el-button--small > .app-icon {
   margin-right: 4px;
 }

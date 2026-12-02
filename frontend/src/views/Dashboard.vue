@@ -8,11 +8,15 @@
          本页只按「科室 + 就诊时间」收窄（导入时间/分级对看板无意义，故隐藏）。 -->
     <ScopeBar>
       <RangeFilter v-model="filter" :show-grade="false" :show-import="false" />
-      <el-button type="primary" size="default" :loading="loading" @click="loadAll">
-        <AppIcon name="search" />查 询
+      <!-- 2026-12-02（用户：所有「查询 / 重置」按钮大小与样式要一致）：
+           本页原先是唯一一对手写「图标 + 查 询 / 重置」文字按钮，与其余页的圆形图标按钮不是一套。
+           这里改成与 Records / Review / Qc / Dictionary / AuditLog 完全相同的写法：
+           查询 = 主色圆形（带 loading），重置 = 白底圆形（loading 时禁用），尺寸走默认档。 -->
+      <el-button type="primary" circle :loading="loading" title="查 询" aria-label="查 询" @click="loadAll">
+        <AppIcon name="search" />
       </el-button>
-      <el-button size="default" :disabled="loading" @click="resetFilters">
-        <AppIcon name="refresh" />重置
+      <el-button circle :disabled="loading" title="重置筛选条件" aria-label="重置筛选条件" @click="resetFilters">
+        <AppIcon name="refresh" />
       </el-button>
       <span class="tip">范围对下方指标卡与图表同时生效；待办条的「待复核」为全量</span>
     </ScopeBar>

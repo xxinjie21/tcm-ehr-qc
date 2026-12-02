@@ -17,10 +17,12 @@
       <!-- 2026-12-02（用户：卡头那一栏取消，数据时间挪走）：标题行与内容重复，整行去掉；
            查询/重置、共 N 条、数据时间收成筛选上方的一条紧凑工具条（24px 高，原来那行 49px） -->
       <div class="picker-bar">
-        <el-button type="primary" circle size="small" :loading="listLoading" title="查 询" aria-label="查 询" @click="search(1)">
+        <!-- 2026-12-02（用户：所有查询/重置按钮大小与样式要一致）：去掉 size="small"，
+             与其余页一样走默认档圆形按钮（同一套 30px 圆、主色/白底两档） -->
+        <el-button type="primary" circle :loading="listLoading" title="查 询" aria-label="查 询" @click="search(1)">
           <AppIcon name="search" />
         </el-button>
-        <el-button circle size="small" :disabled="listLoading" title="重置筛选条件" aria-label="重置筛选条件" @click="resetFilters">
+        <el-button circle :disabled="listLoading" title="重置筛选条件" aria-label="重置筛选条件" @click="resetFilters">
           <AppIcon name="refresh" />
         </el-button>
         <span class="pf-count" title="点击行即载入该病历原文">共 {{ total }} 条</span>
