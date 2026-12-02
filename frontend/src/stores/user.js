@@ -52,7 +52,27 @@ export const useUserStore = defineStore('user', {
      * 质控规则写入口：只认本组组长。
      * 规则按组织一行（qc_rules.org_id），管理员在本组不是组长时同样不能改。
      */
-    canWriteQcRulesEntry: (s) => s.orgRole === 'owner'
+    canWriteQcRulesEntry: (s) => s.orgRole === 'owner',
+    /**
+     * 菜单名集合（父项 + 子项都摊平），给「这张卡能不能点进去」这类判断用。
+     *
+     * <p>2026-12-02 修：批次 17 起 menus 已经是**树**（{title, path, children}），
+     * 首页待办卡却还在用 `menus.includes('人工复核')` 直接比字符串 ——
+     * 对着一堆对象比字符串永远 false，于是一条待办都点不进去，
+     * 全都弹「不在你的菜单里，不可访问」。</p>
+     */
+    menuTitles: (s) => {
+      const out = new Set()
+      const walk = (list) => {
+        for (const m of list || []) {
+          const t = typeof m === 'string' ? m : m?.title
+          if (t) out.add(t)
+          if (m && Array.isArray(m.children)) walk(m.children)
+        }
+      }
+      walk(s.menus)
+      return out
+    }
   },
 
   actions: {

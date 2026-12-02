@@ -217,7 +217,9 @@ const drill = (grade) => {
 const userStore = useUserStore()
 
 // 待办卡片按登录返回的菜单判断可达性；无权限时置灰并说明原因
-const canVisit = (menuTitle) => (userStore.menus || []).includes(menuTitle)
+// 2026-12-02：menus 是树，必须摊平后再比标题（原写法对着一串对象比字符串，恒为 false，
+// 于是「人工复核」这类明明有权限的待办也会弹「不在你的菜单里」）
+const canVisit = (menuTitle) => userStore.menuTitles.has(menuTitle)
 // 待办卡片跳转：先按菜单判断可达性，无权限时只提示不跳转（避免点了才被 403 弹回）
 const go = (path, menuTitle) => {
   if (!canVisit(menuTitle)) {
