@@ -784,6 +784,12 @@ body {
    EP textarea 自身的尺寸链路盖过），既没生效又容易让人误以为兜住了，故不在此处设。 */
 .compact-form .el-textarea__inner {
   line-height: 1.6;
+  /* 2026-12-03（用户：「怎么这么细啊输入框」，截图里整列框只剩一条发丝）：
+     高度仍由 v-autoheight 写行内 height，但**再给一道地板**：任何情况下不低于一行 32px。
+     原先这里不敢写 min-height（当时写 --ctl-h-lg 实测没生效，计算值还是 22px），
+     现在用 compact-form 这层选择器压过 EP 自己的 `.el-textarea__inner`，实测生效。
+     这样即使某次测量发生在隐藏的页签里、把 0px 写进了行内样式，框也不会塌成一条线 */
+  min-height: 32px;
 }
 .compact-form .el-form-item__error {
   position: static;
