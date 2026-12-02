@@ -39,6 +39,12 @@
         只解析未解析的
       </el-checkbox>
       <span class="br-note">跳过已有结构化数据的病历</span>
+
+      <div class="actions">
+        <el-button type="primary" :loading="submitting" @click="submitBatch">开始批量解析</el-button>
+        <el-button :loading="submitting" @click="submitNormalizeOnly">开始批量归一</el-button>
+        <el-button :disabled="submitting" @click="loadBatchList">刷新任务列表</el-button>
+      </div>
     </div>
     <!-- 当前 / 选中任务 -->
     <div v-if="activeTask" class="batch-progress">
@@ -127,14 +133,8 @@
       </div>
     </div>
 
-    <!-- 底部动作条：与左栏分页器同一高度带、同样常显 —— 窄窗把上半区挤成滚动时，
-         主按钮也不会被卷进滚动区里找不到 -->
+    <!-- 脚注位：与左栏分页器等高（--picker-foot-h），说明常显不折叠 -->
     <div class="bt-foot">
-      <div class="actions bt-actions">
-        <el-button type="primary" :loading="submitting" @click="submitBatch">开始批量解析</el-button>
-        <el-button :loading="submitting" @click="submitNormalizeOnly">开始批量归一</el-button>
-        <el-button :disabled="submitting" @click="loadBatchList">刷新任务列表</el-button>
-      </div>
       <p class="br-tip">
         <b>批量解析</b>＝实体抽取＋术语归一，会重新调用 NLP 服务；<b>批量归一</b>＝只按最新词典重跑归一、
         不重新抽取实体，补完词典后用这个快很多。范围越大跑得越久。
@@ -653,23 +653,18 @@ onBeforeUnmount(() => {
 }
 .bt-table :deep(.el-table) { flex: 1 1 auto; min-height: 0; }
 .bt-foot {
-  flex: 0 0 var(--picker-foot-h, 74px);
+  flex: 0 0 var(--picker-foot-h, 84px);
   min-height: 0;
   overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
+  padding-top: var(--sp-2);
 }
 .bt-foot .br-tip { margin: 0; }
-.bt-actions { margin: 0; justify-content: flex-end; flex-wrap: nowrap; }
-/* 脚注位与左栏分页器同高：窄窗把说明收成一行，按钮那一行绝不被裁 */
+/* ≤1400：右栏变窄后筛选条要折成两三行，上半区已经比「左表上沿」更高，
+   再强行钉住表格只会把按钮组挤进内部滚动。这一段回到常规流 —— 内容全看得见、页面正常滚动；
+   1600 以上的常用宽度才是真正左右并排、顶/底线严格重合的形态。 */
 @media (max-width: 1400px) {
-  .bt-foot .br-tip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-}
-/* 单列（≤1200 上下堆叠）时没有「左右并排」可言，任务表回到常规高度，
-   避免被左栏那张矮表拉着只剩两行 */
-@media (max-width: 1200px) {
   .bt-table { height: auto; }
+  /* el-table 的 height="100%" 是行内样式，这里必须 !important 才盖得住 */
   .bt-table :deep(.el-table) { height: 360px !important; }
   .bt-foot { flex: 0 0 auto; }
   .bt-top { flex: 0 0 auto; overflow: visible; }
