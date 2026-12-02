@@ -16,6 +16,7 @@
       v-if="probeHint"
       class="nlp-alert"
       :class="probeTone"
+      data-no-reveal
       role="status"
       aria-live="polite"
     >
@@ -1374,11 +1375,13 @@ onBeforeUnmount(() => {
   background: var(--el-color-error-light-9, #fef0f0);
   border: 1px solid var(--el-color-error-light-8, #fde2e2);
   border-radius: var(--radius-xs);
-  /* 入场只动 transform + opacity：弹条从顶栏上方 6px 落到位，条内不出现任何改盒尺寸的动效 */
-  animation: na-drop var(--dur-base) var(--ease-out) both;
-}
-@keyframes na-drop {
-  from { opacity: 0; transform: translateY(-6px); }
+  /* 没有入场动画，也不许被别人的动画借走 —— 两个坑都在切页时显形：
+     ① 页面逐块显现（reveal.js）会把页根的直接子块编号上 .rv-in，它带的 page-rise 是
+        animation 简写，权重 (0,3,0) 会整条覆盖这里的动画；240ms 后摘掉 .rv-in，
+        animation 又回到这里、从 0% 重放 —— 一进一出正好闪两下（实测 BACK_150ms 时挂的
+        是 page-rise 而不是本组件自己的动画）。模板上的 data-no-reveal 把它排除在编号之外。
+     ② KeepAlive 切回缓存页时 DOM 被重新插入文档，任何 CSS 动画都会重放一遍。
+     结论：常驻状态不要入场动效，它该一直在，而不是每次切页都「长出来」一次。 */
 }
 .nlp-alert .na-mark {
   flex: 0 0 auto;
@@ -1415,10 +1418,6 @@ onBeforeUnmount(() => {
 }
 .nlp-alert.is-warn .na-mark { color: var(--ochre); }
 .nlp-alert.is-warn .na-hd { color: var(--ochre-text); }
-/* reduced-motion：直接就位 */
-@media (prefers-reduced-motion: reduce) {
-  .nlp-alert { animation: none !important; }
-}
 
 /* 28.13：空态引导文案，居中但不喧宾夺主 */
 .empty-hint { max-width: 360px; margin: 0 auto; font-size: var(--fs-xs); color: var(--text-sub-strong); line-height: 1.8; }
