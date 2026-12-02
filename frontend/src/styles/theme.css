@@ -579,6 +579,16 @@ body {
   min-width: 0;
   max-width: 100%;
 }
+/* 2026-12-03（用户：科室和分级的宽度调为一致，不要太长，项目所有都要对应修改）：
+   这两个下拉不吃上面的 100%，统一到 --rf-select-w（值在 RangeFilter.vue 里声明）。
+   必须带 !important —— 上面那条本身就是 !important，同权重下只有再标一次才压得住
+   （实测：不带时连行内 width:160px 都被夹回 76px）。
+   max-width 同时放开：项宽是 auto（按内容收缩），100% 会按收缩后的项宽反过来夹控件。 */
+.range-filter .rf-item--dept .el-select,
+.range-filter .rf-item--grade .el-select {
+  width: var(--rf-select-w, 160px) !important;
+  max-width: none !important;
+}
 /* 审计页筛选字段的弹性刻度（与 AuditLog.vue 的 scoped 规则同值；放全局是为了
    不依赖 EP 子组件根节点上的 scope 属性） */
 .filter-row .fld--action { flex: 0 1 170px; min-width: 130px; max-width: 220px; }

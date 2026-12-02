@@ -123,6 +123,8 @@ onMounted(reload)
      两个 daterange 编辑器共用这一个宽度。实测「2026-12-03」在 12px 下每格需 78px，
      228 = 两个 82 的输入格 + 分隔与内边距，末尾留 ~4px 余量；再窄（220）就顶到边。 */
   --rf-range-w: 228px;
+  /* 科室 / 分级两个下拉的宽度（上面那条规则在用）：全站同宽同长 */
+  --rf-select-w: 160px;
   display: flex;
   gap: var(--sp-4);
   align-items: flex-end;
@@ -148,8 +150,8 @@ onMounted(reload)
   flex: 0 0 auto;
   min-width: 0;
 }
-.rf-item--dept { flex: 0 1 196px; width: 196px; min-width: 120px; }
-.rf-item--grade { flex: 0 1 174px; width: 174px; min-width: 112px; }
+.rf-item--dept { flex: 0 0 auto; width: auto; min-width: 0; }
+.rf-item--grade { flex: 0 0 auto; width: auto; min-width: 0; }
 /* 日期区间：宽度交给编辑器自己定（固定 228），项宽 = 标签 + 间距 + 编辑器，不再按项压 */
 .rf-item--date { flex: 0 0 auto; width: auto; }
 /* 导入时间 = 标签 + 日期区间(228) + 「今天」按钮：52 + 8 + 228 + 8 + 60 = 356 */
@@ -160,6 +162,15 @@ onMounted(reload)
   width: 100%;
   min-width: 0;
   max-width: 100%;
+}
+/* 2026-12-03（用户：科室和分级的宽度调为一致，不要太长，项目所有都要对应修改）：
+   两个下拉共用 --rf-select-w，不再各写一套（原来科室 196 / 分级 174，
+   批量解析页又被拉到半卡宽 ~450，同一个「全部」下拉三种长度）。
+   这里只把「项」改成按内容定宽；控件本身 160 写在 theme.css（那条要 !important
+   才压得住全局的 width:100%!important，放在 scoped 里同样会被压回去）。 */
+.rf-item--dept .el-select,
+.rf-item--grade .el-select {
+  flex: none;
 }
 /* 2026-12-03：两个日期区间编辑器同宽（就诊时间 / 导入时间长得一样）。
    ⚠️ 必须走 :deep() —— el-date-picker 的根节点带的是它自己的 scope id，
@@ -222,6 +233,10 @@ onMounted(reload)
   min-width: 0;
 }
 .range-filter.is-compact .rf-item--import { grid-column: 1 / -1; grid-row: 3; }
+/* 2026-12-03：紧凑档四个标签统一 52px（「科室」「分级」两字只有 26px）。
+   不补齐的话，上排下拉比下排日期框左移 26px，同一列的两条控件边线错开；
+   批量解析那栏早先已按 52 对齐，这里跟上，全站同一副面孔。 */
+.range-filter.is-compact .rf-item label { width: 52px; }
 /* 2026-12-03：结构化解析页的左栏里，两个日期框原来一个 535、一个 430 ——
    这里不再各自拉满，统一用 --rf-range-w，和其余页面同一副面孔。 */
 </style>
