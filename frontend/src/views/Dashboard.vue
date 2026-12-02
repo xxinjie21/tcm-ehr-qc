@@ -120,6 +120,30 @@
         <p v-if="trendFlat" class="trend-flat">近 {{ (extra.trend || []).length }} 个月无波动</p>
       </PanelCard>
 
+      <!-- 术语标准化覆盖（批次 28 由独立报告页并入）。2026-12-02 用户反馈「首页的图景
+           怎么删掉了」—— 这张卡整个回滚回来了，并且**默认展开**：要的是打开首页就能看见图，
+           不是先点「展开」。仍保留收起开关，觉得占屏时点一下即可。 -->
+      <PanelCard class="mb">
+        <template #header>
+          <span>术语标准化覆盖</span>
+          <el-button text type="primary" size="small" @click="showCoverage = !showCoverage">
+            {{ showCoverage ? '收起' : '展开' }}
+          </el-button>
+        </template>
+        <template v-if="showCoverage">
+          <StandardizationCharts
+            :coverage="report?.coverage || []"
+            :unmatched="report?.unmatched || {}"
+            :loading="reportLoading"
+            :error="false"
+            :range-label="chartRangeLabel"
+          />
+        </template>
+        <p v-else class="cov-hint">
+          展开可见 8 类术语的归一率对比，以及未归一高频词（仅供参考，是否补入词典需人工研判）。
+        </p>
+      </PanelCard>
+
       <div class="grid-2 mb">
         <PanelCard title="评分分布">
           <div
@@ -172,6 +196,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import { CHART } from '@/utils/chartTheme'
 
 import { getOverview, getExtraStats, getStandardizationReport } from '@/api/stats'
+import StandardizationCharts from '@/components/StandardizationCharts.vue'
 import { governanceStats } from '@/api/governance'
 import { useUserStore } from '@/stores/user'
 
@@ -235,6 +260,9 @@ const govern = reactive({ pendingGovern: 0 })
 const extra = ref({ trend: [], departmentRates: [], scoreDistribution: [] })
 // 术语标准化报告（原独立页，批次 28 并入首页）：coverage=各字段覆盖率，unmatched=未归一口径
 const report = ref(null)
+// 术语标准化覆盖图：默认展开（用户要「打开首页就能看见图」），右上角可收起
+const showCoverage = ref(true)
+
 // ECharts 实例：惰性创建、按需重建（见 renderTrend / renderDist）
 const trendRef = ref(null)
 const distRef = ref(null)
@@ -260,6 +288,13 @@ const worstField = computed(() => {
   const cov = (report.value?.coverage || []).filter((c) => (c.total || 0) > 0)
   if (!cov.length) return null
   return cov.reduce((w, c) => ((c.normalized / c.total) < (w.normalized / w.total) ? c : w))
+})
+
+// 图表区的范围口径标签：与页首筛选一致
+const chartRangeLabel = computed(() => {
+  const d = filter.dateRange
+  if (d?.length === 2) return `${d[0]} ~ ${d[1]}`
+  return filter.department || ''
 })
 
 // 图表的文本替代：给屏幕阅读器与无法看图的环境提供关键结论
@@ -740,6 +775,12 @@ onBeforeUnmount(() => {
   font-size: var(--fs-xs);
   line-height: 1.6;
   color: var(--text-sub-strong);
+}
+.cov-hint {
+  margin: 0;
+  color: var(--ink-mid);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
 }
 .stats-note b { color: var(--ink); }
 /* 对标 A5：指标卡下方的血缘行。刻意做得比正文轻 —— 它是下钻入口，不该和指标抢注意力 */
