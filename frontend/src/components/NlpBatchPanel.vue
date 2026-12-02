@@ -10,22 +10,15 @@
       <RangeFilter v-model="batchFilters" />
     </div>
 
-    <!-- 2026-12-02：原来「处理范围」「只解析未解析的」「三个按钮」「口径说明」各占一行，
-         整块 250px 高、把下面的任务列表挤下去。现在并成一条工具行；
-         说明文案收成「悬停显现」：默认只留一个半透明小圆 i（不占布局位，绝对定位在空隙里），
-         鼠标移入/键盘聚焦/触屏点按才淡入气泡；触屏设备上 i 常显，不依赖 hover -->
+    <!-- 2026-12-02（用户：排版优化、说明要看得见，不要悬停才出现）：
+         说明改为控件旁的灰字小注 + 行下一句对比说明，全部常显；
+         左侧「处理范围 + 单选 + 条数 + 只解析未解析的」，按钮组靠右，窄窗整组换行 -->
     <div class="batch-row batch-row--main">
-      <span class="hover-hint" :class="{ 'is-open': hintOpen === 'scope' }">
-        <span class="br-k">处理范围</span>
-        <el-radio-group v-model="batchMode" :disabled="submitting" size="small">
-          <el-radio value="all">全部</el-radio>
-          <el-radio value="limit">指定前 N 条</el-radio>
-        </el-radio-group>
-        <button type="button" class="hh-i" aria-label="处理范围说明" :aria-expanded="hintOpen === 'scope'"
-          @click.stop="toggleHint('scope')">i</button>
-        <span class="hh-pop" role="tooltip">条数多时后台跑得久；提交后可关闭本页，任务在服务端继续，回来随时看进度。</span>
-      </span>
-
+      <span class="br-k">处理范围</span>
+      <el-radio-group v-model="batchMode" :disabled="submitting" size="small">
+        <el-radio value="all">全部</el-radio>
+        <el-radio value="limit">指定前 N 条</el-radio>
+      </el-radio-group>
       <el-input-number
         v-if="batchMode === 'limit'"
         v-model="batchLimit"
@@ -35,28 +28,22 @@
         size="small"
         :disabled="submitting"
       />
-
-      <!-- 只对「批量解析」生效：只抽从未解析过的病历，不重跑已解析的几万条 -->
-      <span class="hover-hint" :class="{ 'is-open': hintOpen === 'unparsed' }">
-        <el-checkbox v-model="onlyUnparsed" :disabled="submitting" size="small">
-          只解析未解析的
-        </el-checkbox>
-        <button type="button" class="hh-i" aria-label="只解析未解析的：说明" :aria-expanded="hintOpen === 'unparsed'"
-          @click.stop="toggleHint('unparsed')">i</button>
-        <span class="hh-pop" role="tooltip">只对「批量解析」生效：跳过已有结构化数据的病历，不重跑已解析的几万条。</span>
-      </span>
+      <span class="br-sep" aria-hidden="true" />
+      <el-checkbox v-model="onlyUnparsed" :disabled="submitting" size="small">
+        只解析未解析的
+      </el-checkbox>
+      <span class="br-note">跳过已有结构化数据的病历</span>
 
       <div class="actions">
         <el-button type="primary" :loading="submitting" @click="submitBatch">开始批量解析</el-button>
         <el-button :loading="submitting" @click="submitNormalizeOnly">开始批量归一</el-button>
         <el-button :disabled="submitting" @click="loadBatchList">刷新任务列表</el-button>
-        <span class="hover-hint hover-hint--left" :class="{ 'is-open': hintOpen === 'action' }">
-          <button type="button" class="hh-i" aria-label="两个批量动作的差别" :aria-expanded="hintOpen === 'action'"
-            @click.stop="toggleHint('action')">i</button>
-          <span class="hh-pop" role="tooltip">批量解析＝实体抽取＋术语归一（会重新调用 NLP 服务）；批量归一＝只按最新词典重跑归一，不重新抽取实体（补词典后用，快很多）。</span>
-        </span>
       </div>
     </div>
+    <p class="br-tip">
+      <b>批量解析</b>＝实体抽取＋术语归一，会重新调用 NLP 服务；<b>批量归一</b>＝只按最新词典重跑归一、
+      不重新抽取实体，补完词典后用这个快很多。范围越大跑得越久。
+    </p>
 
     <!-- 当前 / 选中任务 -->
     <div v-if="activeTask" class="batch-progress">
@@ -543,34 +530,12 @@ const retryFailed = async (id) => {
   }
 }
 
-/**
- * 「悬停显现」说明气泡的开关状态（只记一个：同屏只允许一个气泡展开）。
- * 桌面靠 CSS :hover / :focus-within 就能出；这里的存在意义是触屏 ——
- * 手指点小圆 i 时切换 is-open，点别处或滚动时收起（原生事件，不引第三方）。
- */
-const hintOpen = ref('')
-function toggleHint(name) {
-  hintOpen.value = hintOpen.value === name ? '' : name
-}
-function closeHints() {
-  hintOpen.value = ''
-}
-/** 点击气泡以外的任何地方都收起（pointerdown 比 click 早，触屏不会漏） */
-function onDocPointerDown(e) {
-  if (!e.target.closest || !e.target.closest('.hover-hint')) closeHints()
-}
-
 onMounted(() => {
   loadBatchList()
-  document.addEventListener('pointerdown', onDocPointerDown)
-  // passive：只监听、不阻止滚动 —— 页面照常滑，气泡顺手收起
-  window.addEventListener('scroll', closeHints, { passive: true })
 })
 
 onBeforeUnmount(() => {
   stopPoll()
-  document.removeEventListener('pointerdown', onDocPointerDown)
-  window.removeEventListener('scroll', closeHints)
 })
 </script>
 
@@ -618,100 +583,17 @@ onBeforeUnmount(() => {
 .batch-row--main :deep(.el-checkbox__label),
 .batch-row--main :deep(.el-radio__label),
 .batch-row--main :deep(.el-button > span) { white-space: nowrap; }
-/* ===== 「悬停显现」说明气泡 =====
-   规则：小圆 i 默认 opacity:0 且**绝对定位**（不占行宽/行高，不推动任何控件）；
-   鼠标移入宿主、键盘 tab 聚焦、触屏点按（is-open）三种入口都能唤出；
-   过渡 380ms、cubic-bezier(.22,.8,.2,1)，只动 opacity/transform，不做布局动画。 */
-.hover-hint {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.hh-i {
-  /* 16px 视觉、32px 热区（::after 补足），触屏也好点 */
-  position: absolute;
-  top: 50%;
-  right: -12px;
-  margin-top: -8px;
-  width: 16px;
-  height: 16px;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  background: var(--paper);
-  color: var(--text-sub-strong);
-  font-size: 10px;
-  font-style: normal;
-  font-weight: 600;
-  line-height: 1;
-  cursor: help;
-  opacity: 0;
-  transform: translateY(2px) scale(.86);
-  transition: opacity .38s cubic-bezier(.22,.8,.2,1), transform .38s cubic-bezier(.22,.8,.2,1);
-}
-.hh-i::after {
-  content: "";
-  position: absolute;
-  inset: -8px;
-}
-/* 按钮组的气泡图标挂在左侧空隙里，避免越出卡片右缘 */
-.hover-hint--left .hh-i { right: auto; left: -12px; }
-
-.hh-pop {
-  position: absolute;
-  left: 0;
-  top: calc(100% + 8px);
-  z-index: 40;
-  width: max-content;
-  max-width: min(260px, calc(100vw - 40px));
-  padding: 8px 10px;
-  border-radius: var(--radius-md);
-  background: var(--ink);
-  color: #fff;
+/* ===== 工具行里的常显说明（2026-12-02：不再用悬停气泡） ===== */
+.br-sep { flex: none; width: 1px; height: 16px; background: var(--line); }
+.br-note { flex: none; font-size: var(--fs-xs); color: var(--text-sub); white-space: nowrap; }
+/* 解析 / 归一 的差别：一行灰字，常显，随宽度自然折行 */
+.br-tip {
+  margin: var(--sp-2) 0 var(--sp-1);
   font-size: var(--fs-xs);
   line-height: 1.6;
-  text-align: left;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, .18);
-  /* 关键：不透明度 + 位移进出，pointer-events 关掉 —— 气泡不会挡住下方点击，
-     也不会伸进滚动条抢滚动 */
-  opacity: 0;
-  transform: translateY(-6px);
-  visibility: hidden;
-  pointer-events: none;
-  transition: opacity .38s cubic-bezier(.22,.8,.2,1),
-              transform .38s cubic-bezier(.22,.8,.2,1),
-              visibility 0s linear .38s;
+  color: var(--text-sub);
 }
-.hover-hint--left .hh-pop { left: auto; right: 0; }
-
-/* 三种触发入口：hover（桌面）/ focus-within（键盘与部分触屏聚焦）/ is-open（JS 点按） */
-.hover-hint:hover .hh-i,
-.hover-hint:focus-within .hh-i,
-.hover-hint.is-open .hh-i {
-  opacity: 1;
-  transform: none;
-}
-.hover-hint:hover .hh-pop,
-.hover-hint:focus-within .hh-pop,
-.hover-hint.is-open .hh-pop {
-  opacity: 1;
-  transform: none;
-  visibility: visible;
-  transition: opacity .38s cubic-bezier(.22,.8,.2,1),
-              transform .38s cubic-bezier(.22,.8,.2,1),
-              visibility 0s;
-}
-/* 触屏没有 hover：i 常显，否则用户不知道这里能点 */
-@media (hover: none) {
-  .hh-i { opacity: 1; transform: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .hh-i, .hh-pop { transition-duration: 1ms; }
-}
+.br-tip b { color: var(--text-sub-strong); }
 
 .batch-progress {
   margin-top: var(--sp-3);
