@@ -119,7 +119,7 @@
     <el-tabs v-model="activeTab" class="nlp-tabs">
       <!-- ============ 单条解析 ============ -->
       <el-tab-pane label="单条解析" name="single">
-        <PanelCard title="NLP 结构化解析">
+        <PanelCard>
           <div class="loaded-bar">
             <template v-if="recordId">
               已载入病历：<b>{{ loadedLabel }}</b>

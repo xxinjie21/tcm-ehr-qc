@@ -42,14 +42,11 @@
     <!-- ① 待复核任务列表 -->
     <!-- 原「全部病历」页签已删：复核页只留任务队列；要浏览全部病历请用「病历数据」页。
          范围查询在页首（RangeFilter），对统计卡与本列表同时生效。 -->
-    <PanelCard title="待复核任务列表">
-      <!-- 数据时间从 .rv-bar 提到标题行末（2026-11-17，与「选择病历」卡同一口径）：
-           它反映的是这份列表的加载时刻，和标题同属卡级信息；.rv-bar 只留列表自身的动作与说明 -->
-      <template #header>
-        <span>待复核任务列表</span>
-        <FreshnessTag :time="loadedAt" reason="数据为本次页面读取时刻；解析/质控更新后请刷新" />
-      </template>
+    <!-- 2026-12-02：卡头并入工具行 —— 整页只有这一张列表卡，标题再占 49px 只是在吃表格高度 -->
+    <PanelCard>
       <div class="rv-bar">
+        <span class="rv-title">待复核任务列表</span>
+        <FreshnessTag :time="loadedAt" reason="数据为本次页面读取时刻；解析/质控更新后请刷新" />
         <!-- P0-1：状态下拉与「只看超期」已上移到页首 ScopeBar（与范围同轴），
              卡片里只保留列表自身的动作与说明 -->
         <el-button size="small" @click="load()">刷新</el-button>
@@ -60,7 +57,7 @@
         :data="rows"
         border
         size="small"
-        max-height="calc(100vh - 520px)"
+        max-height="calc(100vh - 471px)"
         :row-class-name="rowClass"
         highlight-current-row
       >
@@ -303,6 +300,12 @@ onMounted(() => {
 .rv-bar > span:first-child {
   font-size: var(--fs-base);
   color: var(--text-sub-strong);
+}
+/* 列表标题：卡头去掉后并入工具行，与「刷新」同排 */
+.rv-bar > .rv-title {
+  font-size: var(--fs-base);
+  font-weight: 600;
+  color: var(--ink);
 }
 .overdue {
   color: var(--danger);

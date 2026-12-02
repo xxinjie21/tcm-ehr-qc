@@ -152,8 +152,10 @@
     </el-tab-pane>
 
     <el-tab-pane label="归档版本" name="archives">
-    <PanelCard title="归档版本" class="arch-card">
+    <!-- 2026-12-02：卡头去掉、标题并入工具行（页签已写着「归档版本」） -->
+    <PanelCard class="arch-card">
       <div class="rv-row">
+        <span class="arch-title">归档版本</span>
         <el-button size="small" :loading="archivesLoading" @click="loadArchives">刷新归档</el-button>
         <!-- 归档的层不跟「归一取词层」绑死（2026-12-02）：归一取词层改的是全站归一口径，
              拿它当浏览开关等于「想看系统层历史，先改掉所有病历的归一规则」。
@@ -1321,6 +1323,13 @@ onMounted(async () => {
   align-items: center;
   gap: var(--sp-2);
   flex-wrap: wrap;
+}
+/* 归档卡标题：卡头去掉后并入工具行首 */
+.arch-title {
+  font-size: var(--fs-base);
+  font-weight: 600;
+  color: var(--ink);
+  margin-right: var(--sp-1);
 }
 .rv-meta {
   margin-top: var(--sp-2);

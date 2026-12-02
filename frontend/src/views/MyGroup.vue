@@ -1,6 +1,7 @@
 <template>
   <div class="page-fill">
-    <PanelCard title="我的组织">
+    <!-- 2026-12-02：卡头去掉 —— 面包屑已写「我的组织」，标题重复占一行高度 -->
+    <PanelCard>
       <!-- 按身份切三种视图：所有者（成员管理）/ 成员（组织信息）/ 未加入组织（引导） -->
       <!-- 加载遮罩：容器常驻、遮罩只进出（与 Dashboard / Governance / Qc / Review 一致）。
            原写法是 <div v-if="loading" v-loading="loading"> —— 用 v-if 承载 v-loading，
