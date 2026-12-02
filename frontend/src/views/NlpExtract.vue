@@ -681,10 +681,10 @@ const runExtract = async () => {
     // 2. 提交字段拼接文本，落抽取结果（异步：提交拿任务号后轮询，不占请求线程）
     const data = await runNlpExtractAsync({ text: composedText.value })
     result.value = data
-    // 3. 没抽到要素时提示一句，避免一片空白自己表达
-    if (!data.modelAvailable) {
-      ElMessage.warning('本次没有抽取到病历要素，术语归一没有可归的内容')
-    }
+    // 3. 抽不到要素时**不再弹顶部 toast**（2026-12-03 用户：这个是什么东西）：
+    //    右栏的 .np-empty-result 已经把「为什么没有」讲全（标题 + 原因 + 重新抽取），
+    //    而且是常驻的；toast 3 秒后自己消失、还压住顶栏，同一句话出现两次反而像报错。
+    //    判定与文案统一由 emptyCopy / probeText 那套负责，这里只管落结果。
   } catch (e) {
     // 拦截器已弹过 toast；这里再就地留一条 —— 503（术语索引不可用）是关键故障，不该只靠 toast
     // 4. 失败就地留痕并清空旧结果，不让用户对着上一份结果继续操作
