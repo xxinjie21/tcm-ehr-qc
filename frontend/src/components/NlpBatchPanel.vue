@@ -15,13 +15,14 @@
             738px 宽时「处理范围 + 单选 + 条数 + 复选 + 灰字」已占 596px、按钮组 411px，
             本来就不可能同排。 -->
     <div class="scope-card">
-      <!-- :show-import="false"（2026-12-02）：右栏 745px 宽、可用高度 131px，
-           4 个筛选项最小宽 760px（科室 120 + 分级 112 + 就诊 240 + 导入 288）已经横向溢 51px，
-           「分级」的选择框整块被裁掉。上区又不能靠折行解决 —— 折成两行要 169px，
-           右表会从 250 掉到 288，左右两表顶线不再齐。这里只留科室/分级/就诊时间：
-           三项 484px，一行放得下，「分级」恢复可见，其余高度/对齐分毫不动。
-           要恢复「导入时间」的唯一代价是右表下移 38px，改回 true 即可。 -->
-      <RangeFilter v-model="batchFilters" :show-import="false" />
+      <!-- 2026-12-03（用户：「导入时间怎么删掉了」）：恢复四项全显示。
+           原先藏它是 745px 卡宽时的取舍（四项最小 760px 会横向溢、折行会把表挤下 38px）；
+           现在卡宽 937px，仍放不下四项一行（196+288+356+174+42 缝=1056），
+           所以改成两列两行：上排 科室 / 分级，下排 就诊时间 / 导入时间——
+           两个日期区间都是全站统一的 228px，不截断日期，也不压字号。
+           代价是卡从 90.2 涨到 ~130：.bt-top 在 1897 下余量 47.7px（悬浮窗让位后 137.9），
+           表格顶线仍是 280.1，不靠裁切换对齐。 -->
+      <RangeFilter v-model="batchFilters" />
 
       <div class="batch-row batch-row--main">
         <span class="br-k">处理范围</span>
@@ -600,11 +601,20 @@ onBeforeUnmount(() => {
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
 }
-/* 本卡只剩科室/分级/就诊时间三项：让它们按比例吃满整行，
-   否则固定宽度（196/174/320）加起来 690 会在右侧留一条空带。标签是行内的，宽度含标签。 */
-.scope-card :deep(.rf-item--dept) { flex: 1 1 200px; width: auto; min-width: 150px; }
-.scope-card :deep(.rf-item--grade) { flex: 1 1 170px; width: auto; min-width: 132px; }
-.scope-card :deep(.rf-item--date) { flex: 1 1 320px; width: auto; min-width: 250px; }
+/* 四项筛选项（科室 / 分级 / 就诊时间 / 导入时间）排成两列两行：
+   上排科室、分级，下排两个日期区间；每项各占半行，两个日期框落在同一条竖线上。
+   一行放不下是硬账（196+288+356+174+42 缝 = 1056 > 937），两列是唯一不截断日期的排法。 */
+.scope-card :deep(.range-filter) { flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); }
+.scope-card :deep(.rf-item) { flex: 1 1 calc(50% - 8px); width: auto; min-width: 0; }
+/* 折行顺序按「两列」重排：上排 科室 / 分级，下排 就诊时间 / 导入时间（DOM 顺序是
+   科室→就诊→导入→分级，不重排会把就诊时间排到右上、分级掉到左下）。 */
+.scope-card :deep(.rf-item--dept) { order: 1; }
+.scope-card :deep(.rf-item--grade) { order: 2; }
+.scope-card :deep(.rf-item--date) { order: 3; }
+.scope-card :deep(.rf-item--import) { order: 4; }
+/* 四行两列的标签统一 52px 宽（「科室」两字只有 26px，不补齐会让上排控件比下排
+   日期框左移 26px，两列的控件边线错开）。补到 52 后四个控件同起于 946.2。 */
+.scope-card :deep(.rf-item label) { width: 52px; }
 .batch-row { display: flex; align-items: center; gap: 10px; margin: var(--sp-3) 0 var(--sp-1); }
 /* 处理范围：与筛选之间一条虚线，间距刻意压到 var(--sp-2)（6px）一侧 —— 再多 8px 就超出 131 */
 .batch-row--main {
@@ -701,6 +711,11 @@ onBeforeUnmount(() => {
   /* 这一段不钉顶线（上半区两行、比左表上沿高出一截），但「填满 + 最低 360」仍保留：
      表格从 最近任务 下面吃到脚注上方为止，右栏底边与左栏落在同一条线上，
      不会出现「上面挤成两行、下面表格缩成 360 中间空一大块」的断层。 */
+  /* 2026-12-03：上半区多了「导入时间」一排后，卡片比原来高 30px，「最近任务」整块
+     （.bt-band）原先是 flex: 0 0 auto 不参与收缩，表格照左表高度定死，右表整体下溢
+     （1778 下右表底 1015.9 对左表 995.7，差 20.2px）。这一段改成可收缩：bt-band 允许
+     压缩、表格按剩余高度落位，右表底线重新压回与左表同一条（995.7）。 */
+  .bt-band { flex: 0 1 auto; min-height: 0; }
   .bt-table { flex: 1 1 auto; min-height: 0; }
   /* el-table 的 height="100%" 是行内样式，这里必须 !important 才盖得住 */
   .bt-table :deep(.el-table) { height: 100% !important; min-height: 360px; }
