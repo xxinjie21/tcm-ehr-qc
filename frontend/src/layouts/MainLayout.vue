@@ -117,11 +117,12 @@
             <el-dropdown-menu>
               <el-dropdown-item disabled>{{ displayName }} · {{ roleLabel }}</el-dropdown-item>
               <el-dropdown-item command="__mine" divided>我的组织</el-dropdown-item>
-              <template v-if="demoAccounts.length">
-                <el-dropdown-item disabled divided>演示账号（仅本机开发）</el-dropdown-item>
-                <el-dropdown-item v-for="a in demoAccounts" :key="a.username" :command="'demo:' + a.username">
-                  {{ a.label }}
+              <template v-if="isDev">
+                <el-dropdown-item disabled divided>账号切换（仅本机开发）</el-dropdown-item>
+                <el-dropdown-item v-for="a in quickAccounts" :key="a.username" :command="'acct:' + a.username">
+                  {{ a.label || a.username }}<span v-if="a.username === userStore.username" class="acct-cur">（当前）</span>
                 </el-dropdown-item>
+                <el-dropdown-item command="__addAccount">＋ 添加账号…</el-dropdown-item>
               </template>
               <el-dropdown-item command="__logout" divided>退出登录</el-dropdown-item>
             </el-dropdown-menu>
@@ -190,6 +191,35 @@
 
     <!-- LLM 运行时配置；属「短平快的一次性配置」，按「短平快的一次性配置」的既有口径用弹窗 -->
     <LlmConfigDialog v-model="llmVisible" />
+
+    <!-- 添加账号（仅本机开发构建）：登录校验通过的账号存进本地清单，之后在账号菜单里一键切换 -->
+    <el-dialog v-model="accountDialog" title="添加账号" width="400px" append-to-body>
+      <el-form label-width="64px" @submit.prevent="addAccount">
+        <el-form-item label="用户名">
+          <el-input v-model="accountName" placeholder="如 zhangsan" autocomplete="off" />
+        </el-form-item>
+        <el-form-item label="密码">
+          <el-input v-model="accountPwd" type="password" show-password placeholder="登录密码"
+            autocomplete="new-password" @keyup.enter="addAccount" />
+        </el-form-item>
+      </el-form>
+      <div class="acct-note">
+        账号与密码只保存在本机浏览器，用于免密切换账号（演示时不用反复登出）。公共电脑上请勿使用。
+      </div>
+      <template v-if="quickAccounts.length">
+        <el-divider content-position="left">已保存账号</el-divider>
+        <div class="acct-list">
+          <div v-for="a in quickAccounts" :key="a.username" class="acct-row">
+            <span class="acct-name">{{ a.label || a.username }}</span>
+            <el-button link type="danger" size="small" @click="removeAccount(a.username)">移除</el-button>
+          </div>
+        </div>
+      </template>
+      <template #footer>
+        <el-button @click="accountDialog = false">取消</el-button>
+        <el-button type="primary" :loading="addingAccount" @click="addAccount">登录并保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -366,19 +396,86 @@ const onSwitchOrg = async (command) => {
 }
 
 /**
- * 账号菜单（2026-12-02）：当前身份 / 我的组织 / 演示账号 / 退出。
+ * 账号菜单（2026-12-02）：当前身份 / 我的组织 / 账号切换 / 退出。
  *
- * <p>演示账号只在本机 dev 构建里出现（`import.meta.env.DEV`）—— 它是一键免密切换，
- * 生产包不渲染这几项，`demoAccounts` 直接是空数组，菜单里连分组标题都不会有。
- * 真要做多账号体系，应当走「切换需重新认证」，不是在前端留口令。</p>
+ * <p>账号切换只在本机 dev 构建里出现（`import.meta.env.DEV`）：允许添加任意账号并一键免密切换，
+ * 演示时不用反复登出。清单存本机 localStorage（含密码，仅用于免密切换），
+ * 生产包既不渲染这一组、也不读写这份清单。真正做多账号体系应走「切换需重新认证」，
+ * 而不是在前端留口令。</p>
  */
-const demoAccounts = import.meta.env.DEV
-  ? [
-      { username: 'admin', label: 'admin（管理员 · 默认组组长）' },
-      { username: 'zhangsan', label: 'zhangsan（组员）' },
-      { username: 'lisi', label: 'lisi（组员）' }
-    ]
-  : []
+const isDev = import.meta.env.DEV
+const QUICK_ACCOUNTS_KEY = 'tcm:quickAccounts'
+const DEFAULT_ACCOUNTS = [
+  { username: 'admin', password: '123456', label: 'admin（管理员 · 默认组组长）' },
+  { username: 'zhangsan', password: '123456', label: 'zhangsan（组员）' },
+  { username: 'lisi', password: '123456', label: 'lisi（组员）' }
+]
+const loadQuickAccounts = () => {
+  if (!isDev) return []
+  try {
+    const raw = JSON.parse(localStorage.getItem(QUICK_ACCOUNTS_KEY) || 'null')
+    if (Array.isArray(raw) && raw.length) return raw
+  } catch {
+    // 存坏了就回默认清单，不影响登录
+  }
+  return DEFAULT_ACCOUNTS.map((a) => ({ ...a }))
+}
+const quickAccounts = ref(loadQuickAccounts())
+const persistQuickAccounts = () => {
+  if (!isDev) return
+  try {
+    localStorage.setItem(QUICK_ACCOUNTS_KEY, JSON.stringify(quickAccounts.value))
+  } catch {
+    // 隐私模式写不进去：本次会话里仍可用，不阻断切换
+  }
+}
+
+const accountDialog = ref(false)
+const accountName = ref('')
+const accountPwd = ref('')
+const addingAccount = ref(false)
+
+/** 用保存的账号登录并整页刷新（缓存里有上个账号的组织与数据，只换 token 会串） */
+const switchAccount = async (account) => {
+  try {
+    const res = await loginApi({ username: account.username, password: account.password })
+    userStore.setLogin(res.data)
+    location.href = '/dashboard'
+  } catch {
+    ElMessage.error(`切换到「${account.username}」失败：密码可能已改，请在「添加账号」里重新保存`)
+  }
+}
+
+const addAccount = async () => {
+  const username = accountName.value.trim()
+  const password = accountPwd.value
+  if (!username || !password) {
+    ElMessage.warning('请输入用户名和密码')
+    return
+  }
+  addingAccount.value = true
+  try {
+    const res = await loginApi({ username, password })
+    const role = res.data?.role || '用户'
+    const label = `${username}（${role}）`
+    const idx = quickAccounts.value.findIndex((a) => a.username === username)
+    if (idx >= 0) quickAccounts.value[idx] = { username, password, label }
+    else quickAccounts.value.push({ username, password, label })
+    persistQuickAccounts()
+    ElMessage.success(`已添加 ${label}，正在切换`)
+    userStore.setLogin(res.data)
+    location.href = '/dashboard'
+  } catch {
+    ElMessage.error('登录失败，请检查用户名或密码')
+  } finally {
+    addingAccount.value = false
+  }
+}
+
+const removeAccount = (username) => {
+  quickAccounts.value = quickAccounts.value.filter((a) => a.username !== username)
+  persistQuickAccounts()
+}
 
 const onAccountCommand = async (command) => {
   if (command === '__logout') {
@@ -389,17 +486,21 @@ const onAccountCommand = async (command) => {
     router.push('/my-org')
     return
   }
-  if (typeof command === 'string' && command.startsWith('demo:')) {
+  if (command === '__addAccount') {
+    accountName.value = ''
+    accountPwd.value = ''
+    accountDialog.value = true
+    return
+  }
+  if (typeof command === 'string' && command.startsWith('acct:')) {
     const username = command.slice(5)
-    try {
-      // 换 token 后整页刷新：各页缓存里还留着上个账号的组织与数据，
-      // 只换 store 会串数据（与 switchOrg 的处理保持一致）。
-      const res = await loginApi({ username, password: '123456' })
-      userStore.setLogin(res.data)
-      location.href = '/dashboard'
-    } catch {
-      ElMessage.error('演示账号切换失败，请手动登录')
+    const account = quickAccounts.value.find((a) => a.username === username)
+    if (!account) {
+      ElMessage.warning('账号已从清单移除，请重新添加')
+      return
     }
+    if (username === userStore.username) return
+    await switchAccount(account)
   }
 }
 
@@ -877,5 +978,32 @@ main > * {
 }
 .crumb-sep {
   color: var(--nav-text-weak);
+}
+
+/* ===== 账号快速切换（仅本机开发构建）===== */
+.acct-cur {
+  margin-left: 4px;
+  color: var(--text-sub);
+  font-size: var(--fs-xs);
+}
+.acct-note {
+  margin-top: -2px;
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+  color: var(--text-sub);
+}
+.acct-list {
+  max-height: 180px;
+  overflow-y: auto;
+}
+.acct-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 0;
+  font-size: var(--fs-sm);
+}
+.acct-name {
+  color: var(--ink);
 }
 </style>

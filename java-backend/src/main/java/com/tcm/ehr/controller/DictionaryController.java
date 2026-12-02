@@ -49,6 +49,8 @@ public class DictionaryController {
     private final IDictionaryService dictionaryService;
     private final IDictArchiveService archiveService;
     private final com.tcm.ehr.service.IDictionaryLintService lintService;
+    /** 词典 JSON 文件读取：只给「从文件重置系统词典」用（启动播种在 DataInitializationListener） */
+    private final com.tcm.ehr.service.IDictionaryFileService fileService;
     private final OperationLogger operationLogger;
 
     /**
@@ -611,6 +613,62 @@ public class DictionaryController {
             return ResponseEntity.badRequest().body(Result.error(4001, "术语类型非法"));
         }
         return ResponseEntity.ok(Result.ok(dictionaryService.reindex(type, org)));
+    }
+
+    /**
+     * 从词典文件重置系统词典（恢复出厂）：先归档当前系统词典，再用 {@code classpath:dictionaries/*.json}
+     * 整层覆盖，然后重建 ES。
+     *
+     * <p>【权限：仅管理员】这是「换整套词表 / 恢复出厂」的正规入口，替代原来启动时偷偷用文件覆盖库的做法。
+     * 之所以必须走接口而不是直接改 JSON：覆盖前要先留一份 {@code FILE-RESET} 快照，
+     * 否则管理员点完就没法回滚到重置前（归档体系的意义就在这）。</p>
+     *
+     * <p>type 省略 = 全部 8 类；某类文件缺失或为空时跳过该类并在结果里说明，不影响其它类型。</p>
+     */
+    @RequireRole(roles = {"管理员"})
+    @PostMapping("/reset-from-file")
+    public ResponseEntity<Result<Map<String, Object>>> resetBaseFromFile(
+            @RequestParam(value = "type", required = false) String type) throws IOException {
+        if (type != null && !type.isBlank() && !EntityTypes.dictKeys().contains(type)) {
+            return ResponseEntity.badRequest().body(Result.error(4001, "术语类型非法"));
+        }
+        List<String> types = (type == null || type.isBlank())
+                ? new ArrayList<>(EntityTypes.dictKeys()) : List.of(type);
+        List<Map<String, Object>> done = new ArrayList<>();
+        List<Map<String, Object>> skipped = new ArrayList<>();
+        String operator = RequestUtils.currentUsername();
+        for (String t : types) {
+            List<TermEntry> fromFile;
+            try {
+                fromFile = fileService.read(t);
+            } catch (Exception e) {
+                skipped.add(Map.of("type", t, "reason", "读取词典文件失败：" + e.getMessage()));
+                continue;
+            }
+            if (fromFile == null || fromFile.isEmpty()) {
+                skipped.add(Map.of("type", t, "reason", "词典文件为空，已跳过（不会清空系统词典）"));
+                continue;
+            }
+            // 1. 先把「重置前」的系统词典归档，重置才可回滚
+            List<TermEntry> before = dictionaryService.currentTerms("", t);
+            Integer preNo = archiveService.archive("", t, before, "FILE-RESET", operator,
+                    "从词典文件重置前的快照（" + before.size() + " 条）");
+            // 2. 整层覆盖 + 重建 ES
+            String version = dictionaryService.applyTerms(t, "", fromFile);
+            operationLogger.log("词典文件重置", t + "(基础层)",
+                    "重置前已归档 v" + preNo + "，" + before.size() + " → " + fromFile.size() + " 条");
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("type", t);
+            row.put("before", before.size());
+            row.put("after", fromFile.size());
+            row.put("archiveVersion", preNo);
+            row.put("version", version);
+            done.add(row);
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("reset", done);
+        out.put("skipped", skipped);
+        return ResponseEntity.ok(Result.ok(out));
     }
 
     // ================================================================ 内部

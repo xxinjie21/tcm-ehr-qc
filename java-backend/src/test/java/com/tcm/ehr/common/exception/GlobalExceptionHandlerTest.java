@@ -46,6 +46,8 @@ class GlobalExceptionHandlerTest {
                                 Mockito.mock(com.tcm.ehr.service.IDictArchiveService.class),
                                 // 批次 21 起 controller 多一个词表体检依赖
                                 Mockito.mock(com.tcm.ehr.service.IDictionaryLintService.class),
+                                // 2026-12-02：「从词典文件重置系统词典」用到文件读取
+                                Mockito.mock(com.tcm.ehr.service.IDictionaryFileService.class),
                                 Mockito.mock(OperationLogger.class)))
                 .setControllerAdvice(handler)
                 .build();

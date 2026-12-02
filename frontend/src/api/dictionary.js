@@ -96,3 +96,11 @@ export function rollbackArchive(versionNo, params) {
 export function archiveDraft(data) {
   return request.post('/dictionary/archives/from-draft', data)
 }
+
+/**
+ * 从词典文件重置系统词典（仅管理员）：先归档当前基础层，再用 classpath:dictionaries/*.json 覆盖。
+ * params: { type? } —— type 省略 = 全部 8 类
+ */
+export function resetBaseFromFile(params) {
+  return request.post('/dictionary/reset-from-file', null, { params })
+}

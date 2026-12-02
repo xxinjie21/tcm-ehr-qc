@@ -34,6 +34,12 @@
         @click="$router.push({ path: '/dictionary/import', query: { type: typeKey } })">
         <AppIcon name="upload" :size="14" />批量导入
       </el-button>
+      <!-- 恢复出厂（2026-12-02）：管理员用仓库里的 dictionaries/*.json 整层覆盖系统词典。
+           走接口而不是让管理员改文件 —— 覆盖前会先归档当前系统词典，否则重置完就回不去了。 -->
+      <el-button v-if="userStore.isAdmin" class="dg-action" size="small" plain
+        :loading="resetting" @click="resetFromFile">
+        从词典文件重置
+      </el-button>
       <!-- 并集视图是只读的（一行可能来自系统层也可能来自组内层，说不清删的是哪份），
            但「有写权限的人进来找不到编辑入口」是实测出来的真问题：原来按钮只写
            「归一词典层：全部显示（系统＋组内）」，读不出「点它能解决我不能编辑」这层因果。
@@ -147,14 +153,22 @@
     <PanelCard title="归档版本" class="arch-card">
       <div class="rv-row">
         <el-button size="small" :loading="archivesLoading" @click="loadArchives">刷新归档</el-button>
+        <!-- 归档的层不跟「归一取词层」绑死（2026-12-02）：归一取词层改的是全站归一口径，
+             拿它当浏览开关等于「想看系统层历史，先改掉所有病历的归一规则」。
+             这里给一个纯浏览用的层切换：管理员两层都能看、都能回滚；组长只看本组。 -->
+        <el-radio-group v-if="userStore.canWriteBaseDict" v-model="archiveViewLayer"
+          size="small" style="margin-right: 4px" @change="onArchiveLayerChange">
+          <el-radio-button value="org">本组词典</el-radio-button>
+          <el-radio-button value="base">系统默认词典</el-radio-button>
+        </el-radio-group>
         <!-- 本地草稿迁移（原「词典维护」页功能，融合进本页）：旧版 dict.local.* 草稿
              只写归档快照留痕，不覆盖当前词典。没有草稿时不显示这颗按钮。 -->
         <el-button v-if="canWrite && draftCount" size="small" :loading="migrating"
           @click="migrateDrafts">迁移本地草稿（{{ draftCount }}）</el-button>
         <span class="tip">
           <!-- 归档按层分开存：先把「现在看的是哪一层」写明白，空列表才不会被误读成「系统没有历史版本」 -->
-          <el-tag size="small" :type="archiveLayer === 'base' ? 'info' : 'success'" effect="plain"
-            style="margin-right: 6px">当前显示：{{ archiveLayer === 'base' ? '系统默认词典' : '本组词典' }}</el-tag>
+          <el-tag size="small" :type="archiveViewLayer === 'base' ? 'info' : 'success'" effect="plain"
+            style="margin-right: 6px">当前显示：{{ archiveViewLayer === 'base' ? '系统默认词典' : '本组词典' }}</el-tag>
           每次写入（导入 / 单条编辑 / 草稿迁移）都会留一份快照。带「当前」标签的就是此刻生效的内容；
           「相对当前」是回滚到这一版会新增 / 删除多少条（与上一版无关）。正式快照保留最近 {{ MAX_SNAPSHOTS }} 份，
           单条编辑与草稿迁移各保留 10 份且分开计数（不会互相挤掉）；版本元信息永久保留。
@@ -354,7 +368,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import PanelCard from '@/components/PanelCard.vue'
 import {
   getTerms, listArchives, rollbackArchive, createTerm, updateTerm, deleteTerm, exportTerms,
-  archiveDraft
+  archiveDraft, resetBaseFromFile
 } from '@/api/dictionary'
 import { getQcRules, updateQcRules } from '@/api/qc'
 import { confirmBox } from '@/utils/confirm'
@@ -418,7 +432,7 @@ const canEditHere = computed(() => {
  * 其余一律看本组组长。</p>
  */
 const canRollbackHere = computed(() =>
-  viewScope.value === 'base' ? userStore.canWriteBaseDict : userStore.canWriteOrgDict)
+  archiveViewLayer.value === 'base' ? userStore.canWriteBaseDict : userStore.canWriteOrgDict)
 
 /**
  * 层按钮的文案（2026-12-02）。
@@ -624,6 +638,7 @@ const sourceLabel = (pid) => {
   if (pid === 'EDIT') return '单条编辑'
   if (pid === 'DRAFT-MIGRATE') return '草稿迁移'
   if (pid === 'PRE-ROLLBACK') return '回滚前'
+  if (pid === 'FILE-RESET') return '文件重置前'
   return '历史提案'
 }
 
@@ -654,6 +669,9 @@ const submitTerm = async () => {
       ElMessage.warning(res.data.archiveWarning)
     }
     loadTerms(false)
+    // 3. 归档列表跟着刷新：后端每次都留了快照，但此前不重拉列表，
+    //    用户切到「归档版本」看到的还是旧表，会误以为「改了词典却没有产生归档」
+    loadArchives()
   } catch {
     // 拦截器已提示（含 4091 冲突文案、4092/4093 冲突原因）
   } finally {
@@ -680,6 +698,8 @@ const removeTerm = async (row) => {
     }
     ElMessage.success('已删除')
     loadTerms(false)
+    // 删除同样会留归档，列表一并刷新（理由见 submitTerm）
+    loadArchives()
   } catch {
     // 同上
   }
@@ -896,13 +916,16 @@ const oldestSnapshotVersionNo = computed(() => archives.value
 const willBePurged = (row) =>
   archiveFull.value && row.snapshotPresent && row.versionNo === oldestSnapshotVersionNo.value
 /**
- * 归档列表跟「当前查看层」走：系统默认层看基础层快照，组内（含并集）看组织层快照。
+ * 归档列表看哪一层（2026-12-02 改为独立开关）。
  *
- * 2026-12-02：此前不传 layer，接口永远只回当前组织的快照 —— 而回滚是按视图层传
- * base/org 的，于是在「仅系统默认」视图下，列表给的是组织层版本号、回滚却去
- * 基础层找同一个号，必然 4001。现在列表与回滚都以层的口径对齐。
+ * <p>此前层是跟着「归一取词层」算的：只有把该类型的归一口径切成「仅系统默认」，
+ * 归档页签才会去列基础层快照 —— 想看一眼系统词典的历史，得先改掉全站归一规则，
+ * 管理员因此找不到「回滚系统词典」的入口。现在归档页签自带 org/base 切换：
+ * 管理员两层都能看、都能回滚；组长没有基础层写权限，只看本组。</p>
  */
-const archiveLayer = computed(() => (viewScope.value === 'base' ? 'base' : 'org'))
+const archiveViewLayer = ref('org')
+const archiveLayer = computed(() => archiveViewLayer.value)
+const onArchiveLayerChange = () => loadArchives()
 
 /**
  * 空态必须回答「为什么空、怎么才有内容」——原来一句「基线第一次变更后会自动生成」
@@ -966,6 +989,42 @@ const doRollback = async (row) => {
   }
 }
 
+/**
+ * 从词典文件重置系统词典（仅管理员）。
+ *
+ * <p>这是「换整套词表 / 恢复出厂」的正规入口：覆盖前由后端先把当前系统词典归档一份，
+ * 所以点错了还能在归档版本里回滚。直接改仓库里的 JSON 没有这层保护，也会被库内内容挡住。</p>
+ */
+const resetting = ref(false)
+const resetFromFile = async () => {
+  const label = typeLabel(typeKey.value)
+  if (!(await confirmBox(
+    `用词典文件重置「${label}」的系统默认词典？\n`
+    + '重置前会自动把当前系统词典归档一份（可在「归档版本」里回滚）。',
+    '从词典文件重置', { type: 'warning' }
+  ))) {
+    return
+  }
+  resetting.value = true
+  try {
+    const res = await resetBaseFromFile({ type: typeKey.value })
+    const row = (res.data?.reset || [])[0]
+    if (row) {
+      ElMessage.success(`已重置「${label}」：${row.before} → ${row.after} 条，重置前已归档 v${row.archiveVersion}`)
+      // 重置的是基础层，把归档页签也切到基础层，能直接看到这份新快照
+      archiveViewLayer.value = 'base'
+    } else {
+      ElMessage.warning((res.data?.skipped || [])[0]?.reason || '词典文件为空，未做改动')
+    }
+    loadTerms()
+    loadArchives()
+  } catch {
+    // 拦截器已提示
+  } finally {
+    resetting.value = false
+  }
+}
+
 const fmtTime = (t) => (t ? String(t).replace('T', ' ').slice(0, 16) : '—')
 
 onMounted(async () => {
@@ -981,6 +1040,8 @@ onMounted(async () => {
   } catch {
     // 读不到就按出厂并集显示；不影响页面其余功能
   }
+  // 归档页签的初始层：跟着归一口径走一次（之后由页签里的切换器独立控制）
+  archiveViewLayer.value = viewScope.value === 'base' ? 'base' : 'org'
   loadArchives()
   loadTerms()
 })

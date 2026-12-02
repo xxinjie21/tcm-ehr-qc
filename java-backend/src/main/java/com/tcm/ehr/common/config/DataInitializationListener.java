@@ -29,9 +29,17 @@ import java.util.List;
  * 2026-09-23 起不再往内存里塞一份词典缓存 —— 归一改为只认 ES 索引，
  * 加载只做「文件 -> 库 -> ES」这几步。
  *
- * 2026-10-15 起基础层以文件为准：每次启动都比对文件内容指纹与库内基础层版本，
- * 不一致就整层重播。故改完 {@code resources/dictionaries/*.json} 重启即生效，
- * 不再需要手工清库。组织层（{@code org_id <> ''}）不受影响。
+ * 2026-10-15 起基础层一度「以文件为准」：每次启动比对文件指纹与库内版本，不一致就整层重播。
+ *
+ * <p><b>2026-12-02 改回「只在空层播种」</b>：管理员已经可以在词典页改系统词典、并回滚系统词典的
+ * 归档版本，而文件优先的重播会在下次启动把这些改动整层抹掉 —— 归档页还写着「v2 可用」，
+ * 库里的内容却回到了文件版，等于回滚没生效。现在：
+ * <ul>
+ *   <li>基础层为空（新库 / 首次启动）→ 从 {@code classpath:dictionaries/*.json} 播种；</li>
+ *   <li>基础层已有内容 → 一律以库为准，文件改了也不自动覆盖，仅在内容不一致时打一条 WARN，
+ *       需要换词表就走词典页「批量导入」（会留归档，可回滚）。</li>
+ * </ul>
+ * 组织层（{@code org_id <> ''}）本来就不由文件播种，不受影响。</p>
  */
 @Slf4j
 @Component
@@ -165,25 +173,22 @@ public class DataInitializationListener implements ApplicationRunner {
     }
 
     /**
-     * 基础层与词典文件对账：文件内容指纹与库内基础层版本不一致时整层重播。
+     * 基础层播种：**只在该类型基础层为空时**从 {@code classpath:dictionaries/*.json} 读入。
      *
-     * 为什么不再「只播种空基础层」：原实现只在基础层为空时读文件，于是
-     * {@code resources/dictionaries/*.json} 改完后重启不生效 —— 基础层非空就早退，
-     * 而 ES 又是从库里的旧内容重建的，文件改动永远进不来。现改为每轮启动都拿文件指纹
-     * 与 dictionary_versions 里的基础层内容版本比对：不一致才
-     * replace（先删后插），随后 {@link #reconcileLayer} 顺理成章地重建 ES；
-     * 一致则直接返回，不产生任何写操作（绝大多数启动走这条）。
+     * <p>为什么改回「只播种空层」（2026-12-02）：管理员已能在词典页修改系统词典、回滚系统词典的
+     * 归档版本。若启动仍按文件指纹整层重播，这些改动会在下次重启被无声抹掉 ——
+     * 归档页写着「v2 可用」，库里却回到文件版，回滚等于没生效（见类注释的同一问题）。</p>
      *
-     * 语义：基础层以文件为准。经应用（导入 / 归档回滚）改过的基础层会在下次启动
-     * 被文件覆盖；组织层（{@code org_id <> ''}）不受影响。文件为空视为「不播种」而非
-     * 「清空」，避免误删。
+     * <p>现在语义是「文件只做首次填充，库是唯一事实源」：已有内容一律不动，文件与库不一致时
+     * 只打一条 WARN 提示走「批量导入」换词表（导入会留归档，可回滚）。
+     * 文件为空视为「不播种」而非「清空」，避免误删。</p>
      *
-     * 为什么必须加分布式锁（B2）：replace 是「先删后插」。多实例同时启动时
-     * 两个实例若都判定「需重播」会交错删/插，其中一个撞 uk_org_type_term 抛异常 ⇒
-     * 该类型整轮被 {@link #loadDictionaries} 的外层 try 跳过，归一不可用。
+     * <p>空层播种仍要加分布式锁（B2）：replace 是「先删后插」，多实例同时启动会交错删/插，
+     * 其中一个撞 uk_org_type_term 抛异常 ⇒ 该类型整轮被 {@link #loadDictionaries} 的外层 try 跳过，
+     * 归一不可用。</p>
      */
     private void syncBaseFromFile(String type) {
-        // 1. 锁外先读文件、算指纹：绝大多数启动文件没变，走下面这条直接返回，不必抢锁
+        // 1. 先读文件：读不到就保留库内现状，不影响启动
         List<TermEntry> fromFile;
         try {
             fromFile = fileService.read(type);
@@ -195,19 +200,31 @@ public class DataInitializationListener implements ApplicationRunner {
             log.warn("[词典] {} 词典文件为空，跳过播种（不据此清空库内基础层）", type);
             return;
         }
-        String fileVersion = termStore.contentVersion(fromFile);
-        DictionaryVersion stored = termStore.findVersion(IDictionaryTermStore.BASE_ORG, type);
-        if (stored != null && fileVersion.equals(stored.getVersion())) {
-            return; // 文件与库内基础层一致，无需动
+        // 2. 库里已有内容 → 以库为准，不覆盖；只在「与文件不一致」时留一条提示，便于排查
+        List<TermEntry> existing;
+        try {
+            existing = termStore.read(IDictionaryTermStore.BASE_ORG, type);
+        } catch (Exception e) {
+            log.warn("[词典] {} 读取库内基础层失败，本轮跳过播种: {}", type, e.getMessage());
+            return;
         }
-        // 2. 抢锁后复查：等锁期间别的实例可能已同步过。版本号用长度 1 的数组带出锁外再打日志
+        if (!existing.isEmpty()) {
+            DictionaryVersion stored = termStore.findVersion(IDictionaryTermStore.BASE_ORG, type);
+            String fileVersion = termStore.contentVersion(fromFile);
+            if (stored != null && !fileVersion.equals(stored.getVersion())) {
+                log.warn("[词典] {} 基础层已有 {} 条，与词典文件不同（文件 {} / 库 {}）：以库为准，"
+                                + "不覆盖；要换词表请走词典页「批量导入」", type, existing.size(),
+                        fileVersion, stored.getVersion());
+            }
+            return;
+        }
+        // 3. 空层播种：抢锁后复查，等锁期间别的实例可能已播过
         String[] version = new String[1];
         try {
             distLock.runLocked(
                     com.tcm.ehr.common.utils.DistLock.dictRebuildLock(type, IDictionaryTermStore.BASE_ORG),
                     () -> {
-                        DictionaryVersion v = termStore.findVersion(IDictionaryTermStore.BASE_ORG, type);
-                        if (v == null || !fileVersion.equals(v.getVersion())) {
+                        if (termStore.read(IDictionaryTermStore.BASE_ORG, type).isEmpty()) {
                             version[0] = termStore.replace(IDictionaryTermStore.BASE_ORG, type, fromFile);
                         }
                         return null;
@@ -220,7 +237,7 @@ public class DataInitializationListener implements ApplicationRunner {
             return;
         }
         if (version[0] != null) {
-            log.info("[词典] {} 基础层按词典文件重播 {} 条（版本 {}）", type, fromFile.size(), version[0]);
+            log.info("[词典] {} 基础层按词典文件首播 {} 条（版本 {}）", type, fromFile.size(), version[0]);
         }
     }
 
