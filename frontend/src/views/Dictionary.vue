@@ -1297,6 +1297,29 @@ onMounted(async () => {
   min-height: 0;
   margin-top: var(--sp-3);
 }
+/* 2026-12-03（用户：切换术语类型时有抖动）——上一版只定宽了四处，抖的是表体本身，两条：
+   ① Element Plus 的 el-tag 内层挂着 <Transition name="el-zoom-in-center" appear>，
+      每颗标签挂载都从 scaleX(0) 涨到 1（300ms，实测 transform 矩阵 0.017 → 1）。
+      切类型时 20 行的别名标签全部重挂，整列一起「缩进去再长出来」；表格本身已有
+      180ms 整块淡入，这层逐颗缩放是同一件事做两遍，直接关掉 —— 数据换到位就是到位。
+   ② 带标签的行比纯文字行高 0.7px（标签行盒 21.5 vs 文字 20），切类型时行高参差，
+      表体总高 700 ↔ 673，下面的行整片上下挪。行高统一按 34px（内容更高的行照旧撑开）。 */
+.q-card :deep(.el-zoom-in-center-enter-active),
+.q-card :deep(.el-zoom-in-center-leave-active) {
+  transition: none !important;
+}
+/* ⚠️ EP 的缩放态写在 enter-from 与 **leave-active** 上（不是 leave-to）：
+   `.el-zoom-in-center-enter-from, .el-zoom-in-center-leave-active { opacity:0; transform:scaleX(0) }`，
+   少盖 leave-active 的话旧标签仍会在被移除前缩成 0 宽闪一帧 */
+.q-card :deep(.el-zoom-in-center-enter-from),
+.q-card :deep(.el-zoom-in-center-leave-active),
+.q-card :deep(.el-zoom-in-center-leave-to) {
+  transform: none !important;
+  opacity: 1 !important;
+}
+.q-card :deep(.el-table__body td.el-table__cell) {
+  height: 34px;
+}
 /* 行内新增：沿用原「我的词典」页那一行的排布（输入 + 按钮 + 一行提示） */
 .rv-add {
   display: flex;
