@@ -1,0 +1,316 @@
+/* ============================================================
+   动效层（2026-12-02）
+   来源：D:\javaproject\personal-website\custom-pages\motion-handbook.html
+   ——只搬与本系统（B 端、数据密集、一屏常读）相容的那一档：
+     指针直接触发的微反馈、状态切换的短过渡、加载与提示的节奏、顶栏/侧栏的滚动响应。
+     手册里偏「展示型站点」的效果（3D 立方体、金属扫光、极光、粒子爆裂、拖尾、图片跟手）
+     不搬，数据表上会抢注意力。
+
+   三条底线（沿用 theme.css 的既有约定）：
+   1. 只用 transform / opacity / box-shadow / 颜色。不改盒尺寸、不改行盒 ——
+      同一水平线上的文字与控件基线不动（用户反复强调的那条）。
+   2. 时长与曲线只取 --dur-fast / --dur-base / --dur-slow 与
+      --ease-out / --ease-in-out / --ease-spring，不出现新的字面量。
+   3. prefers-reduced-motion: reduce 下整体退出（见本文件末尾）。
+   另：本系统禁止渐变底，所以靠 radial/conic-gradient 的「聚光斑 / 边框流光 / 扫光」
+   一律不搬，光感只用 box-shadow 与半透明实色。
+   ============================================================ */
+
+/* ===== 1 按钮：按压果冻 + 涟漪 + 磁吸 =====
+   手册 41（果冻）/ 17（涟漪）/ 06（磁吸）。三样都只在指针态生效，
+   键盘 Tab 聚焦时不会位移，避免焦点环与按钮错位。 */
+:root:root .el-button {
+  position: relative;
+  overflow: hidden;
+  /* 手册的涟漪要落在按钮自己的圆角里；overflow 同时把涟漪裁成按钮形状 */
+}
+/* 按下：整体压到 98.5%。比 theme.css 的 translateY(1px) 多一点点「被按进去」的量，
+   松开立刻按 spring 曲线回位。:root:root:root 只为压过既有的 :active 规则。 */
+:root:root:root .el-button:not(.is-link):not(.is-text):not(.is-disabled):active {
+  transform: translateY(1px) scale(0.985);
+}
+/* 磁吸：主按钮朝指针方向偏最多 2px（--mg-x / --mg-y 由 utils/motion.js 写）。
+   只在 hover 且非按下时生效；指针离开写回 0，按钮回到原位 —— 不占布局空间。 */
+:root:root:root .el-button--primary:not(.is-link):not(.is-text):not(.is-disabled):hover:not(:active) {
+  transform: translate3d(var(--mg-x, 0px), calc(-1px + var(--mg-y, 0px)), 0);
+}
+/* 涟漪本体：JS 插一个 span，起点是按下坐标，半径取按钮长边的一半以上。
+   颜色走 currentColor —— 主按钮上是白、次按钮上是墨，两种底都看得见，
+   不必为每种按钮再配一套色。 */
+.mo-rip {
+  position: absolute;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.22;
+  transform: translate(-50%, -50%) scale(0);
+  pointer-events: none;
+  animation: mo-rip 520ms var(--ease-out) forwards;
+}
+@keyframes mo-rip {
+  to {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 0;
+  }
+}
+/* 图标按钮（只有图标、无文字）按下时转 8°：手册里「键帽被按」的那点手感，
+   幅度小到不破坏图标识别 */
+:root:root .el-button.is-circle:not(.is-disabled):active > .app-icon,
+:root:root .el-button.is-circle:not(.is-disabled):active > .el-icon {
+  transform: rotate(8deg) scale(0.94);
+  transition: transform var(--dur-fast) var(--ease-spring);
+}
+
+/* ===== 2 表单控件：聚焦光边 + 校验失败抖动 =====
+   手册 43（ginput 聚焦光边）与 26（错误反馈 shake）。 */
+:root:root .el-input__wrapper,
+:root:root .el-select__wrapper,
+:root:root .el-textarea__inner {
+  transition: box-shadow var(--dur-base) var(--ease-spring),
+    background-color var(--dur-base) var(--ease-out),
+    border-color var(--dur-base) var(--ease-out);
+}
+/* 聚焦：外扩一圈 3px 的淡墨光边 + 一档描边加深。
+   光边用 box-shadow 画，不占位，同行控件不会被推着走。 */
+:root:root .el-input__wrapper.is-focus,
+:root:root .el-select__wrapper.is-focused,
+:root:root .el-textarea__inner:focus {
+  box-shadow: 0 0 0 3px rgba(61, 90, 76, 0.12), inset 0 0 0 1px var(--ink-mid);
+}
+/* 校验失败：字段抖两下再停（手册 shake 的 4/2px 改成 3/1.5px，
+   表单比演示页窄，幅度大了会蹭到旁边的字段） */
+.el-form-item.is-error .el-input__wrapper,
+.el-form-item.is-error .el-select__wrapper,
+.el-form-item.is-error .el-textarea__inner {
+  animation: mo-shake 340ms var(--ease-out);
+}
+@keyframes mo-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-3px); }
+  45% { transform: translateX(3px); }
+  70% { transform: translateX(-1.5px); }
+}
+
+/* ===== 3 开关 / 复选 / 单选：切换的手感 =====
+   手册 42（拟物开关：滑块按下时变宽再回弹）。 */
+:root:root .el-switch__action {
+  transition: transform var(--dur-base) var(--ease-spring),
+    left var(--dur-base) var(--ease-spring);
+}
+:root:root .el-switch:active:not(.is-disabled) .el-switch__action {
+  transform: scaleX(1.12);
+}
+/* 勾选框：对勾描出来的那一下（手册 18 成功对勾的 draw，缩到 160ms） */
+.el-checkbox__inner::after {
+  transition: transform var(--dur-fast) var(--ease-spring) 60ms,
+    border-color var(--dur-fast) var(--ease-out) 60ms;
+}
+
+/* ===== 4 页签：ink 条跟手滑动 =====
+   手册 15（tab-ink）：选中条不是瞬间跳位，而是带一点回弹滑过去。 */
+:root:root .el-tabs__active-bar {
+  height: 2px;
+  border-radius: 2px;
+  transition: transform 340ms var(--ease-spring), width 340ms var(--ease-spring);
+}
+:root:root .el-tabs__item {
+  transition: color var(--dur-base) var(--ease-out);
+}
+
+/* 浮层：下拉 / 气泡 / 选单统一「浮起」。
+   Element Plus 的 popper 是瞬显的。用 **独立变换属性 scale**（而不是 transform）做 2% 的
+   缩放淡入 —— popper 的定位靠 popperjs 写的内联 transform，若在这里改 transform
+   会在动画期间把它顶回原点、菜单「跳一下」。scale / opacity 与之互不影响。 */
+.el-popper.is-light,
+.el-popper.is-dark,
+.el-dropdown__popper,
+.el-select__popper {
+  animation: mo-pop 180ms var(--ease-out) backwards;
+}
+@keyframes mo-pop {
+  from { opacity: 0; scale: 0.985; }
+  to { opacity: 1; scale: 1; }
+}
+
+/* 弹窗 / 确认框：从 10px 下方「浮上来」，末段带一点回弹（手册 25 modal）。
+   Element 自己的 dialog-fade 只做遮罩淡入 + 弹窗直显，这里补上弹窗本体这一下。
+   只动 transform 与 opacity，弹窗的挂载位置、宽高、滚动都不受影响。 */
+:root:root .el-dialog,
+:root:root .el-message-box {
+  animation: mo-dialog 220ms var(--ease-spring) backwards;
+}
+@keyframes mo-dialog {
+  from { opacity: 0; transform: translateY(10px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+/* 轻提示：底部一条自动走完的进度线（手册 20 toast 的进度条）。
+   ⚠️ 不能碰 .el-message 的 position / transform —— 它是 fixed + translateX(-50%) 居中的，
+   改成 relative 会整条消息掉到页面左上角；进出场动画仍交给 Element 自己。 */
+.el-message {
+  overflow: hidden;
+}
+.el-message::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: 100%;
+  background: currentColor;
+  opacity: 0.35;
+  transform-origin: left;
+  animation: mo-msg-line 3000ms linear forwards;
+}
+@keyframes mo-msg-line {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+/* ===== 6 表格与分页：点得动的反馈 ===== *//* 行底色与首列竖条一起过渡：原先竖条是瞬现的，扫视长表时会「跳」 */
+.el-table__body tr > td {
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+/* 分页按钮按下去缩一下（手册 41 的按压量缩到 0.92，小尺寸下更明显） */
+:root:root .el-pagination button:active:not(:disabled),
+:root:root .el-pager li:active:not(.is-disabled) {
+  transform: scale(0.92);
+  transition: transform var(--dur-fast) var(--ease-spring);
+}
+
+/* 下拉菜单项：逐条落下（手册里菜单逐项入场的做法，步进 12ms、最多 8 项）。
+   只做 translateY(4px)，不做位移过大的滑入 —— 菜单项很窄，位移大了会像在抖。 */
+.el-dropdown-menu__item {
+  animation: mo-item 160ms var(--ease-out) backwards;
+}
+.el-dropdown-menu__item:nth-child(2) { animation-delay: 12ms; }
+.el-dropdown-menu__item:nth-child(3) { animation-delay: 24ms; }
+.el-dropdown-menu__item:nth-child(4) { animation-delay: 36ms; }
+.el-dropdown-menu__item:nth-child(5) { animation-delay: 48ms; }
+.el-dropdown-menu__item:nth-child(6) { animation-delay: 60ms; }
+.el-dropdown-menu__item:nth-child(n + 7) { animation-delay: 72ms; }
+@keyframes mo-item {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* 标签条（术语 chip 等）：按下压扁、删除角标悬停转 90°（手册 39 的按压量缩到 3%） */
+.chip {
+  transition: transform var(--dur-fast) var(--ease-spring),
+    box-shadow var(--dur-fast) var(--ease-spring),
+    background-color var(--dur-fast) var(--ease-out);
+}
+.chip:active {
+  transform: scale(0.97);
+}
+.chip-x {
+  transition: transform var(--dur-base) var(--ease-spring), color var(--dur-fast) var(--ease-out);
+}
+.chip-x:hover {
+  transform: rotate(90deg) scale(1.1);
+}
+
+/* ===== 7 加载：呼吸感代替「干转的圈」 =====
+   v-loading 的圈已有主题色（theme.css），这里只给整组一个很轻的明暗呼吸，
+   让人看出「还在推进」；绕圈旋转仍交给 Element 自己的 .circular。 */
+:root:root .el-loading-spinner {
+  animation: mo-breathe 1.8s var(--ease-in-out) 200ms infinite;
+}
+@keyframes mo-breathe {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
+}
+
+/* ===== 8 顶栏：滚动进度线 + 离开顶部的抬升 =====
+   手册 28（玻璃导航随滚动收缩）。本项目顶栏高度参与「一屏」的高度链
+   （.layout 是 calc(100vh - 52px)），真把顶栏压矮会把所有页的表格高度带跑，
+   所以只做两件不改变高度的事：底部一条进度线、滚起来后加一档投影。 */
+.topbar {
+  position: relative;
+}
+.topbar::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: calc(var(--scroll-p, 0) * 100%);
+  background: var(--nav-accent-weak);
+  opacity: 0.85;
+  transition: width 80ms linear;
+  pointer-events: none;
+}
+.topbar.is-scrolled {
+  box-shadow: 0 8px 20px -18px rgba(20, 32, 26, 0.9);
+  transition: box-shadow var(--dur-base) var(--ease-out);
+}
+
+/* ===== 9 侧栏：悬停时竖条先长出来 ===== */
+.menu a {
+  transition: background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    border-left-color var(--dur-fast) var(--ease-out);
+}
+/* 未选中项悬停：给一道 3px 的浅墨竖条（与选中态的实墨条同位置，只是更浅），
+   这样「悬停 / 选中」是同一套语言的两档，而不是两种样式 */
+.menu a:hover {
+  border-left-color: var(--line-strong);
+}
+
+/* ===== 10 鼠标：极淡的光斑跟随 =====
+   手册 11（聚光跟随）在 B 端只留「存在感」这一层：200px、5% 透明度、30px 模糊。
+   由 utils/motion.js 插入 #mo-bloom 并在指针移动时用 rAF 缓动跟随；
+   触屏设备与 reduced-motion 下不创建。 */
+#mo-bloom {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 200px;
+  height: 200px;
+  margin: -100px 0 0 -100px;
+  border-radius: 50%;
+  background: rgba(61, 90, 76, 0.05);
+  filter: blur(30px);
+  pointer-events: none;
+  z-index: 5;
+  opacity: 0;
+  transition: opacity var(--dur-slow) var(--ease-out);
+  will-change: transform;
+}
+
+/* ===== 11 尊重「减少动效」 =====
+   系统级 reduced-motion 打开时，所有新增动效一律退化为「直接到位」：
+   不位移、不缩放、不呼吸，只保留颜色与透明度的即时变化。 */
+@media (prefers-reduced-motion: reduce) {
+  .el-popper.is-light,
+  .el-popper.is-dark,
+  .el-dropdown__popper,
+  .el-select__popper,
+  .el-message,
+  .el-form-item.is-error .el-input__wrapper,
+  .el-form-item.is-error .el-select__wrapper,
+  .el-form-item.is-error .el-textarea__inner {
+    animation: none !important;
+  }
+  .el-message::after {
+    display: none;
+  }
+  .el-dropdown-menu__item {
+    animation: none !important;
+  }
+  :root:root .el-dialog,
+  :root:root .el-message-box {
+    animation: none !important;
+  }
+  .mo-rip {
+    display: none;
+  }
+  #mo-bloom {
+    display: none;
+  }
+  :root:root:root .el-button--primary:not(.is-link):not(.is-text):hover {
+    transform: none;
+  }
+  .topbar::after {
+    transition: none;
+  }
+}

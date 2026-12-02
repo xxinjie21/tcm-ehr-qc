@@ -244,6 +244,9 @@ import { governanceStats } from '@/api/governance'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { staggerReveal } from '@/utils/reveal'
+// 动效层（2026-12-02）：涟漪 / 磁吸 / 鼠标光斑 / 顶栏滚动进度，见 styles/motion.css 顶部说明。
+// 装在外壳上而不是各页里 —— 这些反馈是全站的，页面只负责结构。
+import { installMotion } from '@/utils/motion'
 import { useUserStore } from '@/stores/user'
 import LlmConfigDialog from '@/components/LlmConfigDialog.vue'
 
@@ -287,12 +290,19 @@ const removeQueryGuard = router.beforeEach((to, from) => {
 onBeforeUnmount(removeQueryGuard)
 
 // 28.20：登录时的权限快照会过期（owner 改权限 / 移除成员后），进主框架时重取一次
+let disposeMotion = null
 onMounted(() => {
   userStore.refreshOrg()
   userStore.loadOrgs()
   loadNotices()
   // 首屏同样走一遍「自上而下显现」（路由 watch 只在切换时触发）
   nextTick(() => staggerReveal(mainRef.value))
+  // 全站指针微反馈：装一次、随外壳卸载一起摘掉（退出登录时不留监听与光斑节点）
+  disposeMotion = installMotion()
+})
+onBeforeUnmount(() => {
+  disposeMotion?.()
+  disposeMotion = null
 })
 
 // 菜单项全量定义；实际渲染项由登录返回的 menus 过滤，

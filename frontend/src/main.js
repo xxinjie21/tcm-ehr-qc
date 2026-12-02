@@ -6,6 +6,10 @@ import 'element-plus/theme-chalk/el-message.css'
 import 'element-plus/theme-chalk/el-message-box.css'
 import 'element-plus/theme-chalk/el-loading.css'
 import './styles/theme.css'
+// 动效层（2026-12-02）：指针微反馈 / 状态切换 / 加载与顶栏进度，全部只用
+// transform·opacity·box-shadow，reduced-motion 下自动退出。必须在 theme.css 之后引，
+// 才能压过主题里的同名过渡。
+import './styles/motion.css'
 import router from './router'
 import App from './App.vue'
 // 全站图标单一出口（2026-12-01）：页面里改用 <AppIcon name="…" />，

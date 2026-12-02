@@ -1,0 +1,182 @@
+/**
+ * 动效层（2026-12-02）
+ * 样式在 styles/motion.css，这里只负责「需要知道指针位置」的那几样：
+ *   1. 按钮涟漪：按下时在坐标处铺一个 span（手册 17）；
+ *   2. 主按钮磁吸：指针在按钮内时把按钮朝指针方向拉最多 2px（手册 06）；
+ *   3. 鼠标光斑：一个 200px 的淡墨圆缓动跟随（手册 11 的弱化版）；
+ *   4. 顶栏滚动进度：把 main 的滚动比例写进 --scroll-p，CSS 画进度线（手册 28 的降级版）。
+ *
+ * 约定：
+ *   - 只写 transform / CSS 变量 / 类名，不读也不改任何尺寸，不会触发重排；
+ *   - 全部挂 Passive 监听，且用 rAF 合并同一帧内的指针事件；
+ *   - 系统开了「减少动效」时**整个模块直接不装**，连光斑 DOM 都不创建。
+ */
+
+const REDUCED = '(prefers-reduced-motion: reduce)'
+
+export function installMotion() {
+  if (typeof window === 'undefined') return () => {}
+  if (window.matchMedia(REDUCED).matches) return () => {}
+
+  const fine = window.matchMedia('(pointer: fine)').matches
+  const cleanups = []
+  const on = (target, type, fn, opts) => {
+    target.addEventListener(type, fn, opts)
+    cleanups.push(() => target.removeEventListener(type, fn, opts))
+  }
+
+  /* ---------- 1 涟漪 ---------- */
+  // 用捕获阶段：按钮内部若有自己的 pointerdown 处理，涟漪也不会被 stopPropagation 拦掉
+  on(
+    document,
+    'pointerdown',
+    (e) => {
+      const btn = e.target.closest?.('.el-button')
+      if (!btn || btn.disabled || btn.classList.contains('is-disabled')) return
+      if (btn.classList.contains('is-link') || btn.classList.contains('is-text')) return
+      const box = btn.getBoundingClientRect()
+      // 半径取到最远角，保证涟漪能铺满整个按钮；直径再乘 2 作为 span 的边长
+      const r = Math.hypot(Math.max(e.clientX - box.left, box.right - e.clientX),
+        Math.max(e.clientY - box.top, box.bottom - e.clientY))
+      const wave = document.createElement('span')
+      wave.className = 'mo-rip'
+      wave.style.left = `${e.clientX - box.left}px`
+      wave.style.top = `${e.clientY - box.top}px`
+      wave.style.width = wave.style.height = `${r * 2}px`
+      btn.appendChild(wave)
+      wave.addEventListener('animationend', () => wave.remove(), { once: true })
+      // 兜底：动画被中断（如立刻切路由）时也要摘掉，避免 span 越积越多
+      setTimeout(() => wave.remove(), 700)
+    },
+    { capture: true, passive: true }
+  )
+
+  /* ---------- 2 磁吸（只有指针设备且能 hover 时才装） ---------- */
+  if (fine) {
+    let magnet = null
+    let pending = null
+    let raf = 0
+
+    const apply = () => {
+      raf = 0
+      if (!magnet || !pending) return
+      const box = magnet.getBoundingClientRect()
+      const dx = pending.clientX - (box.left + box.width / 2)
+      const dy = pending.clientY - (box.top + box.height / 2)
+      // 最多 2px：再多会让按钮明显「跑」，一列并排按钮的间距看着就不齐了
+      const clamp = (v) => Math.max(-2, Math.min(2, v))
+      magnet.style.setProperty('--mg-x', `${clamp((dx / box.width) * 4).toFixed(2)}px`)
+      magnet.style.setProperty('--mg-y', `${clamp((dy / box.height) * 4).toFixed(2)}px`)
+    }
+
+    const reset = () => {
+      if (!magnet) return
+      magnet.style.removeProperty('--mg-x')
+      magnet.style.removeProperty('--mg-y')
+      magnet = null
+      pending = null
+    }
+
+    on(
+      document,
+      'pointermove',
+      (e) => {
+        const next = e.target.closest?.('.el-button--primary:not(.is-disabled):not(.is-link)')
+        if (next !== magnet) {
+          reset()
+          magnet = next
+        }
+        if (!magnet) return
+        pending = e
+        if (!raf) raf = requestAnimationFrame(apply)
+      },
+      { passive: true }
+    )
+    // 指针离开文档 / 窗口失焦时归位，避免按钮停在被拉偏的位置
+    on(document, 'pointerleave', reset, { passive: true })
+    on(window, 'blur', reset)
+    cleanups.push(() => {
+      if (raf) cancelAnimationFrame(raf)
+      reset()
+    })
+  }
+
+  /* ---------- 3 鼠标光斑 ---------- */
+  if (fine) {
+    const bloom = document.createElement('div')
+    bloom.id = 'mo-bloom'
+    document.body.appendChild(bloom)
+    cleanups.push(() => bloom.remove())
+
+    let tx = window.innerWidth / 2
+    let ty = window.innerHeight / 2
+    let cx = tx
+    let cy = ty
+    let raf = 0
+
+    const tick = () => {
+      // 缓动跟随（每帧追 18%），指哪走哪但不黏手
+      cx += (tx - cx) * 0.18
+      cy += (ty - cy) * 0.18
+      bloom.style.transform = `translate3d(${cx}px, ${cy}px, 0)`
+      if (Math.abs(tx - cx) > 0.5 || Math.abs(ty - cy) > 0.5) {
+        raf = requestAnimationFrame(tick)
+      } else {
+        raf = 0
+      }
+    }
+    const kick = () => {
+      if (!raf) raf = requestAnimationFrame(tick)
+    }
+
+    on(
+      document,
+      'pointermove',
+      (e) => {
+        // 触摸笔/手指不显示（只有真指针才追）
+        if (e.pointerType && e.pointerType !== 'mouse') return
+        tx = e.clientX
+        ty = e.clientY
+        bloom.style.opacity = '1'
+        kick()
+      },
+      { passive: true }
+    )
+    on(document, 'pointerleave', () => { bloom.style.opacity = '0' }, { passive: true })
+    on(window, 'blur', () => { bloom.style.opacity = '0' })
+    cleanups.push(() => {
+      if (raf) cancelAnimationFrame(raf)
+    })
+  }
+
+  /* ---------- 4 顶栏滚动进度 ---------- */
+  const main = document.getElementById('main-content')
+  const topbar = document.querySelector('.topbar')
+  if (main && topbar) {
+    let raf = 0
+    const paint = () => {
+      raf = 0
+      const max = main.scrollHeight - main.clientHeight
+      const p = max > 8 ? Math.min(1, Math.max(0, main.scrollTop / max)) : 0
+      topbar.style.setProperty('--scroll-p', p.toFixed(4))
+      topbar.classList.toggle('is-scrolled', main.scrollTop > 4)
+    }
+    const ask = () => {
+      if (!raf) raf = requestAnimationFrame(paint)
+    }
+    on(main, 'scroll', ask, { passive: true })
+    // 窗口尺寸变化 / 换页后内容高度会变，补算一次（滚动时本来也会重算，这里只是让静止态也对）
+    on(window, 'resize', ask, { passive: true })
+    cleanups.push(() => {
+      if (raf) cancelAnimationFrame(raf)
+      topbar.style.removeProperty('--scroll-p')
+      topbar.classList.remove('is-scrolled')
+    })
+    paint()
+  }
+
+  return () => {
+    cleanups.forEach((fn) => fn())
+    cleanups.length = 0
+  }
+}
