@@ -818,6 +818,16 @@ body {
    scrollHeight 写行内 height —— 手动拖高后高度脱离文本量，下一次输入时 fit()
    又会改回去，两套高度互相打架。 */
 :root:root .el-textarea__inner { resize: none; }
+/* 2026-12-02（用户批注：所有输入框的光标不在正中、偏上一点）：
+   根因是 EP 给 [type='number'] 单独写了 `line-height: 1` —— 放进我们统一成
+   30px（small 22px）高的输入框里，文字那一行只有 15px，光标随之贴顶，
+   比中心高 7px 左右；文本框本身看着还行，光标一看就歪。
+   这里把它拉回与输入框内高一致（--el-input-inner-height 由 EP 按尺寸给出：
+   default 30 / small 22 / large 38），文本与光标一起回正中。 */
+:root:root .el-input__inner,
+:root:root .el-input__inner[type='number'] {
+  line-height: var(--el-input-inner-height, 30px);
+}
 /* 禁用态：底色退到纸色、描边回最浅，一眼看出不可编辑 */
 :root:root .el-input.is-disabled .el-input__wrapper,
 :root:root .el-select.is-disabled .el-select__wrapper,

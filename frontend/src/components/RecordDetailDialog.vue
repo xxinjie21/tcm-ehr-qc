@@ -66,8 +66,9 @@
                 <el-input
                   v-else
                   v-model="draft[f.key]"
+                  v-autoheight
                   :type="f.multi ? 'textarea' : 'text'"
-                  :rows="f.multi ? 2 : undefined"
+                  :rows="f.multi ? 1 : undefined"
                   :maxlength="f.max"
                   clearable
                 />
@@ -137,6 +138,7 @@ import { fieldOf } from '@/utils/format'
 import { fieldsWithWide } from '@/utils/recordFields'
 import { ENTITY_SECTIONS, entityName } from '@/utils/structured'
 import { updateRecord } from '@/api/records'
+import { vAutoheight } from '@/utils/autoheight'
 import { isMotionReduced } from '@/utils/motion-pref'
 
 const props = defineProps({

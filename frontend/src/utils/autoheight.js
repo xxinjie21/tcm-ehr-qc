@@ -41,6 +41,8 @@ function fit(el) {
   // 这里托到控件标准高；超出一行后 scrollHeight 更大，自然撑开。
   // 用行内 height 而不是交给 CSS min-height：EP 的 textarea 高度本来就由行内 height 决定，
   // 同一个函数里一次算清，不依赖两套规则谁压过谁。
-  const minH = t.closest('.el-input--large') ? 40 : 32
+  // 2026-12-02：最小高度跟随控件尺寸档（large 40 / default 32 / small 24），
+  // 详情弹窗的编辑表单是 size="small"，按 32 托底会比同排单行控件高出一截。
+  const minH = t.closest('.el-input--large') ? 40 : t.closest('.el-input--small') ? 24 : 32
   t.style.height = `${Math.max(t.scrollHeight, minH)}px`
 }
