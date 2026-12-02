@@ -298,16 +298,17 @@
                      「已抽取，但没有识别出要素：原文里没有可归一的要素」，最后一句与前三句互相矛盾。
                      现在收成一块：标题一句结论、正文一句原因、脚注一句「归一跑过但没内容」、右侧一个重试。
                      入场沿用外层 Transition 的 panel-fade（纯淡入），块内不再叠第二段位移。 -->
-                <div v-if="result && resultEmpty" key="empty-result" class="sd-branch empty-center">
-                  <div class="np-empty-result" :class="emptyTone">
-                    <div class="ner-hd">
-                      <i class="ner-dot"></i>
-                      <span>{{ emptyTitle }}</span>
-                    </div>
-                    <p class="ner-text">{{ emptyText }}</p>
-                    <div class="ner-foot">
-                      <span class="ner-sub">术语归一已执行，只是没有可归的内容。</span>
-                      <el-button size="small" :loading="extracting" @click="runExtract">重新抽取</el-button>
+                <div v-if="result && resultEmpty" key="empty-result" class="sd-branch is-top">
+                  <!-- 与右下角服务提示卡同一副样子（2026-12-03 用户：改成和它一样就行）：
+                       状态点 + 一句结论 / 右上角动作 + 一句正文，不再是一条带脚注的长卡片。 -->
+                  <div class="np-empty-result" :class="emptyCopy.tone" role="status">
+                    <span class="ner-mark" aria-hidden="true"><i class="ner-dot"></i></span>
+                    <div class="ner-body">
+                      <div class="ner-top">
+                        <span class="ner-hd">{{ emptyCopy.title }}</span>
+                        <el-button class="ner-act" link type="primary" :loading="extracting" @click="runExtract">重新抽取</el-button>
+                      </div>
+                      <div class="ner-text">{{ emptyCopy.text }}</div>
                     </div>
                   </div>
                 </div>
@@ -733,38 +734,47 @@ const emptyReason = computed(() => {
 })
 
 /**
- * 空结果块的标题 / 正文 / 色彩档（2026-12-03 收口）。
+ * 降级措辞表（2026-12-03 收口）：右下角服务提示卡与「抽取结果为空」块共用这一份。
  *
- * <p>五种原因各给一句结论 + 一句原因，不再让「抽取不完整」「已抽取但没有要素」
- * 同时出现互相打架（前者说服务没跑，后者说原文没写）。色彩沿用服务提示卡：
- * 连不上＝故障红，没开启 / 模型没加载＝配置降级赭石，正常无要素＝中性墨色。</p>
+ * <p>用户批注「改成和『抽取服务连不上 / 现在点「执行抽取」只会得到空结果。请联系系统管理员
+ * 恢复抽取服务。』一样就行的出现形式」—— 同一个原因在页面上只能有一种说法、一种颜色：
+ * 标题一句结论，正文一句「现在会发生什么、该找谁」，不再一边三行长句、一边一句话。</p>
+ *
+ * <p>色彩：连不上是故障（红），没开启 / 模型没加载是配置降级（赭）。</p>
  */
-const emptyTone = computed(() => {
-  if (emptyReason.value === 'SERVICE_UNREACHABLE') return 'is-danger'
-  if (emptyReason.value === 'DISABLED' || emptyReason.value === 'MODEL_MISSING') return 'is-warn'
-  return 'is-neutral'
-})
-const emptyTitle = computed(() => {
-  if (emptyReason.value === 'DISABLED') return '自动抽取未开启，这次没有产出要素'
-  if (emptyReason.value === 'SERVICE_UNREACHABLE') return '抽取服务连不上，这次没有产出要素'
-  if (emptyReason.value === 'MODEL_MISSING') return '模型没有加载成功，这次没有产出要素'
-  if (emptyReason.value === 'NO_ENTITY') return '抽取已完成，没有识别出要素'
-  return '这次没有产出要素'
-})
-const emptyText = computed(() => {
-  if (emptyReason.value === 'DISABLED') {
-    return '模型侧没有运行，结果里不会有识别出的要素 —— 不是原文没写。开启自动抽取需要管理员在服务端操作，开启后再抽一次即可。'
+const DEGRADE_COPY = {
+  DISABLED: {
+    tone: 'is-warn',
+    title: '自动抽取未开启',
+    text: '现在点「执行抽取」只会得到空结果。开启由系统管理员在服务端完成，页面上无法自助打开。'
+  },
+  SERVICE_UNREACHABLE: {
+    tone: 'is-danger',
+    title: '抽取服务连不上',
+    text: '现在点「执行抽取」只会得到空结果。请联系系统管理员恢复抽取服务。'
+  },
+  MODEL_MISSING: {
+    tone: 'is-warn',
+    title: '模型未加载 · 仅规则兜底',
+    text: '服务在跑，但模型没有加载成功；识别只剩舌象、脉象、病因这些规则要素，数量会明显偏少。'
   }
-  if (emptyReason.value === 'SERVICE_UNREACHABLE') {
-    return '模型侧没有任何返回 —— 不是原文没写要素。服务恢复后点「重新抽取」即可，期间原文与字段照常可改。'
-  }
-  if (emptyReason.value === 'MODEL_MISSING') {
-    return '这次只跑了规则兜底（舌象 / 脉象 / 病因），没有识别出要素；模型恢复后重新抽取，结果会更完整。'
-  }
-  if (emptyReason.value === 'NO_ENTITY') {
-    return '抽取正常执行，这段原文里确实没有可识别的疾病 / 症状 / 证候 / 方剂 / 中药，不算抽取失败。'
-  }
-  return '后端没有下发具体原因（可能版本未同步），可稍后点「重新抽取」再确认一次。'
+}
+// 抽取正常、原文确实没写要素：不是故障，用中性墨色，别拿红框吓人
+const EMPTY_NO_ENTITY = {
+  tone: 'is-neutral',
+  title: '抽取已完成，没有识别出要素',
+  text: '这段原文里确实没有可识别的疾病 / 症状 / 证候 / 方剂 / 中药，不算抽取失败。'
+}
+// 后端没下发原因（版本未同步）：不冒充「原文没写」，退回中性说法
+const EMPTY_UNKNOWN = {
+  tone: 'is-warn',
+  title: '这次没有产出要素',
+  text: '后端没有下发具体原因（可能版本未同步），可稍后点「重新抽取」再确认一次。'
+}
+const emptyCopy = computed(() => {
+  if (emptyReason.value === 'NO_ENTITY') return EMPTY_NO_ENTITY
+  if (emptyReason.value === 'UNKNOWN') return EMPTY_UNKNOWN
+  return DEGRADE_COPY[emptyReason.value] || EMPTY_UNKNOWN
 })
 
 /**
@@ -781,25 +791,12 @@ const probeHint = computed(() => {
 /**
  * 服务提示卡的标题 / 正文 / 色彩档（2026-12-03 美化）。
  *
- * <p>三档措辞各说一件事，正文不再重复标题里已有的结论：
- * 「连不上」是故障（红），「没开启」「模型没加载」是配置降级（赭），
- * 后者不该用报错红吓人 —— 系统本身是好的，只是抽得少。</p>
+ * <p>文案取上面的 DEGRADE_COPY：与「抽取结果为空」块同一份话术，
+ * 差别只在提示卡多一个「重新探测」动作、块里换成「重新抽取」。</p>
  */
-const probeTone = computed(() => (probeHint.value === 'SERVICE_UNREACHABLE' ? 'is-danger' : 'is-warn'))
-const probeTitle = computed(() => {
-  if (probeHint.value === 'DISABLED') return '自动抽取未开启'
-  if (probeHint.value === 'SERVICE_UNREACHABLE') return '抽取服务连不上'
-  return '模型未加载 · 仅规则兜底'
-})
-const probeText = computed(() => {
-  if (probeHint.value === 'DISABLED') {
-    return '现在点「执行抽取」只会得到空结果。开启由系统管理员在服务端完成，页面上无法自助打开。'
-  }
-  if (probeHint.value === 'SERVICE_UNREACHABLE') {
-    return '现在点「执行抽取」只会得到空结果。请联系系统管理员恢复抽取服务。'
-  }
-  return '服务在跑，但模型没有加载成功；识别只剩舌象、脉象、病因这些规则要素，数量会明显偏少。'
-})
+const probeTone = computed(() => DEGRADE_COPY[probeHint.value]?.tone || 'is-warn')
+const probeTitle = computed(() => DEGRADE_COPY[probeHint.value]?.title || '模型未加载 · 仅规则兜底')
+const probeText = computed(() => DEGRADE_COPY[probeHint.value]?.text || '')
 
 // 结果来源标注：按原因各说一句，避免把「服务连不上」也说成「未开启」
 const sourceNote = computed(() => {
@@ -1292,13 +1289,18 @@ onBeforeUnmount(() => {
   color: var(--el-color-danger-dark-2);
 }
 .nlp-off b { color: var(--danger); }
-/* 空结果块（2026-12-03）：替换掉原先叠在右栏里的四段说法。
-   结构 = 状态点 + 一句结论 / 一句原因 / 脚注（归一没内容 + 不写回）+ 重试；
-   配色沿用服务提示卡三档（故障红 / 配置降级赭 / 正常无要素中性），
-   同一栏里不再出现两种颜色讲同一件事。 */
+/* 空结果块（2026-12-03）：与右下角服务提示卡同一副样子 ——
+   状态点 + 标题 / 右上角动作 + 一句正文；配色、字号、内边距、圆角全部对齐那张卡，
+   用户的原话是「改成和『抽取服务连不上 / 现在点执行抽取只会得到空结果…』一样就行」。
+   位置：右栏是 space-between 的弹性格，分支不加 auto 边距会被推到底边；
+   这里用 margin-bottom:auto 把它顶在「抽取结果」标题下面。 */
+.sd-branch.is-top { margin-bottom: auto; }
 .np-empty-result {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
   width: 100%;
-  padding: 14px var(--sp-3) 12px 14px;
+  padding: 9px var(--sp-3) 9px 12px;
   background: var(--paper);
   border: 1px solid var(--line);
   border-left: 3px solid var(--ink-mid);
@@ -1313,11 +1315,27 @@ onBeforeUnmount(() => {
   background: var(--ochre-surface);
   border-color: rgba(150, 113, 79, 0.32);
   border-left-color: var(--ochre);
+  color: var(--ochre-ink);
 }
+/* 状态点不带呼吸环：这一栏记的是「这一次抽取的结果」，是留痕不是实时状态，
+   会呼吸的只有右下角那张实时探测卡 */
+.ner-mark {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+  display: grid;
+  place-items: center;
+}
+.ner-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-mid); }
+.np-empty-result.is-danger .ner-dot { background: var(--danger); }
+.np-empty-result.is-warn .ner-dot { background: var(--ochre); }
+.ner-body { flex: 1 1 auto; min-width: 0; }
+/* 标题行：标题吃满、动作贴右 —— 与提示卡的 .np-top 同构 */
+.ner-top { display: flex; align-items: center; gap: var(--sp-2); }
 .ner-hd {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: var(--fs-base);
   font-weight: bold;
   line-height: 1.5;
@@ -1325,45 +1343,13 @@ onBeforeUnmount(() => {
 }
 .np-empty-result.is-danger .ner-hd { color: var(--danger); }
 .np-empty-result.is-warn .ner-hd { color: var(--ochre-text); }
-/* 状态点不带呼吸环：这一栏表示的是「这一次抽取的结果」，是留痕不是实时状态，
-   会呼吸的只有右下角那张实时探测卡 */
-.ner-dot {
-  flex: 0 0 auto;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--ink-mid);
-}
-.np-empty-result.is-danger .ner-dot { background: var(--danger); }
-.np-empty-result.is-warn .ner-dot { background: var(--ochre); }
+.ner-act { flex: 0 0 auto; }
 .ner-text {
-  margin: 6px 0 0;
+  margin-top: 1px;
   font-size: var(--fs-xs);
-  line-height: 1.75;
+  line-height: 1.65;
   color: var(--text-sub-strong);
 }
-.np-empty-result.is-warn .ner-text { color: var(--ochre-ink); }
-/* 脚注与动作同一行：文案可换行、按钮不换行不压缩。
-   窄屏（右栏被压到 200 出头，如 1222 宽）时两者放不下一行，按钮整颗落到下一行，
-   不把文案挤成一列两个字、也不让按钮压在文字上。 */
-.ner-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px var(--sp-3);
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-}
-.ner-sub {
-  flex: 1 1 160px;
-  min-width: 0;
-  font-size: var(--fs-xs);
-  line-height: 1.6;
-  color: var(--text-sub-strong);
-}
-.ner-foot .el-button { flex: 0 0 auto; white-space: nowrap; }
 /* 服务状态横幅（25.7）：与「无产出」提示同款配色，区别在它是动手之前的预报；
    正文用 span 包住，避免 flex 把每段文字拆成独立项而乱换行。
    2026-12-03（用户：这个改成悬浮窗显示，不占用屏幕大小）：整条从页面流里摘出去，
