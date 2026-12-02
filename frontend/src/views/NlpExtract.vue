@@ -1237,8 +1237,26 @@ onBeforeUnmount(() => {
 }
 .nlp-off b { color: var(--danger); }
 /* 服务状态横幅（25.7）：与「无产出」提示同款配色，区别在它是动手之前的预报；
-   正文用 span 包住，避免 flex 把每段文字拆成独立项而乱换行 */
-.nlp-probe { display: flex; align-items: center; gap: var(--sp-2); }
+   正文用 span 包住，避免 flex 把每段文字拆成独立项而乱换行。
+   2026-12-03（用户：这个改成悬浮窗显示，不占用屏幕大小）：整条从页面流里摘出去，
+   钉在视口右下角 —— 原来它占着标签页上方 ~30px，服务不通时右栏工作区整体被推下去。
+   悬浮后页面按原高度排版，横幅只盖住右下角那块通常是空白的区域。 */
+.nlp-probe {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 30;
+  width: 460px;
+  max-width: calc(100vw - 48px);
+  margin: 0;
+  box-shadow: 0 12px 32px rgba(20, 34, 26, 0.16), 0 2px 8px rgba(20, 34, 26, 0.08);
+}
+@media (max-width: 760px) {
+  .nlp-probe { right: 12px; bottom: 12px; width: auto; left: 12px; max-width: none; }
+}
 .nlp-probe .np-text { flex: 1 1 auto; }
 .nlp-probe .el-button { flex: 0 0 auto; }
 
