@@ -592,7 +592,9 @@ const loadRecord = async (row) => {
     // 5. 记下当前病历标识与只读基本信息，供保存确认回显
     recordId.value = row.id
     loadedLabel.value = d.registrationNo || row.registrationNo || row.id
-    loadedMeta.value = [d.gender, d.age ? `${d.age} 岁` : '', d.department,
+    // age 有的自带「岁」（源数据 98% 如此），别再拼一层，否则「60岁 岁」
+    const ageText = d.age ? (/岁/.test(String(d.age)) ? String(d.age) : `${d.age} 岁`) : ''
+    loadedMeta.value = [d.gender, ageText, d.department,
       d.visitTime ? String(d.visitTime).replace('T', ' ').substring(0, 16) : '']
       .filter(Boolean).join(' · ')
     // 6. 换病历必须清掉上一次的抽取结果与失败留痕，否则会把 A 的结果存进 B

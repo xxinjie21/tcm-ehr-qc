@@ -206,10 +206,18 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
         //    内容比较按「标准词 + 排序后的别名」做集合比，与顺序无关；
         //    快照被清理的版本两者都算不出来，留 null 让前端显示「—」。
         Set<String> currentKeys = termStore == null ? null : termKeys(termStore.read(org, type));
+        // 同一层里可能有多版内容完全相同（同一份词典连续存两次、或「回滚前快照」恰好等于当前）。
+        // 2026-12-02：只在**最新**的那一版上标「当前」，否则演示时一屏出现两个「当前」，
+        // 反而分不清哪个是此刻生效的那份；其余同内容的版本靠「相对当前 = 与当前一致」说明。
+        boolean currentMarked = false;
         for (DictArchiveVersion v : rows) {
             Set<String> mine = setsByNo.get(v.getVersionNo());
             if (mine != null && currentKeys != null) {
-                v.setCurrent(currentKeys.equals(mine));
+                boolean same = currentKeys.equals(mine);
+                v.setCurrent(same && !currentMarked);
+                if (same) {
+                    currentMarked = true;
+                }
                 // mine - current = 回滚会补回来的词；current - mine = 回滚会删掉的词
                 v.setAddedCount(diffCount(mine, currentKeys));
                 v.setRemovedCount(diffCount(currentKeys, mine));

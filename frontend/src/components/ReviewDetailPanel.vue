@@ -309,7 +309,8 @@ const patientSummary = computed(() => {
   if (!r) return ''
   return [
     r.gender,
-    r.age ? `${r.age} 岁` : '',
+    // 源数据 age 有的本来就是「60岁」（33,649/34,182 条），再拼一个「岁」会变成「60岁 岁」
+    r.age ? (/岁/.test(String(r.age)) ? String(r.age) : `${r.age} 岁`) : '',
     r.department,
     r.visitTime ? `${fmtDateTime(r.visitTime,'date','')} 就诊` : ''
   ]
