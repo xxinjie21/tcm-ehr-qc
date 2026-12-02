@@ -26,7 +26,7 @@
         v-if="herb"
         class="chip-dose"
         :value="node.dosage || ''"
-        placeholder="剂量"
+        placeholder="剂量(选填)"
         @input="setDose(i, $event.target.value)"
       />
       <button type="button" class="chip-x" :aria-label="'删除 ' + node.text" @click="removeAt(i)">×</button>

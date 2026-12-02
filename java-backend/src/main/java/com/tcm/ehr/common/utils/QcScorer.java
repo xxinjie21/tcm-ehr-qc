@@ -96,13 +96,17 @@ public final class QcScorer {
             java.util.Set<String> normalized = normalizedTypesOf(rs);
             int miss = 0;
             Map<String, Integer> byType = new LinkedHashMap<>();
+            // 每类未命中的具体词：只报「症状 1」等于没说，用户还得翻原文才知道是哪个词
+            Map<String, List<String>> namesByType = new LinkedHashMap<>();
             for (String type : st.getElementTypes()) {
                 if (!normalized.contains(type)) {
                     continue;
                 }
                 int n = countUnnormalized(data, type);
                 if (n > 0) {
-                    byType.put(com.tcm.ehr.common.config.EntityTypes.byKey(type).label(), n);
+                    String label = com.tcm.ehr.common.config.EntityTypes.byKey(type).label();
+                    byType.put(label, n);
+                    namesByType.put(label, unnormalizedNames(data, type));
                     miss += n;
                 }
             }
@@ -117,13 +121,23 @@ public final class QcScorer {
         int points = miss <= st.getCap()
                 ? miss * st.getWeightEach()
                 : st.getWeightEach() * (st.getCap() + (miss - st.getCap()) / st.getCap());
-                // 7. F2：把「miss 的构成」写进 reason（按类型明细），便于对账
+                // 7. F2：把「miss 的构成」写进 reason（按类型明细），便于对账。
+                //    8（2026-12-02）：明细再带上具体词名 —— 只写「症状 1」时复核员不知道是哪个词
+                //    没收录，还得回原文翻；每类最多列 6 个词，超出用「等」收尾，避免 reason 撑爆。
                 StringBuilder detail = new StringBuilder();
                 for (Map.Entry<String, Integer> e : byType.entrySet()) {
                     if (detail.length() > 0) {
                         detail.append(" / ");
                     }
                     detail.append(e.getKey()).append(' ').append(e.getValue());
+                    List<String> names = namesByType.get(e.getKey());
+                    if (names != null && !names.isEmpty()) {
+                        detail.append('：')
+                                .append(String.join("、", names.subList(0, Math.min(6, names.size()))));
+                        if (names.size() > 6) {
+                            detail.append(" 等");
+                        }
+                    }
                 }
                 ded.add(new ScoreResultVO.Deduction("术语未标准化", "未命中词典",
                         points, "有 " + miss + " 个实体未命中标准词典（" + detail + "）"));
@@ -283,6 +297,38 @@ public final class QcScorer {
             }
         }
         return missCount;
+    }
+
+    /** 该类型下未命中的实体词名（与 {@link #countUnnormalized} 同一判据）：供 reason 直接点名 */
+    private static List<String> unnormalizedNames(Map<String, Object> data, String type) {
+        String structuredKey = keyOf(type);
+        // 1. 该类型没有对应列表（未抽取）就没有词可列
+        if (structuredKey == null || !(data.get(structuredKey) instanceof List<?> list)) {
+            return List.of();
+        }
+        // 2. 逐个实体看 normLevel，未命中就取展示词：症状/证候用 content，中药用 name，兜底标准词
+        List<String> out = new ArrayList<>();
+        for (Object item : list) {
+            if (!(item instanceof Map<?, ?> entity)) {
+                continue;
+            }
+            Object normLevel = entity.get("normLevel");
+            int lv = (normLevel instanceof Number n) ? n.intValue() : 0;
+            if (EsTermNormalizer.isHit(lv)) {
+                continue;
+            }
+            Object word = entity.get("content");
+            if (word == null || String.valueOf(word).isBlank()) {
+                word = entity.get("name");
+            }
+            if (word == null || String.valueOf(word).isBlank()) {
+                word = entity.get("standardTerm");
+            }
+            if (word != null && !String.valueOf(word).isBlank()) {
+                out.add(String.valueOf(word).trim());
+            }
+        }
+        return out;
     }
 
     /** 规则集里「参与归一」的类型集合；缺字段时退回出厂默认（维持旧行为） */

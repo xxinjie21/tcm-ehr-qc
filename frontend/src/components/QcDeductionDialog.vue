@@ -45,11 +45,13 @@
           <el-table-column prop="reason" label="原因">
             <template #default="{ row }">
               <div class="ded-reason">{{ row.reason }}</div>
-              <!-- 术语未标准化这条要说明白「哪些词没收录」：只有「有 N 个实体未命中标准词典」
-                   等于没说 —— 用户还得翻原文才知道是哪个词。missedNormTerms 与后端
-                   QcScorer 同一口径（normLevel 缺失即未命中），structuredData 拿不到时
-                   只显示原因行，退化为原样。 -->
-              <div v-if="row.type === '术语未标准化' && missedTerms.length" class="missed">
+              <!-- 术语未标准化这条要说明白「哪些词没收录」。2026-12-02 起后端 reason 已直接带词名
+                   （如「症状 1：杂梦」），此时只显示原因行即可；老数据（reason 里没有词名）仍用
+                   下面的标签补一份清单。missedNormTerms 与后端同一口径（normLevel 缺失即未命中）。 -->
+              <div
+                v-if="row.type === '术语未标准化' && missedTerms.length && !String(row.reason || '').includes('：')"
+                class="missed"
+              >
                 <span class="missed-lbl">未命中词典的词（共 {{ missedCount }} 个）：</span>
                 <span class="missed-list">
                   <el-tag

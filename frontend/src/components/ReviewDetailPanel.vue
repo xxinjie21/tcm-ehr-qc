@@ -432,13 +432,20 @@ const buildCorrected = () => {
       .filter((n) => n && n.text)
       .map((n) => {
         const hit = (originalMap.value[f.key] || []).find((e) => textOf(e) === n.text)
+        // 新词的归一等级按前端刚查到的词典结果给（1 = 命中，0 = 未收录）：
+        // 「复核后预估」只做只读评分、不走 EntityNormalizer，缺了这个字段会被一律判成
+        // 未命中，补进去的词看着像没补上。正式提交时服务端仍会重新归一，覆盖此值。
+        const level = n.hit ? 1 : 0
         if (f.key === 'herbs') {
           const dose = String(n.dosage || '').trim()
           if (hit) return dose && dose !== hit.dosage ? { ...hit, dosage: dose } : hit
-          return { name: n.text, dosage: dose, sourceText: '', standardTerm: n.standardTerm || '' }
+          // 剂量是选填：没填就不写这个键，免得给下游塞一个空串当「有剂量」
+          const fresh = { name: n.text, sourceText: '', standardTerm: n.standardTerm || '', normLevel: level }
+          if (dose) fresh.dosage = dose
+          return fresh
         }
         if (hit) return hit
-        return { content: n.text, sourceText: '', standardTerm: n.standardTerm || '' }
+        return { content: n.text, sourceText: '', standardTerm: n.standardTerm || '', normLevel: level }
       })
   })
   // 4. 返回组装好的 structuredData

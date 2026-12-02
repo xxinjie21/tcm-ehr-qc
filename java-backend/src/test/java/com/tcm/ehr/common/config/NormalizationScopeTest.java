@@ -81,7 +81,7 @@ class NormalizationScopeTest {
 
         var ded = QcScorer.score(data, null, false, r).getDeductions().stream()
                 .filter(d -> d.getType().equals("术语未标准化")).findFirst().orElseThrow();
-        assertEquals("有 1 个实体未命中标准词典（症状 1）", ded.getReason(),
+        assertEquals("有 1 个实体未命中标准词典（症状 1：腰酸痛）", ded.getReason(),
                 "病因未纳入归一范围，其未命中不应计入");
     }
 
