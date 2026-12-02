@@ -33,7 +33,10 @@ export function useUrlFilters(state, page, pageSize, options = {}) {
   const route = useRoute()
   const router = useRouter()
   const omit = new Set(options.omit || [])
-  const defaults = options.defaults || {}
+  // keep：URL 里这些键不归本组合式管，写回时原样带着走。
+  // 2026-12-02（侧栏文件树）：/records?tab=import 的 tab 就是这种「页内子视图」参数，
+  // 不 keep 的话每改一次筛选就被 write() 抹掉，侧栏高亮和页面内容会对不上。
+  const keep = (options.keep || []).map(String)
 
   const defaultOf = (k, v) => {
     if (k in defaults) return defaults[k]
@@ -93,6 +96,11 @@ export function useUrlFilters(state, page, pageSize, options = {}) {
       if (page.value > 1) next.page = String(page.value)
       if (pageSize.value !== initialPageSize) next.pageSize = String(pageSize.value)
     }
+    // keep 里的键从当前 URL 原样带过来（见 options.keep）
+    keep.forEach((k) => {
+      const v = route.query[k]
+      if (v !== undefined && v !== null && v !== '') next[k] = Array.isArray(v) ? v : String(v)
+    })
     // replace：见类注释第 ① 条，避免污染后退历史
     // 吞掉失败：vue-router 在「导航被中止 / 重复导航」时会 reject，而 URL 同步失败不该阻断筛选交互。
     router.replace({ query: next }).catch(() => {})

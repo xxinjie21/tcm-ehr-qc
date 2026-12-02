@@ -147,27 +147,55 @@
     <div class="layout">
       <aside>
         <nav aria-label="主导航">
+          <!-- 2026-12-02（用户：侧边栏改成文件树，页内的「病历查询 / 批量导入 / 单条新增」这类
+               子视图标题收到树下面）：两级树 —— 分组（数据处理 / 系统配置）可折叠，
+               带子项的模块前面有展开箭头，子项缩进一级。展开状态存 localStorage。 -->
           <ul class="menu">
             <template v-for="group in menuGroups" :key="group.title">
-              <li class="sec">{{ group.title }}</li>
-              <template v-for="item in group.items" :key="item.path">
-                <li>
-                  <!-- 用 router-link 而非 javascript: 伪链接，保留真实 href 与浏览器导航语义-->
-                  <router-link
-                    :to="item.path"
-                    :class="{ on: isActive(item) }"
-                    :aria-current="isActive(item) ? 'page' : undefined"
-                  >{{ item.title }}</router-link>
-                </li>
-                <!-- 子项（如「术语词典 > 术语批量导入」）：父项本身也可点，
-                     故不做展开/收起，子项常驻显示 —— 省掉展开状态持久化这一摊复杂度。 -->
-                <li v-for="child in item.children" :key="child.path" class="sub">
-                  <router-link
-                    :to="child.path"
-                    :class="{ on: isActive(child) }"
-                    :aria-current="isActive(child) ? 'page' : undefined"
-                  >{{ child.title }}</router-link>
-                </li>
+              <li class="sec">
+                <button
+                  type="button"
+                  class="sec-btn"
+                  :aria-expanded="isOpen('g:' + group.title)"
+                  @click="toggleOpen('g:' + group.title)"
+                >
+                  <span class="caret" :class="{ open: isOpen('g:' + group.title) }" aria-hidden="true" />
+                  {{ group.title }}
+                </button>
+              </li>
+              <template v-if="isOpen('g:' + group.title)">
+                <template v-for="item in group.items" :key="item.path">
+                  <li class="row">
+                    <!-- 展开箭头独立成按钮：父项本身还要能点进页面（如「病历数据」= 病历查询） -->
+                    <button
+                      v-if="item.children.length"
+                      type="button"
+                      class="caret-btn"
+                      :class="{ open: isOpen(item.path) }"
+                      :aria-expanded="isOpen(item.path)"
+                      :aria-label="`展开或收起 ${item.title}`"
+                      @click="toggleOpen(item.path)"
+                    />
+                    <!-- 用 router-link 而非 javascript: 伪链接，保留真实 href 与浏览器导航语义-->
+                    <router-link
+                      :to="item.path"
+                      :class="{ on: isActive(item), 'has-caret': item.children.length }"
+                      :aria-current="isActive(item) ? 'page' : undefined"
+                    >{{ item.title }}</router-link>
+                  </li>
+                  <li
+                    v-for="child in item.children"
+                    v-show="isOpen(item.path)"
+                    :key="child.path + (child.tab || '')"
+                    class="sub"
+                  >
+                    <router-link
+                      :to="linkOf(child)"
+                      :class="{ on: isActive(child) }"
+                      :aria-current="isActive(child) ? 'page' : undefined"
+                    >{{ child.title }}</router-link>
+                  </li>
+                </template>
               </template>
             </template>
           </ul>
@@ -266,12 +294,14 @@ const onMainScroll = () => {
 }
 // flush:'post' —— 等新页挂上、DOM 到位再写回：缓存页已是完整高度，写回有效；新页取 0。
 watch(
-  () => route.path,
+  () => [route.path, route.query.tab],
   (to) => {
-    if (mainRef.value) mainRef.value.scrollTop = scrollPos.get(to) ?? 0
+    if (mainRef.value) mainRef.value.scrollTop = scrollPos.get(to[0]) ?? 0
     // 页面内容自上而下依次显现（2026-12-02）：等路由组件挂上/缓存页显示后再编号，
     // 缓存页切回来同样重播一遍；只对页面根节点的一级子块做，不动表内行
     nextTick(() => staggerReveal(mainRef.value))
+    // 侧栏文件树：进了哪个子视图就把它所在的分组/模块展开
+    nextTick(syncOpenWithRoute)
   },
   { flush: 'post' }
 )
@@ -299,6 +329,8 @@ onMounted(() => {
   nextTick(() => staggerReveal(mainRef.value))
   // 全站指针微反馈：装一次、随外壳卸载一起摘掉（退出登录时不留监听与光斑节点）
   disposeMotion = installMotion()
+  // 深链进来（如 /records?tab=import）时把对应模块在树里展开
+  nextTick(syncOpenWithRoute)
 })
 onBeforeUnmount(() => {
   disposeMotion?.()
@@ -307,15 +339,27 @@ onBeforeUnmount(() => {
 
 // 菜单项全量定义；实际渲染项由登录返回的 menus 过滤，
 // 未开发页面显示占位页
-// 「术语词典」带子项「术语批量导入」（仅管理员），故支持 children
+// 2026-12-02（用户：侧边栏改成文件树）：带 children 的模块在树里可展开。子项分两类：
+//   ① view: true —— **页内子视图**（病历查询 / 批量导入 / 单条新增 …），不是独立权限节点，
+//      用 tab 参数区分（/records?tab=import）；父项有权限就显示，不受后端 menus 约束。
+//   ② 无 view —— 真实路由 + 独立权限（如「术语批量导入」），照旧按后端 menus 过滤。
 const ALL_MENUS = [
   { group: '数据处理', title: '首页看板', path: '/dashboard' },
-  { group: '数据处理', title: '病历数据', path: '/records' },
-  { group: '数据处理', title: '结构化解析', path: '/nlp-extract' },
+  { group: '数据处理', title: '病历数据', path: '/records', children: [
+    { title: '病历查询', path: '/records', tab: 'query', view: true },
+    { title: '病历批量导入', path: '/records', tab: 'import', view: true },
+    { title: '单条新增病历', path: '/records', tab: 'create', view: true }
+  ] },
+  { group: '数据处理', title: '结构化解析', path: '/nlp-extract', children: [
+    { title: '单条解析', path: '/nlp-extract', tab: 'single', view: true },
+    { title: '批量解析', path: '/nlp-extract', tab: 'batch', view: true }
+  ] },
   { group: '数据处理', title: '质控校验', path: '/qc-check' },
   { group: '数据处理', title: '人工复核', path: '/review' },
   { group: '数据处理', title: '清洗与导出', path: '/governance' },
   { group: '系统配置', title: '术语词典', path: '/dictionary', children: [
+    { title: '词典查询', path: '/dictionary', tab: 'baseline', view: true },
+    { title: '归档版本', path: '/dictionary', tab: 'archives', view: true },
     { group: '系统配置', title: '术语批量导入', path: '/dictionary/import' }
   ] },
   { group: '系统配置', title: '日志审计', path: '/audit-log' },
@@ -324,6 +368,44 @@ const ALL_MENUS = [
 ]
 
 const GROUP_ORDER = ['数据处理', '系统配置']
+
+// ===== 文件树的展开状态（2026-12-02）=====
+// 键：分组用 'g:分组名'，模块用它的 path。默认分组全展开、模块收起；
+// 进到某个子视图时由 syncOpenWithRoute 自动展开它的父项，避免「点了链接看不到自己在哪」。
+const OPEN_KEY = 'tcm.nav.open'
+const opened = ref(new Set(GROUP_ORDER.map((g) => 'g:' + g)))
+try {
+  const saved = JSON.parse(localStorage.getItem(OPEN_KEY) || 'null')
+  // 只认可字符串数组；坏数据（手改 / 旧版本）回落到默认值，不让侧栏整块空掉
+  if (Array.isArray(saved) && saved.every((k) => typeof k === 'string')) opened.value = new Set(saved)
+} catch { /* 坏 JSON 当没存过 */ }
+const isOpen = (key) => opened.value.has(key)
+const toggleOpen = (key) => {
+  const next = new Set(opened.value)
+  next.has(key) ? next.delete(key) : next.add(key)
+  opened.value = next
+  localStorage.setItem(OPEN_KEY, JSON.stringify([...next]))
+}
+/** 子视图链接：带 tab 的走 query（同一路由、不同页内视图），其余就是普通路由 */
+const linkOf = (node) => (node.tab ? { path: node.path, query: { tab: node.tab } } : node.path)
+
+/**
+ * 进到某个子视图时，把它所在的模块与分组展开（2026-12-02）。
+ * 只「打开」不「关闭」：用户手动展开的其它模块保持原样，不会因为切页被收回去。
+ */
+const syncOpenWithRoute = () => {
+  const next = new Set(opened.value)
+  for (const g of menuGroups.value) {
+    const hit = g.items.find((i) => isActive(i) || (i.children || []).some((c) => isActive(c)))
+    if (!hit) continue
+    next.add('g:' + g.title)
+    if ((hit.children || []).length) next.add(hit.path)
+  }
+  if (next.size !== opened.value.size) {
+    opened.value = next
+    localStorage.setItem(OPEN_KEY, JSON.stringify([...next]))
+  }
+}
 
 /**
  * 侧栏高亮：当前路径落在该菜单项的范围里。
@@ -335,9 +417,25 @@ const GROUP_ORDER = ['数据处理', '系统配置']
  *
  * <p>父子不双亮：子孙路径如果恰好是某个子菜单项（如 /dictionary/import），只亮子项、
  * 不再亮父项 —— 否则同一时刻两处高亮，反而分不清当前页。</p>
+ *
+ * <p>2026-12-02（侧栏改文件树）：子视图用 <b>同一路由 + tab 参数</b> 区分，路径都一样，
+ * 所以命中判断必须带上 tab —— 否则「病历查询 / 批量导入 / 单条新增」会三条同时高亮。</p>
  */
+const currentTab = computed(() => {
+  // 默认页内视图 = 该路由下第一个带 tab 的子项（/records → query、/nlp-extract → single、
+  // /dictionary → baseline）。URL 不带 tab 时按默认值高亮，否则「刚进页面一条都不亮」。
+  const page = ALL_MENUS.find((m) => m.path === route.path && (m.children || []).some((c) => c.tab))
+  const fallback = (page?.children || []).find((c) => c.tab)?.tab || ''
+  return String(route.query.tab || fallback)
+})
 const isActive = (node) => {
-  if (route.path === node.path) return true
+  if (node.tab) return route.path === node.path && currentTab.value === node.tab
+  if (route.path === node.path) {
+    const kids = node.children || []
+    // 页面有子视图时（/records），当前 tab 命中哪个子项就只亮那个子项，父项不重复亮
+    if (!kids.length) return true
+    return !kids.some((k) => k.tab && k.tab === currentTab.value)
+  }
   if (!route.path.startsWith(node.path + '/')) return false
   const kids = node.children || []
   return kids.length === 0 || !kids.some((k) => route.path === k.path)
@@ -349,6 +447,9 @@ const isActive = (node) => {
  * <p>批次 17 起 menus 是**树**（带 children）。过滤要分别看父项与子项：
  * 后端给组长/成员的是「父项 + 空 children」，给管理员的是「父项 + 导入子项」，
  * 这里按各自的 title 列表分别过滤，父项没被授权时其子项也不该出现。</p>
+ *
+ * <p>2026-12-02：页内子视图（view: true，如「病历查询」）不是权限节点，后端 menus 里没有它们，
+ * 所以只校验父项是否授权 —— 否则整批子项会被过滤光。</p>
  */
 const menuGroups = computed(() => {
   const allowed = userStore.menus || []
@@ -362,8 +463,8 @@ const menuGroups = computed(() => {
         .map((m) => ({
           title: m.title,
           path: m.path,
-          // 子项也要在后端授权范围内：父项有、子项没有的（组长）就不显示子项
-          children: (m.children || []).filter((c) => allowSet.has(c.title))
+          // 子项：页内子视图跟随父项权限；真实路由子项各自校验
+          children: (m.children || []).filter((c) => allowSet.has(c.view ? m.title : c.title))
         }))
     }))
     .filter((group) => group.items.length > 0)
@@ -376,6 +477,11 @@ const breadcrumb = computed(() => {
   const all = ALL_MENUS.flatMap((m) => [m, ...(m.children || [])])
   const hit = all.find((m) => m.title === title)
   if (!hit) return [title]
+  // 页内子视图（/records?tab=import）：面包屑补上子视图名，与侧栏高亮一致
+  if (!hit.tab) {
+    const sub = (hit.children || []).find((c) => c.tab && c.tab === currentTab.value)
+    if (sub) return [hit.group, hit.title, sub.title]
+  }
   // 命中的是子项：返回 [分组, 父项, 子项]
   const isChild = ALL_MENUS.some((m) => (m.children || []).some((c) => c.title === title))
   if (isChild) {
@@ -934,8 +1040,11 @@ aside {
   /* 2026-12-02（用户：宽度调整一下 → 还是太宽）：176 → 152 → 128。
      实测最长项「结构化解析 / 术语批量导入」文字 75px；128 时一级项还剩 22px 余量、
      二级项（缩进 20）剩 16px，不再折行。再窄到 120 也能放下，但右内边距只剩 8px，
-     悬停底色会贴到字上，故收在 128。 */
-  width: 128px;
+     悬停底色会贴到字上，故收在 128。
+     2026-12-02（侧栏改文件树）：树要给展开箭头 + 缩进腾位置，最长的子项
+     「病历批量导入 / 单条新增病历」6 字在 16px 字号下约 96px，128 下缩进后只剩 76px 会折行
+     → 140（子项缩进后的可用宽 106）。 */
+  width: 140px;
   background: var(--el-table-header-bg-color);
   border-right: 1px solid var(--line);
   flex-shrink: 0;
@@ -947,11 +1056,13 @@ aside {
 }
 .menu a {
   display: block;
-  padding: var(--sp-3) var(--sp-4);
+  padding: var(--sp-3) 12px;
   color: var(--el-text-color-regular);
   text-decoration: none;
   font-size: var(--fs-base);
   border-left: 3px solid transparent;
+  /* 树形导航一律不折行：条目折成两行会让树的行高忽高忽低，缩进也失去意义 */
+  white-space: nowrap;
 }
 .menu a:hover {
   background: var(--ink-light);
@@ -964,15 +1075,82 @@ aside {
   font-weight: bold;
 }
 .menu .sec {
-  padding: var(--sp-4) var(--sp-4) var(--sp-1);
+  padding: var(--sp-4) var(--sp-3) var(--sp-1);
+}
+/* 分组标题：整行可点（收起/展开该组）。做成一枚按钮，键盘也能进 */
+.sec-btn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  text-align: left;
   font-size: var(--fs-xs);
   color: var(--text-sub-strong);
 }
+.sec-btn:hover { color: var(--ink); }
+/* 展开箭头：CSS 画的实心三角（▸ 字形在 10px 下会糊成一个点）。
+   展开态旋转 90° 变成朝下。分组与模块共用同一套三角。 */
+.caret {
+  display: inline-flex;
+  flex: none;
+  width: 10px;
+  align-items: center;
+  justify-content: center;
+  color: currentColor;
+}
+.caret::before {
+  content: '';
+  width: 0;
+  height: 0;
+  border-left: 4px solid currentColor;
+  border-top: 3.5px solid transparent;
+  border-bottom: 3.5px solid transparent;
+  transition: transform 160ms var(--ease-out);
+}
+.caret.open::before { transform: rotate(90deg); }
 
-/* 子菜单（如「术语批量导入」）：缩进一级 + 稍小字号，视觉上从属于父项。
-   父项本身也可点，故不做展开/收起，子项常驻。 */
+/* 一级项：带子项时左侧留出箭头位，箭头本身绝对定位，
+   这样整行仍是可点的链接，箭头单独一小块控制展开 */
+.menu .row { position: relative; }
+.menu .row > a.has-caret { padding-left: 24px; }
+.caret-btn {
+  position: absolute;
+  left: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 14px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  color: var(--ink-mid);
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.caret-btn::before {
+  content: '';
+  width: 0;
+  height: 0;
+  border-left: 4px solid currentColor;
+  border-top: 3.5px solid transparent;
+  border-bottom: 3.5px solid transparent;
+  transition: transform 160ms var(--ease-out);
+}
+.caret-btn.open::before { transform: rotate(90deg); }
+.caret-btn:hover { color: var(--ink); }
+
+/* 子项（文件树的第二级）：缩进一级，颜色弱一档，从属于父模块。
+   左 26 / 右 8：140 宽下可用 106px，够放 6 个汉字（「病历批量导入」）不折行 */
 .menu .sub a {
-  padding-left: var(--sp-5);
+  padding-left: 26px;
+  padding-right: 8px;
   font-size: var(--fs-base);
   color: var(--text-sub-strong);
 }

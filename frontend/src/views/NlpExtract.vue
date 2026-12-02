@@ -1,14 +1,8 @@
 <template>
   <div class="nlp-page" :style="pickerVars">
-    <!-- 页级视图切换（2026-11-17 用户指令「单条解析 / 批量解析放到左侧去和其他页面一样的位置」）：
-         原先切换器长在右栏内部（.pane:last-child），视觉落在页面中间偏右，与词典页 .dict-tabs 的
-         位置口径不一致。现在提到整页顶部、左对齐；下方右栏的 el-tabs 退化为纯内容容器
-         （其 header 已隐藏），`> .pane:last-child .nlp-tabs …` 那套等高链全部沿用，布局不重建。
-         两个 el-tabs 共用同一个 activeTab，切换任一处都生效；页级这只不进 lazy，无额外请求。 -->
-    <el-tabs v-model="activeTab" class="nlp-tabs-top">
-      <el-tab-pane label="单条解析" name="single" />
-      <el-tab-pane label="批量解析" name="batch" />
-    </el-tabs>
+    <!-- 2026-12-02（用户：侧栏改文件树）：页级「单条解析 / 批量解析」切换条收进左侧树
+         （/nlp-extract?tab=single|batch），这里不再画 —— 与病历数据页同一口径。
+         下方右栏的 el-tabs 仍是纯内容容器（header 已隐藏），等高链全部沿用。 -->
 
   <div class="split split-picker">
     <!-- ① 选择病历：看板式列表，常驻可见-->
@@ -355,7 +349,8 @@ import VisitTimeCell from '@/components/cells/VisitTimeCell.vue'
 import FreshnessTag from '@/components/FreshnessTag.vue'
 import RecordTable from '@/components/RecordTable.vue'
 import AgeGenderCell from '@/components/cells/AgeGenderCell.vue'
-import { computed, reactive, ref, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { computed, reactive, ref, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import EmptyState from '@/components/EmptyState.vue'
 import { usePagedList } from '@/composables/usePagedList'
@@ -379,6 +374,23 @@ import { PAGE_SIZES_STANDARD } from '@/utils/constants'
 const { status: nlpStatus, loading: nlpProbing, probeNlp } = useNlpStatus()
 
 const activeTab = ref('single')
+
+// 2026-12-02（侧栏改文件树）：「单条解析 / 批量解析」由侧栏链接带 tab 参数切换，
+// URL 是唯一真源；页内若因代码改动 activeTab（如批量提交后跳回单条），同时写回 URL，
+// 侧栏高亮才不会和内容对不上。
+const route = useRoute()
+const router = useRouter()
+const TAB_KEYS = ['single', 'batch']
+const tabOf = (v) => (TAB_KEYS.includes(v) ? v : 'single')
+activeTab.value = tabOf(route.query.tab)
+watch(() => route.query.tab, (v) => {
+  const t = tabOf(v)
+  if (activeTab.value !== t) activeTab.value = t
+})
+watch(activeTab, (t) => {
+  if (route.query.tab === t) return
+  router.replace({ query: { ...route.query, tab: t } }).catch(() => {})
+})
 
 // 两栏底边对齐（2026-11-18，用户「底部没有对齐」）：
 // 右栏内容（原文表单 + 抽取结果）远长于左栏「选择病历」，高度写死 1066 会与左卡错开
@@ -453,7 +465,7 @@ const { list: rows, total, loading: listLoading, failed: listFailed, load: loadR
 
 // 对标 E5「可分享视图」：筛选与分页同步到 URL。
 // 本函数在 setup 阶段同步还原条件，因此下面 onMounted 的首次加载会自动带上它们。
-useUrlFilters(query, page, pageSize)
+useUrlFilters(query, page, pageSize, { keep: ['tab'] })
 
 // 查询病历列表（分页 / 筛选 / 重试共用）：传数字即跳到该页
 const search = async (p) => {
@@ -831,12 +843,7 @@ onBeforeUnmount(() => {
      1366 下两栏高度差 808 → 429px；1600 下 404 → 381px；两档 sd-card 均落在 701px 地板值。
    注意：右栏比左栏高是内容量差异（9 类实体分区 + 归一汇总，对 12 个字段的表单），
    不可能靠比例抹平；这里只把「因宽度不足而白折的行」消掉。 */
-/* 页级切换器（2026-11-17）：位置与词典页 .dict-tabs 同一口径 —— 内容区左上。
-   header 的下边距单给一份（右栏那只 el-tabs 已隐藏 header，不能共用 .nlp-tabs 的规则）。
-   空 pane 不渲染任何内容，故把它的 content 区隐藏，少一层 0 高容器。 */
-.nlp-tabs-top :deep(.el-tabs__header) { margin: 0 0 var(--sp-3); }
-.nlp-tabs-top :deep(.el-tabs__nav-wrap::after) { display: none; }
-.nlp-tabs-top :deep(.el-tabs__content) { display: none; }
+/* 页级切换器已撤（2026-12-02：收到侧栏文件树，见模板顶部注释），这几条样式随之作废。 */
 
 .split {
   display: grid;

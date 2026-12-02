@@ -547,8 +547,17 @@ const route = useRoute()
 const qType = String(route.query.type || '')
 const typeKey = ref(TYPE_OPTIONS.some((t) => t.value === qType) ? qType : TYPE_OPTIONS[0].value)
 /** 当前任务页签：baseline 词典查询（只读并集视图，切换单层后才有编辑入口）/ archives 归档版本
- *  （界面只有这两个页签；原「提案审核」页签与对应接口均已下线，后端也没有实现，见审查报告第十五节） */
+ *  （界面只有这两个页签；原「提案审核」页签与对应接口均已下线，后端也没有实现，见审查报告第十五节）
+ *  2026-12-02（侧栏改文件树）：这两个页签收到左侧树下面（/dictionary?tab=baseline|archives），
+ *  URL 是唯一真源，页内页签栏不再画。 */
 const tab = ref('baseline')
+const DICT_TABS = ['baseline', 'archives']
+const tabOfDict = (v) => (DICT_TABS.includes(v) ? v : 'baseline')
+tab.value = tabOfDict(route.query.tab)
+watch(() => route.query.tab, (v) => {
+  const t = tabOfDict(v)
+  if (tab.value !== t) tab.value = t
+})
 // 当前词典类型的中文名，用于面板标题、确认文案与导入提示
 const typeLabel = (v) => (TYPE_LABELS[v] || v)
 
@@ -1197,9 +1206,14 @@ onMounted(async () => {
   overflow: auto;
 }
 
-/* 类型 tab：激活态与下划线改用主题墨色，替换 Element Plus 默认蓝 */
+/* 类型 tab：激活态与下划线改用主题墨色，替换 Element Plus 默认蓝。
+   2026-12-02（侧栏改文件树）：「词典查询 / 归档版本」两个页签标题已收到左侧树下面，
+   页内页签栏不再画 —— 省 40px，也避免同一件事两个入口。 */
 .dict-tabs {
   margin-bottom: var(--sp-1);
+}
+.dict-tabs :deep(.el-tabs__header) {
+  display: none;
 }
 .dict-tabs :deep(.el-tabs__item.is-active) {
   color: var(--ink);

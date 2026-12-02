@@ -259,8 +259,8 @@
 </template>
 
 <script setup>
-import { reactive, ref, computed, onMounted, nextTick } from 'vue'
-import { useRoute } from 'vue-router'
+import { reactive, ref, computed, onMounted, nextTick, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { confirmBox } from '@/utils/confirm'
 import EmptyState from '@/components/EmptyState.vue'
@@ -342,16 +342,30 @@ const {
   clearOnFailure: false
 })
 
-// 28.7：审计页按对象跳转过来时带 recordId。必须在 useUrlFilters **之前**读取 ——
-// 它的 write() 只保留自己认知的 state 键，会把 recordId 这类未知键从 query 里抹掉。
 const route = useRoute()
+const router = useRouter()
 const deepLinkRecordId = typeof route.query.recordId === 'string' ? route.query.recordId : ''
+
+// 2026-12-02（用户：侧栏改文件树，页内三个页签标题收到树下面）：tab 以 URL 为唯一真源 ——
+// 侧栏点「病历批量导入」就是 /records?tab=import，页内不再画一条页签栏。
+// 反向也接上：导入完成后代码里会 activeTab='query'，此时把 URL 一起改掉，侧栏高亮才对。
+const TAB_KEYS = ['query', 'import', 'create']
+const tabOf = (v) => (TAB_KEYS.includes(v) ? v : 'query')
+activeTab.value = tabOf(route.query.tab)
+watch(() => route.query.tab, (v) => {
+  const t = tabOf(v)
+  if (activeTab.value !== t) activeTab.value = t
+})
+watch(activeTab, (t) => {
+  if (route.query.tab === t) return
+  router.replace({ query: { ...route.query, tab: t } }).catch(() => {})
+})
 
 // 对标 E5「可分享视图」：筛选与分页同步到 URL（刷新 / 分享保留视图）。
 // 放在这里而不是 onMounted 里：本函数在 setup 阶段**同步**还原 URL 里的条件，
 // 所以第 696 行那句 onMounted(handleSearch) 会自动带上它们 —— 不需要额外再接一次加载
 //（再接一次就是发两次请求）。
-useUrlFilters(query, page, pageSize)
+useUrlFilters(query, page, pageSize, { keep: ['tab'] })
 
 // 查询列表：翻页 / 改筛选 / 重试共用同一入口
 const handleSearch = () => loadList()
@@ -847,8 +861,11 @@ onMounted(async () => {
 
 <style scoped>
 /* 标签页：去掉底部分隔线，避免与面板边框叠成双线 */
+/* 2026-12-02（用户：侧栏改文件树）：三个页签标题（病历查询 / 批量导入 / 单条新增）
+   已收到左侧树下面，页内这条页签栏不再画 —— 省掉 39px，也让同一件事只有一个入口。
+   页签仍在 DOM 里（只藏 header），状态与懒加载逻辑不受影响。 */
 .records-tabs :deep(.el-tabs__header) {
-  margin-bottom: var(--sp-3);
+  display: none;
 }
 .records-tabs :deep(.el-tabs__nav-wrap::after) {
   display: none;
