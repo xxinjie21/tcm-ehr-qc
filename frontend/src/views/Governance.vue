@@ -782,6 +782,11 @@ onMounted(() => {
   border-radius: 4px;
   padding: 1px 6px;
   cursor: help;
+  /* 2026-12-03（用户：同一 y 轴上的组件、文字全部要对齐）：簇内是 baseline 对齐，
+     12px 的小标签跟 26px 数字同基线会整体掉到线下 —— 实测中心 125.2，比右侧
+     控件、筛选项标签（120.1）低 5px，像挂在行尾。这枚是围框徽标而不是文字，
+     改成按簇的交叉轴居中（120.1），与整条同高。 */
+  align-self: center;
 }
 .gs b {
   /* 2026-12-03 二次调整（用户：字调大一点）：22 → 26px，仍比原先独占一行的 30px 小，
@@ -1181,7 +1186,11 @@ onMounted(() => {
 .export-row {
   display: flex;
   gap: var(--sp-3);
-  align-items: flex-end;
+  /* 2026-12-03（用户：同一 y 轴上的组件、文字全部要对齐）：原先 flex-end ——
+     32px 的控件贴底下沿，30px 的 CSV/JSON 分段控件比它们高 2px、中心差 1px；
+     「导出格式」还是块级标签压在上面一行，和右侧「科室」不在同一 y 轴。
+     改成整行按中心对齐，标签改为行内、与分段控件同一水平线。 */
+  align-items: center;
   flex-wrap: nowrap;
   padding-bottom: 2px;
 }
@@ -1190,10 +1199,16 @@ onMounted(() => {
   flex: 1 1 auto;
   min-width: 0;
 }
-/* 导出格式那一组不收缩：压窄会让 CSV / JSON 竖着摞起来 */
+/* 导出格式那一组不收缩：压窄会让 CSV / JSON 竖着摞起来。
+   2026-12-03：标签从「块级压在上面」改为行内（与右侧 RangeFilter 的标签同一套排法），
+   这一整行才是同一 y 轴的一排控件，而不是「左边两行、右边一行」 */
 .export-row > div:first-child {
   flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
 }
+.export-row .field-lbl { display: inline-block; margin-bottom: 0; white-space: nowrap; }
 .export-row > .el-button {
   flex: none;
 }
