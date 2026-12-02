@@ -5,12 +5,9 @@
     <el-tabs v-model="activeTab" class="records-tabs">
       <!-- ============ 病历查询 ============ -->
       <el-tab-pane label="病历查询" name="query">
-        <PanelCard title="病历查询">
-          <!-- 数据时间提到标题行末（2026-11-17，与「选择病历」卡同一口径）：正文第一行让给筛选 -->
-          <template #header>
-            <span>病历查询</span>
-            <FreshnessTag :time="loadedAt" reason="数据为本次页面读取时刻；解析/质控更新后请刷新" />
-          </template>
+        <!-- 2026-12-02：卡头去掉 —— 页签已经写着「病历查询」，卡里再写一遍是重复占 49px。
+             数据时间并入下方工具行，表格因此多出一行高度。 -->
+        <PanelCard>
           <RangeFilter v-model="query" />
           <div class="actions">
             <el-button type="primary" :loading="searching" @click="handleSearch">
@@ -23,6 +20,7 @@
                  查询/重置留在左侧主操作区；两个删除动作收进右侧独立的 danger 区
                  （分隔线隔开、纯色 --danger、不右侧对齐前不误点）。 -->
             <span class="tip-inline">共 {{ total }} 条</span>
+            <FreshnessTag class="fresh-inline" :time="loadedAt" reason="数据为本次页面读取时刻；解析/质控更新后请刷新" />
             <span class="danger-zone">
               <span class="danger-note">
                 {{ searching ? '正在查询…' : (hasFilter ? `删除范围内全部匹配病历（共 ${total} 条）` : '需先设置筛选范围') }}
@@ -48,7 +46,7 @@
             loading-text="正在检索病历…"
             selectable
             :row-class-name="rowClass"
-            max-height="calc(100vh - 402px)"
+            max-height="calc(100vh - 353px)"
             :action-width="190"
             @selection-change="onSelectionChange"
             @sort-change="onSortChange"
@@ -880,6 +878,8 @@ onMounted(async () => {
 .up-title em { color: var(--ink-mid); font-style: normal; font-weight: bold; }
 .up-sub { font-size: var(--fs-xs); color: var(--text-sub-strong); margin-top: var(--sp-1); }
 .actions { margin-top: var(--sp-3); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+/* 数据时间：原在卡头行末，卡头去掉后并入工具行，与「共 N 条」同排 */
+.fresh-inline { margin-left: var(--sp-1); }
 /* 28.19-06：右侧 danger 区 —— 与左侧主操作/统计信息用分隔线隔开，并推到行尾 */
 .danger-zone {
   margin-left: auto;

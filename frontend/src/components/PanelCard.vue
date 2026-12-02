@@ -1,7 +1,7 @@
 <template>
   <section class="panel">
     <!-- 面板标题用 h2，与页面级 h1 构成标题层级-->
-    <h2 class="panel-hd">
+    <h2 v-if="title || $slots.header" class="panel-hd">
       <slot name="header">{{ title }}</slot>
     </h2>
     <div class="panel-bd">
