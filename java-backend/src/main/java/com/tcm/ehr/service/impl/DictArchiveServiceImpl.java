@@ -187,7 +187,7 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
         // （本方法对版本数没有上界，逐条查是「版本数」次往返）
         Map<String, Integer> countByVersion = snapshotCounts(
                 rows.stream().map(DictArchiveVersion::getId).toList());
-        // 2. 每版快照的词条键集合（一次构造，既判「是否等于当前内容」，也和上一版做差）
+        // 2. 每版快照的词条键集合 + 该层当前内容，用于「当前」标记与「相对当前」差异
         Map<Integer, Set<String>> setsByNo = new HashMap<>(rows.size());
         for (DictArchiveVersion v : rows) {
             int n = countByVersion.getOrDefault(v.getId(), 0);
@@ -198,22 +198,21 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
             v.setSnapshotPresent(archived == null ? n > 0 : (n > 0 || archived == 0));
             // 层由 org_id 反推：空串＝基础层（见 DictArchiveVersion.orgId 的注释）
             v.setLayer(org.isEmpty() ? "base" : "org");
-            setsByNo.put(v.getVersionNo(), Boolean.TRUE.equals(v.getSnapshotPresent())
-                    ? snapshotKeySet(v.getId()) : null);
+            if (Boolean.TRUE.equals(v.getSnapshotPresent())) {
+                setsByNo.put(v.getVersionNo(), snapshotKeySet(v.getId()));
+            }
         }
-        // 3. 「当前」= 快照内容与该层此刻内容一致；差异 = 相对上一版的 +N/−M。
+        // 3. 「当前」= 快照内容与该层此刻完全一致；差异 = 回滚到它会「新增 / 删除」多少条。
         //    内容比较按「标准词 + 排序后的别名」做集合比，与顺序无关；
         //    快照被清理的版本两者都算不出来，留 null 让前端显示「—」。
         Set<String> currentKeys = termStore == null ? null : termKeys(termStore.read(org, type));
         for (DictArchiveVersion v : rows) {
             Set<String> mine = setsByNo.get(v.getVersionNo());
-            if (mine != null) {
-                v.setCurrent(currentKeys != null && currentKeys.equals(mine));
-                Set<String> prev = setsByNo.get(v.getVersionNo() - 1);
-                if (prev != null) {
-                    v.setAddedCount(diffCount(mine, prev));
-                    v.setRemovedCount(diffCount(prev, mine));
-                }
+            if (mine != null && currentKeys != null) {
+                v.setCurrent(currentKeys.equals(mine));
+                // mine - current = 回滚会补回来的词；current - mine = 回滚会删掉的词
+                v.setAddedCount(diffCount(mine, currentKeys));
+                v.setRemovedCount(diffCount(currentKeys, mine));
             }
         }
         return rows;

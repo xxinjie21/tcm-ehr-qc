@@ -76,10 +76,11 @@ public class DictArchiveVersion {
     private Boolean current;
 
     /**
-     * 相对上一版（version_no - 1）新增/减少的词条数——非持久化。
+     * 「相对当前」：回滚到这一版会**新增** / **删除**多少条词——非持久化。
      *
-     * <p>上一版不存在或快照已清理时为 null（无法比较）。用「+N / -M」让人一眼看出
-     * 每一版改了什么，而不是拿两个词条数相减去猜。</p>
+     * <p>2026-12-02 定稿：原先是和上一版比（+N/−M），但演示时真正要判断的是
+     * 「回滚这一版会动多少」，所以改成与「该层此刻内容」求差。
+     * 快照被清理时为 null（无从比较）。</p>
      */
     @TableField(exist = false)
     private Integer addedCount;

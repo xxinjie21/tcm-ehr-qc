@@ -156,7 +156,7 @@
           <el-tag size="small" :type="archiveLayer === 'base' ? 'info' : 'success'" effect="plain"
             style="margin-right: 6px">当前显示：{{ archiveLayer === 'base' ? '系统默认词典' : '本组词典' }}</el-tag>
           每次写入（导入 / 单条编辑 / 草稿迁移）都会留一份快照。带「当前」标签的就是此刻生效的内容；
-          「比上一版」只看词条增删。正式快照保留最近 {{ MAX_SNAPSHOTS }} 份，
+          「相对当前」是回滚到这一版会新增 / 删除多少条（与上一版无关）。正式快照保留最近 {{ MAX_SNAPSHOTS }} 份，
           单条编辑与草稿迁移各保留 10 份且分开计数（不会互相挤掉）；版本元信息永久保留。
           <b>回滚前会先把当前内容自动存成一份新快照</b>，所以切错了还能再切回来。
           <template v-if="archives.length">
@@ -184,16 +184,18 @@
         <el-table-column label="词条数" width="90">
           <template #default="{ row }">{{ row.termCount ?? '—' }}</template>
         </el-table-column>
-        <!-- 相对上一版改了什么：+新增 / −减少。首版或上一版快照已清理时显示 — -->
-        <el-table-column label="比上一版" width="110">
+        <!-- 相对当前：回滚到这一版会新增 / 删除多少条（不是和上一版比） -->
+        <el-table-column width="120">
+          <template #header>
+            <el-tooltip content="把这一版回滚上去会新增 / 删除多少条；与上一版无关" placement="top">
+              <span>相对当前</span>
+            </el-tooltip>
+          </template>
           <template #default="{ row }">
             <template v-if="row.addedCount !== null && row.addedCount !== undefined">
-              <span class="delta-add">+{{ row.addedCount }}</span>
+              <span v-if="row.addedCount" class="delta-add">+{{ row.addedCount }}</span>
               <span v-if="row.removedCount" class="delta-del">−{{ row.removedCount }}</span>
-              <el-tooltip v-if="!row.addedCount && !row.removedCount"
-                content="与上一版内容相同（同一份词典又存了一次）">
-                <span class="muted">无变化</span>
-              </el-tooltip>
+              <span v-if="!row.addedCount && !row.removedCount" class="muted">与当前一致</span>
             </template>
             <span v-else class="muted">—</span>
           </template>
@@ -935,7 +937,9 @@ const doRollback = async (row) => {
   const same = row.current
   const delta = (row.addedCount === null || row.addedCount === undefined)
     ? ''
-    : `\n这一版比上一版：新增 ${row.addedCount} 条${row.removedCount ? `，减少 ${row.removedCount} 条` : ''}。`
+    : (row.addedCount || row.removedCount
+      ? `\n相对当前：回滚会新增 ${row.addedCount} 条${row.removedCount ? `、删除 ${row.removedCount} 条` : ''}。`
+      : '')
   if (!(await confirmBox(
     `把「${typeLabel(typeKey.value)}」（${layerName}）直接回滚到归档 v${row.versionNo}？`
     + (same
