@@ -110,21 +110,15 @@
           <!-- 归一开关：默认执行（保持原行为）。归一是五步里最耗时的一步，关掉可显著提速 -->
           <span class="ca-opt">
             <el-checkbox v-model="clean.doNormalize" :disabled="clean.loading" size="small">
-              执行术语归一
+              执行术语归一<span class="ca-opt-hint">{{ clean.doNormalize ? '把原文统一为标准词（较慢）' : '只做去重、清理、隔离（快）' }}</span>
             </el-checkbox>
-            <span class="ca-opt-hint">
-              {{ clean.doNormalize ? '把原文统一为标准词（较慢）' : '只做去重、清理、隔离（快）' }}
-            </span>
           </span>
           <!-- 范围开关（2026-10-21）：清洗是数分钟级重活，通常只有新增/新解析的病历需要清洗；
                默认不勾（保持「全范围清洗」的原行为），勾上则只处理 governed=0 的病历。 -->
           <span class="ca-opt">
             <el-checkbox v-model="clean.onlyUncleaned" :disabled="clean.loading" size="small">
-              只清洗未清洗的
+              只清洗未清洗的<span class="ca-opt-hint">{{ clean.onlyUncleaned ? '跳过已清洗过的病历（快）' : '范围内全部重跑（慢）' }}</span>
             </el-checkbox>
-            <span class="ca-opt-hint">
-              {{ clean.onlyUncleaned ? '跳过已清洗过的病历（快）' : '范围内全部重跑（慢）' }}
-            </span>
           </span>
         </div>
         <!-- 执行期间说明「在做什么」；清洗已改异步，关页面不影响执行 -->
@@ -1112,9 +1106,12 @@ onMounted(() => {
   min-height: 24px;
 }
 
+/* 说明文字放进勾选框标签里（同一行盒），与标签天然同基线 —— 之前作为兄弟节点靠
+   align-items:center 对齐，13px 与 19.5px 两个行盒居中后基线差 3px，看起来就是没对齐 */
 .clean-actions .ca-opt-hint {
+  margin-left: var(--sp-2);
   font-size: var(--fs-xs);
-  line-height: 1.5;
+  line-height: inherit;
   color: var(--text-sub);
 }
 
