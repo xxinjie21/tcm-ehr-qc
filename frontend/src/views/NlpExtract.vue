@@ -388,7 +388,14 @@ function syncPickerPaneHeight() {
   const el = pickerPaneRef.value
   // 读左卡自身高度（不是 pane，也不是整个 split）：卡片才是「底边」的参照物
   const card = el && el.firstElementChild
-  if (card) pickerPaneH.value = card.offsetHeight + 'px'
+  if (!card) return
+  // 2026-12-02（用户「首次进入该页面时左右栏长度被压缩」）：
+  // 行高＝右栏 height，而左卡又被 grid stretch 拉到行高 —— 首次挂载若在表格还没出数据、
+  // 卡片只有「卡头+筛选+空表」时量到 620，就写死 620 并把自己锁在那里，比视口矮一截。
+  // 兜底下限与 CSS 的 height: calc(100vh - 162px) 同口径：只允许变大（筛选换行、内容变高），
+  // 不允许被一次过早的测量压小。
+  const floor = window.innerHeight - 162
+  pickerPaneH.value = Math.max(card.offsetHeight, floor) + 'px'
 }
 
 // P0-2：左栏「选择病历」表格不再由 JS 定高 —— 左栏与右侧工作区等高（见 .split-picker 样式），
