@@ -871,35 +871,36 @@ onMounted(() => {
 /* 阶梯瘦身：一行放不下时按「先减信息、再压尺寸」的顺序退，
    每一档都仍是单行，不叠字、不裁字、不横向滚动 */
 @media (max-width: 1620px) {
-  /* 先撤「当前范围」文案（整条已有 title），把宽度让给日期控件 */
+  /* 撤「当前范围」文案（整条已有 title）—— 这是「少一条信息」，不是把字压小 */
   .scope-bar .scope-row { display: none; }
-  .scope-bar :deep(.rf-item--date) { flex: 0 1 220px; width: 220px; min-width: 200px; }
-  .scope-bar :deep(.rf-import .el-date-editor) { flex: 0 1 210px; min-width: 170px; }
 }
 @media (max-width: 1440px) {
   .scope-bar { gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); }
-  /* 覆盖 RangeFilter 自带的 1360 换行规则，本页必须单行 */
-  .scope-bar :deep(.range-filter) { flex-wrap: nowrap; }
-  .scope-bar .gs b { font-size: 22px; }
   .scope-bar .gs-scope { display: none; }
-  .scope-bar :deep(.rf-item--dept) { width: 120px; }
-  .scope-bar :deep(.rf-item--date) { flex: 0 0 190px; width: 190px; min-width: 0; }
-  .scope-bar :deep(.rf-import .el-date-editor) { flex: 0 0 184px; width: 184px; min-width: 0; }
 }
-@media (max-width: 1280px) {
-  .scope-bar .gs b { font-size: 18px; }
-  .scope-bar .gs { font-size: var(--fs-xs); }
-  .scope-bar :deep(.rf-item--dept) { width: 104px; }
-  .scope-bar :deep(.rf-item--date) { flex: 0 0 174px; width: 174px; }
-  .scope-bar :deep(.rf-import .el-date-editor) { flex: 0 0 170px; width: 170px; }
-}
-/* 最窄一档（≈1024 下限）：日期再收、「今天」快捷键让位（两个日期框本身可直接改） */
-@media (max-width: 1200px) {
-  .scope-bar { padding: var(--sp-2) var(--sp-3); gap: var(--sp-1); }
-  .scope-bar :deep(.rf-item--dept) { width: 96px; }
-  .scope-bar :deep(.rf-item--date) { flex: 0 0 158px; width: 158px; }
-  .scope-bar :deep(.rf-import .el-date-editor) { flex: 0 0 152px; width: 152px; }
-  .scope-bar :deep(.rf-import .el-button) { display: none; }
+/* 2026-12-02（用户：文字不要被压缩，可以缩小组件）：字号一律不动，日期框给足最小宽度
+   （两个「2026-12-02 18:20:00」约需 280px，窄于此就会把值截断）；一行放不下时整条
+   自然换成两行（数字一行、筛选一行），绝不靠压字号硬塞 */
+.scope-bar { flex-wrap: wrap; row-gap: var(--sp-2); }
+/* 两个「2026-12-02 18:20:00」并排约需 380（含分隔符/图标/内边距）—— 低于此就会截断日期；
+   科室下拉收到 140，让整条仍在 (≥1620) 内同行 */
+.scope-bar :deep(.rf-item--dept) { width: 140px; }
+.scope-bar :deep(.rf-item--date) { flex: 0 1 390px; width: 390px; min-width: 375px; }
+.scope-bar :deep(.rf-import .el-date-editor) { flex: 0 1 390px; width: 390px; min-width: 375px; }
+.scope-bar :deep(.range-filter) { flex-wrap: nowrap; }
+/* 再窄（≈1100 档）改两列网格：科室 140 + 就诊时间 占满剩余，导入时间 整行 —— 保持原字号与完整日期 */
+@media (max-width: 1180px) {
+  .scope-bar .scope-ctrls { flex: 1 1 100%; }
+  .scope-bar :deep(.range-filter) {
+    display: grid;
+    grid-template-columns: 140px minmax(0, 1fr);
+    gap: var(--sp-2);
+    flex-wrap: nowrap;
+  }
+  .scope-bar :deep(.rf-item) { width: auto; min-width: 0; flex: none; }
+  .scope-bar :deep(.rf-item--dept) { width: 140px; }
+  .scope-bar :deep(.rf-item--import) { grid-column: 1 / -1; }
+  .scope-bar :deep(.rf-import .el-date-editor) { flex: 1 1 380px; width: auto; }
 }
 /* 窄屏（1366 这一档）：缩小间距，让筛选与「当前范围」仍尽量同行 */
 @media (max-width: 1560px) {
