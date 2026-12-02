@@ -241,12 +241,14 @@
         最多 {{ taskListLimit }} 条<span v-if="taskListTruncated" class="rt-trunc">已省略更早的任务</span>
         <el-checkbox v-model="onlyFailedTasks" size="small" style="margin-left: var(--sp-3)">只看有失败的</el-checkbox>
       </div>
-      <!-- 2026-10-18 用户指令：最多50条也要内滚，固定 max-height 360（约9行），超出表体内滚、不再随条数无限撑长 -->
+      <!-- 2026-10-18 用户指令：最多50条也要内滚，固定高度、超出表体内滚、不再随条数无限撑长。
+           2026-12-02 用户：下面两个列表要比上面两张卡矮 —— 表格高度跟着卡高一起收
+           （卡 = 表 + 120px 的头与提示行），上下限与 .task-std-row__* 的 height 一一对应。 -->
       <el-table
         :data="onlyFailedTasks ? taskList.filter((t) => t.failed > 0) : taskList"
         border
         size="small"
-        max-height="calc(100vh - 660px)"
+        max-height="clamp(120px, calc(100vh - 872px), 200px)"
       >
         <!-- 2026-11-17：与 Top 表同改法 —— 移除 6 列固定 width（原 170/150/90/90/90/90），
              列宽交给样式段里按容器比例的 colgroup 规则，否则 EP 会把固定宽写进 th、CSS 白改 -->
@@ -1019,9 +1021,14 @@ onMounted(() => {
    右卡会被内容（尤其是折叠区展开后）顶高，行高跟着变，两卡就不等长了。 */
 .task-std-row__task,
 .task-std-row__std {
-  /* 2026-12-02 用户：第二排两卡要比上排「本范围扣分构成 / AI 预检列表」矮一点。
-     上排为内容驱动的 521，这里取 100vh-540（1695×897 下 357），约为上排的 2/3 */
-  height: calc(100vh - 540px);
+  /* 2026-12-02（用户：下面两个列表相对上面两张卡调小）：457 → 245（1884×997 实测），
+     约为上排 521 的一半；同档实测主区滚动量 212 → 0，整页正好一屏（下沿 971，余 10px）。
+     三段 clamp 的作用：
+       - 下限 240：窗口再矮也不至于把「最近重算任务」压成两三行；
+       - 中间 100vh-752：跟随窗口收缩/放大，与上排保持同一比例关系；
+       - 上限 320：大屏上不无限长高，始终明显矮于上排。
+     表格的 max-height（模板里）按「卡高 - 120」同步取 clamp，两者必须一起改。 */
+  height: clamp(240px, calc(100vh - 752px), 320px);
   min-height: 0;
 }
 .task-std-row__task :deep(.panel-bd),
