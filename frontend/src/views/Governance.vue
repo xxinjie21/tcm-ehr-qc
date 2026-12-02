@@ -839,21 +839,40 @@ onMounted(() => {
   align-items: flex-end;
   justify-content: space-between;
   gap: var(--sp-4);
-  flex-wrap: wrap;
+  /* 2026-12-02 用户：整条并成一行。禁换行，右簇吃剩余宽度并向右靠，
+     日期区间按 min-width 收缩、「当前范围」放不下时省略号截断（悬停看全量） */
+  flex-wrap: nowrap;
 }
 /* 右簇：范围选择器 + 「当前范围」文案，内部仍横排、底对齐（沿用原 scope-bar 的排法） */
 .scope-ctrls {
   display: flex;
   align-items: flex-end;
   gap: var(--sp-4);
-  flex-wrap: wrap;
+  /* 2026-12-02：原来 flex-wrap: wrap + 收缩到内容宽（1065），946 的筛选加 105 的「当前范围」
+     正好差 2px 换行，整条成了两行。改为不换行、按需收缩（日期区间本来就是 flex-shrink:1） */
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  min-width: 0;
+  justify-content: flex-end;
 }
 .scope-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-top: 0;
+  flex: 0 1 auto;
+  min-width: 0;
 }
+.scope-tip {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 300px;
+}
+/* 左簇数字行本身不折行，整簇可收缩 */
+.gs-group { flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; }
+.gs-group .gs,
+.gs-group .gs-scope { white-space: nowrap; }
 /* 窄屏（1366 这一档）：缩小间距，让筛选与「当前范围」仍尽量同行 */
 @media (max-width: 1560px) {
   .scope-bar {
