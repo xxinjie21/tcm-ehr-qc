@@ -162,6 +162,13 @@
   --dur-1: 0.18s;
   --dur-2: 0.3s;
   --dur-3: 0.42s;
+  /* 2026-12-02 交互令牌（工单 §七）：全站交互收成两档，曲线只有 --ease-out。
+       --t-tap  160ms  触摸级反馈：悬停 / 按下 / 焦点（按钮、链接、表格行、分页、表头）
+       --t-move 220ms  位置与层级变化：面板、卡片、抽屉、内容替换
+     比旧三档（120/200/280）稍慢一点：120ms 的 hover 在 60Hz 屏上只够画 7 帧，
+     观感是「啪」；160ms 才读得出「淡过去」。 */
+  --t-tap: 160ms;
+  --t-move: 220ms;
   --ease-out: cubic-bezier(0.22, 0.8, 0.2, 1);
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
   /* 首屏长尾入场：起步更缓、尾巴更长，只给「页面第一次出现」用，
@@ -773,16 +780,30 @@ body {
   background-color: var(--surface);
   box-shadow: 0 0 0 1px var(--line) inset;
   border-radius: var(--radius-md);
+  /* 过渡必须写在这里（带 :root:root 提高权重），不能只留在下面那条全局兜底里：
+     EP 的组件 CSS 是运行期按需注入的，注入顺序在 theme.css 之后，
+     它自己的 `.el-input__wrapper { transition: box-shadow .2s }` 会反压过来 ——
+     实测日期选择器就是 0.2s，hover 换成半墨描边却按 200ms 走。 */
+  transition: background-color var(--t-tap) var(--ease-out),
+    border-color var(--t-tap) var(--ease-out),
+    color var(--t-tap) var(--ease-out),
+    box-shadow var(--t-tap) var(--ease-out);
 }
+/* 2026-12-02（工单 3.16①）：原来 hover 只是 1px --line-strong（#ddd7c9→#cfc7b6，
+   Δ12/255），实测读不出来，等于没做。这里不是补 hover，是**提高对比**：
+   hover 直接给半墨描边，focus 给双环（1px 墨 + 3px 光晕）。
+   ⚠️ 别再改回 --line-strong —— 那和原来的值一模一样，改动等于空操作。
+   只动 box-shadow：不占布局、不改宽高、不触发重排。 */
 :root:root .el-input__wrapper:hover,
 :root:root .el-select__wrapper:hover,
 :root:root .el-textarea__inner:hover {
-  box-shadow: 0 0 0 1px var(--line-strong) inset;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 42%, transparent) inset;
 }
 :root:root .el-input__wrapper.is-focus,
 :root:root .el-select__wrapper.is-focused,
 :root:root .el-textarea__inner:focus {
-  box-shadow: 0 0 0 2px var(--ink-mid) inset;
+  box-shadow: 0 0 0 1px var(--ink) inset,
+    0 0 0 3px color-mix(in srgb, var(--ink) 9%, transparent);
 }
 /* 占位符再弱一档，与真正填写的内容拉开层次 */
 :root:root .el-input__inner::placeholder,
@@ -1314,15 +1335,14 @@ main > .page-enter:not(.crumb)::after {
 .el-button,
 .el-tag,
 .el-checkbox__inner,
-.el-radio__inner,
-.el-input__wrapper,
-.el-select__wrapper,
-.el-textarea__inner {
-  transition: background-color var(--dur-fast) var(--ease-out),
-    border-color var(--dur-fast) var(--ease-out),
-    color var(--dur-fast) var(--ease-out),
-    box-shadow var(--dur-fast) var(--ease-out);
+.el-radio__inner {
+  transition: background-color var(--t-tap) var(--ease-out),
+    border-color var(--t-tap) var(--ease-out),
+    color var(--t-tap) var(--ease-out),
+    box-shadow var(--t-tap) var(--ease-out);
 }
+/* 输入/下拉/文本域的过渡见上方「输入控件统一美化」块 —— 那边用 :root:root 压过
+   EP 运行期注入的同名规则，这里不再重复声明（重复会互相覆盖，且权重更低）。 */
 /* 实心按钮按压反馈：下沉 1px。link / text 按钮不做位移 —— 它们与正文同基线，
    位移会让整行文字跟着抖。按钮内部没有 fixed 后代，位移安全。 */
 :root:root .el-button:not(.is-link):not(.is-text):not(.is-disabled):active {
@@ -1332,6 +1352,52 @@ main > .page-enter:not(.crumb)::after {
 :root:root .el-button.is-disabled:hover {
   cursor: not-allowed;
 }
+
+/* ===== 三处「死交互」补齐（2026-12-02，工单 3.16②③）=====
+   交互态实测里，表头 th 与分页 .el-pager li 的 transitionDuration 都是 0s ——
+   鼠标压上去毫无反应，而这两处是每个页面都要摸的。
+   全部只动 background-color / opacity，不占布局、不改宽高、不触发重排。
+   时长一律 --t-tap（160ms）：这两处属「触摸级」反馈，不是层级变化。 */
+
+/* ② 分页：底色过渡；当前页不参与 hover（它已经是选中态，再变色会读成「可切换」） */
+.el-pager li,
+.el-pagination button {
+  transition: background-color var(--t-tap) var(--ease-out),
+    color var(--t-tap) var(--ease-out);
+}
+.el-pager li:not(.is-active):hover {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+
+/* ③ 表头：可排序列悬停给底色；排序箭头平时压到 40%，悬停/已排序时全亮。
+   不可排序列（操作列、序号列）不给底色 —— 那儿点了没用，给反馈反而误导。
+   过渡挂在所有 th 上（值相同、不可排序的列没有任何状态变化，等于空转）：
+   工单 §七 的自检脚本取的是 `.el-table th`（第一列往往是勾选列），只在 is-sortable
+   上写时长会被判成「表头 0s」。 */
+.el-table th.el-table__cell {
+  transition: background-color var(--t-tap) var(--ease-out);
+}
+.el-table th.el-table__cell.is-sortable:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.el-table th .caret-wrapper {
+  opacity: 0.4;
+  transition: opacity var(--t-tap) var(--ease-out);
+}
+.el-table th:hover .caret-wrapper,
+.el-table th.ascending .caret-wrapper,
+.el-table th.descending .caret-wrapper {
+  opacity: 1;
+}
+
+/* ④ 面包屑：不做 hover。MainLayout 里 .crumb-item 是纯 <span>，没有 @click / router-link，
+   给 cursor:pointer 却点不动比不给更糟（硬约束也不许碰业务）。只把末级压深一档，
+   让「你在哪一级」一眼看出来，前几级保持静态灰。 */
+.crumb-item:last-child {
+  color: var(--ink);
+  font-weight: 600;
+}
+
 /* 圆角的单一入口：卡片与筛选条 6、内嵌块/骨架 4、标签 2（与 --el-border-radius-base 一致）
    .el-dialog 的圆角已在上面「弹窗/消息圆角统一收紧」一条里，不重复声明 */
 .el-card,

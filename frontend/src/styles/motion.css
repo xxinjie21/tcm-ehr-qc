@@ -89,22 +89,12 @@
   transform: translateY(0) scale(0.996);
 }
 
-/* ===== 2 表单控件：聚焦光边 + 校验失败抖动 =====
-   手册 43（ginput 聚焦光边）与 26（错误反馈 shake）。 */
-:root:root .el-input__wrapper,
-:root:root .el-select__wrapper,
-:root:root .el-textarea__inner {
-  transition: box-shadow var(--dur-base) var(--ease-spring),
-    background-color var(--dur-base) var(--ease-out),
-    border-color var(--dur-base) var(--ease-out);
-}
-/* 聚焦：外扩一圈 3px 的淡墨光边 + 一档描边加深。
-   光边用 box-shadow 画，不占位，同行控件不会被推着走。 */
-:root:root .el-input__wrapper.is-focus,
-:root:root .el-select__wrapper.is-focused,
-:root:root .el-textarea__inner:focus {
-  box-shadow: 0 0 0 3px rgba(61, 90, 76, 0.12), inset 0 0 0 1px var(--ink-mid);
-}
+/* ===== 2 表单控件：校验失败抖动 =====
+   手册 26（错误反馈 shake）。
+   聚焦态已整段移交给 theme.css 的「三处死交互补齐 ①」（2026-12-02 工单 3.16①）：
+   原来这里还有一条 `.is-focus { box-shadow: 0 0 0 3px rgba(61,90,76,.12), inset 0 0 0 1px ink-mid }`，
+   与 theme.css 那条 `:root:root` 同权、且本文件后加载 → 两套双环叠着生效，颜色互相盖。
+   同一个控件只留一处定义，焦点环现在只有 theme.css 那一条（1px 墨 + 3px 9% 光晕）。 */
 /* 校验失败：字段抖两下再停（手册 shake 的 4/2px 改成 3/1.5px，
    表单比演示页窄，幅度大了会蹭到旁边的字段） */
 .el-form-item.is-error .el-input__wrapper,
@@ -309,7 +299,9 @@ main .el-button.is-link:not(.is-disabled)::after {
   background: currentColor;
   transform: scaleX(0);
   transform-origin: right center;
-  transition: transform 240ms var(--ease-out);
+  /* 2026-12-02（工单 3.17）：240ms 收进令牌，改 --t-tap（160ms）。
+     下划线属「触摸级」反馈，240ms 比按钮还慢，读起来像在等它长完。 */
+  transition: transform var(--t-tap) var(--ease-out);
   pointer-events: none;
 }
 main a:not(.el-button):not(.el-link):hover::after,
