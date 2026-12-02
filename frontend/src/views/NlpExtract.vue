@@ -280,22 +280,32 @@
                 </template>
               </div>
 
-              <!-- 归一汇总：把「这次归一到底做了什么」摊成数字。此前只有一句「已按词典归一」，
-                   用户既不知道命中了多少、未命中多少，也无从判断归一到底跑没跑。 -->
+              <!-- 归一汇总：正文只留「数字行 + 两行图例」，ES 口径与三档含义收进 ⓘ。
+                   2026-12-03：原文 201 字 / 241px 太难读 —— 用户「描述不够清楚，字数太多」。 -->
               <div v-if="normStat && normStat.total" class="norm-stat">
                 <div class="ns-line">
-                  参与归一的实体 <b>{{ normStat.total }}</b> 个：命中 <b>{{ normStat.hit }}</b>
-                  <span v-if="normStat.hit">（{{ LEVEL_TINY[1] }} {{ normStat.exact }} / {{ LEVEL_TINY[2] }} {{ normStat.contain }} / {{ LEVEL_TINY[3] }} {{ normStat.fuzzy }}）</span>，
-                  未命中 <b :class="{ bad: normStat.miss > 0 }">{{ normStat.miss }}</b>
-                  <span v-if="normStat.noDict">；另有 {{ normStat.noDict }} 个实体所在类型未参与归一（无词典或未勾选归一）</span>
-                  <span v-if="normStat.hit">；其中「包含 / 模糊」是推断命中，<b>需人工确认</b></span>
+                  <span class="ns-kv">参与归一 <b>{{ normStat.total }}</b></span>
+                  <span class="ns-kv">命中 <b>{{ normStat.hit }}</b></span>
+                  <span class="ns-kv">未命中 <b :class="{ bad: normStat.miss > 0 }">{{ normStat.miss }}</b></span>
+                  <span v-if="normStat.noDict" class="ns-kv">无词典 {{ normStat.noDict }}</span>
+                  <el-tooltip placement="bottom-end" effect="dark" popper-class="ns-tip-pop" :show-after="60">
+                    <template #content>
+                      <div class="ns-tip-pop">
+                        <p>归一由 <b>ES 术语索引</b> 提供（唯一权威，没有内存兜底）。索引不可用时抽取直接失败并说明原因，不会把词静默判成「未收录」。</p>
+                        <p><b>精确</b>＝词形一致；<b>包含</b>＝词典词是原文片段；<b>模糊</b>＝相似度达标 —— 后两档属推断命中，需人工确认。</p>
+                        <p>「未收录」＝词典里没有这个词，可到词典页补充。</p>
+                      </div>
+                    </template>
+                    <span class="ns-info" tabindex="0" aria-label="归一统计口径"><AppIcon name="info" :size="12" /></span>
+                  </el-tooltip>
                 </div>
-                <div class="ns-line">
-                  归一由 <b>ES 术语索引</b> 提供（ES 是唯一权威，没有内存兜底）；<b>索引不可用时抽取会直接失败并说明原因</b>，不会静默把词判成「未收录」。
+                <div v-if="normStat.hit" class="ns-line ns-detail">
+                  {{ LEVEL_TINY[1] }} {{ normStat.exact }} · {{ LEVEL_TINY[2] }} {{ normStat.contain }} · {{ LEVEL_TINY[3] }} {{ normStat.fuzzy }}
+                  <span v-if="normInferred" class="ns-warn">· 推断命中 {{ normInferred }} 个，需人工确认</span>
                 </div>
                 <div class="ns-legend">
-                  <span class="lg"><i class="dot solid"></i><span class="lg-t">实心标签＝来源（模型抽取 / 规则兜底）；「置信 xx%」是模型对该片段的识别把握，<b>与归一无关</b></span></span>
-                  <span class="lg"><i class="dot hollow"></i><span class="lg-t">描边标签＝归一结果，命中分三档、可靠度 <b>精确 ＞ 包含 ＞ 模糊</b>；「未收录」＝词典里没这个词</span></span>
+                  <span class="lg"><i class="dot solid"></i><span class="lg-t">实心＝来源，「置信 %」与归一无关</span></span>
+                  <span class="lg"><i class="dot hollow"></i><span class="lg-t">描边＝归一结果；「未收录」＝词典里没有</span></span>
                 </div>
               </div>
 
@@ -764,6 +774,8 @@ const sourceNote = computed(() => {
  * 两处各写一份必然漂移。</p>
  */
 const normStat = computed(() => summarizeNorm(result.value))
+// 「包含 / 模糊」＝推断命中：只有它 > 0 时才在数字行提醒人工确认，命中全是精确时不再多一句话
+const normInferred = computed(() => (normStat.value ? normStat.value.contain + normStat.value.fuzzy : 0))
 
 // 写回结构化数据：先二次确认（覆盖原有内容、不可撤销），确认后才提交，取消则直接返回不发请求
 const save = async () => {
@@ -1151,8 +1163,10 @@ onBeforeUnmount(() => {
   border-color: var(--danger-border-soft);
   color: var(--el-color-danger-dark-2);
 }
-/* 归一汇总（第九轮）：把命中数、未命中数、走 ES 还是内存摊开 */
+/* 归一汇总（2026-12-03 重排）：一行数字 + 两行图例，ES 口径收进行尾 ⓘ。
+   上一版是三段长句（201 字、241px 高），用户在质检页批注「描述不够清楚，字数太多」。 */
 .norm-stat {
+  position: relative;
   font-size: var(--fs-xs);
   color: var(--text-sub-strong);
   background: var(--paper);
@@ -1160,19 +1174,44 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-md);
   padding: var(--sp-2) var(--sp-3);
   margin-bottom: 10px;
-  line-height: 1.8;
+  line-height: 1.7;
 }
 .norm-stat b { color: var(--ink); font-weight: bold; }
 /* 未命中数算「该看一眼」的数：命中率偏低说明词典没收这个词，用户可能要补词典 */
 .norm-stat b.bad { color: var(--danger); }
 .ns-line + .ns-line { margin-top: 2px; }
+/* 数字行：三个 KV 之间插一个中点分隔（列宽 361 时整行不折，避免出现落单的「0」） */
+.ns-line { display: flex; flex-wrap: wrap; align-items: baseline; }
+/* 首行给右上角 ⓘ 让出 20px，窄列（1280 时卡片仅 225px）时数字不会钻到图标底下 */
+.norm-stat > .ns-line:first-child { padding-right: 20px; }
+.ns-kv { white-space: nowrap; }
+.ns-kv + .ns-kv::before { content: "·"; margin: 0 7px; color: var(--text-sub-strong); }
+/* 三档明细：跟着「命中」走，字号不变、颜色降一档，与上面三个总数形成层级 */
+.ns-detail { color: var(--text-sub-strong); }
+/* 推断命中（包含 / 模糊）＝归一结果里唯一需要人看的一档，用次级强调色区分于正文 */
+.ns-warn { color: var(--ochre-text); white-space: nowrap; }
+.ns-info {
+  /* 锚在卡片右上角：它不参与数字行的流式布局，1280 窄列时不会把行尾挤出一个落单的「0 ⓘ」 */
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-sub-strong);
+  cursor: help;
+}
+.ns-info:hover { color: var(--ink); }
+.ns-tip-pop { max-width: 340px; line-height: 1.6; }
+.ns-tip-pop p { margin: 0 0 5px; }
+.ns-tip-pop p:last-child { margin-bottom: 0; }
+.ns-tip-pop b { color: #fff; font-weight: bold; }
 .ns-legend {
   margin-top: var(--sp-2);
   padding-top: var(--sp-2);
   border-top: 1px dashed var(--line-soft);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   font-size: var(--fs-xs);
 }
 .ns-legend .lg { display: flex; align-items: flex-start; gap: 5px; }
