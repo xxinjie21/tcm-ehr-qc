@@ -1492,6 +1492,24 @@ onMounted(async () => {
    实测宽 76 → 93，把右边的层切换和整行说明推过去 17px、加载完再弹回。
    按加载态定宽，转圈时不再撑开。 */
 .rv-refresh { min-width: 93px; }
+/* 2026-12-03（用户：刷新归档「有抖动」）：外宽定住后，抖的是按钮里的字 ——
+   转圈图标是文字流里的兄弟节点，出现就把「刷新归档」推右 8.5px
+   （实测文字 x 324.93 → 333.43），接口回来再弹回原位，30ms 内闪一下。
+   把转圈提出来绝对定位，塞进左侧 20px 的空隙里，两个字状态文字都居中不动。 */
+.rv-refresh { position: relative; }
+.rv-refresh :deep(.el-icon.is-loading) {
+  position: absolute;
+  left: 5px;
+  top: 50%;
+  margin: -6px 0 0;
+  font-size: 12px;
+  /* 不能再写 translateY(-50%)：EP 的转圈就是 transform: rotate() 动画，
+     会把位移整条覆盖掉，图标于是贴着 top:50% 往下掉半个字高（实测中心 181.97 vs 176.48），
+     这里用 margin-top 把它提回按钮中线。 */
+}
+/* EP 自带 `.el-button [class*=el-icon] + span { margin-left: 6px }` —— 转圈虽然脱流了，
+   这条外边距还在，文字会被推右 2px（实测 324.93 → 326.93），一并清掉 */
+.rv-refresh :deep(.el-icon.is-loading) + span { margin-left: 0; }
 /* 归档卡标题：卡头去掉后并入工具行首 */
 .arch-title {
   font-size: var(--fs-base);
