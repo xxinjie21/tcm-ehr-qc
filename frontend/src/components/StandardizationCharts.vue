@@ -10,13 +10,20 @@
        - P0-2：两图共用同一份 CHART_BASE（grid / 字号 / 浮层），x=0 起点与右边界对齐。
        - P0-3：y 轴标签按最长标签可用宽度截断（width + overflow: truncate），完整词看 tooltip。
        - P0-4：loading / error / empty 三态互斥，加载与失败不再借用空态文案。 -->
-  <PanelCard>
+  <PanelCard class="sc-card" :class="{ 'is-collapsed': collapsed }">
     <!-- 范围口径跟随父页（默认=今天导入）：「本期」到底指哪一期必须写明，
          否则用户换过范围后，会把上一个范围的数据当成当前范围的读。 -->
     <template #header>
       本期图景
       <span v-if="rangeLabel" class="tip">{{ rangeLabel }}</span>
+      <!-- 2026-12-02（用户：要能收起）：整卡可折叠。状态存 localStorage，
+           切页/刷新后保持；收起时卡头保留，说明与图表一起隐藏 -->
+      <button type="button" class="sc-toggle" :aria-expanded="!collapsed" @click="toggle">
+        {{ collapsed ? '展开' : '收起' }}
+        <span class="sc-caret" :class="{ 'is-collapsed': collapsed }">▾</span>
+      </button>
     </template>
+    <div v-show="!collapsed" class="sc-bd">
     <div class="sc-grid">
       <div class="sc-cell">
         <div class="sc-hd">
@@ -71,6 +78,7 @@
       解剖部位（如「咽后壁」）、跨类术语（如「外感风寒」其实是病因/证候）以及抽取错位产生的词。
       判断某个词能否登记为标准词，需要医学专业判断，机器过滤无法穷举。
     </p>
+    </div>
   </PanelCard>
 </template>
 
@@ -94,6 +102,18 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['retry'])
+
+// ---- 折叠（2026-12-02 用户：要能收起）----
+// 状态存 localStorage：图表数据只在「导入后立刻看」时有意义，收起后不必每次进首页都重新展开。
+// 收起时容器 display:none，ECharts 拿不到宽高 —— 所以 renderAll 在收起态直接返回，
+// 展开时再 resize + 重绘（见 toggle）。
+const COLLAPSE_KEY = 'tcm.dash.charts.collapsed'
+const collapsed = ref(localStorage.getItem(COLLAPSE_KEY) === '1')
+const toggle = () => {
+  collapsed.value = !collapsed.value
+  localStorage.setItem(COLLAPSE_KEY, collapsed.value ? '1' : '0')
+  if (!collapsed.value) nextTick(handleResize)
+}
 
 // ---- 共享图表基线（P0-2）----
 // 两图并排同尺寸呈现，grid / 字号 / 浮层必须同源，否则像两张不同规格的图。
@@ -292,6 +312,7 @@ const renderTop = () => {
 
 const renderAll = () => {
   if (props.loading || props.error) return // 加载 / 失败态不画图，避免把旧数据画在骨架上
+  if (collapsed.value) return // 收起时容器宽高为 0，画了也是错的；展开时由 toggle 触发重绘
   renderCov()
   renderTop()
 }
@@ -322,6 +343,34 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+/* 收起时正文整体不占位：面板正文自带 16px 内边距，不清掉会在卡头下留一条 32px 的空白 */
+.sc-card.is-collapsed :deep(.panel-bd) { padding: 0; }
+/* 卡头折叠按钮：跟在标题右侧（margin-left:auto 顶到卡头右缘）。
+   卡头是 16px 粗体，这里必须显式取消字号/字重继承，否则按钮比标题还粗 */
+.sc-toggle {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font-size: var(--fs-xs);
+  font-weight: normal;
+  color: var(--text-sub-strong);
+  transition: color var(--dur-fast) var(--ease-out);
+}
+.sc-toggle:hover { color: var(--ink); }
+/* 三角：展开时朝上（点一下收回），收起时朝下 */
+.sc-caret {
+  display: inline-block;
+  font-size: 10px;
+  line-height: 1;
+  transform: rotate(180deg);
+  transition: transform 200ms var(--ease-out);
+}
+.sc-caret.is-collapsed { transform: rotate(0deg); }
 .sc-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
