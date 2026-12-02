@@ -13,22 +13,19 @@
   <div class="split split-picker">
     <!-- ① 选择病历：看板式列表，常驻可见-->
     <div class="pane" ref="pickerPaneRef">
-    <PanelCard title="选择病历">
-      <!-- 数据时间从正文第一行提到标题行末（2026-11-17 用户指令：放到「选择病历」同一行）。
-           它属于这张卡、不属于标题，所以走 #header 插槽；行末定位与字重由
-           theme.css 的 .panel-hd > .fresh-tag 统一处理，三个页面同一口径。 -->
-      <template #header>
-        <span>选择病历</span>
-        <!-- 2026-12-02 用户：查询/重置不要在筛选下面另起一行 —— 收到卡头，与标题同行 -->
+    <PanelCard>
+      <!-- 2026-12-02（用户：卡头那一栏取消，数据时间挪走）：标题行与内容重复，整行去掉；
+           查询/重置、共 N 条、数据时间收成筛选上方的一条紧凑工具条（24px 高，原来那行 49px） -->
+      <div class="picker-bar">
         <el-button type="primary" circle size="small" :loading="listLoading" title="查 询" aria-label="查 询" @click="search(1)">
           <AppIcon name="search" />
         </el-button>
         <el-button circle size="small" :disabled="listLoading" title="重置筛选条件" aria-label="重置筛选条件" @click="resetFilters">
           <AppIcon name="refresh" />
         </el-button>
-        <span class="hd-count" title="点击行即载入该病历原文">共 {{ total }} 条</span>
+        <span class="pf-count" title="点击行即载入该病历原文">共 {{ total }} 条</span>
         <FreshnessTag :time="loadedAt" reason="数据为本次页面读取时刻；解析/质控更新后请刷新" />
-      </template>
+      </div>
       <!-- compact：这条筛选放在窄左栏卡片里（约 450px），用紧凑两列排布；
            不传这个 prop 的其它页面仍按整页单行排 -->
       <RangeFilter v-model="query" compact />
@@ -77,6 +74,8 @@
           改为固定两行结构：上一行 = 上一页/页码/下一页，下一行 = 每页条数/跳页，
           两行宽度都远小于栏宽，与总页数位数无关；total 移除（「共 N 条」已在左卡
           筛选行的提示里展示，不重复）。分页器恒高、切分页不再改变页面长度。 -->
+      <!-- 2026-12-02：查询/重置、共 N 条、数据时间已上移到筛选上方的一条工具条，
+           这里只剩分页器 -->
       <el-pagination
         v-model:current-page="page"
         v-model:page-size="pageSize"
@@ -771,8 +770,6 @@ onBeforeUnmount(() => {
 /* 2026-11-17：补下间距 —— 原来只有 margin-top，查询/重置这一行与下方病历表直接贴在一起
    （页面实测两者 gap=0）。上间距保持 --sp-3 与筛选行统一，下间距取 --sp-2（表头自带分隔感） */
 .actions { margin: var(--sp-3) 0 var(--sp-2); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-/* 卡头里的「共 N 条」：与标题同行、字号降一级，永不换行 */
-.hd-count { font-size: var(--fs-xs); color: var(--text-sub-strong); white-space: nowrap; }
 .nlp-tabs :deep(.el-tabs__header) { margin-bottom: var(--sp-3); }
 .nlp-tabs :deep(.el-tabs__nav-wrap::after) { display: none; }
 /* 「换病历」入口：选择病历卡收起后挂在载入条右侧 */
@@ -968,7 +965,16 @@ onBeforeUnmount(() => {
    原来这里用 padding-top 撑 12px 且把 margin 清零，与全局 .el-pagination 的口径不一致；
    改为「全局那档 margin 12 + 自身 padding 4」，视觉落 16px —— 本页页码是两行结构
    （页码行 / 每页条数行），第一行天然离表格更近，留多一点才不显挤。 */
-.split-picker > .pane:first-child :deep(.panel-bd) > .picker-pager {
+/* 2026-12-02：卡头整行取消后，查询/重置、共 N 条、数据时间收成筛选上方的一条工具条 */
+.picker-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  margin-bottom: var(--sp-3);
+}
+.pf-count { font-size: var(--fs-xs); color: var(--text-sub-strong); white-space: nowrap; }
+.split-picker > .pane:first-child :deep(.picker-pager) {
   margin-top: var(--sp-3);
   padding-top: var(--sp-1);
   justify-content: flex-end;
