@@ -903,12 +903,19 @@ onBeforeUnmount(() => {
    （原先 margin-top:auto 会把全部弹性空间堆在「整段文本」与操作条之间一处）。
    与右栏空态 .empty-center{margin:auto 0} 不冲突：auto 边距优先于 space-between，
    空态仍上下居中。 */
+/* 2026-12-02（用户：抽出结果栏快速上滑时右上角页面抖动）：
+   两栏各自是滚动容器，内滚到底/到顶后滚轮会继续传给外层（.panel-bd → main），
+   页面跟着弹一下；同时内滚的每帧重绘会漫到滚动区外的顶栏右侧。
+   两条 CSS 收口：overscroll-behavior 断开与祖先的滚动链、contain:paint 把重绘
+   关在本栏里（两栏本就是 overflow 裁剪区，不改变任何布局）。 */
 .split-compare > .pane:first-child {
   align-self: stretch;
   display: flex;
   flex-direction: column;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  contain: paint;
   justify-content: space-between;
 }
 .split-compare > .pane:last-child {
@@ -917,6 +924,8 @@ onBeforeUnmount(() => {
   flex-direction: column;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  contain: paint;
   justify-content: space-between;
 }
 /* 2026-10-19：操作条不再用 margin-top:auto 吸底（auto 边距会优先吸收全部弹性空间，
@@ -1110,6 +1119,8 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   overflow: auto;
+  /* 同上层两栏：右卡外框不再把滚动传给 main（内层两栏才是真正滚的那一层） */
+  overscroll-behavior: contain;
 }
 /* 右卡内「原文 / 抽取结果」两栏吸收多余高度：在 .panel-bd(flex column) 里吃满剩余空间 */
 .split-picker > .pane:last-child .split-compare {
