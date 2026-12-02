@@ -344,6 +344,228 @@ main .el-button.is-link:not(.is-disabled):hover::after {
   }
 }
 
+/* ===== 14 弹窗：后面变暗又变模糊 =====
+   2026-12-02（用户：modal 后面变暗变模糊，Esc 与点空白都能关）：
+   Esc 与点遮罩关闭是 Element 自己的行为，这里只补「幕布」这一层。
+   backdrop-filter 只作用在遮罩上，弹窗本体不参与合成，滚动/输入不受影响。 */
+.el-overlay {
+  background-color: rgba(22, 33, 27, 0.34);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+
+/* ===== 15 轻提示：从旁边滑出来（进度线见第 5 节）=====
+   只动 translate 这个独立属性，不碰 transform —— Element 用 transform:translateX(-50%)
+   做水平居中，动 transform 会把消息顶到左上角。
+   ⚠️ 刻意不做 opacity 入场：Element 的退场是透明度过渡，入场也交给它，只加位移。 */
+.el-message {
+  animation: mo-toast-in 260ms var(--ease-spring);
+}
+@keyframes mo-toast-in {
+  from { translate: 16px 0; }
+  to { translate: 0 0; }
+}
+
+/* ===== 16 校验：先红抖，改对了闪一下绿 =====
+   2026-12-02（用户：输错了抖两下＋红字；改对再点变绿）：
+   is-error 的抖动见第 2 节；这里补「由错转对」的那一下 —— Element 校验通过会给
+   .is-success，类一挂上动画自动播一次，随后回到常态描边，不会一直绿着。 */
+.el-form-item.is-success .el-input__wrapper,
+.el-form-item.is-success .el-select__wrapper,
+.el-form-item.is-success .el-textarea__inner {
+  animation: mo-ok 900ms var(--ease-out);
+}
+@keyframes mo-ok {
+  0% {
+    box-shadow: 0 0 0 3px rgba(58, 125, 68, 0.18), inset 0 0 0 1px var(--success);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(58, 125, 68, 0), inset 0 0 0 1px var(--line-strong);
+  }
+}
+
+/* ===== 17 箭头推移 =====
+   2026-12-02（用户：箭头往右推一下，文字从下面换上来，别整块抖）：
+   本系统里带箭头的入口是「待办卡」与「指标卡」的 chevron。做法是箭头单独位移 3px，
+   卡片本体不动（整块位移会带着数字一起抖，反而显得廉价）。 */
+.todo-arrow,
+.stat .drill {
+  transition: transform var(--dur-base) var(--ease-spring);
+}
+.todo:hover .todo-arrow,
+.stat.clickable:hover .drill {
+  transform: translateX(3px);
+}
+
+/* ===== 18 分段控件：底槽内阴影 + 白色滑块外投影 =====
+   2026-12-02（用户：底槽带内阴影，白滑块带外投影，切换时同时改 left 与 width）：
+   用法 —— 给 el-radio-group 根节点加 class="mo-seg"。
+   --seg-x / --seg-w 由 utils/motion.js 按当前选中项的真实位置写入；
+   CSS 只负责滑块本体与过渡，所以项目里每个分组是「同一套皮」。 */
+.mo-seg {
+  position: relative;
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  background: var(--paper);
+  box-shadow: inset 0 1px 3px rgba(20, 32, 26, 0.16), inset 0 0 0 1px rgba(20, 32, 26, 0.06);
+  vertical-align: middle;
+}
+.mo-seg::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 0;
+  bottom: 2px;
+  width: var(--seg-w, 0px);
+  border-radius: calc(var(--radius-md) - 2px);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(20, 32, 26, 0.16), 0 0 0 1px rgba(20, 32, 26, 0.05);
+  transform: translateX(var(--seg-x, 0px));
+  transition: transform 260ms var(--ease-spring), width 260ms var(--ease-spring);
+  pointer-events: none;
+}
+.mo-seg .el-radio {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  height: 22px;
+  padding: 0 10px;
+  border-radius: calc(var(--radius-md) - 2px);
+  background: transparent;
+  transition: color var(--dur-base) var(--ease-out);
+}
+.mo-seg .el-radio__label {
+  padding: 0;
+  font-size: var(--fs-xs);
+}
+.mo-seg .el-radio__input {
+  display: none;
+}
+/* el-radio-button 写法（Dictionary 的术语类型、Governance 的导出格式）：
+   把它的边框/底色全部抹平，只留内层文字，滑块交给 ::before 统一画。 */
+.mo-seg .el-radio-button {
+  z-index: 1;
+  margin: 0;
+  box-shadow: none !important;
+}
+.mo-seg .el-radio-button__inner {
+  height: 22px;
+  padding: 0 10px;
+  border: 0 !important;
+  border-radius: calc(var(--radius-md) - 2px) !important;
+  /* theme.css 给 radio-button 描了一圈 outline 当边框，分段控件里会变成一格一格的方框，抹掉；
+     键盘聚焦时再用 outline 补回来（可访问性不能丢） */
+  outline: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-size: var(--fs-xs);
+  /* Element 的选中态把字设成白色（配它自己的主色底）；这里底换成了纸色，字必须改回墨色 */
+  color: var(--ink-mid) !important;
+  transition: color var(--dur-base) var(--ease-out);
+}
+.mo-seg .el-radio-button.is-active .el-radio-button__inner {
+  color: var(--ink) !important;
+}
+.mo-seg .el-radio-button__inner:hover {
+  color: var(--ink) !important;
+}
+.mo-seg .el-radio-button__inner:focus-visible {
+  outline: 2px solid var(--ink-mid) !important;
+  outline-offset: 1px !important;
+}
+
+/* ===== 19 三点跳动 =====
+   2026-12-02（用户：三个点错开相位上下跳，比转圈更轻；悬停/点一下再播一轮）：
+   用法 —— <span class="mo-dots"><i></i><i></i><i></i></span>，跟在「加载中…」这类文案前。
+   相位差 160ms；悬停与点击各补播一轮（触屏没有 hover，所以点击也触发）。 */
+.mo-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 1em;
+  vertical-align: -0.08em;
+}
+.mo-dots i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.45;
+  animation: mo-dot 1.05s var(--ease-in-out) infinite;
+}
+.mo-dots i:nth-child(2) { animation-delay: 160ms; }
+.mo-dots i:nth-child(3) { animation-delay: 320ms; }
+@keyframes mo-dot {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.45; }
+  30% { transform: translateY(-3px); opacity: 1; }
+}
+
+/* ===== 20 成功对勾：按钮原地换成对勾，停一下再变回来 =====
+   2026-12-02（用户：按钮转一圈变成对勾，停一下再变回来）：
+   由 utils/motion.js 的 flashCheck(btn) 换 innerHTML 触发，时长与「停一下」都在 JS 里。 */
+.mo-check {
+  display: inline-flex;
+  align-items: center;
+  animation: mo-check-in 480ms var(--ease-spring);
+}
+@keyframes mo-check-in {
+  0% { transform: rotate(-140deg) scale(0.5); opacity: 0; }
+  70% { transform: rotate(6deg) scale(1.06); opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+
+/* ===== 21 页面转场：幕布从下面升上来，扫走 =====
+   2026-12-02（用户：换页时一块幕布从下面升上来，字的笔画浮出，幕布再往上扫走）：
+   只盖内容区（让开 52px 顶栏与 140px 侧栏），点不到、挡不住交互（pointer-events:none）。
+   时长 560ms：升起 42%、停留 16%、扫走 —— 再长就开始等它了。
+   由 MainLayout 在「路由 path 变化」时挂 .is-run，动画结束自己摘掉。 */
+.mo-curtain {
+  position: fixed;
+  left: 0;
+  top: 52px;
+  right: 0;
+  bottom: 0;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  background: var(--paper);
+  pointer-events: none;
+  translate: 0 100%;
+}
+.mo-curtain.is-run {
+  animation: mo-curtain 560ms var(--ease-in-out) both;
+}
+.mo-curtain span {
+  font-size: 15px;
+  letter-spacing: 0.34em;
+  color: var(--ink-mid);
+  opacity: 0;
+}
+.mo-curtain.is-run span {
+  animation: mo-curtain-txt 560ms var(--ease-out) both;
+}
+@keyframes mo-curtain {
+  0% { translate: 0 100%; }
+  42% { translate: 0 0; }
+  58% { translate: 0 0; }
+  100% { translate: 0 -100%; }
+}
+@keyframes mo-curtain-txt {
+  0%, 18% { opacity: 0; letter-spacing: 0.5em; }
+  46%, 58% { opacity: 1; letter-spacing: 0.34em; }
+  80%, 100% { opacity: 0; letter-spacing: 0.24em; }
+}
+
+/* ===== 22 共享元素转场：从点击的那一行飞出来 =====
+   2026-12-02（用户：点卡片，图和名字一路飞到详情页再放大；关掉时原路飞回）：
+   位移与缩放由 RecordDetailDialog 用 WAAPI 现算（每次起止位置都不同），
+   这里只负责一件事 —— 转场期间压掉 CSS 的弹窗入场动画，别两套 transform 抢。 */
+.record-detail-dialog.is-fly {
+  animation: none !important;
+}
+
 /* ===== 11 尊重「减少动效」 =====
    系统级 reduced-motion 打开时，所有新增动效一律退化为「直接到位」：
    不位移、不缩放、不呼吸，只保留颜色与透明度的即时变化。 */
@@ -389,5 +611,32 @@ main .el-button.is-link:not(.is-disabled):hover::after {
   [data-run-beam='true']::after {
     animation: none;
     clip-path: inset(0 0 calc(100% - 2px) 0);
+  }
+  .el-message {
+    animation: none;
+  }
+  .el-form-item.is-success .el-input__wrapper,
+  .el-form-item.is-success .el-select__wrapper,
+  .el-form-item.is-success .el-textarea__inner {
+    animation: none;
+  }
+  .mo-seg::before {
+    transition: none;
+  }
+  .mo-dots i {
+    animation: none;
+    opacity: 0.6;
+  }
+  .el-overlay {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .mo-check,
+  .mo-curtain.is-run,
+  .mo-curtain.is-run span {
+    animation: none;
+  }
+  .mo-curtain {
+    display: none;
   }
 }

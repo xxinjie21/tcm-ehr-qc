@@ -215,7 +215,7 @@
                组本身用 aria-label 命名 —— 组内每个 radio 由 element-plus 自己的
                <label> 包裹，已经各自有名字，不需要我们再管。 -->
           <span class="field-lbl">导出格式</span>
-          <el-radio-group v-model="format" aria-label="导出格式">
+          <el-radio-group v-model="format" class="mo-seg" aria-label="导出格式">
             <el-radio-button value="csv">CSV</el-radio-button>
             <el-radio-button value="json">JSON</el-radio-button>
           </el-radio-group>

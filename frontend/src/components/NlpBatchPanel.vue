@@ -48,7 +48,13 @@
     </div>
     <!-- 当前 / 选中任务 -->
     <div v-if="activeTask" class="batch-progress">
-      <div class="bp-hd"><b>{{ statusText(activeTask) }}</b></div>
+      <!-- 排队/处理中时状态词前面挂三个跳动的点（比转圈更轻，悬停或点一下会再跳一轮） -->
+      <div class="bp-hd">
+        <b>
+          <span v-if="isActive(activeTask)" class="mo-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          {{ statusText(activeTask) }}
+        </b>
+      </div>
       <el-progress v-bind="progressBar" :stroke-width="10" />
       <div class="bp-sub">
         共 {{ activeTask.total }} 条 · 已处理 {{ activeTask.done }} · 成功 {{ activeTask.success }} · 失败 {{ activeTask.failed }}

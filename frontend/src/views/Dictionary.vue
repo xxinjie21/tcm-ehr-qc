@@ -21,7 +21,7 @@
            因此仍用 radio-group 而不是页签，只把这一行并回引导条内、与右侧按钮组一起靠右。 -->
       <div class="dg-types">
         <span class="dh-label">术语类型</span>
-        <el-radio-group v-model="typeKey" size="small" aria-label="术语类型">
+        <el-radio-group v-model="typeKey" class="mo-seg" aria-label="术语类型">
           <el-radio-button v-for="t in TYPE_OPTIONS" :key="t.value" :value="t.value">
             {{ t.label }}
           </el-radio-button>

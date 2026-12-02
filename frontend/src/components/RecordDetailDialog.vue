@@ -9,6 +9,8 @@
     width="min(1180px, 94vw)"
     top="24px"
     class="record-detail-dialog"
+    :before-close="handleBeforeClose"
+    @open="playFlyIn"
   >
     <!-- 两个页签（对标 D3）：详情是默认视图，「活动」里放这条病历的改动留痕。
          留痕放页签而不是塞进右栏：它按时间增长，混在结构化数据里会把详情挤走。 -->
@@ -126,7 +128,10 @@ const props = defineProps({
   // 弹窗标题：病历数据页用「病历详情」，清洗页用「病历完整详情」
   title: { type: String, default: '病历详情' },
   // 病历行对象，需含 21 个原始字段 + structuredData + score/grade
-  record: { type: Object, default: null }
+  record: { type: Object, default: null },
+  // 共享元素转场起点：点击的那一行的屏幕矩形（left/top/width/height）。
+  // 传了就「从行里飞出来」，关掉时按同一条路径飞回去；不传就是普通弹窗。
+  origin: { type: Object, default: null }
 })
 
 // 显隐由父组件 v-model 控制（defineModel），本组件不持有开关状态
@@ -136,6 +141,75 @@ const editing = defineModel('editing', { type: Boolean, default: false })
 
 // 保存成功：父组件据此重查这条病历并刷新列表（登记号/科室等摘要列可能变了）
 const emit = defineEmits(['updated'])
+
+/* ---------- 共享元素转场（2026-12-02）----------
+   用户：点卡片，卡片里的图和名字一路飞到详情页再放大；关掉时原路飞回。
+   本系统的「卡片」是表格行，所以起点取点击行的外框，终点是弹窗本体：
+   打开时从行的位置放大展开，关闭时按同一条路径缩回那一行。
+   用 WAAPI 而不是 CSS —— 起止位置每次都不同，只能运行时算。
+   只动 transform / opacity，弹窗的挂载点、宽高、内部滚动都不参与。 */
+const flyOrigin = ref(null)
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+const dialogEl = () => document.querySelector('.record-detail-dialog')
+// 由「行」到「窗」的位移与缩放：以两者中心对齐，缩放取宽度比（大屏最多放大到 1）
+const flyGeom = (from, to) => ({
+  dx: from.left + from.width / 2 - (to.left + to.width / 2),
+  dy: from.top + from.height / 2 - (to.top + to.height / 2),
+  s: Math.min(1, Math.max(0.18, from.width / to.width))
+})
+
+const playFlyIn = () => {
+  flyOrigin.value = props.origin ? { ...props.origin } : null
+  if (!flyOrigin.value || reducedMotion()) return
+  // 等一帧：@open 时弹窗刚挂上，宽度还没落定
+  requestAnimationFrame(() => {
+    const el = dialogEl()
+    if (!el || !flyOrigin.value) return
+    // 压掉 CSS 里的 mo-dialog，否则两套 transform 会抢同一个属性
+    el.classList.add('is-fly')
+    const to = el.getBoundingClientRect()
+    if (!to.width) return
+    const { dx, dy, s } = flyGeom(flyOrigin.value, to)
+    el.animate(
+      [
+        { transform: `translate(${dx}px, ${dy}px) scale(${s})`, opacity: 0.3 },
+        { transform: 'none', opacity: 1 }
+      ],
+      { duration: 340, easing: 'cubic-bezier(.22,.85,.3,1)' }
+    )
+  })
+}
+
+// 关闭（点 X / Esc / 点遮罩）先飞回去，动画结束再真正关；
+// 底部按钮直接改 v-model 的路径不走这里，退化成普通淡出，不影响功能。
+const handleBeforeClose = (done) => {
+  const el = dialogEl()
+  const from = flyOrigin.value
+  if (!el || !from || reducedMotion()) return done()
+  const to = el.getBoundingClientRect()
+  const { dx, dy, s } = flyGeom(from, to)
+  let settled = false
+  const finish = () => {
+    if (settled) return
+    settled = true
+    done()
+  }
+  const an = el.animate(
+    [
+      { transform: 'none', opacity: 1 },
+      { transform: `translate(${dx}px, ${dy}px) scale(${s})`, opacity: 0.25 }
+    ],
+    { duration: 240, easing: 'cubic-bezier(.4,0,.6,1)' }
+  )
+  an.onfinish = finish
+  setTimeout(finish, 320)
+}
+
+watch(visible, (v) => {
+  if (v) return
+  dialogEl()?.classList.remove('is-fly')
+  flyOrigin.value = null
+})
 
 // 当前页签与活动条数（对标 D3）。条数由子组件回传，用于页签上的计数。
 const tab = ref('detail')

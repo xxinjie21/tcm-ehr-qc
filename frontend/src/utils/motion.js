@@ -149,6 +149,74 @@ export function installMotion() {
     })
   }
 
+  /* ---------- 5 分段控件：白色滑块跟着选中项走 ---------- */
+  // 位置从真实 DOM 量（不同文案宽度不一样，靠 100%/n 算会错位）；
+  // 用 --seg-x / --seg-w 写给 CSS，过渡在 CSS 里做，这里只负责「量」和「写」。
+  const segCleanups = []
+  const paintSeg = (seg) => {
+    const on =
+      seg.querySelector('.el-radio.is-checked') ||
+      seg.querySelector('.el-radio-button.is-active') ||
+      seg.querySelector('.el-radio__input.is-checked')?.closest('.el-radio') ||
+      seg.querySelector('.el-radio-btn.is-active') ||
+      seg.querySelector('.el-radio, .el-radio-button')
+    if (!on) return
+    const a = seg.getBoundingClientRect()
+    const b = on.getBoundingClientRect()
+    // ::before 的定位基准是 padding box，所以减掉 2px 内边距
+    seg.style.setProperty('--seg-x', `${(b.left - a.left - 2).toFixed(2)}px`)
+    seg.style.setProperty('--seg-w', `${b.width.toFixed(2)}px`)
+  }
+  const initSeg = (seg) => {
+    if (!seg || seg.dataset.segInit === '1') return
+    seg.dataset.segInit = '1'
+    const ask = () => requestAnimationFrame(() => paintSeg(seg))
+    // 选中态是 class 变化，不在 DOM 结构上 —— 用属性观察盯 class
+    const mo = new MutationObserver(ask)
+    mo.observe(seg, { subtree: true, attributes: true, attributeFilter: ['class'] })
+    const ro = new ResizeObserver(ask)
+    ro.observe(seg)
+    on(seg, 'click', ask, { passive: true })
+    segCleanups.push(() => {
+      mo.disconnect()
+      ro.disconnect()
+      seg.style.removeProperty('--seg-x')
+      seg.style.removeProperty('--seg-w')
+    })
+    ask()
+  }
+  document.querySelectorAll('.mo-seg').forEach((seg) => initSeg(seg))
+  // 页面是 KeepAlive 缓存的，很多分组在「路由切换后」才挂上，装的时候扫不到 ——
+  // 用一个只盯新增节点的观察器补装（childList，不盯属性，避免表格重绘时狂回调）。
+  const bodyMo = new MutationObserver((list) => {
+    for (const m of list) {
+      for (const n of m.addedNodes) {
+        if (n.nodeType !== 1) continue
+        if (n.matches?.('.mo-seg')) initSeg(n)
+        if (n.querySelectorAll) n.querySelectorAll('.mo-seg').forEach(initSeg)
+      }
+    }
+  })
+  bodyMo.observe(document.body, { childList: true, subtree: true })
+  segCleanups.push(() => bodyMo.disconnect())
+  cleanups.push(() => segCleanups.forEach((fn) => fn()))
+
+  /* ---------- 6 三点跳动：悬停与点击各补播一轮 ---------- */
+  // 触屏没有 hover，所以 pointerdown 也触发；只重置 i 的 animation，不动布局。
+  const replayDots = (dots) => {
+    dots.querySelectorAll('i').forEach((dot) => {
+      dot.style.animation = 'none'
+      void dot.offsetWidth
+      dot.style.animation = ''
+    })
+  }
+  const onDots = (e) => {
+    const dots = e.target.closest?.('.mo-dots')
+    if (dots) replayDots(dots)
+  }
+  on(document, 'pointerover', onDots, { passive: true })
+  on(document, 'pointerdown', onDots, { passive: true })
+
   /* ---------- 4 顶栏滚动进度 ---------- */
   const main = document.getElementById('main-content')
   const topbar = document.querySelector('.topbar')
@@ -179,4 +247,29 @@ export function installMotion() {
     cleanups.forEach((fn) => fn())
     cleanups.length = 0
   }
+}
+
+/**
+ * 成功对勾（手册 18）：保存成功后调用，按钮原地变成对勾，停一下再换回原文案。
+ * 只换 innerHTML + 记一个最小宽度（防止对勾比文字窄导致按钮缩一格），
+ * 不碰按钮的 type / disabled / 事件绑定，所以点完再点也没问题。
+ * @param {HTMLElement|null} btn 触发保存的按钮
+ * @param {number} hold 对勾停留时长（ms），默认 900
+ */
+export function flashCheck(btn, hold = 900) {
+  if (!btn || btn.dataset.checking === '1') return
+  if (window.matchMedia(REDUCED).matches) return
+  const w = btn.getBoundingClientRect().width
+  const html = btn.innerHTML
+  btn.dataset.checking = '1'
+  if (w) btn.style.minWidth = `${w.toFixed(1)}px`
+  btn.innerHTML =
+    '<span class="mo-check" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14">' +
+    '<path d="M2.6 8.4l3.2 3.2L13.4 4.4" fill="none" stroke="currentColor" stroke-width="2" ' +
+    'stroke-linecap="round" stroke-linejoin="round"/></svg></span>'
+  setTimeout(() => {
+    btn.innerHTML = html
+    btn.style.removeProperty('min-width')
+    delete btn.dataset.checking
+  }, hold)
 }

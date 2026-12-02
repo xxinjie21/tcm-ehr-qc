@@ -228,6 +228,12 @@
           </KeepAlive>
         </router-view>
       </main>
+
+      <!-- 换页幕布（2026-12-02）：只在 path 真变了时升一次、扫走。
+           固定定位、pointer-events:none，不参与任何高度链，也不挡点击。 -->
+      <div v-if="curtain" class="mo-curtain is-run" aria-hidden="true">
+        <span>中医电子病历质控</span>
+      </div>
     </div>
 
     <!-- LLM 运行时配置；属「短平快的一次性配置」，按「短平快的一次性配置」的既有口径用弹窗 -->
@@ -288,14 +294,29 @@ const userStore = useUserStore()
 // 那会把缓存页的滚动也一起清掉，与「完全复原」相悖）。滚动过程中持续记录（@scroll），
 // 离开时 map 里已是该页最后一次滚动位置。
 const mainRef = ref(null)
+const curtain = ref(false)
 const scrollPos = new Map()
 const onMainScroll = () => {
   if (mainRef.value) scrollPos.set(route.path, mainRef.value.scrollTop)
 }
 // flush:'post' —— 等新页挂上、DOM 到位再写回：缓存页已是完整高度，写回有效；新页取 0。
+let lastPath = route.path
+let curtainTimer = 0
+// 换页幕布：同一页内的 tab/筛选变化不演，只有真的换了页才升一次
+const playCurtain = () => {
+  curtain.value = false
+  requestAnimationFrame(() => {
+    curtain.value = true
+    clearTimeout(curtainTimer)
+    curtainTimer = setTimeout(() => { curtain.value = false }, 600)
+  })
+}
 watch(
   () => [route.path, route.query.tab],
   (to) => {
+    const pathChanged = to[0] !== lastPath
+    lastPath = to[0]
+    if (pathChanged) playCurtain()
     if (mainRef.value) mainRef.value.scrollTop = scrollPos.get(to[0]) ?? 0
     // 页面内容自上而下依次显现（2026-12-02）：等路由组件挂上/缓存页显示后再编号，
     // 缓存页切回来同样重播一遍；只对页面根节点的一级子块做，不动表内行
@@ -335,6 +356,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   disposeMotion?.()
   disposeMotion = null
+  clearTimeout(curtainTimer)
 })
 
 // 菜单项全量定义；实际渲染项由登录返回的 menus 过滤，

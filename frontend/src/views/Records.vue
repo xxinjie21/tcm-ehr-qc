@@ -53,8 +53,8 @@
             @sort-change="onSortChange"
           >
             <template #action="{ row }">
-                <el-button link type="primary" @click="openDetail(row.id)">查看</el-button>
-                <el-button link type="primary" @click="openDetail(row.id, true)">编辑</el-button>
+                <el-button link type="primary" @click="openDetail(row.id, false, $event)">查看</el-button>
+                <el-button link type="primary" @click="openDetail(row.id, true, $event)">编辑</el-button>
                 <el-button link type="danger" @click="handleDelete(row.id)">删除</el-button>
             </template>
             <template #empty>
@@ -82,6 +82,7 @@
           v-model="detailVisible"
           v-model:editing="detailEditing"
           :record="raw"
+          :origin="detailOrigin"
           @updated="onDetailUpdated"
         />
       </el-tab-pane>
@@ -402,6 +403,8 @@ const resetFilters = () => {
 // ===== 详情=====
 const raw = ref(null)
 const detailVisible = ref(false)
+// 共享元素转场起点（点击行的屏幕矩形）；为空则弹窗按普通方式打开
+const detailOrigin = ref(null)
 // 详情弹窗是否以「编辑态」打开（列表行「编辑」入口）；「查看」入口为 false
 const detailEditing = ref(false)
 const activeId = ref('')
@@ -411,7 +414,15 @@ const rowClass = ({ row }) => (row.id === activeId.value ? 'row-active' : '')
 
 // 打开详情弹窗：按 id 回查原始病历（列表行只有摘要，完整字段不在列表数据里）；
 // 失败不弹窗，由拦截器提示。edit = true 时直接进编辑态（列表行「编辑」入口）
-const openDetail = async (id, edit = false) => {
+// ev：点击事件，用来取「那一行」的屏幕位置 —— 弹窗从行里飞出来（共享元素转场）
+const openDetail = async (id, edit = false, ev) => {
+  const tr = ev?.currentTarget?.closest('tr')
+  let origin = null
+  if (tr) {
+    const r = tr.getBoundingClientRect()
+    origin = { left: r.left, top: r.top, width: r.width, height: r.height }
+  }
+  detailOrigin.value = origin
   try {
     // 1. 按 id 回查原始病历（列表行只有摘要，完整字段不在列表数据里）
     const res = await getRawRecord(id)
