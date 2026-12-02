@@ -4,12 +4,14 @@
          （/nlp-extract?tab=single|batch），这里不再画 —— 与病历数据页同一口径。
          下方右栏的 el-tabs 仍是纯内容容器（header 已隐藏），等高链全部沿用。 -->
 
-    <!-- 服务状态提示条（25.7；2026-12-03 用户「改成顶部警告弹条」）：
-         加载时先探一次服务状态，用户点「执行抽取」之前就知道这次抽不抽得出东西。
-         前两版分别是「一整块红字」和「钉在右下角的悬浮卡」—— 前者挤占工作区，后者盖住
-         右下角内容、还得靠眼睛去找；这一版回到页面流最顶部，横贯内容区一条：
-         状态点 / 标题 / 一句正文 / 右侧「重新探测」。已有抽取结果时不显示
-         （结果自带的 emptyReason 说的是抽取那一刻的真相，见 probeHint）。 -->
+    <!-- 服务状态提示条（25.7；2026-12-03 用户两轮批注：「改成顶部警告弹条」→
+         「我要的是和未登录的页面的提示信息的那个弹条一样的」）：
+         皮肤直接照抄全站那条 ElMessage（未登录 / token 失效时顶上弹出的「未登录或token失效」）——
+         浅红底 + 浅红描边 + 2px 圆角 + 红色圆叉图标 + 14px 字，连位置都取同一条水平中线、同一个 16px 顶距。
+         只改两点，因为它是**常驻**的、不是 3 秒就走：
+         ① 多一个「重新探测」，服务恢复了能立刻再问一次；
+         ② position: fixed —— 不占页面高度，出现/消失都不推任何内容（上一版整行条会让两栏上下跳 42px）。
+         已有抽取结果时不显示（结果自带的 emptyReason 说的是抽取那一刻的真相，见 probeHint）。 -->
     <div
       v-if="probeHint"
       class="nlp-alert"
@@ -17,11 +19,16 @@
       role="status"
       aria-live="polite"
     >
-      <span class="na-mark" aria-hidden="true"><i class="na-halo"></i><i class="na-dot"></i></span>
+      <span class="na-mark" aria-hidden="true">
+        <svg viewBox="0 0 16 16" width="16" height="16" focusable="false">
+          <circle cx="8" cy="8" r="7.2" fill="currentColor" />
+          <path d="M5.9 5.9 L10.1 10.1 M10.1 5.9 L5.9 10.1" stroke="#fff" stroke-width="1.4" stroke-linecap="round" />
+        </svg>
+      </span>
       <b class="na-hd">{{ probeTitle }}</b>
       <span class="na-text">{{ probeText }}</span>
       <!-- 探测结论是「此刻」的：服务恢复了但页面还是旧结论时，用户需要能手动再问一次 -->
-      <el-button class="na-act" link type="primary" :loading="nlpProbing" @click="probeNlp(true)">重新探测</el-button>
+      <el-button class="na-act" link type="danger" :loading="nlpProbing" @click="probeNlp(true)">重新探测</el-button>
     </div>
 
   <div class="split split-picker">
@@ -1345,89 +1352,72 @@ onBeforeUnmount(() => {
   line-height: 1.65;
   color: var(--text-sub-strong);
 }
-/* 服务状态提示条（25.7；2026-12-03 用户「改成顶部警告弹条」）：
-   与「无产出」提示同款配色，区别在它是动手之前的预报。
-   三代演化：一整块红字（挤占工作区）→ 右下角悬浮卡（盖内容、要去找）→ 现在这条
-   横贯内容区顶部的窄条：状态点 / 标题 / 一句正文 / 右侧动作，一行 36px。
-   入场只动 transform + opacity（6px 下落），条内不出现任何会改变盒尺寸的动效。 */
+/* 服务状态提示条（25.7；2026-12-03 用户「我要的是和未登录的页面的提示信息的那个弹条一样的」）：
+   取的是全站 ElMessage 的皮肤：浅红底 #fef0f0 / 描边 #fde2e2 / 2px 圆角 / 无投影 /
+   16px 红色圆叉 / 14px 字。位置也照抄：水平居中、距顶 16px。
+   fixed 是第 4 代的唯一结构性改动 —— 它不再是页面流里的整行条，出现与收起都不改任何盒尺寸。 */
 .nlp-alert {
+  position: fixed;
+  /* 与 ElMessage 同一条水平中线；纵向比它低 44px：顶栏 52 高、标题占满 20–783，
+     居中弹条压到 16 会盖住标题尾巴（401 那条 3 秒就走，可以盖；这条是常驻的，不行）。
+     60 = 顶栏 52 + 8，正好落在顶栏与内容之间的空带里，两头都不挡。 */
+  top: 60px;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 2050;
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  min-height: 36px;
-  margin-bottom: var(--sp-2);
-  padding: 6px var(--sp-3) 6px 12px;
-  background: var(--danger-surface);
-  border: 1px solid var(--danger-border-soft);
-  /* 左侧 3px 实心条：一眼分清「这是一条状态」而不是一张普通卡片 */
-  border-left: 3px solid var(--danger);
-  border-radius: var(--radius-md);
+  max-width: min(880px, calc(100vw - 32px));
+  padding: 9px 12px 9px 11px;
+  /* 直接用 Element Plus 自己的错误档三色，和 ElMessage 同一个来源，免得两处各调一遍 */
+  background: var(--el-color-error-light-9, #fef0f0);
+  border: 1px solid var(--el-color-error-light-8, #fde2e2);
+  border-radius: var(--radius-xs);
+  /* 入场只动 transform + opacity：弹条从顶栏上方 6px 落到位，条内不出现任何改盒尺寸的动效 */
   animation: na-drop var(--dur-base) var(--ease-out) both;
 }
 @keyframes na-drop {
   from { opacity: 0; transform: translateY(-6px); }
 }
-/* 状态点：8px 实心圆 + 一圈 2.6s 呼吸环。环用 box-shadow 扩散（不占布局、不改盒尺寸），
-   透明度收到 0.35 以内 —— 它是「这条是实时状态」的暗示，不是警示灯。 */
 .nlp-alert .na-mark {
-  position: relative;
   flex: 0 0 auto;
-  width: 14px;
-  height: 14px;
   display: grid;
   place-items: center;
+  width: 16px;
+  height: 16px;
+  color: var(--el-color-error, #f56c6c);
 }
-.nlp-alert .na-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--danger);
-}
-.nlp-alert .na-halo {
-  position: absolute;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  box-shadow: 0 0 0 0 var(--danger);
-  opacity: 0.35;
-  animation: np-halo 2.6s var(--ease-out) infinite;
-}
-@keyframes np-halo {
-  0% { transform: scale(1); opacity: 0.32; }
-  70%, 100% { transform: scale(2.9); opacity: 0; }
-}
-/* 标题不折行、不吃满：一行里它只占自己的字宽，正文吃剩下的宽度；
-   窄窗下正文先换行，标题与动作始终在同一行首尾 */
+.nlp-alert .na-mark svg { display: block; }
+/* 标题红、正文深绿灰：整句 30 多字的正文如果也铺红，长驻在顶栏上会太吵；
+   红色只留在「这是什么问题」这四个字上，与弹条的轻重一致 */
 .nlp-alert .na-hd {
   flex: 0 0 auto;
-  font-size: var(--fs-base);
+  font-size: 14px;
   font-weight: bold;
   line-height: 1.5;
   white-space: nowrap;
-  color: var(--danger);
+  color: var(--el-color-error, #f56c6c);
 }
 .nlp-alert .na-text {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: var(--fs-xs);
-  line-height: 1.6;
+  font-size: 14px;
+  line-height: 1.5;
   color: var(--text-sub-strong);
 }
 .nlp-alert .na-act { flex: 0 0 auto; }
-/* 赭档（没开启 / 模型没加载）：底色、描边、点一起换，不用报错红 —— 系统是好的，只是抽得少。
-   描边用 ochre 的 32% 叠色，与 danger 那条 #e3c3bb 同一轻重（ochre 没有现成的浅边框令牌）。 */
+/* 赭档（没开启 / 模型没加载）：系统是好的，只是抽得少，不该借报错的浅红底。
+   换成赭色浅底 + 32% 描边（ochre 没有现成的浅边框令牌，与 danger 那条 #e3c3bb 同一轻重）。 */
 .nlp-alert.is-warn {
   background: var(--ochre-surface);
   border-color: rgba(150, 113, 79, 0.32);
-  border-left-color: var(--ochre);
 }
+.nlp-alert.is-warn .na-mark { color: var(--ochre); }
 .nlp-alert.is-warn .na-hd { color: var(--ochre-text); }
-.nlp-alert.is-warn .na-dot { background: var(--ochre); }
-.nlp-alert.is-warn .na-halo { box-shadow: 0 0 0 0 var(--ochre); }
-/* reduced-motion：环停、条直接就位 */
+/* reduced-motion：直接就位 */
 @media (prefers-reduced-motion: reduce) {
-  .nlp-alert,
-  .nlp-alert .na-halo { animation: none !important; }
+  .nlp-alert { animation: none !important; }
 }
 
 /* 28.13：空态引导文案，居中但不喧宾夺主 */
