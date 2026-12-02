@@ -6,44 +6,49 @@
     <!-- 上半区：说明 + 筛选 + 处理范围 + 进度。给固定高度上限并内部滚动，
          这样下面的任务表始终贴住「与左栏病历表同一条」顶/底线，不受这里内容多少影响 -->
     <div class="bt-top">
-    <div class="tip">
-      选定范围后提交，由<b>后台任务</b>逐条抽取并写入病历。提交后可关闭本页，任务在服务端继续；
-      进度与失败清单保存在服务端，随时回来查看。
-    </div>
+    <!-- 2026-12-02（用户批注：红色说明「这个文字不需要」/「合并成一张卡」/「排版优化」）：
+         ① 顶部那段「选定范围后提交…任务在服务端继续」的说明整段删除；
+         ② 原来的「筛选范围」独立卡 + 处理范围游离行合成一张 .scope-card，用一条虚线分隔
+            （上＝筛哪些病历，下＝处理多少 + 提交）。去掉卡头「筛选范围」：科室/分级/就诊时间
+            自带标签，右栏顶部可用高度只有 131px（bt-top 由左表上沿决定），卡头光标题就要 27px。
+         ③ 按钮组靠右、放不下时整组换到第二行（margin-left:auto 保证换行后仍贴右），
+            738px 宽时「处理范围 + 单选 + 条数 + 复选 + 灰字」已占 596px、按钮组 411px，
+            本来就不可能同排。 -->
+    <div class="scope-card">
+      <!-- :show-import="false"（2026-12-02）：右栏 745px 宽、可用高度 131px，
+           4 个筛选项最小宽 760px（科室 120 + 分级 112 + 就诊 240 + 导入 288）已经横向溢 51px，
+           「分级」的选择框整块被裁掉。上区又不能靠折行解决 —— 折成两行要 169px，
+           右表会从 250 掉到 288，左右两表顶线不再齐。这里只留科室/分级/就诊时间：
+           三项 484px，一行放得下，「分级」恢复可见，其余高度/对齐分毫不动。
+           要恢复「导入时间」的唯一代价是右表下移 38px，改回 true 即可。 -->
+      <RangeFilter v-model="batchFilters" :show-import="false" />
 
-    <div class="batch-filter">
-      <div class="bf-title">筛选范围</div>
-      <RangeFilter v-model="batchFilters" />
-    </div>
+      <div class="batch-row batch-row--main">
+        <span class="br-k">处理范围</span>
+        <el-radio-group v-model="batchMode" :disabled="submitting" size="small">
+          <el-radio value="all">全部</el-radio>
+          <el-radio value="limit">指定前 N 条</el-radio>
+        </el-radio-group>
+        <el-input-number
+          v-if="batchMode === 'limit'"
+          v-model="batchLimit"
+          :min="1"
+          :max="40000"
+          :step="100"
+          size="small"
+          :disabled="submitting"
+        />
+        <span class="br-sep" aria-hidden="true" />
+        <el-checkbox v-model="onlyUnparsed" :disabled="submitting" size="small">
+          只解析未解析的
+        </el-checkbox>
+        <span class="br-note">跳过已有结构化数据的病历</span>
 
-    <!-- 2026-12-02（用户：排版优化、说明要看得见，不要悬停才出现）：
-         说明改为控件旁的灰字小注 + 行下一句对比说明，全部常显；
-         左侧「处理范围 + 单选 + 条数 + 只解析未解析的」，按钮组靠右，窄窗整组换行 -->
-    <div class="batch-row batch-row--main">
-      <span class="br-k">处理范围</span>
-      <el-radio-group v-model="batchMode" :disabled="submitting" size="small">
-        <el-radio value="all">全部</el-radio>
-        <el-radio value="limit">指定前 N 条</el-radio>
-      </el-radio-group>
-      <el-input-number
-        v-if="batchMode === 'limit'"
-        v-model="batchLimit"
-        :min="1"
-        :max="40000"
-        :step="100"
-        size="small"
-        :disabled="submitting"
-      />
-      <span class="br-sep" aria-hidden="true" />
-      <el-checkbox v-model="onlyUnparsed" :disabled="submitting" size="small">
-        只解析未解析的
-      </el-checkbox>
-      <span class="br-note">跳过已有结构化数据的病历</span>
-
-      <div class="actions">
-        <el-button type="primary" :loading="submitting" @click="submitBatch">开始批量解析</el-button>
-        <el-button :loading="submitting" @click="submitNormalizeOnly">开始批量归一</el-button>
-        <el-button :disabled="submitting" @click="loadBatchList">刷新任务列表</el-button>
+        <div class="actions">
+          <el-button type="primary" :loading="submitting" @click="submitBatch">开始批量解析</el-button>
+          <el-button :loading="submitting" @click="submitNormalizeOnly">开始批量归一</el-button>
+          <el-button :disabled="submitting" @click="loadBatchList">刷新任务列表</el-button>
+        </div>
       </div>
     </div>
     <!-- 当前 / 选中任务 -->
@@ -142,8 +147,7 @@
     <!-- 脚注位：与左栏分页器等高（--picker-foot-h），说明常显不折叠 -->
     <div class="bt-foot">
       <p class="br-tip">
-        <b>批量解析</b>＝实体抽取＋术语归一，会重新调用 NLP 服务；<b>批量归一</b>＝只按最新词典重跑归一、
-        不重新抽取实体，补完词典后用这个快很多。范围越大跑得越久。
+        <b>批量解析</b>＝抽取＋归一（重跑 NLP）；<b>批量归一</b>＝只重跑归一、不重抽实体。范围越大越久。
       </p>
     </div>
 
@@ -582,17 +586,31 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   overflow: auto;
 }
-.tip { line-height: 1.7; }
 .actions { margin-top: var(--sp-3); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.batch-filter {
-  margin: var(--sp-3) 0 var(--sp-1);
+/* 范围卡（2026-12-02 合并）：上＝筛选哪些病历（RangeFilter），下＝处理多少 + 提交按钮。
+   卡头「筛选范围」已删 —— 右栏顶部可用高度由左表上沿锁死（1536 下 bt-top 131px），
+   卡头光标题就要 27px，去掉后整卡 127px 才装得下，不再被压进内部滚动。 */
+.scope-card {
   padding: var(--sp-3) var(--sp-4);
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
 }
-.bf-title { font-size: var(--fs-xs); color: var(--text-sub-strong); margin-bottom: var(--sp-2); }
+/* 本卡只剩科室/分级/就诊时间三项：让它们按比例吃满整行，
+   否则固定宽度（196/174/320）加起来 690 会在右侧留一条空带。标签是行内的，宽度含标签。 */
+.scope-card :deep(.rf-item--dept) { flex: 1 1 200px; width: auto; min-width: 150px; }
+.scope-card :deep(.rf-item--grade) { flex: 1 1 170px; width: auto; min-width: 132px; }
+.scope-card :deep(.rf-item--date) { flex: 1 1 320px; width: auto; min-width: 250px; }
 .batch-row { display: flex; align-items: center; gap: 10px; margin: var(--sp-3) 0 var(--sp-1); }
+/* 处理范围：与筛选之间一条虚线，间距刻意压到 var(--sp-2)（6px）一侧 —— 再多 8px 就超出 131 */
+.batch-row--main {
+  flex-wrap: wrap;
+  row-gap: var(--sp-2);
+  gap: var(--sp-2);
+  margin: var(--sp-2) 0 0;
+  padding-top: var(--sp-2);
+  border-top: 1px dashed var(--line-soft);
+}
 /* 工具行：处理范围 + 只解析未解析的 + 三个按钮同排。宽屏一行；窄窗（1448 卡宽 681）
    放不下时整组按钮整块换到第二行，不把单选/复选压成两行（之前 radio 被挤成 90×48） */
 .batch-row--main { flex-wrap: wrap; row-gap: var(--sp-2); gap: var(--sp-2); }
