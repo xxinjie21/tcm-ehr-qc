@@ -535,7 +535,7 @@ const precheckRowClass = ({ row }) => (row.grade && row.grade !== GRADE_OK ? 'qc
 
 // 加载预检列表；传数字即跳到该页
 // latest-wins：发起时取号，回来时号不是最新就整体丢弃 —— 快速连点翻页时慢的旧响应
-// 不覆盖新结果，也不提前收掉 loading（范式同 components/TermInput.vue）
+// 不覆盖新结果，也不提前收掉 loading（范式同 components/TermChips.vue 的候选查询）
 // 列表骨架统一走 usePagedList：失败保留已有行并标记失败（空态据此给重试入口）
 const {
   list: precheckRows, total: precheckTotal, loading: precheckLoading,

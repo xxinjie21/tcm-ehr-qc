@@ -409,7 +409,7 @@ const pageSize = ref(20)
 
 // 查询病历列表（分页 / 筛选 / 重试共用）：传数字即跳到该页；失败置 listFailed 与「确实没有匹配」区分，toast 由拦截器出
 // latest-wins：发起时取号，回来时号不是最新就整体丢弃 —— 快速连点翻页时慢的旧响应不覆盖新结果，
-// 也不提前收掉 loading（范式同 components/TermInput.vue）
+// 也不提前收掉 loading（范式同 components/TermChips.vue 的候选查询）
 // 列表骨架统一走 usePagedList：失败保留已有行，但仍标记失败（与「确实没有匹配」区分）
 const { list: rows, total, loading: listLoading, failed: listFailed, load: loadRecords } = usePagedList({
   fetcher: (signal) => searchRecords({ ...query, page: page.value, pageSize: pageSize.value }, { signal }),

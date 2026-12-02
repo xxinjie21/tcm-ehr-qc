@@ -33,7 +33,7 @@ export function usePagedList({
   const total = ref(0)
   const loading = ref(false)
   const failed = ref(false)
-  // 竞态取号：发起时取号，回来时号不是最新就整体丢弃（范式同 components/TermInput.vue）
+  // 竞态取号：发起时取号，回来时号不是最新就整体丢弃（范式同 components/TermChips.vue 的候选查询）
   let seq = 0
   // 请求取消（性能审查报告 P1-5）：换筛 / 翻页前 abort 上一个请求，
   // 让「快速改条件」不再把 N 个全表排序并发打给后端。controller 同时兼任

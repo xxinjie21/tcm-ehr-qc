@@ -100,7 +100,10 @@
         <section class="panel">
           <h2 class="panel-hd hd-right">人工修正</h2>
           <div class="panel-bd">
-            <div class="term-note">带下拉的字段可直接搜索标准术语；多个词用「、」分隔</div>
+            <div class="term-note">
+              一个词一个节点：打字即查词典，回车或点候选落成节点，点「×」删除（不用顿号分隔）。
+              词典未收录的词标黄保留，质控仍按未命中扣分。
+            </div>
             <div
               v-for="f in visibleCompareFields"
               :key="f.key"
@@ -109,11 +112,12 @@
             >
               <div class="flabel">{{ f.label }}</div>
               <div class="fvalue term-wrap">
-                <TermInput
+                <TermChips
                   v-if="f.termType"
                   v-model="editValues[f.key]"
                   :type="f.termType"
-                  :placeholder="originalText(f.key) || '原值为空，请输入或选择'"
+                  :herb="f.key === 'herbs'"
+                  :placeholder="originalText(f.key) ? '继续输入，回车加入' : '原值为空，输入后回车'"
                 />
                 <el-input
                   v-else
@@ -206,7 +210,7 @@
 // 由 Review.vue 页内抽出；「进入复核」所需的数据加载、修正表单与提交裁决逻辑都在此。
 import { ref, reactive, computed, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import TermInput from '@/components/TermInput.vue'
+import TermChips from '@/components/TermChips.vue'
 import { getRawRecord, submitReview, rejectReview } from '@/api/records'
 import { runAiCached } from '@/api/ai'
 import { getAiCache } from '@/utils/aiCache'
@@ -253,8 +257,8 @@ const CORE_KEYS = new Set(Object.values(FIELD_BY_ITEM))
 const COMPARE_FIELDS = [
   { key: 'patternList', label: '证候', termType: 'pattern' },
   { key: 'formulaList', label: '方剂', termType: 'formula' },
-  { key: 'tongueList', label: '舌象', termType: 'symptom' },
-  { key: 'pulseList', label: '脉象', termType: 'symptom' },
+  { key: 'tongueList', label: '舌象', termType: 'tongue' },
+  { key: 'pulseList', label: '脉象', termType: 'pulse' },
   { key: 'herbs', label: '中药', termType: 'herb' },
   { key: 'diseases', label: '疾病', termType: 'disease' },
   { key: 'symptoms', label: '症状', termType: 'symptom' },
@@ -351,11 +355,19 @@ const originalText = (key) => originalTextMap.value.get(key) || ''
  */
 const visibleCompareFields = computed(() =>
   COMPARE_FIELDS.filter(
-    (f) => CORE_KEYS.has(f.key) || !!originalText(f.key) || !!editValues[f.key]
+    (f) =>
+      CORE_KEYS.has(f.key) ||
+      !!originalText(f.key) ||
+      (Array.isArray(editValues[f.key]) && editValues[f.key].length > 0)
   )
 )
-// 判断人工修正框是否与原值不同，用于整行高亮「已改动」
-const isFixed = (key) => String(editValues[key] || '') !== originalText(key)
+// 判断人工修正框与原值不同，用于整行高亮「已改动」。
+// 修正框现在是节点数组：按「词 + 剂量」逐个比对，顺序不同也算改动过（节点顺序即展示顺序）
+const isFixed = (key) => {
+  const now = (editValues[key] || []).map((n) => `${n.text}|${n.dosage || ''}`)
+  const old = (originalMap.value[key] || []).map((e) => `${textOf(e)}|${e?.dosage || ''}`)
+  return now.join('、') !== old.join('、')
+}
 
 // structuredData 可能是对象也可能是一段 JSON 字符串，统一解析成对象；空值或解析失败都退回空对象
 const safeParse = (sd) => {
@@ -372,7 +384,14 @@ const safeParse = (sd) => {
   }
 }
 
-// 用病历的结构化数据回填修正框与原值快照：两者必须同时刷新，否则「是否已改动」的判断会错位
+/**
+ * 用病历的结构化数据回填修正框与原值快照：两者必须同时刷新，否则「是否已改动」的判断会错位。
+ *
+ * <p>修正框是<b>节点数组</b>（一个词一个节点），不再是「、」拼成的字符串：
+ * {@code text} 给节点显示，{@code dosage} 只对中药有意义，{@code hit} 三态表示词典收录情况
+ * —— 原数据带 standardTerm 的算已命中，没带的一律置 {@code null}（灰底「未知」），
+ * 免得从病历回填的旧词被误标成一大片「未收录」。</p>
+ */
 const fillEditors = (sd) => {
   // 1. 先把 structuredData 统一解析成对象
   const data = safeParse(sd)
@@ -381,33 +400,48 @@ const fillEditors = (sd) => {
   COMPARE_FIELDS.forEach((f) => {
     const list = Array.isArray(data[f.key]) ? data[f.key] : []
     map[f.key] = list
-    editValues[f.key] = list.map(textOf).filter(Boolean).join('、')
+    editValues[f.key] = list
+      .filter((e) => textOf(e))
+      .map((e) => ({
+        text: textOf(e),
+        dosage: e?.dosage || '',
+        hit: e?.standardTerm ? true : null,
+        standardTerm: e?.standardTerm || ''
+      }))
   })
   // 3. 快照整体落库，供「是否已改动」比对
   originalMap.value = map
 }
 
-// 字段级表单 → structuredData；原存在的术语沿用原文溯源 sourceText
+/**
+ * 字段级表单 → structuredData。
+ *
+ * <p>修正框里每个节点就是一个实体，不再按分隔符拆词。命中原文的词沿用其溯源
+ * （sourceText / 标准词 / 归一等级），新词补一份最小结构；中药把节点上前端可编辑的
+ * 剂量写回 dosage —— 旧实现从文本里按「黄芪 30g」硬拆，节点化后剂量与词分离，
+ * 用户改了剂量也能落地。</p>
+ */
 const buildCorrected = () => {
   // 1. 结果对象从空开始，逐字段组装
   const out = {}
-  // 2. 逐个对照字段：先拆词，再还原成实体数组
+  // 2. 逐个对照字段：节点数组直接还原成实体数组
   COMPARE_FIELDS.forEach((f) => {
-    // 3. 输入框文本按顿号 / 逗号等拆成词，去掉空项
-    const words = String(editValues[f.key] || '')
-      .split(/[、,，;；|]/)
-      .map((s) => s.trim())
-      .filter(Boolean)
-    // 4. 命中原文的术语沿用其溯源信息，新词补一份最小结构
-    out[f.key] = words.map((w) => {
-      const hit = (originalMap.value[f.key] || []).find((e) => textOf(e) === w)
-      if (hit) return hit
-      return f.key === 'herbs'
-        ? { name: w, sourceText: '', standardTerm: '' }
-        : { content: w, sourceText: '', standardTerm: '' }
-    })
+    const nodes = Array.isArray(editValues[f.key]) ? editValues[f.key] : []
+    // 3. 命中原文的术语沿用其溯源信息，新词补一份最小结构
+    out[f.key] = nodes
+      .filter((n) => n && n.text)
+      .map((n) => {
+        const hit = (originalMap.value[f.key] || []).find((e) => textOf(e) === n.text)
+        if (f.key === 'herbs') {
+          const dose = String(n.dosage || '').trim()
+          if (hit) return dose && dose !== hit.dosage ? { ...hit, dosage: dose } : hit
+          return { name: n.text, dosage: dose, sourceText: '', standardTerm: n.standardTerm || '' }
+        }
+        if (hit) return hit
+        return { content: n.text, sourceText: '', standardTerm: n.standardTerm || '' }
+      })
   })
-  // 5. 返回组装好的 structuredData
+  // 4. 返回组装好的 structuredData
   return out
 }
 
@@ -598,7 +632,8 @@ const missingCore = computed(() => {
   deductions.value.forEach((d) => {
     if (d.type !== '核心字段缺失') return
     const key = FIELD_BY_ITEM[d.item]
-    if (key && !String(editValues[key] || '').trim()) out.push(d.item)
+    const nodes = key ? editValues[key] : null
+    if (key && !(Array.isArray(nodes) && nodes.length)) out.push(d.item)
   })
   return out
 })
