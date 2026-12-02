@@ -852,19 +852,25 @@ onMounted(() => {
   border-left: 1px solid var(--line);
   padding-left: var(--sp-3);
 }
-/* 一行放得下的宽度（≥1331）：三项固定宽度，合计 166 + 424 + 348 + 间距 28 = 966，
-   加左侧统计簇 413（26px 数字、簇内间距 10）、条内间距 20、竖线 1 + 内边距 12 = 1412
-   （1707 视口内容宽 1415）。
-   日期框 424（两个「2026-12-02」并排约需 420，min 420 兜住，窄于此会把值截断）。
-   导入时间的编辑器 220 —— 实测 210 时两个日期框 72px、scrollWidth 77，末尾会被截掉 5px；
-   220 时 78/78 正好放下 */
+/* 一行放得下的宽度（≥1331）：三项固定宽度，合计 166 + 288 + 356 + 间距 28 = 838，
+   加左侧统计簇 413（26px 数字、簇内间距 10）、条内间距 20、竖线 1 + 内边距 12 = 1284
+   （1707 视口内容宽 1415，余量 ~130）。
+   2026-12-03（用户：就诊时间与导入时间两个框大小要一致、刚好放得下日期、别太长）：
+   两个区间编辑器统一 228（= RangeFilter 里的 --rf-range-w），项宽跟着变成
+   标签 52 + 间距 8 + 228 = 288；导入时间再加「今天」按钮 → 356。
+   实测 210 时两个日期格 72px、scrollWidth 77 会截掉末位；228 时 82/82 完整。 */
 .scope-bar :deep(.range-filter) { flex: 1 1 auto; flex-wrap: nowrap; align-items: center; }
 .scope-bar :deep(.rf-item--dept) { flex: 0 1 166px; width: 166px; min-width: 158px; }
-.scope-bar :deep(.rf-item--date) { flex: 0 1 424px; width: 424px; min-width: 420px; }
-.scope-bar :deep(.rf-item--import) { flex: 0 1 348px; width: 348px; min-width: 334px; }
-.scope-bar :deep(.rf-import .el-date-editor) { flex: 0 1 220px; width: 220px; min-width: 205px; }
-/* 竖线只在真能单行时出现：单行需要条内 ≥ 413 + 20 + 1 + 12 + 966 = 1412（条宽 1440，
-   视口约 1704 —— 左侧栏固定 220 + 页边距）。窄于此筛选会折到第二行，
+.scope-bar :deep(.rf-item--date) { flex: 0 0 288px; width: 288px; min-width: 288px; }
+.scope-bar :deep(.rf-item--import) { flex: 0 1 356px; width: 356px; min-width: 340px; }
+.scope-bar :deep(.rf-item--date .el-date-editor),
+.scope-bar :deep(.rf-import .el-date-editor) {
+  flex: 0 0 var(--rf-range-w);
+  width: var(--rf-range-w);
+  min-width: 0;
+}
+/* 竖线只在真能单行时出现：单行需要条内 ≥ 413 + 20 + 1 + 12 + 838 = 1284（条宽 1312，
+   视口约 1576 —— 左侧栏固定 220 + 页边距）。窄于此筛选会折到第二行，
    那时 border-left 会变成第二行行首一根孤零零的短线 */
 @media (max-width: 1702px) {
   .scope-ctrls { border-left-color: transparent; padding-left: 0; }
@@ -873,18 +879,18 @@ onMounted(() => {
    ⚠️ 必须写在上面那组基础宽度规则之后 —— 同一元素、同特异度，靠源码顺序生效 */
 @media (max-width: 1330px) {
   /* 控件带改两列网格：科室 + 就诊时间 一行、导入时间 整行，仍是一整块、不再错落；
-     上限卡住，避免出现「科室 140 / 就诊时间 841」这种一宽一窄的失衡 */
+     2026-12-03：列宽跟着两个日期框的固定宽度（228）走，就诊时间列 = 标签 52 + 8 + 228，
+     不再留 460 让日期框右边空一大截 */
   .scope-bar :deep(.range-filter) {
     display: grid;
-    grid-template-columns: 140px 460px;
+    grid-template-columns: 140px 288px;
     gap: var(--sp-2);
     flex-wrap: nowrap;
     width: 100%;
   }
   .scope-bar :deep(.rf-item) { width: auto; min-width: 0; flex: none; }
-  .scope-bar :deep(.rf-item--date) { width: 460px; min-width: 0; max-width: 460px; }
-  .scope-bar :deep(.rf-item--import) { grid-column: 1 / -1; width: 396px; min-width: 0; }
-  .scope-bar :deep(.rf-import .el-date-editor) { flex: 1 1 285px; width: auto; min-width: 255px; }
+  .scope-bar :deep(.rf-item--date) { width: 288px; min-width: 0; max-width: 288px; }
+  .scope-bar :deep(.rf-item--import) { grid-column: 1 / -1; width: 356px; min-width: 0; }
 }
 
 /* ===== 流程说明条 =====

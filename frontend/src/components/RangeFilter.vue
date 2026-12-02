@@ -119,6 +119,10 @@ onMounted(reload)
 <style scoped>
 /* 单行筛选条：与页首 .scope-bar 同构（控件底对齐、窄屏逐项换行），视觉令牌来自 theme.css */
 .range-filter {
+  /* 2026-12-03（用户：就诊时间 / 导入时间两个筛选框大小要一致，刚好放得下日期、别太长）：
+     两个 daterange 编辑器共用这一个宽度。实测「2026-12-03」在 12px 下每格需 78px，
+     228 = 两个 82 的输入格 + 分隔与内边距，末尾留 ~4px 余量；再窄（220）就顶到边。 */
+  --rf-range-w: 228px;
   display: flex;
   gap: var(--sp-4);
   align-items: flex-end;
@@ -146,16 +150,27 @@ onMounted(reload)
 }
 .rf-item--dept { flex: 0 1 196px; width: 196px; min-width: 120px; }
 .rf-item--grade { flex: 0 1 174px; width: 174px; min-width: 112px; }
-/* 日期区间：可压缩到 240（两个「开始/截止」仍可读），上限 300；加 60 给左侧标签 */
-.rf-item--date { flex: 0 1 320px; min-width: 240px; width: 320px; }
-/* 导入时间 = 标签 + 日期区间(260) + 「今天」按钮，宽度按这三段写死，别让它自己撑 */
-.rf-item--import { flex: 0 1 384px; width: 384px; min-width: 288px; }
+/* 日期区间：宽度交给编辑器自己定（固定 228），项宽 = 标签 + 间距 + 编辑器，不再按项压 */
+.rf-item--date { flex: 0 0 auto; width: auto; }
+/* 导入时间 = 标签 + 日期区间(228) + 「今天」按钮：52 + 8 + 228 + 8 + 60 = 356 */
+.rf-item--import { flex: 0 1 356px; width: 356px; min-width: 300px; }
 .rf-item .el-select,
 .rf-item .el-date-editor,
 .rf-item .el-input {
   width: 100%;
   min-width: 0;
   max-width: 100%;
+}
+/* 2026-12-03：两个日期区间编辑器同宽（就诊时间 / 导入时间长得一样）。
+   ⚠️ 必须走 :deep() —— el-date-picker 的根节点带的是它自己的 scope id，
+   不带本组件的 data-v，普通后代选择器在这里根本不命中（这次实测踩到：
+   规则写了但计算宽度仍是 theme.css 给的 100%）。 */
+.rf-item--date :deep(.el-date-editor),
+.rf-import :deep(.el-date-editor) {
+  flex: 0 0 var(--rf-range-w);
+  width: var(--rf-range-w);
+  min-width: 0;
+  max-width: none;
 }
 /* 标签与控件同排：不再占一整行，也不再压 4px 间距 */
 .rf-item label {
@@ -168,14 +183,14 @@ onMounted(reload)
 /* 导入时间：日期区间与「今天」按钮同一行，按钮与 32px 输入框同高（不再用 size="small"，
    否则 24px 的按钮混在同页 32px 控件里，与「控件大小必须一致」的口径冲突），按控件底边对齐 */
 .rf-import { display: flex; align-items: flex-end; gap: var(--sp-2); min-width: 0; }
-.rf-import .el-date-editor { flex: 0 1 260px; width: 260px; min-width: 190px; }
+/* 宽度由上面那条共用规则给（和就诊时间同宽），这里只管按钮不参与伸缩 */
 .rf-import .el-button { flex: none; }
-/* 窄屏（≤1360）：允许换行，日期区间独占一行，避免「开始/截止」被压成 60px 各一半 */
+/* 窄屏（≤1360）：允许换行，两个日期区间都保持同一固定宽度（2026-12-03 起不再拉满、
+   也不再压到 60px 各一半 —— 用户要求两个框一样大且完整显示日期） */
 @media (max-width: 1360px) {
   .range-filter { flex-wrap: wrap; }
-  .rf-item--date { width: 100%; max-width: 320px; }
-  .rf-item--import { width: 100%; }
-  .rf-import .el-date-editor { width: 100%; flex: 1 1 auto; }
+  .rf-item--date { width: auto; max-width: none; }
+  .rf-item--import { width: 356px; }
 }
 
 /* ===== 紧凑排布（compact）=====
@@ -207,6 +222,7 @@ onMounted(reload)
   min-width: 0;
 }
 .range-filter.is-compact .rf-item--import { grid-column: 1 / -1; grid-row: 3; }
-.range-filter.is-compact .rf-import .el-date-editor { flex: 1 1 auto; width: auto; min-width: 0; }
+/* 2026-12-03：结构化解析页的左栏里，两个日期框原来一个 535、一个 430 ——
+   这里不再各自拉满，统一用 --rf-range-w，和其余页面同一副面孔。 */
 </style>
 

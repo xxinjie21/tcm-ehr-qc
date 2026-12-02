@@ -386,8 +386,9 @@ onMounted(() => {
   padding-bottom: var(--sp-3);
 }
 .review-page :deep(.rf-item--dept) { width: 140px; }
-.review-page :deep(.rf-item--date) { flex: 0 1 225px; width: 225px; min-width: 200px; }
-.review-page :deep(.rf-import .el-date-editor) { flex: 0 1 210px; min-width: 170px; }
+/* 2026-12-03：原先这里把日期区间按本页收窄（就诊 225 / 导入 210），
+   和其余页面的 228 不是一副面孔，210 还会把「2026-12-03」截掉 7px。
+   现在两个框都由 RangeFilter 的 --rf-range-w 统一给宽，本页不再各写一份。 */
 /* P5.2：跳过已删病历的提示 */
 .skip-hint { margin-top: var(--sp-2); font-size: var(--fs-xs); color: var(--text-sub-strong); }
 /* 28.13：空态引导文案，居中并限制行宽 */
