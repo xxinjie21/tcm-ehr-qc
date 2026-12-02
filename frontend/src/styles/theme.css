@@ -725,6 +725,31 @@ body {
   border-radius: var(--radius-xs);
 }
 
+/* 28.20：录入表单校验红点（Records.vue 的 #error 插槽）的悬停气泡。
+   用自定义 transition 而非 EP 的 el-fade-in-linear：后者只有透明度，从输入框上沿
+   「冒」出来时缺方向感；这里 4px 上浮 + 淡入，120ms 收住，鼠标停在气泡上不会抖。
+   位移必须用独立的 translate / scale 属性，不能写 transform —— 浮层的位置本身就是
+   floating-ui 写在 transform 上的，改 transform 会把气泡瞬间甩到别处。 */
+.field-err-fade-enter-active,
+.field-err-fade-leave-active {
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    translate var(--dur-fast) var(--ease-out),
+    scale var(--dur-fast) var(--ease-out);
+}
+.field-err-fade-enter-from,
+.field-err-fade-leave-to {
+  opacity: 0;
+  translate: 0 4px;
+  scale: 0.97;
+}
+.el-popper.is-dark.field-err-pop {
+  max-width: 260px;
+  padding: 6px 10px;
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+}
+
 /* ===== 紧凑表单 =====
    目标从「一屏填完」调整为「录入不难受」：实测 24px 控件 + 1px 内边距太窄，
    光标命中率低、误触相邻字段，21 个字段的手工录入代价被放大。

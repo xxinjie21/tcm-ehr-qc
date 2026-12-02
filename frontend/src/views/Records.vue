@@ -223,6 +223,17 @@
                     :show-word-limit="!!f.max"
                     clearable
                   />
+                  <!-- 2026-12-03（用户：不要显示到这种信息，改成 hover）：校验失败不再在字段
+                       下方铺一行红字 —— 21 个字段的栅格里每出现一条就把那一行整体顶高，
+                       表单一边填一边跳。改成输入框右上角一个红点「!」：悬停看原因，点击把光标送进该字段。
+                       文案仍由 el-form-item 的 #error 插槽给出（就是原来那条），只是不再渲染文字。 -->
+                  <template #error="{ error }">
+                    <el-tooltip placement="top-end" effect="dark" popper-class="field-err-pop"
+                      :show-after="60" transition="field-err-fade">
+                      <template #content>{{ error }}</template>
+                      <span class="field-err" role="img" tabindex="0" :aria-label="error" @click="focusField($event)">!</span>
+                    </el-tooltip>
+                  </template>
                 </el-form-item>
               </div>
             </div>
@@ -829,13 +840,23 @@ const resetForm = () => {
   createFormRef.value?.clearValidate()
 }
 
+// 红点「!」点击：把光标送进同一个 el-form-item 的输入框，省掉用户拿鼠标找框
+const focusField = (ev) => {
+  const item = ev.target.closest('.el-form-item')
+  item?.querySelector('input, textarea')?.focus()
+}
+
 // 新增单条病历：先整体校验，通过后提交；空字符串的可选字段（接诊时间 / 就诊次数 / 年龄）
 // 不下发，避免后端把空串当成非法值；成功后重置表单、切回查询页并回到第 1 页刷新，
 // 让用户立刻确认数据已入库
 const handleCreate = async () => {
-  // 1. 先整体校验，不通过直接中止（红字由表单渲染）
-  const valid = await createFormRef.value.validate().catch(() => false)
-  if (!valid) return
+  // 1. 先整体校验，不通过则中止：红字已收进字段右上角的红点，要告诉用户去哪看
+  const invalid = await createFormRef.value.validate().catch((err) => err)
+  if (invalid !== true) {
+    const n = invalid && typeof invalid === 'object' ? Object.keys(invalid).length : 0
+    ElMessage.warning(n ? `有 ${n} 处需要补充或修正，鼠标移到红色「!」上看原因` : '请检查表单填写')
+    return
+  }
   // 2. 置提交中状态，防止重复提交
   creating.value = true
   try {
@@ -1007,6 +1028,38 @@ onMounted(async () => {
   font-size: var(--fs-xs);
   line-height: 1.5;
   padding-bottom: 0;
+}
+/* 2026-12-03：校验失败只留字段右上角一枚红点「!」，文案进 hover 气泡。
+   #error 插槽会把 EP 默认的 .el-form-item__error（top:100% 的行下红字）整块替换掉，
+   所以定位要落在红点自己身上：绝对定位到控件右上角外侧，不占流 → 表单高度恒定。 */
+.field-err {
+  position: absolute;
+  top: -7px;
+  right: -5px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--danger);
+  color: #fff;
+  font-size: 11px;
+  font-weight: bold;
+  line-height: 1;
+  cursor: help;
+  outline: none;
+  /* 悬停提亮 + 一圈红晕；不做放大：气泡以圆点为锚点，圆点尺寸一变气泡就会跟着漂 5px */
+  transition: background-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+.field-err:hover,
+.field-err:focus-visible {
+  background: #8b372c;
+  box-shadow: 0 0 0 3px rgba(160, 67, 53, 0.16);
+}
+.field-err:active {
+  box-shadow: 0 0 0 1px rgba(160, 67, 53, 0.1);
 }
 /* 分区常显：不再折叠，标题只作视觉分隔 */
 .form-group {
