@@ -75,7 +75,22 @@
               </el-form-item>
               <div class="orig-tip">保存只改原文：结构化数据与质控结论不会自动重算，需重新解析后再质控。</div>
               <div class="orig-actions">
-                <el-button type="primary" size="small" :loading="saving" @click="saveOriginal">保存修改</el-button>
+                <!-- 成功后原地变对勾（停 900ms）再变回文字：宽度锁住，按钮不跟着跳 -->
+                <el-button
+                  type="primary"
+                  size="small"
+                  :loading="saving"
+                  class="save-orig"
+                  @click="saveOriginal"
+                >
+                  <span v-if="justSaved" class="mo-check" aria-label="已保存">
+                    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                      <path d="M2.6 8.4l3.2 3.2L13.4 4.4" fill="none" stroke="currentColor"
+                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                  </span>
+                  <template v-else>保存修改</template>
+                </el-button>
                 <el-button size="small" :disabled="saving" @click="editing = false">取消</el-button>
               </div>
             </el-form>
@@ -149,6 +164,8 @@ const emit = defineEmits(['updated'])
    用 WAAPI 而不是 CSS —— 起止位置每次都不同，只能运行时算。
    只动 transform / opacity，弹窗的挂载点、宽高、内部滚动都不参与。 */
 const flyOrigin = ref(null)
+// 保存成功后的对勾态（按钮原地变勾 + 停一下再变回文字）
+const justSaved = ref(false)
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 const dialogEl = () => document.querySelector('.record-detail-dialog')
 // 由「行」到「窗」的位移与缩放：以两者中心对齐，缩放取宽度比（大屏最多放大到 1）
@@ -248,6 +265,9 @@ const saveOriginal = async () => {
   try {
     await updateRecord(props.record.id, { ...draft.value })
     editing.value = false
+    // 成功对勾：按钮原地变勾停 900ms 再变回文字（2026-12-02 用户点名要的那一下）
+    justSaved.value = true
+    setTimeout(() => { justSaved.value = false }, 900)
     ElMessage.success('原文已保存；结构化数据与质控结论未更新，需重新解析后再质控')
     emit('updated')
   } catch {
@@ -453,6 +473,10 @@ const normDiffs = computed(() => {
   padding: var(--sp-2) 0;
   background: var(--surface);
   border-top: 1px solid var(--line);
+}
+/* 「保存修改」变对勾时宽度不变，旁边「取消」不跟着左右挪 */
+.save-orig {
+  min-width: 84px;
 }
 /* 窄屏（<900px）两栏塌成单列，避免每栏过窄导致长文本逐字换行 */
 @media (max-width: 900px) {

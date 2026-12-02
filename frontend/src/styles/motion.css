@@ -347,9 +347,11 @@ main .el-button.is-link:not(.is-disabled):hover::after {
 /* ===== 14 弹窗：后面变暗又变模糊 =====
    2026-12-02（用户：modal 后面变暗变模糊，Esc 与点空白都能关）：
    Esc 与点遮罩关闭是 Element 自己的行为，这里只补「幕布」这一层。
-   backdrop-filter 只作用在遮罩上，弹窗本体不参与合成，滚动/输入不受影响。 */
-.el-overlay {
-  background-color: rgba(22, 33, 27, 0.34);
+   theme.css 早先把遮罩改成宣纸半透明白（去黑化），这里按用户新口径压回暖墨色，
+   并加一层 2px 模糊 —— 保持纸感，不回到纯黑。 */
+:root:root .el-overlay.el-modal-dialog,
+:root:root .el-overlay-dialog {
+  background-color: rgba(38, 32, 24, 0.32);
   -webkit-backdrop-filter: blur(2px);
   backdrop-filter: blur(2px);
 }
@@ -627,7 +629,8 @@ main .el-button.is-link:not(.is-disabled):hover::after {
     animation: none;
     opacity: 0.6;
   }
-  .el-overlay {
+  :root:root .el-overlay.el-modal-dialog,
+  :root:root .el-overlay-dialog {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }

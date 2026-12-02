@@ -248,28 +248,3 @@ export function installMotion() {
     cleanups.length = 0
   }
 }
-
-/**
- * 成功对勾（手册 18）：保存成功后调用，按钮原地变成对勾，停一下再换回原文案。
- * 只换 innerHTML + 记一个最小宽度（防止对勾比文字窄导致按钮缩一格），
- * 不碰按钮的 type / disabled / 事件绑定，所以点完再点也没问题。
- * @param {HTMLElement|null} btn 触发保存的按钮
- * @param {number} hold 对勾停留时长（ms），默认 900
- */
-export function flashCheck(btn, hold = 900) {
-  if (!btn || btn.dataset.checking === '1') return
-  if (window.matchMedia(REDUCED).matches) return
-  const w = btn.getBoundingClientRect().width
-  const html = btn.innerHTML
-  btn.dataset.checking = '1'
-  if (w) btn.style.minWidth = `${w.toFixed(1)}px`
-  btn.innerHTML =
-    '<span class="mo-check" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14">' +
-    '<path d="M2.6 8.4l3.2 3.2L13.4 4.4" fill="none" stroke="currentColor" stroke-width="2" ' +
-    'stroke-linecap="round" stroke-linejoin="round"/></svg></span>'
-  setTimeout(() => {
-    btn.innerHTML = html
-    btn.style.removeProperty('min-width')
-    delete btn.dataset.checking
-  }, hold)
-}
