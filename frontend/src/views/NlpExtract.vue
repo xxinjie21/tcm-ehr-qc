@@ -1108,13 +1108,12 @@ onBeforeUnmount(() => {
 /* 28.13：空态引导文案，居中但不喧宾夺主 */
 .empty-hint { max-width: 360px; margin: 0 auto; font-size: var(--fs-xs); color: var(--text-sub-strong); line-height: 1.8; }
 
-/* 原文模块化字段；分区常显 + 2 列栅格：
-   V8：基础栅格从 3 列降到 2 列 —— 3 列时舌诊/脉诊等短字段的输入框只有约 89px，
-   连「淡红舌」三个字都放不下；2 列下短字段输入框约 150~170px（典型视口），
-   达到 ≥140px 的可输入下限。wide（长文本）占 2 列 = 整行，整行铺满不浪费。
+/* 原文模块化字段；分区常显 + **单列**栅格（2026-12-02 用户：「一行只填写一个实体」）。
+   原先 2 列时四诊/诊断/处方并排塞两个字段（望诊|舌诊、中医诊断|辨证结论、随访|治疗效果），
+   读原文要左右跳；现在每个实体独占一行、输入框铺满卡宽，长句不再挤成 150px 一截。
    控件尺寸统一由 el-form 的 size="large" 决定（40px） */
-.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; }
-.form-grid .wide { grid-column: span 2; }
+.form-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 10px; }
+.form-grid .wide { grid-column: auto; }
 .form-group { margin-bottom: var(--sp-1); }
 .group-hd {
   position: relative;
