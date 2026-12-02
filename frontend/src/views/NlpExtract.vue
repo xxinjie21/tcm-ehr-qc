@@ -947,8 +947,8 @@ onBeforeUnmount(() => {
      2026-10-19：锚定的**确定性**改由右栏承担（.pane:last-child 固定 height:1111px，
      见下方）——网格行高恒定后，左卡/本容器/表格恒为 700，max-height 降级为防御性封顶；
      分页 20↔50 只改变行数与表体内滚，不再改变任何长度。 */
-  height: calc(100vh - 640px);
-  max-height: calc(100vh - 640px);
+  height: calc(100vh - 573px);
+  max-height: calc(100vh - 573px);
 }
 /* V5：分页紧跟表格（表格已吃满卡片剩余高度，多余空间落在表体内部），padding 只保证 12px 间距。
    这里**不能**写 margin-top:auto —— 自动外边距会被 getComputedStyle 解析成一个具体像素值，
@@ -981,7 +981,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   /* 详见下方 @media (min-width:1201px)：两栏时靠 contain:size 让本栏脱开行高计算；
      单列（≤1200px，两栏上下堆叠）时没有「齐底边」这回事，用固定高度保证内部滚动。 */
-  height: calc(100vh - 230px);
+  height: calc(100vh - 162px);
 }
 .split-picker > .pane:last-child .nlp-tabs {
   flex: 1;

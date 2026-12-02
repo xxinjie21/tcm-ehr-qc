@@ -877,7 +877,7 @@ onMounted(() => {
   display: flex;
   align-items: stretch;
   gap: 6px;
-  margin-bottom: var(--sp-3);
+  margin-bottom: var(--sp-2);
 }
 .flow-step {
   display: flex;
@@ -893,7 +893,7 @@ onMounted(() => {
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
-  padding: var(--sp-4) var(--sp-3);
+  padding: var(--sp-3) var(--sp-3);
   text-align: center;
   transition: transform var(--dur-fast) var(--ease-out),
     box-shadow var(--dur-fast) var(--ease-out),
@@ -1145,7 +1145,7 @@ onMounted(() => {
   gap: var(--sp-4);
   align-items: flex-end;
   flex-wrap: wrap;
-  padding-bottom: 6px;
+  padding-bottom: 2px;
 }
 /* 字段视觉标签：单选按钮组不能用 <label for>，改用 span，故与 label 共用同一套样式 */
 label,

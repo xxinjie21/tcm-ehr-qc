@@ -60,7 +60,7 @@
         :data="rows"
         border
         size="small"
-        max-height="calc(100vh - 590px)"
+        max-height="calc(100vh - 516px)"
         :row-class-name="rowClass"
         highlight-current-row
       >
