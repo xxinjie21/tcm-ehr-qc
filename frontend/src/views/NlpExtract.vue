@@ -120,7 +120,9 @@
       <!-- ============ 单条解析 ============ -->
       <el-tab-pane label="单条解析" name="single">
         <PanelCard>
-          <div class="loaded-bar">
+          <!-- 2026-12-02：未载入时的提示条去掉 —— 空态本身已写着「先在左侧点一份病历」；
+               载入后这条仍保留（病历标识 + 关闭详情出口）。 -->
+          <div v-if="recordId" class="loaded-bar">
             <template v-if="recordId">
               已载入病历：<b>{{ loadedLabel }}</b>
               <span v-if="loadedMeta" class="tip">{{ loadedMeta }}</span>
@@ -136,7 +138,6 @@
                 关闭详情
               </el-button>
             </template>
-            <span v-else class="tip">请在上方「选择病历」列表中点选一份病历</span>
           </div>
 
           <!-- 无产出时把原因讲清楚：
