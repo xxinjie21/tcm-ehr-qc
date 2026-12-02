@@ -1,6 +1,6 @@
 <template>
   <!-- 首页看板：只留 4 块 —— 待办快捷条 + 3 张指标卡 + 质控趋势 + 评分分布/科室合格率 -->
-  <div>
+  <div ref="pageRef">
     <!-- P0-1：范围查询全站统一 —— 原先本页独用 StatsFilter（开单科室 150px + 两个单日期
          150px、自带查询重置），与其余 7 页的 RangeFilter（科室/就诊时间/导入时间/分级）
          字段、外形、宽度都不一样。现改为同一个 RangeFilter + 同一条 ScopeBar，
@@ -192,6 +192,7 @@ import { getOverview, getExtraStats, getStandardizationReport } from '@/api/stat
 import StandardizationCharts from '@/components/StandardizationCharts.vue'
 import { governanceStats } from '@/api/governance'
 import { useUserStore } from '@/stores/user'
+import { smoothHeight } from '@/utils/settle'
 
 const router = useRouter()
 
@@ -261,6 +262,9 @@ const trendRef = ref(null)
 const distRef = ref(null)
 let trendChart = null
 let distChart = null
+// 本页根节点与高度过渡的取消函数（批 3，见 onMounted）
+const pageRef = ref(null)
+let stopHeight = null
 
 // 评分分布全为 0 时不画图（否则是一根空柱）
 const hasScores = computed(() => (extra.value.scoreDistribution || []).some((b) => b.count > 0))
@@ -504,6 +508,12 @@ const resetFilters = () => {
 onMounted(() => {
   loadAll()
   window.addEventListener('resize', handleResize)
+  // 2026-12-02 批 3（工单 3.14 B1）：看板冷启动时，图表与排名区数据回来会把页面
+  // 一次性撑长 421px（实测 1096 → 1517）。这是内容决定的，CSS 修不掉，用 220ms
+  // 高度过渡演过去。挂在本页根节点上而不是某张卡上 —— 长高的是整块内容区。
+  // ⚠️ 容器里有 ECharts：smoothHeight 内部用 rAF 合并 + busy 互斥，图表自身的
+  //    ResizeObserver 最多每帧被触发一次，不会和高度过渡来回震荡。
+  stopHeight = smoothHeight(pageRef.value)
 })
 
 // KeepAlive 复原（切走再切回）时重画两张图：图表容器被移出又插回 DOM，
@@ -541,6 +551,8 @@ const handleResize = () => {
 onBeforeUnmount(() => {
   window.removeEventListener('resize', handleResize)
   if (rafId) cancelAnimationFrame(rafId)
+  stopHeight?.()
+  stopHeight = null
   // 卸载时销毁两个 ECharts 实例，避免残留监听与内存泄漏
   ;[trendChart, distChart].forEach((c) => c && c.dispose())
   trendChart = distChart = null

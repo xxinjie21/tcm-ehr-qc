@@ -187,9 +187,18 @@
   to { transform: scaleX(0); }
 }
 
-/* ===== 6 表格与分页：点得动的反馈 ===== *//* 行底色与首列竖条一起过渡：原先竖条是瞬现的，扫视长表时会「跳」 */
-.el-table__body tr > td {
-  transition: background-color var(--dur-fast) var(--ease-out);
+/* ===== 6 表格与分页：点得动的反馈 ===== */
+/* 行底色与首列竖条一起过渡：原先竖条是瞬现的，扫视长表时会「跳」。
+   2026-12-02 批 3：实测行过渡落在 **td** 上，不是 tr —— 真凶是 EP 自带的
+   `.el-table--enable-row-transition .el-table__body td.el-table__cell{transition:background-color .25s 1ms}`
+   （0.25s + 1ms 延迟，权重 0,4,0）。下面两条：tr 管首列 inset 竖条，td 压掉 EP 的 0.25s。 */
+.el-table__row {
+  transition: background-color var(--t-tap) var(--ease-out),
+    box-shadow var(--t-tap) var(--ease-out);
+}
+.el-table__body tr > td,
+:root:root .el-table--enable-row-transition .el-table__body td.el-table__cell {
+  transition: background-color var(--t-tap) var(--ease-out);
 }
 /* 分页按钮按下去缩一下（手册 41 的按压量缩到 0.92，小尺寸下更明显） */
 :root:root .el-pagination button:active:not(:disabled),

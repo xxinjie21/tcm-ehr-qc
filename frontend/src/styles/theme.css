@@ -1009,8 +1009,18 @@ body {
   55%,
   100% { transform: translateX(340%) skewX(-18deg); }
 }
-/* 变体只改行高：表格行更高、图表块更厚，占位形状贴近真实内容 */
-.load-skel--table .load-skel__row { height: 18px; }
+/* 变体只改行高：表格行更高、图表块更厚，占位形状贴近真实内容。
+   2026-12-02 批 3（工单 3.14 A3）：骨架与结果**不等高**是「数据一到容器猛长」的一半来源。
+   表格骨架按真实行高（--skel-row-h 34px ≈ 单元格 20px 行盒 + 6px 上下内边距 + 1px 线）
+   把 5 行 + 表头的高度先占出来；图表骨架按 .chart 的 210px 占。
+   ⚠️ 只加 min-height，不改组件逻辑、不加过渡 —— 骨架本来就该「稳稳占住」，
+      不是「长出来」。 */
+.load-skel--table {
+  --skel-row-h: 34px;
+  min-height: calc(var(--skel-row-h) * 5 + 44px);
+}
+.load-skel--table .load-skel__row { height: var(--skel-row-h); }
+.load-skel--chart { min-height: 210px; }
 .load-skel--chart .load-skel__row { height: 22px; }
 .load-skel--form .load-skel__row { height: 32px; border-radius: var(--radius-md); }
 @keyframes sk {
@@ -1207,10 +1217,14 @@ aside::-webkit-scrollbar,
    为什么挂在 main 的直接子元素上而不是 main 本身：main 是滚动容器，给它加 transform
    会把内部所有 position:fixed 后代（弹层若没传送到 body）夹进它的包含块里。
    为什么要用类名手动开关：KeepAlive 切回缓存页时 DOM 不重建，纯 CSS 动画不会重播。
-   `.page-enter` 与本条写的是同一组 keyframes，`main.is-page-in > *` 权重更高，
+   `.page-enter` 与本条写的是同一组 keyframes，本条权重更高，
    因此两者不会各演一遍（同元素上只有一条 animation 生效）。
+   ⚠️ 必须排掉 `.el-overlay` / `.el-overlay-dialog`：词典页有两个遮罩是 main 的直接子元素
+      （弹窗没传送到 body）。它们是 fixed 全屏层，套上这条会跟着做 6px 位移、且 opacity
+      从 0.25 起 —— 换页瞬间遮罩会「闪一下再落定」，而遮罩本身没有「换页了」的信息要传达。
+      排除后它们照常由 Element 自己的淡入控制。
    位移取 6px：160ms 里移 6px 是人眼能跟上、又不足以让人看出「在飞」的量。 */
-main.is-page-in > * {
+main.is-page-in > :not(.el-overlay):not(.el-overlay-dialog) {
   animation: page-in var(--t-tap) var(--ease-out) both;
 }
 /* P2-1：起点从 0 抬到 0.25 —— out-in 切走旧页后，新页若从 opacity:0 开始会先出现

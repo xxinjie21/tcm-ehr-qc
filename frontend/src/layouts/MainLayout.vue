@@ -301,9 +301,25 @@ let routeLineTimer = 0
 let stopReveal = null
 
 // 换页：只做「一套入场」（2026-12-02 批 2 决策）
-//   ① 内容区整体 opacity + 6px 上浮，160ms（theme.css 的 main.is-page-in > *）；
+//   ① 内容区整体 opacity + 6px 上浮，160ms（theme.css 的 main.is-page-in > …）；
 //   ② 顶栏底边 2px 进程线（motion.css §21），给一次「换页了」的信号。
 // 三件事都不再做：幕布（整段删除）、View Transition（摘掉安装）、逐块 stagger（改回首屏专用）。
+//
+// ⚠️ 进程线必须在 beforeEach 里就挂上（2026-12-02 批 3）：放在路由 watch（flush:'post'）
+//    里要等新页组件挂载完才执行，实测 174ms 才加上 —— 那时页面已经换完了，
+//    「换页了」的信号比换页本身还晚。beforeEach 在导航确认时立刻执行，线先划、内容后到。
+const playRouteLine = (to, from) => {
+  if (!to || !from || to.path === from.path) return
+  const bar = document.querySelector('.topbar')
+  if (!bar) return
+  bar.classList.remove('is-routing')
+  // 强制回流：连续两次换页时，动画要能从头重播
+  void bar.offsetWidth
+  bar.classList.add('is-routing')
+  window.clearTimeout(routeLineTimer)
+  routeLineTimer = window.setTimeout(() => bar.classList.remove('is-routing'), 460)
+}
+
 const playRouteIn = () => {
   const main = mainRef.value
   if (main) {
@@ -311,15 +327,6 @@ const playRouteIn = () => {
     void main.offsetWidth // 强制回流，缓存页切回时动画才会重播
     main.classList.add('is-page-in')
     window.setTimeout(() => main.classList.remove('is-page-in'), 240)
-  }
-  const bar = document.querySelector('.topbar')
-  if (bar) {
-    bar.classList.remove('is-routing')
-    requestAnimationFrame(() => {
-      bar.classList.add('is-routing')
-      window.clearTimeout(routeLineTimer)
-      routeLineTimer = window.setTimeout(() => bar.classList.remove('is-routing'), 520)
-    })
   }
 }
 
@@ -345,6 +352,8 @@ watch(
 //    这也会走守卫；若按「带 query 就清」处理，每改一次筛选就把当前页卸掉重挂 —— 灾难。
 const cacheVersion = ref(0)
 const removeQueryGuard = router.beforeEach((to, from) => {
+  // 顶栏进程线：导航一确认就划，不等新页挂载（见 playRouteLine 注释）
+  playRouteLine(to, from)
   if (to.path !== from.path && Object.keys(to.query || {}).length) {
     cacheVersion.value++
     scrollPos.clear()

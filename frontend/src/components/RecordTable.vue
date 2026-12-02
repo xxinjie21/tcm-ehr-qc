@@ -16,7 +16,7 @@
         默认不传 slim：列与引入 slim 之前逐列一致，病历数据 / 复核等共用页不受影响。
   -->
   <el-table
-    :ref="tableRef"
+    ref="tableRef"
     :data="rows"
     border
     size="small"
@@ -129,13 +129,14 @@
  * 其余 5 列不渲染；被省略的信息在该页右侧详情区可见，列表不重复展示。
  * 默认（不传 slim）的列集、列序、宽度与配色与引入 slim 之前完全一致。</p>
  */
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import VisitTimeCell from '@/components/cells/VisitTimeCell.vue'
 import AgeGenderCell from '@/components/cells/AgeGenderCell.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import { gradeClass, gradeTagType } from '@/utils/grade'
+import { swapFade } from '@/utils/settle'
 
-defineProps({
+const props = defineProps({
   /** 病历行数组（SearchVO.Item[]） */
   rows: { type: Array, default: () => [] },
   loading: { type: Boolean, default: false },
@@ -193,6 +194,30 @@ const onSortChange = ({ prop, order }) => {
 }
 
 const tableRef = ref(null)
+
+/* 数据换代时整块交叉淡化（2026-12-02 批 3，工单 3.14 B3）：
+   筛选把 20 行换成 7 行，行数与高度都会变，逐行动画没意义 —— 让整块「暗一下再亮」，
+   视觉上是「换了一批」，而不是「一堆数字突然变了」。
+   实现要点：
+     · watch 用 flush:'pre' —— 回调跑在 DOM 更新**之前**，此时屏幕还是旧数据；
+     · 淡出那 90ms 里 Vue 完成 DOM 替换（透明时换，看不见跳变），再淡入 160ms，合计 250ms；
+     · 只动 opacity，不碰高度与位置；结束时 cancel 掉自己那两段动画，不留 fill。
+   ⚠️ 容器是 el-table 本体，里面有 el-tooltip（行内提示）。它们只在悬停时出现，
+      而本动画 250ms 内不会有人去悬停，且动画结束即 cancel（opacity 回到 1，
+      不再创建包含块）—— 按工单红线评估后判定可用。操作列里没有 el-select / el-dialog。 */
+watch(
+  () => props.rows,
+  (next, prev) => {
+    const a = prev || []
+    const b = next || []
+    // 首屏装载（0 → N）不做淡化：那时整页还在入场，再淡一次是双重表演
+    if (!a.length || !tableRef.value?.$el) return
+    // 同一个对象（页面原地改 row 字段，如评分回填）不淡化，只认「换了一批」
+    if (a.length === b.length && a.every((r, i) => r === b[i])) return
+    swapFade(tableRef.value.$el, null)
+  },
+  { flush: 'pre' }
+)
 
 // 代理 el-table 的方法：页面拿到的 ref 是本组件，直接 tableRef.value.clearSelection()
 // 会是 undefined（?. 让它静默空操作 → 批量删除后选中态不复位）。
