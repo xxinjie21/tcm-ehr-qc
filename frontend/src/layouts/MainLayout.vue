@@ -580,18 +580,36 @@ const isDev = import.meta.env.DEV
 const QUICK_ACCOUNTS_KEY = 'tcm:quickAccounts'
 const DEFAULT_ACCOUNTS = [
   { username: 'admin', password: '123456', label: 'admin（管理员 · 默认组组长）' },
+  /* 2026-12-03（用户：少了一个账号 auditor）：库里 audit-0001 一直是 active、默认组成员，
+     演示「日志审计」要单独用它登录，默认清单里却漏了 */
+  { username: 'auditor', password: '123456', label: 'auditor（组员）' },
   { username: 'zhangsan', password: '123456', label: 'zhangsan（组员）' },
   { username: 'lisi', password: '123456', label: 'lisi（组员）' }
 ]
 const loadQuickAccounts = () => {
   if (!isDev) return []
+  let saved = null
   try {
     const raw = JSON.parse(localStorage.getItem(QUICK_ACCOUNTS_KEY) || 'null')
-    if (Array.isArray(raw) && raw.length) return raw
+    if (Array.isArray(raw) && raw.length) saved = raw
   } catch {
     // 存坏了就回默认清单，不影响登录
   }
-  return DEFAULT_ACCOUNTS.map((a) => ({ ...a }))
+  if (!saved) return DEFAULT_ACCOUNTS.map((a) => ({ ...a }))
+  /* 2026-12-03：清单存在 localStorage 里，默认账号后加的这一条（auditor）不会自己出现 ——
+     老浏览器一直停在旧的三条上。这里只「补缺」：已存的账号（含用户改过的密码）原样保留，
+     缺的按默认顺序插进去，顺序与全新构建一致。 */
+  const have = new Set(saved.map((a) => a.username))
+  const missing = DEFAULT_ACCOUNTS.filter((a) => !have.has(a.username))
+  if (!missing.length) return saved
+  const order = new Map(DEFAULT_ACCOUNTS.map((a, i) => [a.username, i]))
+  const merged = [...saved, ...missing].sort((a, b) => (order.get(a.username) ?? 99) - (order.get(b.username) ?? 99))
+  try {
+    localStorage.setItem(QUICK_ACCOUNTS_KEY, JSON.stringify(merged))
+  } catch {
+    // 写不进去也不影响本次会话使用
+  }
+  return merged
 }
 const quickAccounts = ref(loadQuickAccounts())
 const persistQuickAccounts = () => {
