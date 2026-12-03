@@ -1,5 +1,6 @@
 package com.tcm.ehr.controller;
 
+import com.tcm.ehr.common.exception.ApiCode;
 import org.springframework.web.bind.annotation.RequestMapping;
 import com.tcm.ehr.common.domain.Result;
 import com.tcm.ehr.common.exception.BusinessException;
@@ -70,7 +71,7 @@ public class NlpController {
         // 1. 取待抽取文本，为空回 400（其余情况一律降级）
         String text = dto == null ? null : dto.text();
         if (text == null || text.isBlank()) {
-            throw new BusinessException(400, "请输入待抽取文本");
+            throw new BusinessException(ApiCode.BAD_REQUEST, "请输入待抽取文本");
         }
         return Result.ok(doExtract(text));
     }
@@ -89,7 +90,7 @@ public class NlpController {
             @Valid @RequestBody NlpExtractDTO dto) {
         String text = dto == null ? null : dto.text();
         if (text == null || text.isBlank()) {
-            throw new BusinessException(400, "请输入待抽取文本");
+            throw new BusinessException(ApiCode.BAD_REQUEST, "请输入待抽取文本");
         }
         String taskId = nlpAsyncTasks.submit(() -> doExtract(text));
         return ResponseEntity.accepted().body(Result.ok(Map.of("taskId", taskId)));
@@ -221,7 +222,7 @@ public class NlpController {
         // 1. 取任务；2. 不存在回 404（前端轮询时据此停止轮询）
         NlpTaskVO vo = nlpBatchService.get(id);
         if (vo == null) {
-            throw new ResourceNotFoundException(404, "任务不存在");
+            throw new ResourceNotFoundException(ApiCode.NOT_FOUND, "任务不存在");
         }
         return Result.ok(vo);
     }

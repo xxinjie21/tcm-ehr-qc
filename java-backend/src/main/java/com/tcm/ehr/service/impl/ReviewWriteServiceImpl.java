@@ -1,5 +1,6 @@
 package com.tcm.ehr.service.impl;
 
+import com.tcm.ehr.common.exception.ApiCode;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
@@ -66,7 +67,7 @@ public class ReviewWriteServiceImpl implements IReviewWriteService {
     public ReviewResultVO review(String recordId, ReviewDTO dto) {
         Record r = recordMapper.selectById(recordId);
         if (r == null) {
-            throw new ResourceNotFoundException(1006, "病历不存在");
+            throw new ResourceNotFoundException(ApiCode.ENTITY_NOT_FOUND, "病历不存在");
         }
         // 1. § 6.3 缺点 8：不能复核别组病历。写操作用 ForbiddenException
         if (!RecordFilter.canAccess(r)) {
@@ -83,7 +84,7 @@ public class ReviewWriteServiceImpl implements IReviewWriteService {
         if (tasks.isEmpty()) {
             // 3. 统一抛 ResourceNotFoundException：返回 null 会让 Controller 再造一个错误码，
             // 同一条"资源不存在"就有 1006/2003 两个说法，且 data 为 null
-            throw new ResourceNotFoundException(1006, "复核记录不存在或状态已完结");
+            throw new ResourceNotFoundException(ApiCode.ENTITY_NOT_FOUND, "复核记录不存在或状态已完结");
         }
         ReviewTask task = tasks.get(0);
 
@@ -216,7 +217,7 @@ public class ReviewWriteServiceImpl implements IReviewWriteService {
     public ReviewResultVO reject(String recordId, ReviewDTO dto) {
         Record r = recordMapper.selectById(recordId);
         if (r == null) {
-            throw new ResourceNotFoundException(1006, "病历不存在");
+            throw new ResourceNotFoundException(ApiCode.ENTITY_NOT_FOUND, "病历不存在");
         }
         if (!RecordFilter.canAccess(r)) {
             throw new ForbiddenException("无权裁定该病历复核不通过");
@@ -227,7 +228,7 @@ public class ReviewWriteServiceImpl implements IReviewWriteService {
         List<ReviewTask> tasks = reviewTaskMapper.selectList(new QueryWrapper<ReviewTask>()
                 .eq("record_id", recordId).eq("is_obsolete", 0).eq("status", "pending"));
         if (tasks.isEmpty()) {
-            throw new ResourceNotFoundException(1006, "复核记录不存在或状态已完结");
+            throw new ResourceNotFoundException(ApiCode.ENTITY_NOT_FOUND, "复核记录不存在或状态已完结");
         }
         // 指纹口径与复核提交一致：非空才校验，避免调用方漏传时误伤；非空就必须严格相等。
         if (dto != null && dto.getFingerprint() != null && !dto.getFingerprint().isBlank()) {

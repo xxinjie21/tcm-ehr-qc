@@ -1,5 +1,6 @@
 package com.tcm.ehr.service.impl;
 
+import com.tcm.ehr.common.exception.ApiCode;
 import com.tcm.ehr.common.domain.PageOutcome;
 import com.tcm.ehr.common.cache.StatsCacheInvalidator;
 import com.tcm.ehr.common.exception.BusinessException;
@@ -1340,7 +1341,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
             return objectMapper.readValue(json, FiltersDTO.class);
         } catch (Exception e) {
             log.error("[批解析] 筛选条件解析失败，任务将终止（不回退成全库范围）：{}", json, e);
-            throw new BusinessException(4003, "任务筛选条件损坏，无法执行。请重新提交一次");
+            throw new BusinessException(ApiCode.TASK_PAYLOAD_BROKEN, "任务筛选条件损坏，无法执行。请重新提交一次");
         }
     }
 

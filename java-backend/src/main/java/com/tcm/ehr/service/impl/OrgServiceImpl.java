@@ -1,5 +1,6 @@
 package com.tcm.ehr.service.impl;
 
+import com.tcm.ehr.common.exception.ApiCode;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
@@ -478,7 +479,7 @@ public class OrgServiceImpl extends ServiceImpl<OrgMapper, Organization>
         }
         User target = userMapper.selectById(newOwnerUserId);
         if (target == null) {
-            throw new ResourceNotFoundException(1006, "用户不存在");
+            throw new ResourceNotFoundException(ApiCode.ENTITY_NOT_FOUND, "用户不存在");
         }
         if (newOwnerUserId.equals(g.getOwnerUserId())) {
             throw new IllegalArgumentException("该用户已经是本组织所有者");
@@ -599,7 +600,7 @@ public class OrgServiceImpl extends ServiceImpl<OrgMapper, Organization>
         requireOwnOrg(orgId);
         User u = userMapper.selectById(userId);
         if (u == null) {
-            throw new ResourceNotFoundException(1006, "用户不存在");
+            throw new ResourceNotFoundException(ApiCode.ENTITY_NOT_FOUND, "用户不存在");
         }
         // 1. 多组织：允许跨组织加入（一人可属于多个组织）。仅同组织重复由 uk_org_user 兜底。
         // 已停用账号不拉入：拉进来也登不了，只会让 owner 以为自己多了个人。
@@ -718,7 +719,7 @@ public class OrgServiceImpl extends ServiceImpl<OrgMapper, Organization>
     private Organization requireOrg(String orgId) {
         Organization g = baseMapper.selectById(orgId);
         if (g == null) {
-            throw new ResourceNotFoundException(1006, "组织不存在");
+            throw new ResourceNotFoundException(ApiCode.ENTITY_NOT_FOUND, "组织不存在");
         }
         return g;
     }

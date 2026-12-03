@@ -1,5 +1,6 @@
 package com.tcm.ehr.controller;
 
+import com.tcm.ehr.common.exception.ApiCode;
 import org.springframework.web.bind.annotation.RequestMapping;
 import com.tcm.ehr.common.annotation.RequireRole;
 import com.tcm.ehr.common.config.QcRuleSet;
@@ -118,7 +119,7 @@ public class QcController {
         // 1. 进度在表里；任务不存在与「任务被清理」同一表现
         QcTaskVO vo = qcBatchService.get(id);
         if (vo == null) {
-            throw new ResourceNotFoundException(404, "任务不存在");
+            throw new ResourceNotFoundException(ApiCode.NOT_FOUND, "任务不存在");
         }
         return Result.ok(vo);
     }

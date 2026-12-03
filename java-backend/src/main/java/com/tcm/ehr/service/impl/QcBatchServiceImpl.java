@@ -1,5 +1,6 @@
 package com.tcm.ehr.service.impl;
 
+import com.tcm.ehr.common.exception.ApiCode;
 import com.tcm.ehr.common.cache.StatsCacheInvalidator;
 import com.tcm.ehr.common.exception.BusinessException;
 import com.tcm.ehr.common.exception.ForbiddenException;
@@ -379,7 +380,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
         if (t == null) {
             // 1. 抛 ResourceNotFoundException 而非 IllegalArgumentException：
             // 「不存在」是 404，「参数非法」才是 400，两者语义不同
-            throw new ResourceNotFoundException(1008, "任务不存在");
+            throw new ResourceNotFoundException(ApiCode.TASK_NOT_FOUND, "任务不存在");
         }
         // 2. 写操作按「不许」报 403：不能把「存在但看不到」说成「不存在」
         if (!belongsToCurrentOrg(t)) {
@@ -434,7 +435,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
     public QcTaskVO retryFailed(String id) {
         QcTask t = taskMapper.selectById(id);
         if (t == null) {
-            throw new ResourceNotFoundException(1008, "任务不存在");
+            throw new ResourceNotFoundException(ApiCode.TASK_NOT_FOUND, "任务不存在");
         }
         if (!belongsToCurrentOrg(t)) {
             throw new ForbiddenException("无权操作该任务");
@@ -804,7 +805,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
             return objectMapper.readValue(json, FiltersDTO.class);
         } catch (Exception e) {
             log.error("[批重算] 筛选条件解析失败，任务将终止（不回退成全库范围）：{}", json, e);
-            throw new BusinessException(4003, "任务筛选条件损坏，无法执行。请重新提交一次");
+            throw new BusinessException(ApiCode.TASK_PAYLOAD_BROKEN, "任务筛选条件损坏，无法执行。请重新提交一次");
         }
     }
 

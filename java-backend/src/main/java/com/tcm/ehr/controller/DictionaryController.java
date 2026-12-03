@@ -1,5 +1,6 @@
 package com.tcm.ehr.controller;
 
+import com.tcm.ehr.common.exception.ApiCode;
 import com.tcm.ehr.common.annotation.RequireRole;
 import com.tcm.ehr.common.config.EntityTypes;
 import com.tcm.ehr.common.domain.Result;
@@ -65,7 +66,7 @@ public class DictionaryController {
             return;
         }
         if (!EntityTypes.dictKeys().contains(type)) {
-            throw new BusinessException(4001, "术语类型非法");
+            throw new BusinessException(ApiCode.INVALID_ARGUMENT, "术语类型非法");
         }
     }
 
@@ -159,7 +160,7 @@ public class DictionaryController {
             @RequestParam(value = "orgId", required = false) String orgId) throws IOException {
         requireKnownType(type);
         if (!isKnownScope(scope)) {
-            throw new BusinessException(4001, "词典作用域非法");
+            throw new BusinessException(ApiCode.INVALID_ARGUMENT, "词典作用域非法");
         }
         String org = requireReadOrg(orgId);
         return Result.ok(
@@ -193,7 +194,7 @@ public class DictionaryController {
                 ? ("base".equalsIgnoreCase(layer) ? IDictionaryTermStore.SCOPE_BASE : IDictionaryTermStore.SCOPE_ORG)
                 : scope;
         if (!isKnownScope(s)) {
-            throw new BusinessException(4001, "词典作用域非法");
+            throw new BusinessException(ApiCode.INVALID_ARGUMENT, "词典作用域非法");
         }
         List<Map<String, Object>> out = new ArrayList<>();
         for (TermEntry e : dictionaryService.exportTerms(type, org, s)) {
@@ -222,11 +223,11 @@ public class DictionaryController {
         String org = requireDictWrite(str(body, "layer"), str(body, "orgId"));
         TermEntry entry = toEntry(body);
         if (entry.getStandardTerm() == null || entry.getStandardTerm().isBlank()) {
-            throw new BusinessException(4001, "标准词不能为空");
+            throw new BusinessException(ApiCode.INVALID_ARGUMENT, "标准词不能为空");
         }
         String verMsg = versionGuard(type, org, str(body, "expectedVersion"));
         if (verMsg != null) {
-            throw new BusinessException(4091, verMsg, HttpStatus.CONFLICT);
+            throw new BusinessException(ApiCode.OPTIMISTIC_LOCK_CONFLICT, verMsg, HttpStatus.CONFLICT);
         }
         requireNoConflict(dictionaryService.findConflict(type, org, entry, null));
         String version = dictionaryService.createTerm(type, org, entry);
@@ -248,7 +249,7 @@ public class DictionaryController {
         }
         String verMsg = versionGuard(type, org, str(body, "expectedVersion"));
         if (verMsg != null) {
-            throw new BusinessException(4091, verMsg, HttpStatus.CONFLICT);
+            throw new BusinessException(ApiCode.OPTIMISTIC_LOCK_CONFLICT, verMsg, HttpStatus.CONFLICT);
         }
         requireNoConflict(dictionaryService.findConflict(type, org, entry, oldTerm));
         String version = dictionaryService.updateTerm(type, org, oldTerm, entry);
@@ -270,7 +271,7 @@ public class DictionaryController {
         String org = requireDictWrite(layer, orgId);
         String verMsg = versionGuard(type, org, expectedVersion);
         if (verMsg != null) {
-            throw new BusinessException(4091, verMsg, HttpStatus.CONFLICT);
+            throw new BusinessException(ApiCode.OPTIMISTIC_LOCK_CONFLICT, verMsg, HttpStatus.CONFLICT);
         }
         String version = dictionaryService.deleteTerm(type, org, standardTerm);
         return Result.ok(afterWrite("删除词条", type, org, version,
@@ -296,16 +297,16 @@ public class DictionaryController {
                 ? (List<Map<String, Object>>) l : List.of();
         List<TermEntry> entries = toTerms(rows);
         if (entries.isEmpty()) {
-            throw new BusinessException(4001, "词表为空：至少保留 1 条");
+            throw new BusinessException(ApiCode.INVALID_ARGUMENT, "词表为空：至少保留 1 条");
         }
         // 1. 批内自检：标准词重复、同一别名挂到两个标准词 —— 存进去才发现就得再改一遍
         String badRows = batchSelfCheck(entries);
         if (badRows != null) {
-            throw new BusinessException(4001, badRows);
+            throw new BusinessException(ApiCode.INVALID_ARGUMENT, badRows);
         }
         String verMsg = versionGuard(type, org, str(body, "expectedVersion"));
         if (verMsg != null) {
-            throw new BusinessException(4091, verMsg, HttpStatus.CONFLICT);
+            throw new BusinessException(ApiCode.OPTIMISTIC_LOCK_CONFLICT, verMsg, HttpStatus.CONFLICT);
         }
         // 2. 整层覆盖 + 重建（来源记 null = 正式快照，限额 5 份）
         String version = dictionaryService.applyTerms(type, org, entries);
@@ -431,13 +432,13 @@ public class DictionaryController {
         requireKnownType(type);
         boolean base = "base".equalsIgnoreCase(target);
         if (target != null && !base && !"org".equalsIgnoreCase(target)) {
-            throw new BusinessException(4001, "target 只能为 base 或 org");
+            throw new BusinessException(ApiCode.INVALID_ARGUMENT, "target 只能为 base 或 org");
         }
         String org = requireDictWrite(base ? "base" : "org", orgId);
         String current = dictionaryService.currentVersion(org, type);
         if (expectedVersion != null && !expectedVersion.isBlank()
                 && current != null && !expectedVersion.trim().equals(current)) {
-            throw new BusinessException(4091, "词典已被他人修改，请刷新后重试", HttpStatus.CONFLICT);
+            throw new BusinessException(ApiCode.OPTIMISTIC_LOCK_CONFLICT, "词典已被他人修改，请刷新后重试", HttpStatus.CONFLICT);
         }
         ImportResultVO vo = dictionaryService.importDictionary(type, file, org);
         // 2. ⚠️ 到这里导入**已经提交**。归档与审计只是随后的记账动作，失败不能把整个请求变成 500
@@ -495,7 +496,7 @@ public class DictionaryController {
         // null = 版本不存在，或快照已被限额清理 —— 两者必须分开报
         List<TermEntry> snapshot = archiveService.readSnapshot(org, type, versionNo);
         if (snapshot == null) {
-            throw new BusinessException(4001, "该归档版本不存在，或其快照已被限额清理");
+            throw new BusinessException(ApiCode.INVALID_ARGUMENT, "该归档版本不存在，或其快照已被限额清理");
         }
         // 1. 先归档"回滚前"的状态，回滚才不会让历史断档
         Integer preNo = archiveService.archive(org, type,
@@ -536,7 +537,7 @@ public class DictionaryController {
                 ? (List<Map<String, Object>>) l : List.of();
         List<TermEntry> entries = toTerms(rows);
         if (entries.isEmpty()) {
-            throw new BusinessException(4001, "草稿为空，无需迁移");
+            throw new BusinessException(ApiCode.INVALID_ARGUMENT, "草稿为空，无需迁移");
         }
         String note = str(body, "note");
         IDictArchiveService.ArchiveOutcome outcome = archiveService.archiveQuietly(org, type,
@@ -567,7 +568,7 @@ public class DictionaryController {
             @RequestParam(value = "org", required = false) String org) throws IOException {
         // 1. type 可空（= 全部类型），故不能用 requireKnownType 直接挡空；只校验「填了就必须合法」
         if (type != null && !type.isBlank() && !EntityTypes.dictKeys().contains(type)) {
-            throw new BusinessException(4001, "术语类型非法");
+            throw new BusinessException(ApiCode.INVALID_ARGUMENT, "术语类型非法");
         }
         return Result.ok(dictionaryService.reindex(type, org));
     }
@@ -587,7 +588,7 @@ public class DictionaryController {
     public Result<Map<String, Object>> resetBaseFromFile(
             @RequestParam(value = "type", required = false) String type) throws IOException {
         if (type != null && !type.isBlank() && !EntityTypes.dictKeys().contains(type)) {
-            throw new BusinessException(4001, "术语类型非法");
+            throw new BusinessException(ApiCode.INVALID_ARGUMENT, "术语类型非法");
         }
         List<String> types = (type == null || type.isBlank())
                 ? new ArrayList<>(EntityTypes.dictKeys()) : List.of(type);

@@ -1,5 +1,6 @@
 package com.tcm.ehr.controller;
 
+import com.tcm.ehr.common.exception.ApiCode;
 import com.tcm.ehr.common.domain.Result;
 import com.tcm.ehr.domain.dto.CleanDTO;
 import com.tcm.ehr.domain.dto.ExportDTO;
@@ -54,11 +55,11 @@ public class GovernanceController {
     public Result<Map<String, Object>> normalize(@Valid @RequestBody NormalizeDTO dto) {
         // 1. 术语必填（错误体下沉：抛 BusinessException 由 GlobalExceptionHandler 统一出口）
         if (dto.term() == null || dto.term().isBlank()) {
-            throw new com.tcm.ehr.common.exception.BusinessException(400, "请输入术语");
+            throw new com.tcm.ehr.common.exception.BusinessException(ApiCode.BAD_REQUEST, "请输入术语");
         }
         // 2. 类型必须是词典类之一（与词表单一来源一致）
         if (dto.type() == null || !com.tcm.ehr.common.config.EntityTypes.dictKeys().contains(dto.type())) {
-            throw new com.tcm.ehr.common.exception.BusinessException(4001, "术语类型非法");
+            throw new com.tcm.ehr.common.exception.BusinessException(ApiCode.INVALID_ARGUMENT, "术语类型非法");
         }
         // 3. 归一（未命中时 standardTerm 原样返回、level 为 0）
         var r = governanceService.normalize(dto.type(), dto.term());
@@ -146,7 +147,7 @@ public class GovernanceController {
             operationLogger.log("数据集导出", RecordFilter.describe(dto == null ? null : dto.getFilters()),
                     "被拒：筛选范围内无合格病历");
             // 3. 错误体下沉：抛 BusinessException（code=2001 + 400），出口在 GlobalExceptionHandler
-            throw new com.tcm.ehr.common.exception.BusinessException(2001,
+            throw new com.tcm.ehr.common.exception.BusinessException(ApiCode.EXPORT_NO_QUALIFIED_RECORD,
                     "质控未通过，禁止导出数据集（筛选范围内无合格病历）");
         }
         // 3. 成功也留痕（对象记文件名）

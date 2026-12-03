@@ -1,5 +1,6 @@
 package com.tcm.ehr.controller;
 
+import com.tcm.ehr.common.exception.ApiCode;
 import org.springframework.web.bind.annotation.RequestMapping;
 import com.tcm.ehr.common.domain.Result;
 import com.tcm.ehr.common.exception.ResourceNotFoundException;
@@ -105,7 +106,7 @@ public class RecordController {
         // 1. 取原始数据；不存在与无权限都归为 404：数据域过滤在 service 内完成，不泄露"存在但看不到"
         RawRecordVO vo = recordService.getRawRecord(recordId);
         if (vo == null) {
-            throw new ResourceNotFoundException(404, "病历不存在");
+            throw new ResourceNotFoundException(ApiCode.NOT_FOUND, "病历不存在");
         }
         return Result.ok(vo);
     }

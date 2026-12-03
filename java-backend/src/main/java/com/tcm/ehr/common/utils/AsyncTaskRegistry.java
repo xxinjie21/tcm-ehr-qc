@@ -1,5 +1,6 @@
 package com.tcm.ehr.common.utils;
 
+import com.tcm.ehr.common.exception.ApiCode;
 import com.tcm.ehr.common.exception.BusinessException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -192,7 +193,7 @@ public abstract class AsyncTaskRegistry<T> {
             tasks.remove(id);
             sharedDelete(id);
             log.warn("[异步任务] 任务池已满，拒绝任务 {}", id);
-            throw new BusinessException(1012, "AI 繁忙，请稍后重试", HttpStatus.SERVICE_UNAVAILABLE);
+            throw new BusinessException(ApiCode.AI_BUSY, "AI 繁忙，请稍后重试", HttpStatus.SERVICE_UNAVAILABLE);
         }
         return id;
     }
