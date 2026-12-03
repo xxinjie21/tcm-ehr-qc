@@ -32,7 +32,7 @@ mysql -u root -p --default-character-set=utf8mb4 < database-init.sql
 ```
 
 该文件包含全部表、索引与种子账号，首行 `SET NAMES utf8mb4` 保证中文不乱码。
-应用启动时 Flyway 以 baseline v1 自动接管，`java-backend/src/main/resources/db/migration/V2~V10`
+应用启动时 Flyway 以 baseline v1 自动接管，`java-backend/src/main/resources/db/migration/V2~V11`
 在新库上全是幂等空操作，**无需手工执行**。
 
 ⚠️ 本文件使用 `CREATE TABLE IF NOT EXISTS`，**不能用于旧库升级**；升级由 Flyway 完成。
@@ -89,7 +89,7 @@ tcm-ehr-qc/
 ├── frontend/                    # Vue3 + Vite6 + Element Plus（:3000）
 ├── java-backend/                # Spring Boot 4.1.1 + Spring AI 2.0.1（:8080）
 │   └── src/main/resources/
-│       ├── db/migration/        # Flyway V2~V10（存量库升级）
+│       ├── db/migration/        # Flyway V2~V11（存量库升级）
 │       └── dictionaries/        # 8 本术语词典（运行时真源）
 ├── python-nlp/                  # FastAPI NLP 服务（:8001）
 └── tools/                       # 离线校验脚本

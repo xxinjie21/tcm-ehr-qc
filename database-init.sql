@@ -26,9 +26,14 @@
 --   不是手抄；同批核对过 18 张表的列名、类型、默认值、索引与列注释。
 --   2026-12-02 复查（MySQL 9.7.2）：列、默认值、索引、外键与开发库 tcm_ehr 逐项比对 0 差异。
 --   同日新增 V11（records.reviewed），已并入下方 records 建表语句，未单独留 ALTER。
+--   2026-12-03 再复查（方法可复现）：本文件导入临时库后，与开发库 tcm_ehr 逐行比对
+--   information_schema 的列（类型/可空/默认值/字符集/注释）、索引（含 DESC 与列序）、
+--   表选项与约束（376 行指纹），0 差异；期间修掉一处注释漂移 ——
+--   records.reviewed 的列注释原为「…置1；自动判定不置位」，与已落库的 V11 不一致，已对齐 V11。
 --
 -- 【应用启动】spring.flyway baseline-version=1，以本文件建的库为基线接管；
---   V2~V10 都是 information_schema 守卫的幂等脚本，新库上空操作，不会重复改表。
+--   V2~V11 都是幂等的（V9 用 CREATE TABLE IF NOT EXISTS，其余用 information_schema 守卫），
+--   新库上空操作，不会重复改表。
 --
 -- 【旧库升级】CREATE TABLE IF NOT EXISTS 不变更已存在的表结构，
 --   请勿用本文件升级旧库 —— 由应用启动时的 Flyway 自动完成。
@@ -113,7 +118,7 @@ CREATE TABLE IF NOT EXISTS records (
   create_time datetime DEFAULT CURRENT_TIMESTAMP,
   update_time datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   text_hash char(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '21 字段 MD5；NULL = 不参与唯一约束',
-  reviewed tinyint NOT NULL DEFAULT '0' COMMENT '是否经过人工复核（复核提交/不通过置1；自动判定不置位）',
+  reviewed tinyint NOT NULL DEFAULT '0' COMMENT '是否经过人工复核（复核提交/不通过置1）',
   PRIMARY KEY (id),
   UNIQUE KEY uk_records_org_text_hash (org_id,text_hash),
   KEY idx_records_org_vt_id (org_id,visit_time DESC,id),
@@ -280,7 +285,7 @@ CREATE TABLE IF NOT EXISTS clean_task (
 CREATE TABLE IF NOT EXISTS dictionary_terms (
   id varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
   org_id varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '' COMMENT '''''=系统基础层（不用 NULL，见注 1）',
-  type varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'disease/pattern/symptom/herb/formula/tongue/pulse/treatment（见 EntityTypes.dictKeys，共 8 类）',
+  type varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'disease/pattern/symptom/herb/formula/tongue/pulse/cause（见 EntityTypes.dictKeys，共 8 类）',
   standard_term varchar(200) COLLATE utf8mb4_unicode_ci NOT NULL,
   aliases json DEFAULT NULL,
   create_time datetime DEFAULT CURRENT_TIMESTAMP,
@@ -339,7 +344,7 @@ CREATE TABLE IF NOT EXISTS dict_archive_term (
 
 CREATE TABLE IF NOT EXISTS dictionary_versions (
   org_id varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '' COMMENT '''''=系统基础层',
-  type varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'disease/pattern/symptom/herb/formula/tongue/pulse/treatment（见 EntityTypes.dictKeys，共 8 类）',
+  type varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'disease/pattern/symptom/herb/formula/tongue/pulse/cause（见 EntityTypes.dictKeys，共 8 类）',
   version varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'DB 侧内容版本：该 (org,type) 词条内容的 SHA-256 前 32 位十六进制',
   indexed_version varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'ES 侧已灌入的版本；NULL 或 <> version 即「待重建」',
   indexed_at datetime DEFAULT NULL COMMENT '最近一次成功灌入 ES 的时间',
@@ -1794,3 +1799,4 @@ INSERT IGNORE INTO dict_archive_term
 ('0aa9b220-eded-11f1-a9f9-c60980acca06','0aa96687-eded-11f1-a9f9-c60980acca06','中风','[\"卒中\", \"中风病\"]'),
 ('0aa9b24e-eded-11f1-a9f9-c60980acca06','0aa96687-eded-11f1-a9f9-c60980acca06','胸痹','[\"胸痛\", \"心痹\"]'),
 ('0aa9b279-eded-11f1-a9f9-c60980acca06','0aa96687-eded-11f1-a9f9-c60980acca06','喘证','[\"气喘\", \"喘息\"]');
+

@@ -285,7 +285,7 @@ public class QcRuleSet {
      * 出厂默认术语归一范围（同上：供 {@link #defaults()} 与 {@code QcRuleStore.normalize()} 共用，
      * 每次返回新对象）。
      *
-     * elementTypes 取 {@link #DEFAULT_NORMALIZATION_TYPES}（9 类，含病因）。
+     * elementTypes 取 {@link #DEFAULT_NORMALIZATION_TYPES}（8 类，含病因）。
      */
     static Normalization defaultNormalization() {
         Normalization n = new Normalization();
