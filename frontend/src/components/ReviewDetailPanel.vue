@@ -189,7 +189,7 @@
       <section v-if="record" class="footer-bar">
         <span class="tip">
           <template v-if="recordIsolated">该病历已被隔离（无效），不能再复核 —— 隔离是终态，要改只能重新导入或清洗</template>
-          <template v-else>复核通过＝按当前数据重算并结案；保存修改＝只写回修正、任务留在待复核；通过即重算分数，不通过须写明原因并按隔离归档处理。</template>
+          <template v-else>复核通过＝按当前数据重算并结案；保存修改＝只写回修正、任务留在待复核；通过即重算分数，不通过可选填原因（记入审计日志）并按隔离归档处理。</template>
         </span>
         <div class="btns">
           <!-- 关闭入口：全页只此一处（顶部任务卡那颗按 2026-11-17 用户指令删掉，
