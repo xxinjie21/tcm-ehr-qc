@@ -30,10 +30,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -64,21 +62,20 @@ public class CleanBatchService implements ICleanBatchService {
     private int concurrency;
 
     /**
-     * 任务队列容量上限（2026-10-21）。
+     * 轮询间隔：没有可认领的任务时睡这么久（与质控重算、批解析同一口径）。
      *
-     * 原来是 {@code new LinkedBlockingQueue<>()} —— 无界。提交速度长期快于消费速度时
-     * 队列会无限增长直至 OOM。虽然「同组织只允许一个 QUEUED/RUNNING 任务」已把实际堆积压到很低，
-     * 但那是业务约束、不是容量保证，故补一个硬上限兜底。
-     *
-     * 容量取 256：单任务处理 3.4 万条要几十分钟，256 个待处理任务已远超任何合理场景；
-     * 真打满说明系统异常，此时拒绝入队并落 FAILED 比默默堆积更安全（用户能看到失败原因）。
+     * 为什么不再用内存队列：id 只活在提交它的进程里，重启即丢（只能标「已中断」让用户重跑），
+     * 多实例下也没法互相接手。三个批任务统一为「DB 是任务队列的权威」：
+     * 提交只落 QUEUED 行，worker 轮询取候选，互斥靠带状态条件的原子更新。
      */
-    private static final int QUEUE_CAPACITY = 256;
+    private static final long POLL_INTERVAL_MS = 1_000L;
+
+    /** 一次取几个候选：多 worker / 多实例下会查到同一批，只是少走几次查询 */
+    private static final int CLAIM_BATCH = 8;
 
     /** 任务列表返回条数上限（原先在 SQL 里写死 LIMIT 20）。 */
     private static final int LIST_LIMIT = 20;
 
-    private final BlockingQueue<String> queue = new LinkedBlockingQueue<>(QUEUE_CAPACITY);
     /** 运行中任务的取消位（内存快判；权威是 clean_task.cancel_requested 列） */
     private final Set<String> cancelFlags = ConcurrentHashMap.newKeySet();
 
@@ -100,15 +97,18 @@ public class CleanBatchService implements ICleanBatchService {
 
     @PostConstruct
     void init() {
-        // 重启兜底：上次没跑完的任务无法续跑，统一标为已中断（可重跑）
+        // 重启兜底：上次 RUNNING 的任务无法续跑（本进程执行栈已丢），标为已中断（可重跑）。
+        // QUEUED **不再**清理：它现在是持久化的「待认领队列」，留在库里由本实例或另一个实例
+        // 认领续跑；一刀切标中断会让「提交完就重启 / 滚动发布」变成任务白提交。
+        // 与 QcBatchServiceImpl / NlpBatchServiceImpl 的 init 同一口径。
         try {
             int n = taskMapper.update(null, new UpdateWrapper<CleanTask>()
-                    .in("status", List.of(CleanTask.RUNNING, CleanTask.QUEUED))
+                    .eq("status", CleanTask.RUNNING)
                     .set("status", CleanTask.INTERRUPTED)
                     .set("current_label", null)
                     .set("finished_at", LocalDateTime.now().withNano(0)));
             if (n > 0) {
-                log.warn("[清洗] 重启：{} 个未完成任务已标记为『已中断』", n);
+                log.warn("[清洗] 重启：{} 个运行中的任务已标记为『已中断』", n);
             }
         } catch (Exception e) {
             log.error("[清洗] 重启兜底失败（DB 可能不可用）。不影响服务启动，恢复后可手动重跑", e);
@@ -136,32 +136,18 @@ public class CleanBatchService implements ICleanBatchService {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
-        try {
-            int queued = taskMapper.update(null, new UpdateWrapper<CleanTask>()
-                    .in("status", List.of(CleanTask.QUEUED))
-                    .set("status", CleanTask.INTERRUPTED)
-                    .set("current_label", null)
-                    .set("finished_at", LocalDateTime.now().withNano(0)));
-            if (queued > 0) {
-                log.warn("[清洗] 停机：{} 个排队任务已标记为『已中断』", queued);
-            }
-        } catch (Exception e) {
-            log.warn("[清洗] 停机补标排队任务失败（下次启动会兜成『已中断』）: {}", e.getMessage());
-        }
+        // QUEUED **不再**补标：它们现在是「待认领队列」，留在库里由本实例下次启动
+        // 或另一个实例认领续跑；一刀切标中断会让「提交完就重启」变成任务白提交。
+        // 与 QcBatchServiceImpl / NlpBatchServiceImpl 的 shutdown 同一口径。
     }
 
     private void workerLoop() {
         log.info("[清洗] worker 线程启动: {}", Thread.currentThread().getName());
+        // 1. 常驻轮询认领：DB 是任务状态的唯一权威（多实例靠条件更新互斥）
         while (running) {
-            log.debug("[清洗] worker 轮询中, 队列长度={}", queue.size());
-            String id;
-            try {
-                id = queue.poll(1, TimeUnit.SECONDS);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                break;
-            }
+            String id = nextQueuedId();
             if (id == null) {
+                sleepQuietly(POLL_INTERVAL_MS);
                 continue;
             }
             try {
@@ -170,6 +156,34 @@ public class CleanBatchService implements ICleanBatchService {
                 log.error("[清洗] 任务 {} 执行异常", id, e);
                 markFailed(id);
             }
+        }
+    }
+
+    /**
+     * 取下一个排队任务的 id（只取候选，不加锁）。
+     *
+     * 真正的互斥在 {@link #runTask(String)} 的条件更新上（受影响行数为 1 才算认领成功）；
+     * 与 QcBatchServiceImpl.nextQueuedId / NlpBatchServiceImpl.claimNextTask 同一套设计。
+     */
+    private String nextQueuedId() {
+        List<CleanTask> candidates = taskMapper.selectList(new QueryWrapper<CleanTask>()
+                .select("id")
+                .eq("status", CleanTask.QUEUED)
+                .orderByAsc("create_time")
+                .orderByAsc("id")
+                .last("LIMIT " + CLAIM_BATCH));
+        if (candidates == null || candidates.isEmpty()) {
+            return null;
+        }
+        return candidates.get(0).getId();
+    }
+
+    /** 睡一会儿；被打断时保留中断位尽快返回，让 workerLoop 重新检查 running */
+    private void sleepQuietly(long ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -222,18 +236,9 @@ public class CleanBatchService implements ICleanBatchService {
         t.setFiltersJson(writeJson(filters));
         t.setCreateTime(LocalDateTime.now().withNano(0));
         taskMapper.insert(t);
-        // 1. ⚠️ 必须在事务提交后才入队（与 QcBatchServiceImpl 同口径，用 DistLock.afterCommit）。
-        // 在事务内 queue.offer 会让 worker 立刻 poll 到 id，但它去 selectById 时该行尚未提交
-        // —— 读到 null，runTask 静默 return，任务永远停在 QUEUED（本 bug 的实际表现）。
-        DistLock.afterCommit(() -> {
-            // 2. 队满时不能静默丢 id —— 那样任务会永远停在 QUEUED、前端一直转圈。
-            // 直接落 FAILED，让用户在任务列表里看到明确结局并能重试。
-            if (!queue.offer(t.getId())) {
-                log.error("[清洗] 任务队列已满（容量 {}），任务 {} 无法入队，直接落 FAILED",
-                        QUEUE_CAPACITY, t.getId());
-                markFailed(t.getId());
-            }
-        });
+        // 落库即完成提交：任务行是 QUEUED，工作线程轮询认领（DB 是队列权威）。
+        // 不再有「入队」这一步，也就没有队满丢任务的分支 —— 在途上限由上面的
+        // 「同组织只允许一个 QUEUED/RUNNING」把住。
         log.info("[清洗] 已提交任务 {}（组织={}，跳过归一={}）", t.getId(), orgId, skipNormalize);
         return toVO(t, true);
     }

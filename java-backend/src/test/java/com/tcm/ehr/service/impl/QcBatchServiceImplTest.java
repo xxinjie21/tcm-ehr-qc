@@ -109,13 +109,18 @@ class QcBatchServiceImplTest {
     }
 
     /**
-     * {@code @PreDestroy}：还排在队列里、没被 worker 取走的任务没有 finally 可跑，
-     * 必须在这里补标「已中断」，否则重启后会显示成一条永远「排队中」的僵尸任务。
+     * {@code @PreDestroy}：QUEUED 不再补标「已中断」。
+     *
+     * 批次 16.2 口径（与 {@code NlpBatchServiceImpl} 统一）：任务行本身就是持久化队列，
+     * 停机时留在 QUEUED 的任务会由本实例下次启动或另一个实例认领续跑 ——
+     * 一刀切标中断会让「提交完就重启」变成任务白提交。
+     *
+     * 断言的是「shutdown() 完全不碰库」：停机只做线程收尾，任务状态交给 worker 的
+     * finally（RUNNING 的那些）和下次启动的兜底。
      */
     @Test
-    void shutdownMarksQueuedTasksInterrupted() {
+    void shutdownLeavesQueuedTasksForLaterClaim() {
         QcTaskMapper taskMapper = mock(QcTaskMapper.class);
-        when(taskMapper.update(any(), any())).thenReturn(2);
 
         QcBatchServiceImpl svc = newService(taskMapper, mock(RecordMapper.class), mock(OperationLogger.class));
         // workers 非 null，shutdown() 才会往下走，所以得给一个真池子
@@ -123,18 +128,7 @@ class QcBatchServiceImplTest {
 
         svc.shutdown();
 
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<UpdateWrapper<QcTask>> captor = ArgumentCaptor.forClass(UpdateWrapper.class);
-        verify(taskMapper).update(any(), captor.capture());
-        // 断言绑定值而不是比 SQL 字符串（同 NlpBatchServiceImplTest）：先调 getSqlSegment()
-        // 把 where 段渲染出来，再取绑定值
-        UpdateWrapper<QcTask> wrapper = captor.getValue();
-        String where = wrapper.getSqlSegment();
-        List<Object> bound = new ArrayList<>(wrapper.getParamNameValuePairs().values());
-
-        assertTrue(where.contains("status"), "where 应带 status 条件：" + where);
-        assertTrue(bound.contains(QcTask.INTERRUPTED), "set 应标记为已中断：" + bound);
-        assertTrue(bound.contains(QcTask.QUEUED), "where 应筛选排队中的任务：" + where + " / " + bound);
+        org.mockito.Mockito.verify(taskMapper, org.mockito.Mockito.never()).update(any(), any());
     }
 
     // ------------------------------------------------------------------ 角色快照（最关键）
