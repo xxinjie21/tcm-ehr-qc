@@ -38,9 +38,15 @@ public class QcRuleStore {
 
     private final java.util.concurrent.atomic.AtomicLong version =
             new java.util.concurrent.atomic.AtomicLong();
-    /** 组织级规则的解析结果缓存（版本一致就复用，避免批任务逐条重新解析 rules_json） */
-    private final com.tcm.ehr.common.utils.VersionedCache<QcRuleSet> perOrg =
-            new com.tcm.ehr.common.utils.VersionedCache<>(64);
+    /**
+     * 组织级规则的解析结果缓存：键 = {@code orgId@版本串}（避免批任务逐条重新解析 rules_json）。
+     *
+     * 版本进键，旧版本条目由 Caffeine 按容量淘汰 —— 与 LLM 配置、词典缓存同一做法，
+     * 全仓只保留 Caffeine 一种本地缓存实现。
+     */
+    private final Cache<String, QcRuleSet> perOrg = Caffeine.newBuilder()
+            .maximumSize(64)
+            .build();
     /** 组织规则行的短 TTL（T14）：5s 内不重复 selectById；写路径主动清 */
     private static final long ROW_CACHE_TTL_MS = 5_000L;
     /**
@@ -91,7 +97,7 @@ public class QcRuleStore {
         // 再并上 update_time 兜住「同秒内两处写」与「另一个实例改了库」。
         String v = version.get() + ":"
                 + (row.getUpdateTime() == null ? "" : row.getUpdateTime().toString());
-        return perOrg.get(orgId, v, () -> parseOrBaseline(orgId, row));
+        return perOrg.get(orgId + "@" + v, k -> parseOrBaseline(orgId, row));
     }
 
     /**
@@ -249,7 +255,7 @@ public class QcRuleStore {
 
     /** 写路径改完必须显式失效该组织的缓存：版本串里的 update_time 只到秒，同秒两次写会撞上 */
     private void invalidate(String orgId) {
-        perOrg.invalidate(orgId);
+        perOrg.asMap().keySet().removeIf(k -> k.startsWith(orgId + "@"));
         // 1. 行缓存也要清：否则本实例在 5s 内仍读到旧行（写后立即读是保存接口的常规路径）
         rowCache.invalidate(orgId);
     }

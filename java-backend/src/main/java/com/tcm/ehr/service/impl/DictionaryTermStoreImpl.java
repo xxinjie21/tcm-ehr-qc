@@ -1,6 +1,8 @@
 package com.tcm.ehr.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.tcm.ehr.service.IDictionaryTermStore;
 import com.tcm.ehr.common.config.EntityTypes;
 import com.tcm.ehr.common.utils.BatchInsert;
@@ -26,7 +28,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 组织级词典存储：词条落 dictionary_terms，版本对账落 dictionary_versions，
@@ -47,18 +51,26 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
 
     private final DictionaryTermMapper termMapper;
     private final DictionaryVersionMapper versionMapper;
-    /** 词条读取缓存：键 `org|type`，版本用 dictionary_versions.version（内容哈希） */
-    private final com.tcm.ehr.common.utils.VersionedCache<List<TermEntry>> termsCache =
-            new com.tcm.ehr.common.utils.VersionedCache<>(64);
     /**
-     * 召回索引缓存（P1-15 / S1）：键 {@code org|type}，版本 = 「本组织内容哈希 + 基础层内容哈希」。
+     * 词条读取缓存：键 {@code org|type@版本}，版本用 dictionary_versions.version（内容哈希）。
+     *
+     * 版本进键 ⇒ 内容一变就是另一把键，旧条目由 Caffeine 按容量淘汰；
+     * 全仓本地缓存只剩 Caffeine 一个实现（原 VersionedCache 已删除）。
+     */
+    private final Cache<String, List<TermEntry>> termsCache = Caffeine.newBuilder()
+            .maximumSize(64)
+            .build();
+    /**
+     * 召回索引缓存（P1-15 / S1）：键 {@code org|type|scope@版本}，
+     * 版本 = 「本组织内容哈希 + 基础层内容哈希」。
      *
      * 与 termsCache 同一套版本号，因此失效走的是同一条通道（写路径主动失效 +
-     * 版本比对），没有新增任何失效机制。基础层变更会改变版本串的前半段，
+     * 版本进键），没有新增任何失效机制。基础层变更会改变版本串的前半段，
      * 于是所有组织的索引一并自然失效。
      */
-    private final com.tcm.ehr.common.utils.VersionedCache<RecallIndex> recallIndexCache =
-            new com.tcm.ehr.common.utils.VersionedCache<>(64);
+    private final Cache<String, RecallIndex> recallIndexCache = Caffeine.newBuilder()
+            .maximumSize(64)
+            .build();
     private final ObjectMapper objectMapper;
 
     /**
@@ -85,12 +97,15 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
      */
     private static final long VERSION_CACHE_TTL_MS = 5_000L;
 
-    /** 版本缓存项：值 + 写入时刻（用于 TTL 判断） */
-    private record CachedVersion(DictionaryVersion version, long at) {
-    }
-
-    private final java.util.Map<String, CachedVersion> versionCache =
-            java.util.Collections.synchronizedMap(new java.util.HashMap<>());
+    /**
+     * 版本号缓存：Caffeine 的 {@code expireAfterWrite(5s)}，不再手写「写入时刻 + 过期判断」。
+     *
+     * 值用 {@link Optional} 包一层：Caffeine 不接受 null，而「该层还没有版本行」是稳定事实、
+     * 同样值得缓存（见 {@link #cachedVersion}）。
+     */
+    private final Cache<String, Optional<DictionaryVersion>> versionCache = Caffeine.newBuilder()
+            .expireAfterWrite(VERSION_CACHE_TTL_MS, TimeUnit.MILLISECONDS)
+            .build();
 
     /**
      * 读某组织生效的词条：有自有词条读自己的，否则回退基础层。
@@ -200,8 +215,8 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
     public RecallIndex recallIndex(String orgId, String type, String scope) {
         String org = norm(orgId);
         String version = layerVersion(org, type) + "+" + layerVersion(BASE_ORG, type);
-        return recallIndexCache.get(org + "|" + type + "|" + scopeKey(scope), version,
-                () -> buildRecallIndex(entriesOfScope(orgId, type, scope)));
+        return recallIndexCache.get(org + "|" + type + "|" + scopeKey(scope) + "@" + version,
+                k -> buildRecallIndex(entriesOfScope(orgId, type, scope)));
     }
 
     /** 作用域归一：只认 base / org，其余（含 null、空白、写错的值）一律按生效口径 */
@@ -295,7 +310,7 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
         // 比时间戳可靠（不存在同秒撞版本的问题）；写入侧 replace 还会主动失效一次兜底。
         DictionaryVersion v = cachedVersion(org, type);
         String version = v == null || v.getVersion() == null ? "" : v.getVersion();
-        return termsCache.get(org + "|" + type, version, () -> loadTerms(org, type));
+        return termsCache.get(org + "|" + type + "@" + version, k -> loadTerms(org, type));
     }
 
     /**
@@ -306,14 +321,7 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
      */
     private DictionaryVersion cachedVersion(String org, String type) {
         String key = org + "|" + type;
-        long now = System.currentTimeMillis();
-        CachedVersion hit = versionCache.get(key);
-        if (hit != null && now - hit.at() < VERSION_CACHE_TTL_MS) {
-            return hit.version();
-        }
-        DictionaryVersion v = findVersion(org, type);
-        versionCache.put(key, new CachedVersion(v, now));
-        return v;
+        return versionCache.get(key, k -> Optional.ofNullable(findVersion(org, type))).orElse(null);
     }
 
     /**
@@ -326,11 +334,13 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
     private void invalidateCachesAfterCommit(String org, String type) {
         Runnable invalidate = () -> {
             // 1. 主动失效：内容哈希相同（同一份内容重灌）时版本不变，但库里的行 ID 已经换了一批，
-            // 缓存里那份 list 仍是可用的等价内容 —— 这里失效是为了让「重灌后立刻读」拿到新行
-            termsCache.invalidate(org + "|" + type);
+            // 缓存里那份 list 仍是可用的等价内容 —— 这里失效是为了让「重灌后立刻读」拿到新行。
+            // 键现在带 @版本 后缀，故按前缀清掉该层该类型的全部版本条目。
+            termsCache.asMap().keySet().removeIf(k -> k.startsWith(org + "|" + type + "@"));
             // 2. 召回索引同源失效（P1-15）：它缓存的正是由 termsCache 那份词条建出来的倒排表，
-            // 只失效词条不失效索引，会让「重灌后立刻召回」用着旧表去索引新词条
-            recallIndexCache.invalidate(org + "|" + type);
+            // 只失效词条不失效索引，会让「重灌后立刻召回」用着旧表去索引新词条。
+            // 索引键还多一档作用域（org|type|scope@版本），前缀到 type 即可覆盖三个作用域。
+            recallIndexCache.asMap().keySet().removeIf(k -> k.startsWith(org + "|" + type + "|"));
             // 3. 版本缓存同样要失效（批次 12 · 12a）：否则重灌后紧接着的读会拿旧版本号
             invalidateVersionCache(org, type);
         };
@@ -348,7 +358,7 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
 
     /** 让版本缓存失效（写路径必须调用，否则会读到旧版本号） */
     private void invalidateVersionCache(String org, String type) {
-        versionCache.remove(org + "|" + type);
+        versionCache.invalidate(org + "|" + type);
     }
 
     /**

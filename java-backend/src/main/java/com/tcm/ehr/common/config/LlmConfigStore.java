@@ -1,7 +1,8 @@
 package com.tcm.ehr.common.config;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.tcm.ehr.common.utils.LlmSecretCipher;
-import com.tcm.ehr.common.utils.VersionedCache;
 import com.tcm.ehr.domain.po.UserLlmConfig;
 import com.tcm.ehr.mapper.UserLlmConfigMapper;
 import lombok.extern.slf4j.Slf4j;
@@ -52,8 +53,15 @@ public class LlmConfigStore {
 
     /** 单用户解析结果的缓存上限：每次 LLM 调用都会解析，命中 DB 没必要，但也不能无限长 */
     private static final int CACHE_MAX = 200;
-    /** 版本没变就复用上次解析好的合并结果（省掉逐字段合并） */
-    private final VersionedCache<LlmConfig> perUser = new VersionedCache<>(CACHE_MAX);
+    /**
+     * 单用户解析结果缓存：键 = {@code userId@版本串}。
+     *
+     * 版本进键就不用自己写「比对版本 + 手动逐出」：版本一变就是另一把键，
+     * 旧条目交给 Caffeine 按容量淘汰（与 QcRuleStore / 词典缓存同一做法）。
+     */
+    private final Cache<String, LlmConfig> perUser = Caffeine.newBuilder()
+            .maximumSize(CACHE_MAX)
+            .build();
 
     public LlmConfigStore(LlmProperties props, ObjectMapper mapper,
                           UserLlmConfigMapper userMapper, LlmSecretCipher cipher) {
@@ -93,7 +101,7 @@ public class LlmConfigStore {
         }
         UserLlmConfig row = userMapper.selectById(userId);
         String ver = versionOf(row);
-        return new Resolved(perUser.get(userId, ver, () -> merge(row)), ver);
+        return new Resolved(perUser.get(userId + "@" + ver, k -> merge(row)), ver);
     }
 
     /**
@@ -147,7 +155,9 @@ public class LlmConfigStore {
             }
             userMapper.updateById(row);
         }
-        perUser.invalidate(userId);
+        // 2. 丢掉该用户所有版本的条目：键是 userId@版本，按前缀删（版本虽会变，但保存后立刻清理
+        //    能让内存里不留旧配置，代价只有一次 O(缓存条目数) 的扫描，上限 200）
+        perUser.asMap().keySet().removeIf(k -> k.startsWith(userId + "@"));
         // 3. 用户行变了，基线版本也要推进：versionFor 把两者拼在一起，不推进的话
         // 同秒内的两次保存会得到同一个版本串，缓存与 LlmClient 都不会重建
         Snapshot prev = snapshot;

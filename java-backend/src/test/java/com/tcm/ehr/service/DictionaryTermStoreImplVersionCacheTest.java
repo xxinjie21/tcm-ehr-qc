@@ -159,6 +159,45 @@ class DictionaryTermStoreImplVersionCacheTest {
     }
 
     @Test
+    @DisplayName("写路径必须让召回索引失效：replace 之后 recallIndex 立刻用新词条")
+    void replaceInvalidatesRecallIndex() {
+        DictionaryTermMapper termMapper = mock(DictionaryTermMapper.class);
+        DictionaryVersionMapper versionMapper = mock(DictionaryVersionMapper.class);
+        // 版本行恒为 null ⇒ 缓存键里的版本串两轮都是空串，键完全相同：
+        // 于是这条测试真正检验的是「显式失效」，而不是靠版本变了换一把键。
+        when(versionMapper.selectOne(any())).thenReturn(null);
+        when(versionMapper.selectList(any())).thenReturn(List.of());
+        when(versionMapper.selectMaps(any())).thenReturn(List.of());
+
+        DictionaryTerm oldRow = new DictionaryTerm();
+        oldRow.setOrgId("org-A");
+        oldRow.setType("symptom");
+        oldRow.setStandardTerm("旧咳");
+        DictionaryTerm newRow = new DictionaryTerm();
+        newRow.setOrgId("org-A");
+        newRow.setType("symptom");
+        newRow.setStandardTerm("新咳");
+        // 用开关控制装载到的行：重灌前读旧行、重灌后读新行。
+        // 只测 org 档（本组织层）：mock 的 selectList 不区分 org_id，若连 effective 档一起测，
+        // 基础层会拿到同一批行，测到的就不是「本次写路径失效」这件事了。
+        boolean[] replaced = {false};
+        when(termMapper.selectList(any())).thenAnswer(inv -> List.of(replaced[0] ? newRow : oldRow));
+        when(termMapper.delete(any())).thenReturn(0);
+
+        IDictionaryTermStore store = svc(termMapper, versionMapper);
+        assertEquals("旧咳",
+                store.recallIndex("org-A", "symptom", IDictionaryTermStore.SCOPE_ORG).entries().get(0).getStandardTerm(),
+                "前置：第一次读装载旧索引");
+
+        replaced[0] = true;
+        store.replace("org-A", "symptom", List.of());
+
+        assertEquals("新咳",
+                store.recallIndex("org-A", "symptom", IDictionaryTermStore.SCOPE_ORG).entries().get(0).getStandardTerm(),
+                "重灌后召回索引必须失效 —— 只失效词条不失效索引，就会用旧表去索引新词条");
+    }
+
+    @Test
     @DisplayName("TTL 到期后会重新查（跨实例改动的兜底路径）")
     void ttlExpiryRefetches() throws Exception {
         DictionaryTermMapper termMapper = mock(DictionaryTermMapper.class);

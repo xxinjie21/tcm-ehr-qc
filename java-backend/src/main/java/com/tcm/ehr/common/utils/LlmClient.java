@@ -1,5 +1,7 @@
 package com.tcm.ehr.common.utils;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.openai.client.OpenAIClientAsyncImpl;
 import com.openai.client.OpenAIClientImpl;
 import com.openai.core.ClientOptions;
@@ -80,18 +82,17 @@ public class LlmClient {
      * 为什么设上限：每个 ChatClient 内部持有 HTTP 客户端与连接池，
      * 按用户无限增长等于把内存泄漏进来。
      *
-     * 为什么用 {@link VersionedCache} 而不是自己继承 LinkedHashMap（批次14 审核）：
-     * ①「有界 + LRU 逐出」这件事全仓已有 owner，再写一份就是两套逐出口径；
-     * ②**更要紧的是线程安全** —— {@code resolve()} 跑在请求线程上，而
-     * {@code LinkedHashMap(accessOrder=true)} 的 get 会改动内部访问序链表，
-     * 并发 get/put 不加锁可能丢项、甚至死循环。VersionedCache 的读写都是 synchronized。
+     * 为什么用 Caffeine（2026-12-03 缓存收口）：全仓的本地缓存只剩 Caffeine 一个实现，
+     * 「有界 + LRU 逐出 + 线程安全」都由它承担，不再自己写容器（原自研 VersionedCache 已删除）。
      *
-     * 键里已经带了配置版本（{@code userId|版本}），所以不需要版本比对那一套，用它的两段式接口：
+     * 键里已经带了配置版本（{@code userId|版本}），所以不需要版本比对那一套，只需要两段式：
      * getIfPresent → 锁外装配 → put。装配必须在锁外，
      * 因为 {@code ChatClient.builder(...).build()} 会建 HTTP 连接池，是慢操作。
      */
     private static final int CLIENT_CACHE_MAX = 20;
-    private final VersionedCache<ChatClient> clients = new VersionedCache<>(CLIENT_CACHE_MAX);
+    private final Cache<String, ChatClient> clients = Caffeine.newBuilder()
+            .maximumSize(CLIENT_CACHE_MAX)
+            .build();
 
     /**
      * 记录「已经试过但装配失败」的配置，避免坏配置被反复重试。

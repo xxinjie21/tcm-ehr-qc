@@ -1,7 +1,8 @@
 package com.tcm.ehr.service.impl;
 
 import com.tcm.ehr.common.utils.RecordUtil;
-import com.tcm.ehr.common.utils.VersionedCache;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.tcm.ehr.domain.po.TermEntry;
 import com.tcm.ehr.service.IEsTermIndexService;
 import lombok.RequiredArgsConstructor;
@@ -67,24 +68,23 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
      * —— 否则重建后仍命中旧结果，表现就是「改了词表却看不到变化」的脏读，正是 12g 要避免的那一类。
      * 上限固定（LRU 逐出），避免长跑进程里无界增长。
      *
-     * 为什么改用 {@link VersionedCache} 而不是自己包一层 LinkedHashMap（批次14 审核）：
-     * 「有界 + LRU 逐出」这件事全仓已有 owner，自己再写一份等于两套逐出口径。
-     * 但**不能**直接换成 {@code VersionedCache.get(key, version, loader)} —— 那个方法把 loader
-     * 放在锁里执行，而本类的装载是一次 ES 网络往返，放进锁里会把并发检索全部串行化（性能回退）。
-     * 所以用它的两段式接口：getIfPresent（锁内，只读）→ 未命中则在**锁外**查 ES →
-     * put（锁内，只写）。这与改造前 Collections.synchronizedMap 的行为一致：
-     * 查 ES 始终在锁外。代价是并发同键可能各查一次（有意的取舍，见 getIfPresent 注释）。
+     * 为什么用 Caffeine 的显式读写（{@code asMap().get} → 查 ES → {@code put}）而不是
+     * {@code cache.get(key, loader)}：后者把 loader 放在自身锁里执行，而本类的装载是一次 ES
+     * 网络往返，放进锁里会把并发检索全部串行化（性能回退）。所以保留两段式：锁内只读 →
+     * 未命中在**锁外**查 ES → 锁内只写。代价是并发同键可能各查一次（有意的取舍）。
      *
      * 这里不需要版本串：失效是全量显式清空（{@link #clearRecallCache}，rebuild 时调用），
-     * 而不是靠版本比对。
+     * 而不是靠版本比对。全仓本地缓存统一为 Caffeine（原 VersionedCache 已删除）。
      */
     private static final int RECALL_CACHE_MAX = 4096;
 
-    private static final VersionedCache<List<TermEntry>> RECALL_CACHE = new VersionedCache<>(RECALL_CACHE_MAX);
+    private static final Cache<String, List<TermEntry>> RECALL_CACHE = Caffeine.newBuilder()
+            .maximumSize(RECALL_CACHE_MAX)
+            .build();
 
     /** 清空召回缓存（词表重建后必须调用；包级可见以便测试直接清） */
     static void clearRecallCache() {
-        RECALL_CACHE.clear();
+        RECALL_CACHE.invalidateAll();
     }
 
     @Override
@@ -242,7 +242,7 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
         // List.copyOf 的不可变副本 —— 否则调用方改了返回列表就把缓存内容也改了。
         // 缓存键必须带 layer：同一术语在不同取词层下候选集完全不同，混用会把别的层的结果返回。
         String cacheKey = type + "|" + org + "|" + layer + "|" + input;
-        List<TermEntry> cached = RECALL_CACHE.getIfPresent(cacheKey);
+        List<TermEntry> cached = RECALL_CACHE.asMap().get(cacheKey);
         if (cached != null) {
             return cached;
         }

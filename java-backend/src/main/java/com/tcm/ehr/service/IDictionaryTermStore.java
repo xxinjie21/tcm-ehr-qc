@@ -123,7 +123,7 @@ public interface IDictionaryTermStore {
      * 调用方必须拿 {@code entries()} 当词条真源，不要再单独 read 一次：
      * 索引里的串编号指向的就是 entries 的下标，分两次取在词典刚好变更时会对不上。
      *
-     * 与 {@link #recallIndex(String, String)} 共用同一个 VersionedCache 与同一套版本号
+     * 与 {@link #recallIndex(String, String)} 共用同一套版本号
      * （本组织哈希 + 基础层哈希），只是缓存键多一档作用域 —— 不新增失效通道。
      *
      * @param scope base = 仅基础层；org = 仅本组织；其余 = 基础层 ∪ 本组织
