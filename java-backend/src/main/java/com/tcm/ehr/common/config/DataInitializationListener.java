@@ -56,7 +56,8 @@ public class DataInitializationListener implements ApplicationRunner {
     private final IDictionaryFileService fileService;
     private final IEsTermIndexService esTermIndexService;
     private final com.tcm.ehr.service.IDictionaryTermStore termStore;
-    private final org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+    /** 词典词条的持久化通道：与全仓一致只走 MyBatis-Plus（不再用 JdbcTemplate 另开一条） */
+    private final com.tcm.ehr.mapper.DictionaryTermMapper termMapper;
     private final com.tcm.ehr.common.utils.DistLock distLock;
     private final RestHighLevelClient esClient;
 
@@ -297,9 +298,19 @@ public class DataInitializationListener implements ApplicationRunner {
     /** 查有哪些组织在该类型下有词条（去重、排除基础层） */
     private List<String> orgsWithTerms(String type) {
         try {
-            return jdbcTemplate.queryForList(
-                    "SELECT DISTINCT org_id FROM dictionary_terms WHERE type = ? AND org_id <> ''",
-                    String.class, type);
+            // 与全仓同一个通道：MyBatis-Plus 的 selectObjs + QueryWrapper，
+            // 不再用 JdbcTemplate 走第二条数据库通道（原实现即此处的 queryForList）。
+            List<Object> rows = termMapper.selectObjs(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<com.tcm.ehr.domain.po.DictionaryTerm>()
+                    .select("DISTINCT org_id")
+                    .eq("type", type)
+                    .ne("org_id", ""));
+            List<String> orgs = new java.util.ArrayList<>(rows.size());
+            for (Object row : rows) {
+                if (row != null) {
+                    orgs.add(String.valueOf(row));
+                }
+            }
+            return orgs;
         } catch (Exception e) {
             log.warn("[词典] {} 列出组织失败（这些组织本轮不重建）: {}", type, e.getMessage());
             return List.of();
