@@ -281,7 +281,7 @@ import { getOverview } from '@/api/stats'
 import { governanceStats } from '@/api/governance'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { staggerReveal, staggerRevealWhenSettled } from '@/utils/reveal'
+import { staggerReveal } from '@/utils/reveal'
 // 动效层（2026-12-02）：涟漪 / 磁吸 / 鼠标光斑 / 顶栏滚动进度，见 styles/motion.css 顶部说明。
 // 装在外壳上而不是各页里 —— 这些反馈是全站的，页面只负责结构。
 import { installMotion } from '@/utils/motion'
@@ -304,7 +304,6 @@ const onMainScroll = () => {
 }
 // flush:'post' —— 等新页挂上、DOM 到位再写回：缓存页已是完整高度，写回有效；新页取 0。
 let lastPath = route.path
-let stopReveal = null
 
 // 换页：**只有一套入场**（2026-12-02 批 3 返工：消掉「切页闪一下」）
 //   · main：不做任何透明度动画。旧实现是 `main.is-page-in` 的 page-fade 从 0.25 起步，
@@ -359,15 +358,17 @@ onMounted(() => {
   userStore.refreshOrg()
   userStore.loadOrgs()
   loadNotices()
-  // 首屏分层：等数据安静下来（连续 140ms 无 DOM 变化，硬兜底 900ms）再逐块显现一次。
-  // 只在这里用 —— 切页时再用一次就是「整体转场 + 逐块 stagger」叠着跑。
-  nextTick(() => { stopReveal = staggerRevealWhenSettled(mainRef.value) })
+  // 首屏**不再**播块级 stagger（2026-12-03，用户：首页页面登录进来的时候会闪烁两次）
+  // 逐帧实测（1695×897，admin 登录）：359ms 外壳 .app-shell 由 page-fade 从 0 淡到 1
+  // （566ms 结束）；559ms 起 10 个内容块又被 .rv-in 压回 0、到 720ms 才淡完 ——
+  // 同一片区域先后跑了两层透明度动画（整屏一次 + 内容再一次），就是「闪两次」。
+  // 现在入口只留一条：进外壳 = 一次整屏淡入。块级 stagger 只归应用内切页（见 playRouteIn）。
+  // 硬刷新同理：外壳也是「首帧空 → 组件挂上」触发一次 page-fade（实测 165ms 0 → 375ms 1），
+  // 两条入口路径都只剩这一次淡入，不会再多一层。
   // 全站指针微反馈：装一次、随外壳卸载一起摘掉（退出登录时不留监听与光斑节点）
   disposeMotion = installMotion()
 })
 onBeforeUnmount(() => {
-  stopReveal?.()
-  stopReveal = null
   disposeMotion?.()
   disposeMotion = null
 })

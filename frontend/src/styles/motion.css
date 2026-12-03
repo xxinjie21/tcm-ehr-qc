@@ -24,7 +24,8 @@
    到时由 RecordDetailDialog 自己发起转场，不再是全局包装。
    现行切页：main 不做任何透明度动画，内容子块走 reveal.js 的 staggerReveal
    （.rv-in：4px + 淡入 200ms，步进 24ms、最多 96ms）+ 顶栏进程线。
-   首屏：同一套 .rv-in，只是由 staggerRevealWhenSettled 在数据安静后播一次。 */
+   首屏：不再单独播块级 stagger（2026-12-03：与顶层整屏 page-fade 叠加 = 用户说的
+   「登录进来闪两次」）—— 进外壳只由 App.vue 的 page-fade 淡一次。 */
 ::view-transition-old(root) {
   animation: vt-out 0.22s ease both;
 }

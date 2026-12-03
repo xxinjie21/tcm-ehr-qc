@@ -132,46 +132,11 @@ export function staggerReveal(container, { step = STEP_MS, maxDelay = MAX_DELAY_
 }
 
 /**
- * 等页面「安静」了再演首屏分层（2026-12-02 批 2，工单 3.13 改法二）。
+ * ⚠️ 2026-12-03 删除 `staggerRevealWhenSettled`（等数据安静再演首屏分层）。
  *
- * <p>为什么要等：`nextTick` 只保证组件挂上了，接口还没回来。列表/图表一到位，
- * 正在位移的块基准位置全变（实测 main.scrollHeight 908 → 1107 → 1069），
- * 位移就变成「跳」。这里用 MutationObserver 盯连续 140ms 没有 DOM 变化 = 数据已落地，
- * 才开始编号播放。</p>
- *
- * <p>硬兜底 900ms：再慢的接口也不能让首屏一直空着（内容此时是 opacity:1 的静态状态，
- * 只是没有「长出来」的效果）。</p>
- *
- * <p>⚠️ 只给首屏用（首挂载 / 数据安静后一次）。路由切换与 KeepAlive 切回不再调用它，
- * 否则就是「整体转场 + 逐块 stagger」叠着跑 —— 那正是「抖」与「死板」的另一半来源。</p>
- *
- * @returns {() => void} 取消函数（切页/卸载前调用，避免上一页的定时器打到新页上）
+ * <p>原因（用户：首页页面登录进来的时候会闪烁两次）：进外壳时 App.vue 的 page-fade
+ * 已经把整屏从 0 淡到 1（实测 359ms → 566ms），它再在 559ms 把 10 个内容块压回 0
+ * 重新淡一遍（到 720ms）—— 同一片区域两层透明度动画，读起来就是闪两次。
+ * 入口现在只留整屏那一次淡入；块级 stagger 只给应用内切页（MainLayout 的 playRouteIn）。</p>
  */
-export function staggerRevealWhenSettled(container, { quiet = 140, timeout = 900 } = {}) {
-  if (!container) return () => {}
-  let timer = 0
-  let mo = null
-  let stopped = false
-  const fire = () => {
-    if (stopped) return
-    stopped = true
-    mo?.disconnect()
-    window.clearTimeout(timer)
-    staggerReveal(container)
-  }
-  const bump = () => {
-    window.clearTimeout(timer)
-    timer = window.setTimeout(fire, quiet) // 连续 quiet 毫秒没有 DOM 变化 = 数据已落地
-  }
-  mo = new MutationObserver(bump)
-  // 只盯「元素增删」，不盯 characterData：进度文字每秒刷新会把静默期无限推后
-  mo.observe(container, { childList: true, subtree: true })
-  const hardStop = window.setTimeout(fire, timeout) // 接口极慢时也别让首屏一直空着
-  bump()
-  return () => {
-    stopped = true
-    mo?.disconnect()
-    window.clearTimeout(timer)
-    window.clearTimeout(hardStop)
-  }
-}
+
