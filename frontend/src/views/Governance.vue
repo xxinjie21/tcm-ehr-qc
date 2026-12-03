@@ -916,6 +916,8 @@ onMounted(() => {
   align-items: stretch;
   gap: 6px;
   margin-bottom: var(--sp-2);
+  /* 2026-12-03：给 .step-desc 的分档查询提供容器（只查 inline-size，不改布局） */
+  container-type: inline-size;
 }
 .flow-step {
   display: flex;
@@ -942,12 +944,12 @@ onMounted(() => {
   color: inherit;
   width: 100%;
   /* 等高对称：.flow-wrapper/.flow-step 已 stretch 让五张卡等高；卡内（序号圆/名称/说明）
-     纵列堆叠，数字圆与名称自上而下同起点，说明由 .step-desc 的 margin-top:auto 沉底贴卡底 */
+     纵列堆叠，三段的上下间距固定（序号圆 margin-bottom、说明 margin-top 各 --sp-2） */
   display: flex;
   flex-direction: column;
   align-items: center;
-  /* 2026-11-17：内容整组垂直居中。原来数字圆贴顶、说明靠 margin-top:auto 沉底，
-     卡片被 stretch 拉高后中段空一大块，观感是「内容都偏上」 */
+  /* 2026-11-17：内容整组垂直居中（原来数字圆贴顶、说明沉底，中段空一大块）。
+     2026-12-03：说明不再预留固定两行，这里的中线才等于墨迹中线（见 .step-desc 注释） */
   justify-content: center;
 }
 .step-card:hover {
@@ -1029,13 +1031,25 @@ onMounted(() => {
   /* 2026-11-17：改固定上间距 + 两行最小高度。
      原来靠 margin-top:auto 沉底：五张卡虽然等高，但内容是「顶部对齐 + 说明贴底」，
      中段留白全挤在数字圆与说明之间，观感上上下都不居中。
-     现在说明固定占两行高度（本组文案最长就是两行），五张卡的内容块等高，
-     配合 .step-card 的 justify-content:center 把整组落在卡片中线。 */
+     现在说明固定占两行高度，五张卡的内容块等高，配合 .step-card 的 justify-content:center
+     把整组落在卡片中线。
+     2026-12-03（用户：这里 y 轴没对齐）：宽屏下五条文案其实都只有一行，
+     预留的第二行空着留在盒子底部 —— 内容块 107.6 里只有 86.8 是墨迹，
+     整组被顶高 11.8px，卡片上轻下重；而卡间箭头压在卡片中线（29x.3），
+     于是「箭头 vs 文字块」看着不在一条轴。改成按容器宽度分档：够宽就取消预留
+     （见文末 @container），让内容块按真实高度居中 = 墨迹中心、卡片中心、箭头中心三者重合；
+     窄到会折行时仍预留两行，保证五张卡的序号 / 标题 / 说明三行依旧横向对齐。 */
   margin-top: var(--sp-2);
-  min-height: calc(1.6em * 2);
+  min-height: 0;
   font-size: var(--fs-xs);
   line-height: 1.6;
   color: var(--text-sub-strong);
+}
+/* 收窄到「最长的第 3 条会折行」以下就重新预留第二行：
+   阈值 1360 按 5 卡 × 约 250 + 4 个 28 箭头算，约等于每卡说明可用 222px（17 字 × 13px 加余量）。
+   这样两种宽度区间各自都对齐：宽档靠内容居中，窄档靠等高的两行盒子 */
+@container (max-width: 1359px) {
+  .step-desc { min-height: calc(1.6em * 2); }
 }
 /* 箭头定宽，末步用同宽占位，保证 5 张卡片等宽。
    2026-11-17：改 flex 居中 —— 此前只有 text-align:center（只管水平），
