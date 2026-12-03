@@ -274,7 +274,7 @@
 </template>
 
 <script setup>
-import { reactive, ref, computed, onMounted, nextTick, watch } from 'vue'
+import { reactive, ref, computed, onMounted, onActivated, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { confirmBox } from '@/utils/confirm'
@@ -372,17 +372,37 @@ const route = useRoute()
 const router = useRouter()
 const deepLinkRecordId = typeof route.query.recordId === 'string' ? route.query.recordId : ''
 
+/**
+ * 只有「现在真的在病历数据页」时才允许读写 URL 的 tab。
+ *
+ * <p>2026-12-03（用户：病历数据页点侧栏跳转坏掉）：本页常驻 KeepAlive，离开本页时
+ * route.query.tab 照样会变（变成目标页的值，如 /nlp-extract 的 ?tab=batch）。此时若按
+ * 本页口径（batch 不在 query/import/create 里 → 归一成 query）算完再写回 URL，就会把
+ * 刚点开的目标页地址改成 ?tab=query —— 表现为「点侧栏以后跳转坏掉」。所以每个写 URL
+ * 的地方都先确认路径仍是本页。</p>
+ */
+const isMyRoute = () => route.path === '/records'
+
 // 2026-12-02（用户：侧栏改文件树，页内三个页签标题收到树下面）：tab 以 URL 为唯一真源 ——
 // 侧栏点「病历批量导入」就是 /records?tab=import，页内不再画一条页签栏。
 // 反向也接上：导入完成后代码里会 activeTab='query'，此时把 URL 一起改掉，侧栏高亮才对。
 const TAB_KEYS = ['query', 'import', 'create']
 const tabOf = (v) => (TAB_KEYS.includes(v) ? v : 'query')
-activeTab.value = tabOf(route.query.tab)
-watch(() => route.query.tab, (v) => {
-  const t = tabOf(v)
+
+// 2026-12-03：缺省 / 非法值一并补写成解析结果（与结构化解析同口径）。否则 URL 里留着
+// ?tab=single 这种别页残留时，内容按 query 显示、侧栏却匹配不到子项，只能亮父项。
+const syncTabFromUrl = () => {
+  if (!isMyRoute()) return
+  const raw = route.query.tab
+  const t = tabOf(raw)
   if (activeTab.value !== t) activeTab.value = t
-})
+  if (raw !== t) router.replace({ query: { ...route.query, tab: t } }).catch(() => {})
+}
+syncTabFromUrl()
+watch(() => route.query.tab, syncTabFromUrl)
+onActivated(syncTabFromUrl)
 watch(activeTab, (t) => {
+  if (!isMyRoute()) return
   if (route.query.tab === t) return
   router.replace({ query: { ...route.query, tab: t } }).catch(() => {})
 })

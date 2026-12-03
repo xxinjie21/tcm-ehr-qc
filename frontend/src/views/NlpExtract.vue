@@ -396,8 +396,16 @@ const tabOf = (v) => (TAB_KEYS.includes(v) ? v : 'single')
  * 这里把「缺省 / 非法」两种情况都补写成解析后的值，URL 与内容、高亮三者同源。</p>
  *
  * <p>KeepAlive 切回时 URL 往往没变（watch 不触发），故 onActivated 再同步一次。</p>
+ *
+ * <p>⚠️ 2026-12-03 返工（用户：病历数据页点侧栏跳转坏掉）：本页在 KeepAlive 里常驻，
+ * 路由离开本页时 route.query.tab 仍然会变 —— 若不加 path 判断，离开瞬间会把**对方的**
+ * tab 参数（如 /records 的 ?tab=query）按本页口径算成 single，再 router.replace 写回去，
+ * 于是刚点开的病历查询被改成 /records?tab=single（病历数据整页错位）。
+ * 所以写 URL 的每一处都必须先确认「现在就在本页」。</p>
  */
+const isMyRoute = () => route.path === '/nlp-extract'
 const syncTabFromUrl = () => {
+  if (!isMyRoute()) return
   const raw = route.query.tab
   const t = tabOf(raw)
   if (activeTab.value !== t) activeTab.value = t
@@ -407,6 +415,8 @@ syncTabFromUrl()
 watch(() => route.query.tab, syncTabFromUrl)
 onActivated(syncTabFromUrl)
 watch(activeTab, (t) => {
+  // 同上：只有停在本页时才把 activeTab 写回 URL，否则会改到别人家的 tab 上
+  if (!isMyRoute()) return
   if (route.query.tab === t) return
   router.replace({ query: { ...route.query, tab: t } }).catch(() => {})
 })
