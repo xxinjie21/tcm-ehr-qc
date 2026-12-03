@@ -1,5 +1,9 @@
 <template>
-    <div>
+    <!-- 2026-12-03（用户：组件切换也要有动效）：打开一条任务时详情区是「从无到有」，
+         之前几段 section 一起瞬现、页面高度一跳。根节点常驻（父页用 ref 调 open），
+         所以用 .is-in 在「首次拿到内容」时重播一次 ⑥ swap-in（200ms 纯淡入）；
+         只淡入不位移 —— 面板在文档流里，位移会把下面整块带着抖。 -->
+    <div class="rd-root" :class="{ 'is-in': !!current || !!record }">
       <!-- 加载态：骨架占位（P0-3），不挂 v-loading 遮罩；仅在尚无内容时出现，已有内容保持可见 -->
       <LoadingSkeleton v-if="detailLoading && !current && !record" variant="form" :rows="8" label="正在读取复核详情…" />
       <!-- ② 当前任务卡：详情区头部。
@@ -748,6 +752,15 @@ defineExpose({ open: openReview, close: closeReview })
 </script>
 
 <style scoped>
+/* 2026-12-03：详情区首次拿到内容 → ⑥ swap-in 200ms 纯淡入（只此一处动画源）。
+   比列表换记录的 140ms 慢一档：这里是「打开一条任务」，一次性、不是连点。 */
+.rd-root.is-in {
+  animation: swap-in 200ms var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd-root.is-in { animation: none; }
+}
+
 .no-task-tip {
   color: var(--text-sub-strong);
   font-size: var(--fs-xs);

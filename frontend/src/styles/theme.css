@@ -1457,6 +1457,25 @@ aside::-webkit-scrollbar,
    与 EP 同为一类选择器时靠源码顺序决胜负，这里叠一层 .el-collapse-item__wrap 提特异度。 */
 .el-collapse-item__wrap.el-collapse-transition-enter-active,
 .el-collapse-item__wrap.el-collapse-transition-leave-active { transition-duration: var(--dur-base); }
+/* ⑥ 内容替换（换一条记录 / 详情区从无到有）------------------------------------
+   触发时机：**同一块容器里的内容被整体换掉** —— 点列表换一条病历、复核详情区首次出现。
+   与 ② 的分工：② 是「元素进出」（有 v-if 分支、要等新旧交接），
+   ⑥ 是「元素不动、内容换了」（容器常驻，只有数据变），没有 DOM 增删可挂 Transition，
+   所以用「摘类 → 强制回流 → 加类」重播一条 keyframe。
+   表现：纯淡入，**不做位移** —— 容器尺寸由内容决定，位移会把整块往下带、带得页面抖。
+   时长：140ms（比 ② 的 200ms 快一档）。换记录是逐条核对时的高频动作，
+   200ms 会读成「在等」；140ms 刚好够看清「内容换了」，又不会打断连续翻看。
+   用法：class="swap-in"，由 JS 在数据落地后重挂（见 NlpExtract 的 watch(recordId)），
+        或者由 :key 重建的节点天然重播（见 ReviewDetailPanel 的 .rd-root.is-in）。 */
+.swap-in { animation: swap-in 140ms var(--ease-out); }
+@keyframes swap-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .swap-in { animation: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .collapse,
   .collapse > *,

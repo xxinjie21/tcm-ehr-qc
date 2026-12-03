@@ -155,7 +155,11 @@
                上下排会把两者推到两屏之外，用户得来回滚 —— 比输入框窄更难受。
                输入框窄的问题不在这一层，而在外层（挑病历的列表原本比工作区还宽），
                已由 .split-picker 把宽度让给工作区。 -->
-          <div class="split split-compare">
+          <!-- 2026-12-03（用户：组件切换也要有动效）：换病历时这一整块（原文 + 抽取结果）
+               的内容会被整体换掉，容器本身不动，属 ⑥ swap-in 的场景 ——
+               watch(recordId) 落地后摘类 → 强制回流 → 加类，重播 140ms 纯淡入。
+               不做位移：两栏高度由病历内容决定，位移会把下面整块带着抖。 -->
+          <div ref="splitRef" class="split split-compare">
             <!-- 原文：按字段模块化，可单独修改-->
             <div class="pane">
               <div class="pane-hd">原文（按字段模块化，可单独修改）</div>
@@ -372,6 +376,7 @@ import StructuredDataCard from '@/components/StructuredDataCard.vue'
 import NlpBatchPanel from '@/components/NlpBatchPanel.vue'
 import RangeFilter from '@/components/RangeFilter.vue'
 import { runNlpExtractAsync, submitNlpBatch, getNlpBatchProgress, cancelNlpBatch, listNlpBatch } from '@/api/nlp'
+import { isMotionReduced } from '@/utils/motion-pref'
 import { searchRecords, getRawRecord, updateRecord } from '@/api/records'
 import { fmtDateTime, fmtDate } from '@/utils/format'
 import { apiErrorMessage } from '@/utils/errorMessage'
@@ -528,6 +533,20 @@ const resetFilters = () => {
 }
 
 const recordId = ref('')
+// 2026-12-03：换病历时给右栏整块重播一次 ⑥ swap-in（140ms 纯淡入）。
+// 容器常驻、只有数据变，没有 DOM 增删可挂 Transition → 用「摘类 + 强制回流 + 加类」重播；
+// 300ms 后摘掉类（动画 140ms 已跑完），避免 animation 常驻占用合成层。
+const splitRef = ref(null)
+let splitTimer = 0
+watch(recordId, () => {
+  const el = splitRef.value
+  if (!el || isMotionReduced()) return
+  el.classList.remove('swap-in')
+  void el.offsetWidth
+  el.classList.add('swap-in')
+  window.clearTimeout(splitTimer)
+  splitTimer = window.setTimeout(() => el.classList.remove('swap-in'), 300)
+}, { flush: 'post' })
 // 已载入病历的展示标识（优先登记号），保存确认与成功提示都要回显它
 const loadedLabel = ref('')
 // 病历基本信息（只读）：给出上下文，但不参与抽取
@@ -897,6 +916,7 @@ function onPickerResize() {
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onPickerResize)
   if (pickerRO) { pickerRO.disconnect(); pickerRO = null }
+  window.clearTimeout(splitTimer) // 换病历的 swap-in 收尾定时器，别留到下一页
 })
 </script>
 
