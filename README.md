@@ -80,6 +80,13 @@ cd frontend && node node_modules/vite/bin/vite.js build
 python-nlp/.venv/Scripts/python.exe python-nlp/run_tests.py
 ```
 
+### 7. 一键体检（选编号，不用记参数）
+
+```bash
+pwsh -File tools/check.ps1        # 菜单：1 权限一致性 / 2 词典体检 / 3 未归一自洽 / 4 归一链路验收 / 0 全跑
+pwsh -File tools/check.ps1 -Pick 1
+```
+
 ## 目录结构
 
 ```
