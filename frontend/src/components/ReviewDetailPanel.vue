@@ -21,24 +21,35 @@
         </span>
       </section>
 
-      <!-- ③ 病历原文对照（可折叠） -->
-      <details v-if="record" class="raw-panel">
-        <summary>
-          病历原文对照 · {{ record.registrationNo || record.id }}（{{ patientSummary }}）
+      <!-- ③ 病历原文对照（可折叠）
+           2026-12-03（用户：所有能展开收起的组件都要有动效）：原生 <details> 开合是瞬跳，
+           换成本站 ⑤ .collapse（高度 0fr↔1fr + 淡入），三角同一张图 rotate 90° -->
+      <div v-if="record" class="raw-panel" :class="{ 'is-open': rawOpen }">
+        <button
+          type="button"
+          class="raw-hd"
+          :aria-expanded="rawOpen"
+          @click="rawOpen = !rawOpen"
+        >
+          <span class="raw-title">病历原文对照 · {{ record.registrationNo || record.id }}（{{ patientSummary }}）</span>
           <span class="raw-hint">默认收起 —— 展开后原文会把下方「人工修正」推到屏外</span>
-        </summary>
-        <div class="raw-bd raw-grid">
-          <div
-            v-for="f in FIELDS"
-            :key="f.key"
-            class="raw-item"
-            :class="{ full: f.wide }"
-          >
-            <span class="k">{{ f.label }}</span>
-            <span class="v">{{ fieldOf(record, f.key) || '—' }}</span>
+        </button>
+        <div class="collapse" :class="{ 'is-open': rawOpen }">
+          <div class="raw-wrap">
+            <div class="raw-bd raw-grid">
+              <div
+                v-for="f in FIELDS"
+                :key="f.key"
+                class="raw-item"
+                :class="{ full: f.wide }"
+              >
+                <span class="k">{{ f.label }}</span>
+                <span class="v">{{ fieldOf(record, f.key) || '—' }}</span>
+              </div>
+            </div>
           </div>
         </div>
-      </details>
+      </div>
 
       <!-- ④ 左右对比：左原始只读 / 右人工修正 -->
       <div v-if="record" class="compare">
@@ -272,6 +283,8 @@ const fmt = (t) => (t ? fmtDateTime(t,'minute') : '—')
 const detailLoading = ref(false)
 const current = ref(null)
 const record = ref(null)
+// ③ 原文对照的开合（2026-12-03：details 换成按钮 + ⑤ .collapse，开合要有高度动效）
+const rawOpen = ref(false)
 const precheck = ref(null)
 const aiAnswer = ref('')
 const aiSource = ref('')
@@ -794,19 +807,29 @@ defineExpose({ open: openReview, close: closeReview })
   border-radius: var(--radius-md);
   margin-bottom: var(--sp-3);
 }
-.raw-panel summary {
+.raw-panel .raw-hd {
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  width: 100%;
   padding: var(--sp-3) var(--sp-4);
+  border: 0;
+  background: none;
+  font: inherit;
   font-size: var(--fs-base);
   font-weight: bold;
   color: var(--ink);
+  text-align: left;
   cursor: pointer;
-  list-style: none;
+  border-radius: var(--radius-md);
 }
-.raw-panel summary::-webkit-details-marker {
-  display: none;
+.raw-panel .raw-hd:focus-visible {
+  outline: 2px solid rgba(47, 70, 57, 0.45);
+  outline-offset: 2px;
 }
-/* 折叠三角改矢量（2026-12-01）：与词典/结构化解析同一套 10px 内联 SVG。 */
-.raw-panel summary::before {
+/* 折叠三角改矢量（2026-12-01）：与词典/结构化解析同一套 10px 内联 SVG。
+   2026-12-03：展开不再换图，同一张图 rotate 90°（配合 ⑤ .collapse 的高度动效） */
+.raw-panel .raw-hd::before {
   content: '';
   display: inline-block;
   width: 10px;
@@ -816,11 +839,10 @@ defineExpose({ open: openReview, close: closeReview })
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233d5a4c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 5.5 6.5 6.5-6.5 6.5'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-size: 100% 100%;
+  transition: transform var(--dur-fast) var(--ease-out);
 }
-.raw-panel[open] summary::before {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233d5a4c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5.5 9 6.5 6.5 6.5-6.5'/%3E%3C/svg%3E");
-}
-.raw-panel summary:hover {
+.raw-panel.is-open .raw-hd::before { transform: rotate(90deg); }
+.raw-panel .raw-hd:hover {
   background: var(--surface-sub);
 }
 /* M25：原文折叠默认收起后，把「为什么收起」写在标题行，避免被当成排版缺失 */

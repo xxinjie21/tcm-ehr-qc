@@ -23,7 +23,11 @@
         <span class="sc-caret" :class="{ 'is-collapsed': collapsed }">▾</span>
       </button>
     </template>
-    <div v-show="!collapsed" class="sc-bd">
+    <!-- 2026-12-03（用户：所有能展开收起的组件都要有动效）：v-show 的硬切换成
+         本站 ⑤ .collapse（高度 0fr↔1fr + 淡入）。图表高度由容器决定，
+         所以在动画跑完（transitionend）再 resize 一次，否则会按动画起点的高度把图画扁。 -->
+    <div class="collapse" :class="{ 'is-open': !collapsed }" @transitionend="onBodyShown">
+      <div class="sc-bd">
     <div class="sc-grid">
       <div class="sc-cell">
         <div class="sc-hd">
@@ -78,6 +82,7 @@
       解剖部位（如「咽后壁」）、跨类术语（如「外感风寒」其实是病因/证候）以及抽取错位产生的词。
       判断某个词能否登记为标准词，需要医学专业判断，机器过滤无法穷举。
     </p>
+      </div>
     </div>
   </PanelCard>
 </template>
@@ -105,14 +110,19 @@ const emit = defineEmits(['retry'])
 
 // ---- 折叠（2026-12-02 用户：要能收起）----
 // 状态存 localStorage：图表数据只在「导入后立刻看」时有意义，收起后不必每次进首页都重新展开。
-// 收起时容器 display:none，ECharts 拿不到宽高 —— 所以 renderAll 在收起态直接返回，
-// 展开时再 resize + 重绘（见 toggle）。
+// 收起时容器高度被压到 0，ECharts 拿不到可用高度 —— 所以 renderAll 在收起态直接返回，
+// 展开时先 nextTick 重排、等高度动效跑完（transitionend）再 resize 一次（见 onBodyShown）。
 const COLLAPSE_KEY = 'tcm.dash.charts.collapsed'
 const collapsed = ref(localStorage.getItem(COLLAPSE_KEY) === '1')
 const toggle = () => {
   collapsed.value = !collapsed.value
   localStorage.setItem(COLLAPSE_KEY, collapsed.value ? '1' : '0')
   if (!collapsed.value) nextTick(handleResize)
+}
+// ⑤ 高度动效跑完时的高度才是最终高度：这里补一次 resize，
+// 且只认「改成展开那次」—— 收起对应的 transitionend 直接忽略。
+const onBodyShown = (e) => {
+  if (!collapsed.value && e.propertyName === 'grid-template-rows') handleResize()
 }
 
 // ---- 共享图表基线（P0-2）----

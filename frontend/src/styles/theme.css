@@ -1405,6 +1405,67 @@ aside::-webkit-scrollbar,
    （.stats 是 grid 栅格条，reveal 的「栅格拆条」会拆开）。
    ⚠️ 不要再以任何形式加回来：全仓入场动画只能有一个来源（①b .rv-in）。 */
 
+/* ⑤ 展开 / 收起（高度 + 轻淡入）----------------------------------------------
+   触发时机：任何「点一下变高 / 变矮」的块 —— 最近导出、步骤详述、整段文本、
+   病历原文对照、失败清单（EP el-collapse 走自己那套 JS 高度，同样受本档口径约束）。
+   表现：高度 0fr → 1fr，同时 opacity 0 → 1；**不做位移**（块在文档流里，
+   位移会把下面的内容带着抖）。三角/chevron 单独转 90°，不参与高度过渡。
+   时长：展开 200ms（--dur-base，与「换内容」同档）、收起 120ms（--dur-fast）——
+   收起要「立刻收回视线」，且关闭到 DOM 移除仍在 200ms 预算内。
+   实现：grid-template-rows 0fr ↔ 1fr 不需要 JS 量高，也不会在 auto 高度上失效。
+   ⚠️ 两种用法：
+     ① 常驻式（v-show / class 切换）：外层 `.collapse` + 内层唯一子元素当裁剪盒，
+        展开时加 `.is-open`；收起时内层立刻 visibility:hidden（否则里面仍可 Tab 到），
+        动画结束再把可见性交还。
+     ② 挂 <Transition name="collapse-slide">：元素本身要是 grid 容器，
+        内层裁剪盒放在里面，enter-from / leave-to 由 Vue 加 0fr。 */
+.collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--dur-fast) var(--ease-out);
+}
+.collapse.is-open {
+  grid-template-rows: 1fr;
+  transition-duration: var(--dur-base);
+}
+.collapse > * {
+  overflow: hidden;
+  min-height: 0;
+  visibility: hidden;
+  transition: visibility 0s linear var(--dur-fast);
+}
+.collapse.is-open > * {
+  visibility: visible;
+  transition-delay: 0s;
+}
+.collapse-slide-enter-active {
+  transition: grid-template-rows var(--dur-base) var(--ease-out),
+    opacity var(--dur-base) var(--ease-out);
+}
+.collapse-slide-leave-active {
+  transition: grid-template-rows var(--dur-fast) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out);
+}
+.collapse-slide-enter-from,
+.collapse-slide-leave-to { grid-template-rows: 0fr; opacity: 0; }
+.collapse-slide-enter-to,
+.collapse-slide-leave-from { grid-template-rows: 1fr; opacity: 1; }
+/* ③ EP el-collapse（批量解析失败清单 / 注册页「同时创建组织」）自带的是
+   `.el-collapse-transition-*-active` 里 var(--el-transition-duration)=0.3s 的
+   max-height 过渡，与本档 200ms/120ms 不同源：同一屏里两种节奏。统一压到 --dur-base。
+   注意：EP 动画挂在 el-collapse-transition 的进出场类上，不是 .el-collapse-item__wrap；
+   与 EP 同为一类选择器时靠源码顺序决胜负，这里叠一层 .el-collapse-item__wrap 提特异度。 */
+.el-collapse-item__wrap.el-collapse-transition-enter-active,
+.el-collapse-item__wrap.el-collapse-transition-leave-active { transition-duration: var(--dur-base); }
+@media (prefers-reduced-motion: reduce) {
+  .collapse,
+  .collapse > *,
+  .collapse-slide-enter-active,
+  .collapse-slide-leave-active,
+  .el-collapse-transition-enter-active,
+  .el-collapse-transition-leave-active { transition: none; }
+}
+
 /* 页签内容切换 --------------------------------------------------------------
    Element Plus 的 el-tab-pane 用 v-show 控制显隐（非活动页签是 display:none），
    换页时内容**直接出现、没有任何过渡** —— 全站 5 个带页签的页面（病历数据 /

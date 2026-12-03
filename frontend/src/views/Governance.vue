@@ -81,16 +81,20 @@
         </div>
       </div>
 
-      <!-- 28.18：点开的步骤详述；再点同一张卡或「收起」关闭 -->
-      <transition name="panel-fade">
+      <!-- 28.18：点开的步骤详述；再点同一张卡或「收起」关闭。
+           2026-12-03：出现/收起不再只用 panel-fade 的纯淡入，改走 ⑤ collapse-slide ——
+           高度 0fr↔1fr + 淡入，展开/收起时下面的按钮跟着走，而不是「啪」地跳上去。 -->
+      <transition name="collapse-slide">
         <div v-if="activeStepInfo" class="step-detail">
-          <div class="sd-hd">
-            <span class="sd-num">{{ activeStep + 1 }}</span>
-            <b>{{ activeStepInfo.title }}</b>
-            <button type="button" class="sd-close" @click="activeStep = -1">收起</button>
+          <div class="sd-inner">
+            <div class="sd-hd">
+              <span class="sd-num">{{ activeStep + 1 }}</span>
+              <b>{{ activeStepInfo.title }}</b>
+              <button type="button" class="sd-close" @click="activeStep = -1">收起</button>
+            </div>
+            <p class="sd-desc">{{ activeStepInfo.detail }}</p>
+            <p class="sd-where">结果看这里：{{ activeStepInfo.where }}</p>
           </div>
-          <p class="sd-desc">{{ activeStepInfo.detail }}</p>
-          <p class="sd-where">结果看这里：{{ activeStepInfo.where }}</p>
         </div>
       </transition>
 
@@ -243,15 +247,20 @@
           <span class="eh-count">{{ exportHistory.length }} 条</span>
           <span class="eh-note">本机记录，最多 10 条</span>
         </button>
-        <ul v-show="ehOpen" class="eh-list">
-          <li v-for="(h, i) in exportHistory" :key="h.at + '-' + i">
-            <span class="eh-time">{{ h.at }}</span>
-            <span class="eh-scope" :title="h.scope">{{ h.scope }}</span>
-            <el-button link type="primary" size="small" :disabled="exporting" @click="reExport(h)">
-              重新导出
-            </el-button>
-          </li>
-        </ul>
+        <!-- 展开/收起走全站共享的 ⑤ 高度动效（theme.css：grid 0fr↔1fr），不做 v-show 硬切 -->
+        <div class="collapse" :class="{ 'is-open': ehOpen }">
+          <div class="eh-wrap">
+            <ul class="eh-list">
+              <li v-for="(h, i) in exportHistory" :key="h.at + '-' + i">
+                <span class="eh-time">{{ h.at }}</span>
+                <span class="eh-scope" :title="h.scope">{{ h.scope }}</span>
+                <el-button link type="primary" size="small" :disabled="exporting" @click="reExport(h)">
+                  重新导出
+                </el-button>
+              </li>
+            </ul>
+          </div>
+        </div>
       </div>
 
       <div v-if="preview.result" class="preview-box">
@@ -960,7 +969,9 @@ onMounted(() => {
   border-color: var(--ochre);
   box-shadow: 0 0 0 1px var(--ochre) inset;
 }
-/* 28.18：点开的步骤详述 */
+/* 28.18：点开的步骤详述
+   2026-12-03：外壳改成 grid 容器（grid-template-rows 由 ⑤ collapse-slide 驱动 0fr↔1fr），
+   内边距挪到 .sd-inner —— 边框在外、裁剪在里，收起时高度才能收到 0 而不留 2px 边框厚的空条 */
 .step-detail {
   /* 2026-11-17：补下间距。原来只写 margin-top，展开详述后「执行数据清洗」按钮直接咬在
      详述块底边上（用户截图反馈「没有上下间隔挨在一起」）。
@@ -970,6 +981,15 @@ onMounted(() => {
   border: 1px solid var(--line);
   border-left: 3px solid var(--ochre);
   border-radius: var(--radius-md);
+  display: grid;
+  /* 2026-12-03：这里**不能**再写 grid-template-rows:
+     scoped 选择器（.step-detail[data-v] 两个类）会盖过 theme.css 里
+     .collapse-slide-enter-from 的 0fr（一个类），高度就只有瞬跳没有动画。
+     单行单子元素时 auto 与 1fr 等高，交给 ⑤ 那套自己管。 */
+}
+.sd-inner {
+  overflow: hidden;
+  min-height: 0;
   padding: var(--sp-2) var(--sp-3);
 }
 .sd-hd {

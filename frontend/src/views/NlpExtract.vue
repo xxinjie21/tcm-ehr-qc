@@ -192,20 +192,28 @@
                 </div>
               </el-form>
 
-              <!-- 整段文本只读对照：抽取请求就是这段拼接结果-->
-              <details
-                class="composed-panel"
-                :open="composedOpen"
-                @toggle="composedOpen = $event.target.open"
-              >
-                <summary class="composed-hd">整段文本（只读对照）</summary>
-                <div class="composed">
-                  <template v-if="composedParts.length">
-                    <template v-for="(p, i) in composedParts" :key="i"><mark v-if="p.hit" class="hit">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template>
-                  </template>
-                  <template v-else>（当前无内容）</template>
+              <!-- 整段文本只读对照：抽取请求就是这段拼接结果
+                   2026-12-03（用户：所有能展开收起的组件都要有动效）：原生 <details> 的开合
+                   没有任何过渡，换成本站 ⑤ .collapse（高度 0fr↔1fr + 淡入），
+                   三角改 rotate 90°，与导出历史 / 原文对照的收起节奏一致 -->
+              <div class="composed-panel" :class="{ 'is-open': composedOpen }">
+                <button
+                  type="button"
+                  class="composed-hd"
+                  :aria-expanded="composedOpen"
+                  @click="composedOpen = !composedOpen"
+                >整段文本（只读对照）</button>
+                <div class="collapse" :class="{ 'is-open': composedOpen }">
+                  <div class="composed-wrap">
+                    <div class="composed">
+                      <template v-if="composedParts.length">
+                        <template v-for="(p, i) in composedParts" :key="i"><mark v-if="p.hit" class="hit">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template>
+                      </template>
+                      <template v-else>（当前无内容）</template>
+                    </div>
+                  </div>
                 </div>
-              </details>
+              </div>
 
               <div class="actions pane-actions">
                 <el-button type="primary" :loading="extracting" :disabled="!composedText" @click="runExtract">
@@ -1486,7 +1494,9 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-md);
   box-shadow: 0 0 0 1px var(--ochre);
 }
-/* 整段文本只读对照：默认收起，不占填写区版面 */
+/* 整段文本只读对照：默认收起，不占填写区版面。
+   2026-12-03：标题行改按钮（details/summary 已换掉，理由见模板注释），
+   开合交给 theme.css 的 ⑤ .collapse —— 这里只管标题外观与三角旋转。 */
 .composed-panel {
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
@@ -1494,14 +1504,26 @@ onBeforeUnmount(() => {
   margin-bottom: 10px;
 }
 .composed-hd {
-  cursor: pointer;
-  list-style: none;
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  width: 100%;
   padding: var(--sp-2) 0;
+  border: 0;
+  background: none;
+  font: inherit;
   font-size: var(--fs-xs);
   color: var(--ink-mid);
+  text-align: left;
+  cursor: pointer;
 }
-.composed-hd::-webkit-details-marker { display: none; }
-/* 折叠三角改矢量（2026-12-01）：字形 ▸/▾ 在 13px 下会糊、基线随字体漂，改内联 SVG。 */
+.composed-hd:focus-visible {
+  outline: 2px solid rgba(47, 70, 57, 0.45);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+/* 折叠三角改矢量（2026-12-01）：字形 ▸/▾ 在 13px 下会糊、基线随字体漂，改内联 SVG。
+   2026-12-03：不再换第二张图，改成同一张图 rotate 90°，展开时三角「转过去」而不是瞬移 */
 .composed-hd::before {
   content: '';
   display: inline-block;
@@ -1512,11 +1534,10 @@ onBeforeUnmount(() => {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233d5a4c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 5.5 6.5 6.5-6.5 6.5'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-size: 100% 100%;
+  transition: transform var(--dur-fast) var(--ease-out);
 }
-.composed-panel[open] .composed-hd::before {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233d5a4c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5.5 9 6.5 6.5 6.5-6.5'/%3E%3C/svg%3E");
-}
-.composed-panel[open] { padding-bottom: 10px; }
+.composed-panel.is-open .composed-hd::before { transform: rotate(90deg); }
+.composed-panel.is-open { padding-bottom: 10px; }
 /* 执行抽取 / 保存吸底：字段区较长，主操作始终可见 */
 .pane-actions {
   position: sticky;
