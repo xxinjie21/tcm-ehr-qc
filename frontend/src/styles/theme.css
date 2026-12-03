@@ -870,6 +870,33 @@ body {
 :root:root .el-input__inner[type='number'] {
   line-height: normal;
 }
+
+/* ===== 输入族控件统一到「基本信息」那一档（2026-12-03 用户）=====================
+   用户原话：「项目全局的输入框的高度使用基本信息的输入框高度」。
+   依据：新增病历「基本信息」那栏是 <el-form size="large">，实测 40px（= --ctl-h-lg）；
+   其余页面此前走 EP 默认档 32px（= --ctl-h-md），两档肉眼可辨。
+   范围只到输入族（input / select / date / textarea），**不动按钮** —— 用户点的是输入框，
+   按钮仍是 32；两档并存时以 40 的输入为准（并排时按钮居中对齐）。
+   排除 small / large：small 是表格内联编辑（24）与紧凑工具条，large 本来就是 40。
+   实现只改各控件的「高度来源」变量，不逐条写死 height —— EP 内部的行内高度
+   （--el-input-inner-height = 高 - 2）会跟着算，光标垂直居中不受影响。
+   ⚠️ 基准取 --el-component-size-large 而不是 --ctl-h-lg：文件后半段的「全局紧凑显示」
+   块把 --ctl-h-lg 压成 36，而基本信息那栏实测就是 40（EP 的 large 档），
+   用前者才能真跟它对上，不会被紧凑块带偏。 */
+:root:root .el-input:not(.el-input--small):not(.el-input--large) {
+  --el-input-height: var(--el-component-size-large);
+}
+:root:root .el-select:not(.el-select--small):not(.el-select--large) .el-select__wrapper {
+  min-height: var(--el-component-size-large);
+}
+:root:root .el-date-editor:not(.el-date-editor--small),
+:root:root .el-date-editor:not(.el-date-editor--small).el-input__wrapper {
+  --el-input-height: var(--el-component-size-large);
+}
+/* 文本域只抬地板：多行高度仍由 autoheight.js 按内容写，最少 40 与单选输入齐平 */
+:root:root .el-textarea__inner {
+  min-height: var(--el-component-size-large);
+}
 /* 禁用态：底色退到纸色、描边回最浅，一眼看出不可编辑 */
 :root:root .el-input.is-disabled .el-input__wrapper,
 :root:root .el-select.is-disabled .el-select__wrapper,

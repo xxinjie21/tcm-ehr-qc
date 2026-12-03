@@ -66,6 +66,10 @@ function fit(t) {
     return
   }
   t.style.height = 'auto'
+  // 2026-12-03（用户：全局输入框高度统一到基本信息那一档 40）：EP 会给 textarea 写一条
+  // **行内** min-height（按 rows=1 算出来 32）—— 行内样式盖过 stylesheet，theme.css 的
+  // 40 地板因此失效。每次量之前清掉，地板交回 CSS（.el-textarea__inner 的 min-height）。
+  if (t.style.minHeight) t.style.minHeight = ''
   // 2026-12-03（用户：字体在输入框里偏高、框的大小要随文字走）：
   // 之前把空框托到控件标准高（large 40 / default 32 / small 24），一行的文本只占
   // 行高 22.4 + 上下内边距 10 = 32.4，剩下的 7.6px 全落在下方 —— 文字与光标看着贴顶，
