@@ -272,25 +272,23 @@
         >
           <!-- 2026-11-17：与 Top 表同改法 —— 移除 6 列固定 width（原 170/150/90/90/90/90），
                列宽交给样式段里按容器比例的 colgroup 规则，否则 EP 会把固定宽写进 th、CSS 白改 -->
-          <!-- 2026-12-02 遮挡诊断（第 6 类：表格列宽不足）：6 列挤在 462px 里，
-               提交时间拿到 158px（19 字符日期需 168）、数字列拿到 58px（「34182」需 64），
-               首尾都被裁掉一截且无提示。改成按内容给宽度：日期 160 / 状态 66 /
-               三列数字 58 / 操作 58（合计 458，仍在一行内放下，不产生横滚）。 -->
           <!-- 2026-12-03（用户：优化排版，表格没撑满）：上面那组固定 width 只够内容、
                不参与分配，表体右侧永远剩一截空，且 15px 字号下日期实测 147.8px + 12 内边距
                = 160 刚好卡在 160 的列上 → 逼出省略号（首行渲染成「2026-12-03 01:24:…」）。
-               改 min-width：内容够用（日期 168 / 状态 70 / 三列数字 62 / 操作 62 = 486），
-               多出来的宽度由 el-table 按比例摊给各列，表体左右都贴边。 -->
-          <el-table-column label="提交时间" min-width="168">
+               改 min-width：内容够用，多出来的宽度由 el-table 按比例摊给各列，表体左右都贴边。
+               2026-12-03（左栏与本范围扣分构成等宽后）：左卡在 1440 档只有 488（表体 458），
+               所以 min 合计压到 451 —— 日期 161（147.8 + 12 内边距）、状态 62、
+               三列数字 58（「34182」44 + 12）、操作 54；458 下仍留 7px 余量，不产生横滚。 -->
+          <el-table-column label="提交时间" min-width="161">
             <template #default="{ row }">{{ fmtDateTime(row.createTime) }}</template>
           </el-table-column>
-          <el-table-column label="状态" min-width="70">
+          <el-table-column label="状态" min-width="62">
             <template #default="{ row }">{{ taskStatusText(row) }}</template>
           </el-table-column>
-          <el-table-column prop="total" label="条数" min-width="62" />
-          <el-table-column prop="success" label="成功" min-width="62" />
-          <el-table-column prop="failed" label="失败" min-width="62" />
-          <el-table-column label="操作" min-width="62">
+          <el-table-column prop="total" label="条数" min-width="58" />
+          <el-table-column prop="success" label="成功" min-width="58" />
+          <el-table-column prop="failed" label="失败" min-width="58" />
+          <el-table-column label="操作" min-width="54">
             <template #default="{ row }">
               <el-button link type="primary" @click="viewTask(row.id)">查看</el-button>
             </template>
@@ -1034,8 +1032,14 @@ onMounted(() => {
   /* ⚠️ 列必须用 minmax(0, …)：右栏 AI 预检表列宽合计 ~936px，其 min-content 会把
      默认的 1fr（= minmax(auto,1fr)）撑破 —— 整行越出 main 右缘、页面出现横向滚动条
      （1366/1600 两档实测踩到）。minmax(0,…) 允许列收缩，表内容由表格自身的横向滚动
-     承接（滚动条已全局放开，可见可拖）。 */
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr);
+     承接（滚动条已全局放开，可见可拖）。
+
+     2026-12-03（用户：本范围扣分构成和最近重算任务的宽度要一致）：
+     左列比例与下方 .task-std-row 统一成 1.15 : 1.6。原来是 1 : 1.9 ——
+     本卡左栏 490、任务卡左栏 594（上一轮为把 6 列表格撑开改的），两行左缘不齐。
+     现在两行同一比例，1695 视口左栏都 594；代价是右栏 AI 预检表从 931 收到 836，
+     横向滚动量多 95px（该表本来就按「横向滚动可达」设计，见上方注释）。 */
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.6fr);
   gap: var(--sp-3);
   margin-bottom: var(--sp-3);
 }
