@@ -10,12 +10,12 @@ import java.util.Set;
 /**
  * 实体类型目录：结构化解析 / 术语词典 / 质控规则 三模块的单一来源。
  *
- * 唯一权威是 {@link #all()}：固定 9 类（对齐 NLP 可抽取的实体）。
+ * 唯一权威是 {@link #all()}：固定 8 类（对齐 NLP 可抽取的实体）。
  * 8 类均有独立词典（疾病/证候/症状/中药/方剂/舌象/脉象/病因）——病因词典
- * （causes.json）与其余 8 类同时到位，故 {@code dictKeys()} 现为 9 类。
+ * （causes.json）与其余 7 类同时到位，故 {@code dictKeys()} 也是 8 类。
  * 不落盘、不做用户自定义——词典范围限定在 NLP 能提取的实体。
  *
- * {@code dictKeys()} 的 9 类与 python-nlp 的 LABEL_FIELD 5 类都只是
+ * {@code dictKeys()} 的 8 类与 python-nlp 的 LABEL_FIELD 5 类都只是
  * {@code all()} 的过滤视图，不是并列清单：前者按 dict 标志筛（25.b 防漂移测试钉住），
  * 后者是模型能输出的 NER 标签集（病名/症状/证型/方剂/本草），维度不同、不要求等长。
  *

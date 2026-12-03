@@ -333,7 +333,8 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
         r.setOrgId(RequestUtils.currentOrgId());
         r.setRegistrationNo(dto.getRegistrationNo());
         r.setOutpatientNo(dto.getOutpatientNo());
-        r.setGender(dto.getGender());
+        // 空串归一成 null：DTO 放行空串只为「未填别报错」，落库仍按「没填」存，不写进一个空字符串
+        r.setGender(TextUtil.isBlank(dto.getGender()) ? null : dto.getGender().trim());
         r.setAge(dto.getAge());
         r.setVisitCount(dto.getVisitCount());
         r.setWesternDiagnosis(dto.getWesternDiagnosis());

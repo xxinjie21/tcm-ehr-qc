@@ -100,4 +100,31 @@ class GovernanceCleanContractTest {
         assertTrue(wrapper.getParamNameValuePairs().containsValue("合格"),
                 "清洗范围必须落到「合格」：" + wrapper.getParamNameValuePairs());
     }
+
+    /**
+     * 导入时间必须跟着清洗范围一起走。
+     *
+     * <p>2026-12-03 全链路实操：页面选「导入今天」时确认框按 2 条算，实际清了全库未清洗的 25 条 ——
+     * {@code qualifiedScope} 逐项搬条件时漏了 {@code importRange}。这条用例钉住它：
+     * 只要入参带导入时间，清洗的 WHERE 里就必须出现 create_time。</p>
+     */
+    @Test
+    void cleanScopeKeepsImportRange() {
+        RecordMapper mapper = mock(RecordMapper.class);
+        when(mapper.selectCount(any())).thenReturn(0L);
+        when(mapper.selectList(any())).thenReturn(List.of());
+
+        FiltersDTO filters = new FiltersDTO();
+        filters.setImportRange(List.of("2026-12-03", "2026-12-03"));
+        service(mapper).clean(null, filters);
+
+        ArgumentCaptor<QueryWrapper<Record>> captor = ArgumentCaptor.forClass(QueryWrapper.class);
+        verify(mapper).selectCount(captor.capture());
+        QueryWrapper<Record> wrapper = captor.getValue();
+        assertTrue(wrapper.getSqlSegment().contains("create_time"),
+                "清洗范围必须带导入时间：" + wrapper.getSqlSegment());
+        assertTrue(wrapper.getParamNameValuePairs().containsValue("2026-12-03 00:00:00")
+                        || wrapper.getParamNameValuePairs().containsValue("2026-12-03"),
+                "导入时间的两端要落到参数里：" + wrapper.getParamNameValuePairs());
+    }
 }

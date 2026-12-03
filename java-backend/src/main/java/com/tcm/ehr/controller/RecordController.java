@@ -90,7 +90,13 @@ public class RecordController {
      */
     @PostMapping("")
     public Result<CreateRecordVO> createRecord(@Valid @RequestBody CreateRecordDTO dto) {
-        return Result.ok("新增成功", recordService.createRecord(dto));
+        CreateRecordVO vo = recordService.createRecord(dto);
+        // 留痕：导入 / 修改 / 删除都记了日志，唯独单条新增漏了 —— 实测新增一条病历后
+        // operation_log 里查不到任何记录（审计页按「病历」追不到这条数据是怎么进来的）。
+        // 日期 2026-12-03 全链路实操发现，补齐。
+        operationLogger.logOnObject("新增病历", vo.getId(),
+                "登记号：" + dto.getRegistrationNo(), "record", vo.getId());
+        return Result.ok("新增成功", vo);
     }
 
     /**

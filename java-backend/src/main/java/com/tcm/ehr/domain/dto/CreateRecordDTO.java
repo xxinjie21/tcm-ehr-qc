@@ -29,7 +29,15 @@ public class CreateRecordDTO {
     @Size(max = 50, message = "门诊号最长 50 字")
     private String outpatientNo;
 
-    @Pattern(regexp = QcRuleSet.GENDER_PATTERN, message = "性别只能填「男」「女」或「未知的性别」")
+    /**
+     * 性别：白名单 男 / 女 / 未知的性别，允许空串（= 未填）。
+     *
+     * <p>空串必须放行：@Pattern 对 {@code null} 不校验、对 {@code ""} 却视为不匹配。前端曾经把
+     * 未填的性别下发成 {@code ""}，于是「可选字段留空」被当成非法值拒掉（2026-12-03 实测）。
+     * 前端已改为空字段不下发，这里再留一道口，避免直调 API 的客户端踩同一个坑 ——
+     * 空串与「没填」语义相同，不构成白名单绕过。规范化（空串 → null）在服务层做。</p>
+     */
+    @Pattern(regexp = "^$|" + QcRuleSet.GENDER_PATTERN, message = "性别只能填「男」「女」或「未知的性别」")
     private String gender;
 
     @Size(max = 20, message = "年龄最长 20 字")

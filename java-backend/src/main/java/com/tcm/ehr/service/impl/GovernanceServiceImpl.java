@@ -331,12 +331,19 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
      * 刻意不改动入参 filters：Controller 在 {@code clean()} 之后还要用它写
      * 操作日志（{@link RecordFilter#describe}），就地改分级会让日志范围与实际执行的不一致。
      * 故这里复制一份再覆盖分级。
+     *
+     * ⚠️ 本方法是「把范围搬过去」的白名单：{@link FiltersDTO} 新增任何条件时，
+     * 这里都要跟着加一行，否则该条件在清洗里静默失效（importRange 就栽过，见下）。
      */
     private FiltersDTO qualifiedScope(FiltersDTO filters) {
         FiltersDTO scope = new FiltersDTO();
         if (filters != null) {
             scope.setDepartment(filters.getDepartment());
             scope.setDateRange(filters.getDateRange());
+            // 2026-12-03 实测：这里漏了 importRange，页面选「导入今天」时确认框按 2 条算，
+            // 实际清洗跑的是全库未清洗的 25 条（跨日期）。导入时间是清洗/导出这一侧唯一
+            // 能圈定「刚导进来的那批」的条件，漏掉就等于筛选条上的「今天」在清洗里失效。
+            scope.setImportRange(filters.getImportRange());
             scope.setIds(filters.getIds());
             scope.setOnlyUnparsed(filters.getOnlyUnparsed());
             // 1. 只清洗「没清洗过的」：清洗是数分钟级重活，而通常只有新增/新解析的病历需要清洗。
