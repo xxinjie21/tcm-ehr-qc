@@ -27,8 +27,8 @@
          P0-1：壳子改用共享 ScopeBar 组件（外形与位置全站一份定义）。 -->
     <ScopeBar class="qc-scope">
       <RangeFilter v-model="filters" />
-      <!-- F7：与同排 RangeFilter 的 32px 输入框等高，按钮 default 档；
-           底对齐后不会再出现 24px 与 32px 混排 -->
+      <!-- F7：与同排 RangeFilter 的输入框同一中线，按钮 default 档；
+           中线对齐后不会再出现 24px 与 32px 混排 -->
       <el-button type="primary" circle size="default" :loading="queryLoading"
         title="查 询（范围对下方「扣分构成」与「AI 预检列表」同时生效）" aria-label="查 询" @click="applyFilters">
         <AppIcon name="search" />
@@ -37,7 +37,7 @@
         <AppIcon name="refresh" />
       </el-button>
       <!-- 业务动作并入本条（2026-11-17 用户指令）：margin-left:auto 推到右端；
-           与筛选控件同一底边（.scope-bar 的 align-items:flex-end，32px 控件自动齐底）。
+           与筛选控件同一中线（.scope-bar 的 align-items:center）。
            重算是异步任务（§七 L5）：提交后按钮立刻解锁，进度单独显示，别让它一直转圈 -->
       <div class="bar-actions">
         <!-- 2026-12-01：「质控评分计算」的口径说明从可见文案改成按钮 title ——
@@ -942,7 +942,7 @@ onMounted(() => {
    原 .page-actions 独占页首一行，与 .scope-bar 各占一块、中间空一格，读作两个区块。
    现在 margin-left:auto 推到条右端，窄屏换行后仍贴右；
    垂直方向 align-items:center 让说明文字与按钮中线对齐，
-   底边由 .scope-bar 的 align-items:flex-end 与同排 32px 控件自动齐平。 */
+   中线由 .scope-bar 的 align-items:center 与同排控件统一。 */
 .bar-actions {
   margin-left: auto;
   display: flex;

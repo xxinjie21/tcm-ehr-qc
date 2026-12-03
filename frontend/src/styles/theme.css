@@ -301,10 +301,15 @@ body {
    此前同样的东西有四种实现、四种间距与宽度：Qc 自己的 .scope-bar + .filter-bar、
    Governance 的 .scope-bar、Review 的 .rv-tools、Dashboard 的 StatsFilter 自带卡片。
    这里收敛为全局基类，页面统一用 <ScopeBar> 组件（components/ScopeBar.vue）承载；
-   行内排布 = 控件底对齐（与 RangeFilter 内部的 align-items:flex-end 同口径），窄屏自动换行。 */
+   行内排布 = **中线对齐**（2026-12-03 用户：「y 轴没对齐，应该取每个组件和文字的 y 轴中点
+   对齐」），窄屏自动换行。
+   原来是 align-items:flex-end（控件底对齐）—— 那是控件统一 32px 时代的口径；输入族抬到
+   40px 后同排出现三种高度（RangeFilter 40 / 圆形按钮 32 / 说明文字 21），底对齐会让三者
+   的中线依次落低：实测首页看板条内中点为 35 / 39 / 39 / 44.3，最大差 9.3px，读作「没对齐」。
+   改中线对齐后四种中点为同一条 35。 */
 .scope-bar {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   flex-wrap: wrap;
   gap: var(--sp-3);
   background: var(--surface);

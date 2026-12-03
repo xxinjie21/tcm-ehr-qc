@@ -117,7 +117,7 @@ onMounted(reload)
 </script>
 
 <style scoped>
-/* 单行筛选条：与页首 .scope-bar 同构（控件底对齐、窄屏逐项换行），视觉令牌来自 theme.css */
+/* 单行筛选条：与页首 .scope-bar 同构（控件中线对齐、窄屏逐项换行），视觉令牌来自 theme.css */
 .range-filter {
   /* 2026-12-03（用户：就诊时间 / 导入时间两个筛选框大小要一致，刚好放得下日期、别太长）：
      两个 daterange 编辑器共用这一个宽度。实测「2026-12-03」在 12px 下每格需 78px，
@@ -127,7 +127,9 @@ onMounted(reload)
   --rf-select-w: 160px;
   display: flex;
   gap: var(--sp-4);
-  align-items: flex-end;
+  /* 2026-12-03（用户：取每个组件和文字的 y 轴中点对齐）：底对齐 → 中线对齐。
+     条内控件已不全是 32px（输入族 40 / 圆形按钮 32），底对齐会让按钮中线比控件低 4px。 */
+  align-items: center;
   /* 2026-12-01：默认 **不换行** —— 原先 flex-wrap:wrap + 各控件写死 px，2548 屏上
      仍会把「就诊时间」折到第二行（用户截图），1366 屏上又让日期框溢出压住「查 询」。
      现在：内部强制一行、每项按类型给固定宽度，日期框跟随自己的列宽（EP 的 350px 已
@@ -196,9 +198,9 @@ onMounted(reload)
   font-size: var(--fs-xs);
   color: var(--text-sub-strong);
 }
-/* 导入时间：日期区间与「今天」按钮同一行，按钮与 32px 输入框同高（不再用 size="small"，
-   否则 24px 的按钮混在同页 32px 控件里，与「控件大小必须一致」的口径冲突），按控件底边对齐 */
-.rf-import { display: flex; align-items: flex-end; gap: var(--sp-2); min-width: 0; }
+/* 导入时间：日期区间与「今天」按钮同一行，按钮与输入框同一中线（不再用 size="small"，
+   否则 24px 的按钮混在同页 40px 控件里，与「控件大小必须一致」的口径冲突） */
+.rf-import { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 /* 宽度由上面那条共用规则给（和就诊时间同宽），这里只管按钮不参与伸缩 */
 .rf-import .el-button { flex: none; }
 /* 窄屏（≤1360）：允许换行，两个日期区间都保持同一固定宽度（2026-12-03 起不再拉满、
@@ -223,7 +225,7 @@ onMounted(reload)
   grid-template-columns: max-content max-content;
   justify-content: space-between;
   gap: var(--sp-2) var(--sp-3);
-  align-items: end;
+  align-items: center;
   flex: none;
   min-width: 0;
 }
