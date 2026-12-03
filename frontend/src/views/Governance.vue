@@ -245,9 +245,16 @@
       <!-- 28.18：导出历史 —— 导出是一次性动作，之前导过什么、用的什么范围，
            页面一关就没了。这里只在本机 localStorage 记元数据 + 当时的筛选载荷
            （不存病历数据本身），方便按同一口径重导。 -->
-      <div v-if="exportHistory.length" class="export-history">
-        <div class="eh-hd">最近导出（本机记录，最多 10 条）</div>
-        <ul class="eh-list">
+      <div v-if="exportHistory.length" class="export-history" :class="{ 'is-open': ehOpen }">
+        <!-- 2026-12-03（用户批注「默认收起」）：历史是本机留痕、不是每次导出都要看的，
+             默认折叠成一行标题；标题上常驻条数，收起时也知道攒了几条。 -->
+        <button type="button" class="eh-hd" :aria-expanded="ehOpen" @click="ehOpen = !ehOpen">
+          <AppIcon class="eh-caret" name="chevron-right" :size="12" />
+          <span>最近导出</span>
+          <span class="eh-count">{{ exportHistory.length }} 条</span>
+          <span class="eh-note">本机记录，最多 10 条</span>
+        </button>
+        <ul v-show="ehOpen" class="eh-list">
           <li v-for="(h, i) in exportHistory" :key="h.at + '-' + i">
             <span class="eh-time">{{ h.at }}</span>
             <span class="eh-fmt">{{ h.format.toUpperCase() }}</span>
@@ -591,6 +598,8 @@ let exportSeq = 0
 // 不含导出内容本身；解析失败/被用户清掉都退回空列表，不阻塞导出主流程。
 const EXPORT_HISTORY_KEY = 'tcm:exportHistory'
 const exportHistory = ref([])
+// 默认收起（用户批注）；不持久化 —— 每次进页面都从收起开始，不记「上次是展开的」
+const ehOpen = ref(false)
 const loadExportHistory = () => {
   try {
     const raw = JSON.parse(localStorage.getItem(EXPORT_HISTORY_KEY) || '[]')
@@ -1237,10 +1246,37 @@ label,
   padding-top: var(--sp-2);
 }
 .eh-hd {
+  /* 标题行 = 折叠开关：去掉按钮默认外观（灰底/边框/内边距），只留「三角 + 文字」 */
+  appearance: none;
+  -webkit-appearance: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
   font-size: var(--fs-xs);
   color: var(--text-sub-strong);
-  margin-bottom: var(--sp-1);
+  text-align: left;
+  cursor: pointer;
 }
+.eh-hd:hover { color: var(--ink); }
+.eh-hd:focus-visible {
+  outline: 2px solid rgba(47, 70, 57, 0.45);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+/* 收起 › ／ 展开 ⌄：三角形转 90°，只转图标不转文字 */
+.eh-caret {
+  transition: transform 160ms var(--ease-out);
+}
+.export-history.is-open .eh-caret { transform: rotate(90deg); }
+/* 条数比说明重一档：收起时这行只剩它俩，靠字重区分「有几条」与「说明」 */
+.eh-count { font-weight: 600; color: var(--ink-mid); }
+/* 收起时标题紧贴卡底；展开才让出列表的 6px 间距 */
+.export-history.is-open .eh-hd { margin-bottom: var(--sp-1); }
 .eh-list {
   list-style: none;
   margin: 0;
