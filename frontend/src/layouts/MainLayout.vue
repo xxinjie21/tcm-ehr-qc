@@ -1223,13 +1223,14 @@ aside::-webkit-scrollbar-track { background: transparent; }
 .nav-item {
   height: 34px;
   padding: 0 10px 0 18px;
-  font-size: 13.5px;
+  /* 2026-12-03 用户「字调大一点点」：13.5 / 12.5 各 +1（行高不动，34 / 32 的行盒够放） */
+  font-size: 14.5px;
   font-weight: 450;
 }
 .nav-sub {
   height: 32px;
   padding: 0 10px 0 34px;
-  font-size: 12.5px;
+  font-size: 13.5px;
   color: color-mix(in srgb, var(--ink) 74%, transparent);
 }
 /* 竖条长出来：只动 transform，上下各留 6px 不顶满 */
