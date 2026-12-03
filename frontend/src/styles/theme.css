@@ -865,10 +865,24 @@ body {
    光标拉成整条框高（large 38px 的行高 = 一根贯穿全框的竖线，顶端贴着上边框，
    看着仍像偏高）。输入框的文字由浏览器在内容区垂直居中，行高只决定光标多高，
    所以这里交回浏览器默认的字体行高（line-height:normal，YaHei 14px 实测 19px）：
-   行盒高度＝字体升降之和，光标与字形同高、随字号自适应，文字正好落在内容区正中。 */
+   行盒高度＝字体升降之和，光标与字形同高、随字号自适应，文字正好落在内容区正中。
+
+   2026-12-03 三次修正（用户：光标还是偏上）—— 关键在这条：Chrome 给 input 画的
+   插入光标**不从文字行盒取位置**，而是从内容区顶开始、高度＝line-height。所以
+   文字居中、光标贴顶，两者差约 9px：40 档（内高 38）里字形墨迹落在 13~28，光标
+   却占 1~20；改成 line-height＝内高 38 时它又从 1 拉满到 39（顶端仍贴上边框）——
+   这正是前两次「偏高 / 贯穿全框」两个反馈的同一个根因。
+   真正的杠杆是内容区（padding）而不是行高：给上下对称内边距，内容区顶就往下走。
+   这里把内容区压到恰好一条行高（20px），光标于是占 10~30、正中在 20；文字由浏览器
+   在内容区居中，10~30 的中心还是 20，位置不变（实测墨迹仍是 13~28）。
+   写成 calc 是因为内高随档位变：large 38 → 内边距 9；small 22 → 内边距 1；
+   default 套了 40 档 → 9。不加 left/right，横向内边距仍归 .el-input__wrapper 管。 */
 :root:root .el-input__inner,
 :root:root .el-input__inner[type='number'] {
-  line-height: normal;
+  --ctl-caret-h: 20px;
+  line-height: var(--ctl-caret-h);
+  padding-top: calc((var(--el-input-inner-height, 30px) - var(--ctl-caret-h)) / 2);
+  padding-bottom: calc((var(--el-input-inner-height, 30px) - var(--ctl-caret-h)) / 2);
 }
 
 /* ===== 输入族控件「整套照抄」基本信息那一档（2026-12-03 用户）=====================
