@@ -208,19 +208,8 @@
     <!-- 标准数据集导出（中下部） -->
     <PanelCard title="标准数据集导出">
       <div class="export-row">
-        <div>
-          <!-- 单选按钮组是「一组」控件，而 <label for> 只能关联「单个」控件：
-               指向 el-radio-group 的根 div（role=radiogroup）会命中非可标注元素，
-               Chrome 的 Issues 面板报「Incorrect use of <label for=FORM_ELEMENT>」。
-               正解是视觉文案用 span，
-               组本身用 aria-label 命名 —— 组内每个 radio 由 element-plus 自己的
-               <label> 包裹，已经各自有名字，不需要我们再管。 -->
-          <span class="field-lbl">导出格式</span>
-          <el-radio-group v-model="format" class="mo-seg" aria-label="导出格式">
-            <el-radio-button value="csv">CSV</el-radio-button>
-            <el-radio-button value="json">JSON</el-radio-button>
-          </el-radio-group>
-        </div>
+        <!-- 2026-12-03（用户：删除导出 json 格式的功能）：CSV / JSON 两档分段控件整组拿掉 ——
+             只剩一档时不叫选择，格式恒为 CSV（脚本侧 EXPORT_FORMAT）。 -->
         <div>
           <!-- P0-1：这里原先是自己写的一套范围控件（ex-department 130px + 两个 daterange），
                绑的还是同一份 filters —— 同一功能一页两实现、两尺寸（130 vs 140/240）。
@@ -257,7 +246,6 @@
         <ul v-show="ehOpen" class="eh-list">
           <li v-for="(h, i) in exportHistory" :key="h.at + '-' + i">
             <span class="eh-time">{{ h.at }}</span>
-            <span class="eh-fmt">{{ h.format.toUpperCase() }}</span>
             <span class="eh-scope" :title="h.scope">{{ h.scope }}</span>
             <el-button link type="primary" size="small" :disabled="exporting" @click="reExport(h)">
               重新导出
@@ -589,7 +577,9 @@ const handleCancelClean = async () => {
 // 现在默认与顶部统计同一口径（全部），要只看某天再自己选；
 // 清洗那一侧仍默认勾着「只清洗未清洗的」，所以默认跑只处理真正待清洗的那 11 条，不是全库重跑。
 const filters = reactive({ department: '', dateRange: null, importRange: null })
-const format = ref('csv')
+// 2026-12-03（用户：删除导出 json 格式的功能）：格式不再可选，恒 CSV。
+// 后端接口仍接受 format 参数，这里只是不再提供第二档入口。
+const EXPORT_FORMAT = 'csv'
 const exporting = ref(false)
 // 导出文件名去重序号：Date.now() 是毫秒级，同一毫秒内连点两次导出仍会同名
 let exportSeq = 0
@@ -608,7 +598,7 @@ const loadExportHistory = () => {
 }
 const pushExportHistory = (payload) => {
   exportHistory.value = [
-    { at: new Date().toLocaleString(), format: format.value, scope: scopeText.value, payload },
+    { at: new Date().toLocaleString(), scope: scopeText.value, payload },
     ...exportHistory.value
   ].slice(0, 10)
   try { localStorage.setItem(EXPORT_HISTORY_KEY, JSON.stringify(exportHistory.value)) }
@@ -618,7 +608,7 @@ const pushExportHistory = (payload) => {
 // 组装预览 / 导出共用的请求体：只带后端约定的 department / dateRange / importRange
 // 三个维度，刻意不含 grade —— 分级只作用于数据清洗，导出恒为质控合格病历
 const buildPayload = () => ({
-  format: format.value,
+  format: EXPORT_FORMAT,
   filters: {
     department: filters.department || '',
     dateRange: filters.dateRange || [],
@@ -738,7 +728,7 @@ const handleExport = async () => {
     // 2. 固定住本次载荷（成功后才入历史），避免后续筛选变化影响记录
     const payload = buildPayload()
     // 3. 导出成功后提示并记入历史
-    if (await exportAndSave(payload, format.value)) {
+    if (await exportAndSave(payload, EXPORT_FORMAT)) {
       ElMessage.success('导出成功')
       pushExportHistory(payload)
     }
@@ -751,11 +741,11 @@ const handleExport = async () => {
   }
 }
 
-// 按历史记录用同一范围与格式重导
+// 按历史记录用同一范围重导（格式恒 CSV：老记录里的 json 也按 CSV 出）
 const reExport = async (entry) => {
   exporting.value = true
   try {
-    if (await exportAndSave(entry.payload, entry.format)) {
+    if (await exportAndSave(entry.payload, EXPORT_FORMAT)) {
       ElMessage.success('已按历史记录重新导出')
     }
   } catch {
@@ -1206,34 +1196,24 @@ onMounted(() => {
   display: flex;
   gap: var(--sp-3);
   /* 2026-12-03（用户：同一 y 轴上的组件、文字全部要对齐）：原先 flex-end ——
-     32px 的控件贴底下沿，30px 的 CSV/JSON 分段控件比它们高 2px、中心差 1px；
-     「导出格式」还是块级标签压在上面一行，和右侧「科室」不在同一 y 轴。
-     改成整行按中心对齐，标签改为行内、与分段控件同一水平线。 */
+     32px 的控件贴底下沿，30px 的分段控件比它们高 2px、中心差 1px。
+     改成整行按中心对齐。
+     2026-12-03 二次（用户：删除导出 json 格式）：分段控件整组拿掉，
+     这一行现在是「范围筛选 + 预览 + 导出下载」三件。 */
   align-items: center;
   flex-wrap: nowrap;
   padding-bottom: 2px;
 }
 /* 范围控件所在的那一格吃掉剩余宽度：日期框按需收缩，导出/预览按钮不再被挤到第二行 */
-.export-row > div:nth-child(2) {
+.export-row > div:first-child {
   flex: 1 1 auto;
   min-width: 0;
 }
-/* 导出格式那一组不收缩：压窄会让 CSV / JSON 竖着摞起来。
-   2026-12-03：标签从「块级压在上面」改为行内（与右侧 RangeFilter 的标签同一套排法），
-   这一整行才是同一 y 轴的一排控件，而不是「左边两行、右边一行」 */
-.export-row > div:first-child {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
-.export-row .field-lbl { display: inline-block; margin-bottom: 0; white-space: nowrap; }
 .export-row > .el-button {
   flex: none;
 }
-/* 字段视觉标签：单选按钮组不能用 <label for>，改用 span，故与 label 共用同一套样式 */
-label,
-.field-lbl {
+/* 表单字段标签（原 .field-lbl 随「导出格式」一起删除，这里只剩 label） */
+label {
   display: block;
   font-size: var(--fs-xs);
   color: var(--text-sub-strong);
@@ -1291,11 +1271,6 @@ label,
   color: var(--text-sub-strong);
 }
 .eh-time { min-width: 150px; }
-.eh-fmt {
-  min-width: 42px;
-  font-weight: bold;
-  color: var(--ink-mid);
-}
 .eh-scope {
   flex: 1;
   overflow: hidden;
