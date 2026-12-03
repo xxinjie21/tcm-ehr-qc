@@ -60,16 +60,21 @@
            短列表时空白落在表体内（不再堆在分页下面留一大块卡底） -->
       <div class="fill-table">
         <el-table :data="logs" border stripe height="100%" @row-click="onRowClick">
-        <el-table-column label="操作时间" width="170">
+        <el-table-column label="操作时间" width="170" show-overflow-tooltip>
           <template #default="{ row }">{{ fmtDateTime(row.logTime) }}</template>
         </el-table-column>
-        <el-table-column prop="operator" label="操作人" width="100" />
-        <el-table-column prop="role" label="角色" width="90" />
+        <el-table-column prop="operator" label="操作人" width="100" show-overflow-tooltip />
+        <el-table-column prop="role" label="角色" width="90" show-overflow-tooltip />
         <!-- 所属组织：三档可见范围下，这一列是判断「这条日志该不该被我看」的唯一线索 -->
         <el-table-column label="所属组织" width="150" show-overflow-tooltip>
           <template #default="{ row }">{{ row.orgName || '—' }}</template>
         </el-table-column>
-        <el-table-column label="操作类型" width="110">
+        <!-- 2026-12-03（用户：文字被压缩的字段要有 hover）：这一列是唯一漏掉的 ——
+             定宽 110，而「批量解析-重试失败」这类长动作的标签实测 126px，被格子边缘硬切掉一截，
+             悬停也没有任何提示。加上 show-overflow-tooltip 后，格子内容超出时悬停即出全文
+             （EP 用 cell 的 scrollWidth > clientWidth 判定，标签超宽同样命中）。
+             其余会截断的列（所属组织 / 操作对象 / 关联对象 / 详情）原本就带这条。 -->
+        <el-table-column label="操作类型" width="110" show-overflow-tooltip>
           <template #default="{ row }">
             <el-tag size="small" :type="tagType(row.action)" effect="plain">{{ row.action }}</el-tag>
           </template>
