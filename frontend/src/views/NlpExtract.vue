@@ -352,7 +352,7 @@ import VisitTimeCell from '@/components/cells/VisitTimeCell.vue'
 import FreshnessTag from '@/components/FreshnessTag.vue'
 import RecordTable from '@/components/RecordTable.vue'
 import AgeGenderCell from '@/components/cells/AgeGenderCell.vue'
-import { computed, reactive, ref, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
+import { computed, reactive, ref, nextTick, onMounted, onActivated, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import EmptyState from '@/components/EmptyState.vue'
@@ -385,11 +385,27 @@ const route = useRoute()
 const router = useRouter()
 const TAB_KEYS = ['single', 'batch']
 const tabOf = (v) => (TAB_KEYS.includes(v) ? v : 'single')
-activeTab.value = tabOf(route.query.tab)
-watch(() => route.query.tab, (v) => {
-  const t = tabOf(v)
+
+/**
+ * 把 URL 里的 tab 规范化成 single / batch 之一，并让 activeTab 跟上。
+ *
+ * <p>2026-12-03（用户：点「结构化解析」时状态条应停在「单条解析」，与点「病历数据」一致）：
+ * 侧栏高亮是拿 URL 的 tab 去比子项（MainLayout 的 currentTab）。走侧栏父项进来时 URL 没有
+ * tab、或从别处带了个本页不认的值（比如残留的 ?tab=query）时，内容其实已经按 tabOf 落到了
+ * 单条，但 URL 没跟着改 —— 侧栏就比不中任何子项，只能亮父项「结构化解析」。
+ * 这里把「缺省 / 非法」两种情况都补写成解析后的值，URL 与内容、高亮三者同源。</p>
+ *
+ * <p>KeepAlive 切回时 URL 往往没变（watch 不触发），故 onActivated 再同步一次。</p>
+ */
+const syncTabFromUrl = () => {
+  const raw = route.query.tab
+  const t = tabOf(raw)
   if (activeTab.value !== t) activeTab.value = t
-})
+  if (raw !== t) router.replace({ query: { ...route.query, tab: t } }).catch(() => {})
+}
+syncTabFromUrl()
+watch(() => route.query.tab, syncTabFromUrl)
+onActivated(syncTabFromUrl)
 watch(activeTab, (t) => {
   if (route.query.tab === t) return
   router.replace({ query: { ...route.query, tab: t } }).catch(() => {})
