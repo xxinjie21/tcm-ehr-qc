@@ -3,6 +3,7 @@ package com.tcm.ehr.controller;
 import com.tcm.ehr.common.annotation.RequireRole;
 import com.tcm.ehr.common.config.EntityTypes;
 import com.tcm.ehr.common.domain.Result;
+import com.tcm.ehr.common.exception.BusinessException;
 import com.tcm.ehr.common.exception.ForbiddenException;
 import com.tcm.ehr.common.utils.OperationLogger;
 import com.tcm.ehr.common.utils.PageSizeGuard;
@@ -14,7 +15,7 @@ import com.tcm.ehr.service.IDictArchiveService;
 import com.tcm.ehr.service.IDictionaryService;
 import com.tcm.ehr.service.IDictionaryTermStore;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -54,20 +55,18 @@ public class DictionaryController {
     private final OperationLogger operationLogger;
 
     /**
-     * 校验术语类型，非法返回 null（调用方据此回 4001）。
+     * 校验术语类型；非法直接抛 4001（HTTP 400），由 GlobalExceptionHandler 统一出体。
      *
-     * null 与空白视为「不按类型过滤」并放行 —— 这只对 type 声明为
-     * {@code required = false} 的端点（/reindex）生效。
-     * 其余端点的 type 是必填，缺失会先被 Spring 拦成 400「缺少必填参数：type」。
+     * <p>null 与空白视为「不按类型过滤」并放行 —— 这只对 type 声明为
+     * {@code required = false} 的端点（/reindex）生效。</p>
      */
-    private static ResponseEntity<Result<String>> badType(String type) {
+    private static void requireKnownType(String type) {
         if (type == null || type.isBlank()) {
-            return null;
+            return;
         }
         if (!EntityTypes.dictKeys().contains(type)) {
-            return ResponseEntity.badRequest().body(Result.error(4001, "术语类型非法"));
+            throw new BusinessException(4001, "术语类型非法");
         }
-        return null;
     }
 
     /** scope 只认 effective / base / org 三个值；未知值按 4001 挡掉，别静默降级成别的口径 */
@@ -150,7 +149,7 @@ public class DictionaryController {
      * @param orgId 仅管理员可指定别的组织；其余传了也按本组织处理（见 requireReadOrg）
      */
     @GetMapping("/terms")
-    public ResponseEntity<Result<Map<String, Object>>> terms(
+    public Result<Map<String, Object>> terms(
             @RequestParam("type") String type,
             @RequestParam(value = "keyword", required = false) String keyword,
             @RequestParam(value = "page", defaultValue = "0") int page,
@@ -158,16 +157,13 @@ public class DictionaryController {
             @RequestParam(value = "scope", defaultValue = IDictionaryTermStore.SCOPE_EFFECTIVE)
             String scope,
             @RequestParam(value = "orgId", required = false) String orgId) throws IOException {
-        ResponseEntity<Result<String>> bad = badType(type);
-        if (bad != null) {
-            return ResponseEntity.badRequest().body(Result.error(4001, "术语类型非法"));
-        }
+        requireKnownType(type);
         if (!isKnownScope(scope)) {
-            return ResponseEntity.badRequest().body(Result.error(4001, "词典作用域非法"));
+            throw new BusinessException(4001, "词典作用域非法");
         }
         String org = requireReadOrg(orgId);
-        return ResponseEntity.ok(Result.ok(
-                dictionaryService.searchTerms(type, keyword, page, PageSizeGuard.clamp(size), scope, org)));
+        return Result.ok(
+                dictionaryService.searchTerms(type, keyword, page, PageSizeGuard.clamp(size), scope, org));
     }
 
     /** 读不需要写权限；但"看别的组织"仍是特权，只有管理员可以，其余一律按本组织 */
@@ -185,22 +181,19 @@ public class DictionaryController {
      * 那个用途已随草稿下线；现在它等于把整层词表带走，组员不该有这个口子。</p>
      */
     @GetMapping("/terms/export")
-    public ResponseEntity<Result<List<Map<String, Object>>>> exportTerms(
+    public Result<List<Map<String, Object>>> exportTerms(
             @RequestParam("type") String type,
             @RequestParam(value = "layer", defaultValue = "org") String layer,
             @RequestParam(value = "scope", required = false) String scope,
             @RequestParam(value = "orgId", required = false) String orgId) {
-        ResponseEntity<Result<String>> bad = badType(type);
-        if (bad != null) {
-            return ResponseEntity.badRequest().body(Result.error(4001, "术语类型非法"));
-        }
+        requireKnownType(type);
         String org = requireDictWrite(layer, orgId);
         // scope 缺省时按 layer 推导：base 导出基础层、org 导出本层（不含基础层）
         String s = (scope == null || scope.isBlank())
                 ? ("base".equalsIgnoreCase(layer) ? IDictionaryTermStore.SCOPE_BASE : IDictionaryTermStore.SCOPE_ORG)
                 : scope;
         if (!isKnownScope(s)) {
-            return ResponseEntity.badRequest().body(Result.error(4001, "词典作用域非法"));
+            throw new BusinessException(4001, "词典作用域非法");
         }
         List<Map<String, Object>> out = new ArrayList<>();
         for (TermEntry e : dictionaryService.exportTerms(type, org, s)) {
@@ -208,7 +201,7 @@ public class DictionaryController {
                     "standardTerm", e.getStandardTerm() == null ? "" : e.getStandardTerm(),
                     "aliases", e.getAliases() == null ? List.of() : e.getAliases()));
         }
-        return ResponseEntity.ok(Result.ok(out));
+        return Result.ok(out);
     }
 
     // ================================================================ 单条维护
@@ -222,42 +215,32 @@ public class DictionaryController {
      * 少了后者，改过 N 次的词表在归档里只剩上次导入的状态，回滚会把中间修改一起丢掉。</p>
      */
     @PostMapping("/terms")
-    public ResponseEntity<Result<Map<String, Object>>> createTerm(
+    public Result<Map<String, Object>> createTerm(
             @RequestBody Map<String, Object> body) throws IOException {
         String type = str(body, "type");
-        ResponseEntity<Result<String>> bad = badType(type);
-        if (bad != null) {
-            return ResponseEntity.badRequest().body(Result.error(4001, "术语类型非法"));
-        }
+        requireKnownType(type);
         String org = requireDictWrite(str(body, "layer"), str(body, "orgId"));
         TermEntry entry = toEntry(body);
         if (entry.getStandardTerm() == null || entry.getStandardTerm().isBlank()) {
-            return ResponseEntity.badRequest().body(Result.error(4001, "标准词不能为空"));
+            throw new BusinessException(4001, "标准词不能为空");
         }
         String verMsg = versionGuard(type, org, str(body, "expectedVersion"));
         if (verMsg != null) {
-            return ResponseEntity.status(409).body(Result.error(4091, verMsg));
+            throw new BusinessException(4091, verMsg, HttpStatus.CONFLICT);
         }
-        ResponseEntity<Result<Map<String, Object>>> conflict =
-                conflictResponse(dictionaryService.findConflict(type, org, entry, null));
-        if (conflict != null) {
-            return conflict;
-        }
+        requireNoConflict(dictionaryService.findConflict(type, org, entry, null));
         String version = dictionaryService.createTerm(type, org, entry);
-        return ResponseEntity.ok(Result.ok(afterWrite("新增词条", type, org, version,
-                "新增 " + entry.getStandardTerm())));
+        return Result.ok(afterWrite("新增词条", type, org, version,
+                "新增 " + entry.getStandardTerm()));
     }
 
     /** 修改：改别名或改标准词名（path 是库中现有的旧名，body 里是新名） */
     @PutMapping("/terms/{standardTerm}")
-    public ResponseEntity<Result<Map<String, Object>>> updateTerm(
+    public Result<Map<String, Object>> updateTerm(
             @PathVariable("standardTerm") String oldTerm,
             @RequestBody Map<String, Object> body) throws IOException {
         String type = str(body, "type");
-        ResponseEntity<Result<String>> bad = badType(type);
-        if (bad != null) {
-            return ResponseEntity.badRequest().body(Result.error(4001, "术语类型非法"));
-        }
+        requireKnownType(type);
         String org = requireDictWrite(str(body, "layer"), str(body, "orgId"));
         TermEntry entry = toEntry(body);
         if (entry.getStandardTerm() == null || entry.getStandardTerm().isBlank()) {
@@ -265,40 +248,33 @@ public class DictionaryController {
         }
         String verMsg = versionGuard(type, org, str(body, "expectedVersion"));
         if (verMsg != null) {
-            return ResponseEntity.status(409).body(Result.error(4091, verMsg));
+            throw new BusinessException(4091, verMsg, HttpStatus.CONFLICT);
         }
-        ResponseEntity<Result<Map<String, Object>>> conflict =
-                conflictResponse(dictionaryService.findConflict(type, org, entry, oldTerm));
-        if (conflict != null) {
-            return conflict;
-        }
+        requireNoConflict(dictionaryService.findConflict(type, org, entry, oldTerm));
         String version = dictionaryService.updateTerm(type, org, oldTerm, entry);
         String detail = oldTerm.equals(entry.getStandardTerm())
                 ? "改别名 " + oldTerm
                 : "改名 " + oldTerm + " → " + entry.getStandardTerm();
-        return ResponseEntity.ok(Result.ok(afterWrite("修改词条", type, org, version, detail)));
+        return Result.ok(afterWrite("修改词条", type, org, version, detail));
     }
 
     /** 删除整条（含全部别名）；只想删某个别名用 PUT 提交新的 aliases */
     @DeleteMapping("/terms/{standardTerm}")
-    public ResponseEntity<Result<Map<String, Object>>> deleteTerm(
+    public Result<Map<String, Object>> deleteTerm(
             @PathVariable("standardTerm") String standardTerm,
             @RequestParam("type") String type,
             @RequestParam(value = "layer", defaultValue = "org") String layer,
             @RequestParam(value = "orgId", required = false) String orgId,
             @RequestParam("expectedVersion") String expectedVersion) throws IOException {
-        ResponseEntity<Result<String>> bad = badType(type);
-        if (bad != null) {
-            return ResponseEntity.badRequest().body(Result.error(4001, "术语类型非法"));
-        }
+        requireKnownType(type);
         String org = requireDictWrite(layer, orgId);
         String verMsg = versionGuard(type, org, expectedVersion);
         if (verMsg != null) {
-            return ResponseEntity.status(409).body(Result.error(4091, verMsg));
+            throw new BusinessException(4091, verMsg, HttpStatus.CONFLICT);
         }
         String version = dictionaryService.deleteTerm(type, org, standardTerm);
-        return ResponseEntity.ok(Result.ok(afterWrite("删除词条", type, org, version,
-                "删除 " + standardTerm)));
+        return Result.ok(afterWrite("删除词条", type, org, version,
+                "删除 " + standardTerm));
     }
 
     /**
@@ -310,34 +286,31 @@ public class DictionaryController {
      * <p>body: {type, layer, orgId?, entries:[{standardTerm, aliases}], expectedVersion}</p>
      */
     @PostMapping("/terms/batch")
-    public ResponseEntity<Result<Map<String, Object>>> batchTerms(
+    public Result<Map<String, Object>> batchTerms(
             @RequestBody Map<String, Object> body) throws IOException {
         String type = str(body, "type");
-        ResponseEntity<Result<String>> bad = badType(type);
-        if (bad != null) {
-            return ResponseEntity.badRequest().body(Result.error(4001, "术语类型非法"));
-        }
+        requireKnownType(type);
         String org = requireDictWrite(str(body, "layer"), str(body, "orgId"));
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> rows = body.get("entries") instanceof List<?> l
                 ? (List<Map<String, Object>>) l : List.of();
         List<TermEntry> entries = toTerms(rows);
         if (entries.isEmpty()) {
-            return ResponseEntity.badRequest().body(Result.error(4001, "词表为空：至少保留 1 条"));
+            throw new BusinessException(4001, "词表为空：至少保留 1 条");
         }
         // 1. 批内自检：标准词重复、同一别名挂到两个标准词 —— 存进去才发现就得再改一遍
         String badRows = batchSelfCheck(entries);
         if (badRows != null) {
-            return ResponseEntity.badRequest().body(Result.error(4001, badRows));
+            throw new BusinessException(4001, badRows);
         }
         String verMsg = versionGuard(type, org, str(body, "expectedVersion"));
         if (verMsg != null) {
-            return ResponseEntity.status(409).body(Result.error(4091, verMsg));
+            throw new BusinessException(4091, verMsg, HttpStatus.CONFLICT);
         }
         // 2. 整层覆盖 + 重建（来源记 null = 正式快照，限额 5 份）
         String version = dictionaryService.applyTerms(type, org, entries);
-        return ResponseEntity.ok(Result.ok(afterWrite("批量保存词表", type, org, version,
-                "整层保存 " + entries.size() + " 条", null)));
+        return Result.ok(afterWrite("批量保存词表", type, org, version,
+                "整层保存 " + entries.size() + " 条", null));
     }
 
     /** 整份词表的自检：重复标准词、别名双挂。返回 null 表示没问题 */
@@ -394,9 +367,10 @@ public class DictionaryController {
         return out;
     }
 
-    private ResponseEntity<Result<Map<String, Object>>> conflictResponse(String conflict) {
+    /** 冲突一律抛 409（code 仍由词典服务决定，前端按 code 区分冲突类型）。 */
+    private static void requireNoConflict(String conflict) {
         if (conflict == null) {
-            return null;
+            return;
         }
         String[] parts = conflict.split("\\|", 2);
         int code = 4092;
@@ -406,7 +380,7 @@ public class DictionaryController {
             // 格式异常按冲突处理，别把用户带进 500
         }
         String msg = parts.length > 1 ? parts[1] : "词条冲突";
-        return ResponseEntity.status(code == 4093 ? 409 : 409).body(Result.error(code, msg));
+        throw new BusinessException(code, msg, HttpStatus.CONFLICT);
     }
 
     // ================================================================ 批量导入
@@ -420,13 +394,10 @@ public class DictionaryController {
      * @return { terms: [{standardTerm, aliases}], failures: [{row, reason}], lint: {...} }
      */
     @PostMapping("/parse")
-    public ResponseEntity<Result<Map<String, Object>>> parse(
+    public Result<Map<String, Object>> parse(
             @RequestParam("file") MultipartFile file,
             @RequestParam("type") String type) throws IOException {
-        ResponseEntity<Result<String>> bad = badType(type);
-        if (bad != null) {
-            return ResponseEntity.badRequest().body(Result.error(4001, "术语类型非法"));
-        }
+        requireKnownType(type);
         IDictionaryService.ParseResult parsed = dictionaryService.parseTerms(type, file);
         List<Map<String, Object>> terms = new ArrayList<>();
         for (TermEntry e : parsed.terms) {
@@ -434,11 +405,11 @@ public class DictionaryController {
                     "standardTerm", e.getStandardTerm() == null ? "" : e.getStandardTerm(),
                     "aliases", e.getAliases() == null ? List.of() : e.getAliases()));
         }
-        return ResponseEntity.ok(Result.ok(Map.of(
+        return Result.ok(Map.of(
                 "terms", terms,
                 "failures", parsed.failures,
                 // 1. 体检是纯计算，失败不该拦住「看看文件里有什么」，故降级为空结果
-                "lint", lintService.lintSafely(type, parsed.terms))));
+                "lint", lintService.lintSafely(type, parsed.terms)));
     }
 
     /**
@@ -450,27 +421,23 @@ public class DictionaryController {
      * 并发导入照样能静默覆盖别人刚做的修改。</p>
      */
     @PostMapping("/import")
-    public ResponseEntity<Result<ImportResultVO>> importDict(
+    public Result<ImportResultVO> importDict(
             @RequestParam("file") MultipartFile file,
             @RequestParam("type") String type,
             @RequestParam(value = "target", required = false) String target,
             @RequestParam(value = "orgId", required = false) String orgId,
             @RequestParam(value = "expectedVersion", required = false) String expectedVersion)
             throws IOException {
-        ResponseEntity<Result<String>> bad = badType(type);
-        if (bad != null) {
-            return ResponseEntity.badRequest().body(Result.error(4001, "术语类型非法"));
-        }
+        requireKnownType(type);
         boolean base = "base".equalsIgnoreCase(target);
         if (target != null && !base && !"org".equalsIgnoreCase(target)) {
-            return ResponseEntity.badRequest().body(Result.error(4001, "target 只能为 base 或 org"));
+            throw new BusinessException(4001, "target 只能为 base 或 org");
         }
         String org = requireDictWrite(base ? "base" : "org", orgId);
         String current = dictionaryService.currentVersion(org, type);
         if (expectedVersion != null && !expectedVersion.isBlank()
                 && current != null && !expectedVersion.trim().equals(current)) {
-            return ResponseEntity.status(409)
-                    .body(Result.error(4091, "词典已被他人修改，请刷新后重试"));
+            throw new BusinessException(4091, "词典已被他人修改，请刷新后重试", HttpStatus.CONFLICT);
         }
         ImportResultVO vo = dictionaryService.importDictionary(type, file, org);
         // 2. ⚠️ 到这里导入**已经提交**。归档与审计只是随后的记账动作，失败不能把整个请求变成 500
@@ -483,7 +450,7 @@ public class DictionaryController {
         operationLogger.log("词典导入", type + (base ? "(基础层)" : ""),
                 "成功" + vo.getImported() + "条，失败" + vo.getFailed() + "条，归档 "
                         + (outcome.versionNo() == null ? "失败" : "v" + outcome.versionNo()));
-        return ResponseEntity.ok(Result.ok(vo));
+        return Result.ok(vo);
     }
 
     // ================================================================ 归档版本
@@ -499,18 +466,15 @@ public class DictionaryController {
      * 现在列表跟着层走，回滚照着 {@code DictArchiveVersion.layer} 走，两边同源。</p>
      */
     @GetMapping("/archives")
-    public ResponseEntity<Result<List<DictArchiveVersion>>> archives(
+    public Result<List<DictArchiveVersion>> archives(
             @RequestParam("type") String type,
             @RequestParam(value = "layer", defaultValue = "org") String layer,
             @RequestParam(value = "orgId", required = false) String orgId) {
-        ResponseEntity<Result<String>> bad = badType(type);
-        if (bad != null) {
-            return ResponseEntity.badRequest().body(Result.error(4001, "术语类型非法"));
-        }
+        requireKnownType(type);
         // 基础层是全局词典，菜单里人人可看（词典查询 scope=base 同样只读开放）；
         // 组织层仍走 requireReadOrg 的组织域校验
         String org = "base".equalsIgnoreCase(layer) ? "" : requireReadOrg(orgId);
-        return ResponseEntity.ok(Result.ok(archiveService.list(org, type)));
+        return Result.ok(archiveService.list(org, type));
     }
 
     /**
@@ -520,22 +484,18 @@ public class DictionaryController {
      * 若回滚也照它那样写在覆盖之后，落进历史的就是回滚后的旧内容，"回滚前"的状态永久丢失。</p>
      */
     @PostMapping("/archives/{versionNo}/rollback")
-    public ResponseEntity<Result<Map<String, Object>>> rollbackTo(
+    public Result<Map<String, Object>> rollbackTo(
             @PathVariable("versionNo") int versionNo,
             @RequestParam("type") String type,
             @RequestParam(value = "layer", defaultValue = "org") String layer,
             @RequestParam(value = "orgId", required = false) String orgId) throws IOException {
-        ResponseEntity<Result<String>> bad = badType(type);
-        if (bad != null) {
-            return ResponseEntity.badRequest().body(Result.error(4001, "术语类型非法"));
-        }
+        requireKnownType(type);
         String org = requireDictWrite(layer, orgId);
         // 空列表 = 这个版本归档时词典就是空的（合法，回滚它等于清空本层）；
         // null = 版本不存在，或快照已被限额清理 —— 两者必须分开报
         List<TermEntry> snapshot = archiveService.readSnapshot(org, type, versionNo);
         if (snapshot == null) {
-            return ResponseEntity.badRequest().body(
-                    Result.error(4001, "该归档版本不存在，或其快照已被限额清理"));
+            throw new BusinessException(4001, "该归档版本不存在，或其快照已被限额清理");
         }
         // 1. 先归档"回滚前"的状态，回滚才不会让历史断档
         Integer preNo = archiveService.archive(org, type,
@@ -551,11 +511,11 @@ public class DictionaryController {
         out.put("preRollbackArchive", preNo);
         out.put("count", snapshot.size());
         out.put("emptySnapshot", snapshot.isEmpty());
-        return ResponseEntity.ok(Result.ok(
+        return Result.ok(
                 snapshot.isEmpty()
                         ? "已回滚到 v" + versionNo + "（该版本是空词典，本层已清空）"
                         : "已回滚到 v" + versionNo,
-                out));
+                out);
     }
 
     /**
@@ -566,20 +526,17 @@ public class DictionaryController {
      * <p>来源标记 DRAFT-MIGRATE，归档限额单独一档（10 份），不会挤掉正式快照。</p>
      */
     @PostMapping("/archives/from-draft")
-    public ResponseEntity<Result<Map<String, Object>>> archiveDraft(
+    public Result<Map<String, Object>> archiveDraft(
             @RequestBody Map<String, Object> body) {
         String type = str(body, "type");
-        ResponseEntity<Result<String>> bad = badType(type);
-        if (bad != null) {
-            return ResponseEntity.badRequest().body(Result.error(4001, "术语类型非法"));
-        }
+        requireKnownType(type);
         String org = requireDictWrite(str(body, "layer"), str(body, "orgId"));
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> rows = body.get("entries") instanceof List<?> l
                 ? (List<Map<String, Object>>) l : List.of();
         List<TermEntry> entries = toTerms(rows);
         if (entries.isEmpty()) {
-            return ResponseEntity.badRequest().body(Result.error(4001, "草稿为空，无需迁移"));
+            throw new BusinessException(4001, "草稿为空，无需迁移");
         }
         String note = str(body, "note");
         IDictArchiveService.ArchiveOutcome outcome = archiveService.archiveQuietly(org, type,
@@ -592,7 +549,7 @@ public class DictionaryController {
         out.put("versionNo", outcome.versionNo());
         out.put("warning", outcome.warning());
         out.put("count", entries.size());
-        return ResponseEntity.ok(Result.ok(out));
+        return Result.ok(out);
     }
 
     // ================================================================ 索引
@@ -605,14 +562,14 @@ public class DictionaryController {
      */
     @RequireRole(roles = {"管理员"})
     @PostMapping("/reindex")
-    public ResponseEntity<Result<Map<String, Object>>> reindex(
+    public Result<Map<String, Object>> reindex(
             @RequestParam(value = "type", required = false) String type,
             @RequestParam(value = "org", required = false) String org) throws IOException {
-        // 1. type 可空（= 全部类型），故不能用 badType 直接挡空；只校验「填了就必须合法」
+        // 1. type 可空（= 全部类型），故不能用 requireKnownType 直接挡空；只校验「填了就必须合法」
         if (type != null && !type.isBlank() && !EntityTypes.dictKeys().contains(type)) {
-            return ResponseEntity.badRequest().body(Result.error(4001, "术语类型非法"));
+            throw new BusinessException(4001, "术语类型非法");
         }
-        return ResponseEntity.ok(Result.ok(dictionaryService.reindex(type, org)));
+        return Result.ok(dictionaryService.reindex(type, org));
     }
 
     /**
@@ -627,10 +584,10 @@ public class DictionaryController {
      */
     @RequireRole(roles = {"管理员"})
     @PostMapping("/reset-from-file")
-    public ResponseEntity<Result<Map<String, Object>>> resetBaseFromFile(
+    public Result<Map<String, Object>> resetBaseFromFile(
             @RequestParam(value = "type", required = false) String type) throws IOException {
         if (type != null && !type.isBlank() && !EntityTypes.dictKeys().contains(type)) {
-            return ResponseEntity.badRequest().body(Result.error(4001, "术语类型非法"));
+            throw new BusinessException(4001, "术语类型非法");
         }
         List<String> types = (type == null || type.isBlank())
                 ? new ArrayList<>(EntityTypes.dictKeys()) : List.of(type);
@@ -668,7 +625,7 @@ public class DictionaryController {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("reset", done);
         out.put("skipped", skipped);
-        return ResponseEntity.ok(Result.ok(out));
+        return Result.ok(out);
     }
 
     // ================================================================ 内部
