@@ -16,8 +16,8 @@
     <template #header>
       本期图景
       <span v-if="rangeLabel" class="tip">{{ rangeLabel }}</span>
-      <!-- 2026-12-02（用户：要能收起）：整卡可折叠。状态存 localStorage，
-           切页/刷新后保持；收起时卡头保留，说明与图表一起隐藏 -->
+      <!-- 2026-12-02（用户：要能收起）：整卡可折叠，收起时卡头保留。
+           2026-12-03（用户：默认要收起）：默认值改成收起，且不再从 localStorage 读旧状态 -->
       <button type="button" class="sc-toggle" :aria-expanded="!collapsed" @click="toggle">
         {{ collapsed ? '展开' : '收起' }}
         <span class="sc-caret" :class="{ 'is-collapsed': collapsed }">▾</span>
@@ -26,7 +26,7 @@
     <!-- 2026-12-03（用户：所有能展开收起的组件都要有动效）：v-show 的硬切换成
          本站 ⑤ .collapse（高度 0fr↔1fr + 淡入）。图表高度由容器决定，
          所以在动画跑完（transitionend）再 resize 一次，否则会按动画起点的高度把图画扁。 -->
-    <div class="collapse" :class="{ 'is-open': !collapsed }" @transitionend="onBodyShown">
+    <div class="collapse" :class="{ 'is-open': !collapsed, 'is-instant': instant }" @transitionend="onBodyShown">
       <div class="sc-bd">
     <div class="sc-grid">
       <div class="sc-cell">
@@ -109,14 +109,25 @@ const props = defineProps({
 const emit = defineEmits(['retry'])
 
 // ---- 折叠（2026-12-02 用户：要能收起）----
-// 状态存 localStorage：图表数据只在「导入后立刻看」时有意义，收起后不必每次进首页都重新展开。
+// 2026-12-03（用户：本期图景默认要收起，进入页面就应该默认收起）：
+// **默认收起，且不再读 localStorage** —— 原来把状态存在 tcm.dash.charts.collapsed 里，
+// 老用户存过 '0'（展开）就会一直是展开的，与「进页面就收起」相悖。
+// 现在每次挂载都是收起态，展开只是本次会话里的临时动作，刷新/切回首页即回到收起。
 // 收起时容器高度被压到 0，ECharts 拿不到可用高度 —— 所以 renderAll 在收起态直接返回，
 // 展开时先 nextTick 重排、等高度动效跑完（transitionend）再 resize 一次（见 onBodyShown）。
-const COLLAPSE_KEY = 'tcm.dash.charts.collapsed'
-const collapsed = ref(localStorage.getItem(COLLAPSE_KEY) === '1')
+const collapsed = ref(true)
+// 程序化复位（切回本页）时不播收起动效：那一帧整页正在做切页淡入，
+// 卡片同时缩高会读成「进来又跳一下」。只这一帧压掉 transition，用户手动点的那次照常带 120ms。
+const instant = ref(false)
+const resetCollapsed = () => {
+  if (!collapsed.value) {
+    instant.value = true
+    collapsed.value = true
+    nextTick(() => { instant.value = false })
+  }
+}
 const toggle = () => {
   collapsed.value = !collapsed.value
-  localStorage.setItem(COLLAPSE_KEY, collapsed.value ? '1' : '0')
   if (!collapsed.value) nextTick(handleResize)
 }
 // ⑤ 高度动效跑完时的高度才是最终高度：这里补一次 resize，
@@ -342,7 +353,12 @@ onMounted(() => {
   window.addEventListener('resize', handleResize)
 })
 // KeepAlive 复原时重画两张图（容器被移出又插回 DOM）；数据未变，用现有 props 重绘即可。
-onActivated(() => nextTick(renderAll))
+// 2026-12-03（用户：进入页面就应该默认收起）：切回本页也要回到收起态 ——
+// 组件实例被 KeepAlive 缓存，展开动作会跟着回来，所以激活时程序化复位一次（不带动效）。
+onActivated(() => {
+  resetCollapsed()
+  nextTick(renderAll)
+})
 onBeforeUnmount(() => {
   window.removeEventListener('resize', handleResize)
   if (covChart) covChart.dispose()
@@ -355,6 +371,8 @@ onBeforeUnmount(() => {
 <style scoped>
 /* 收起时正文整体不占位：面板正文自带 16px 内边距，不清掉会在卡头下留一条 32px 的空白 */
 .sc-card.is-collapsed :deep(.panel-bd) { padding: 0; }
+/* 切回本页时程序化复位成收起：这一帧不要播 120ms 收起动效（见 resetCollapsed） */
+.collapse.is-instant { transition: none; }
 /* 卡头折叠按钮：跟在标题右侧（margin-left:auto 顶到卡头右缘）。
    卡头是 16px 粗体，这里必须显式取消字号/字重继承，否则按钮比标题还粗 */
 .sc-toggle {
