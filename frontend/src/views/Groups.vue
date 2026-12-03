@@ -91,7 +91,10 @@
           :value="m.userId"
         />
       </el-select>
-      <p v-if="!reassignLoading && !reassignCandidates.length" class="tip">
+      <p v-if="reassignCandidatesFailed" class="tip tip--err">
+        成员名单读取失败，请稍后重试
+      </p>
+      <p v-else-if="!reassignLoading && !reassignCandidates.length" class="tip">
         该组织除所有者外没有其他成员，没有可改派的人
       </p>
       <template #footer>
@@ -109,7 +112,7 @@ import { onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import PanelCard from '@/components/PanelCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
-import { listOrgs, stopGroup, activateGroup, archiveOrg, reassignOwner, listMembers } from '@/api/org'
+import { listOrgs, stopGroup, activateGroup, archiveOrg, reassignOwner, listMemberCandidates } from '@/api/org'
 import { fmtDateTime } from '@/utils/format'
 import { vAutoheight } from '@/utils/autoheight'
 
@@ -126,6 +129,8 @@ const reassignRow = ref(null)
 const newOwnerUserId = ref('')
 // 改派候选：该组织的当前成员（不提供全站用户搜索 —— 继任者必须本来就在组织里）
 const reassignCandidates = ref([])
+// 名单读取失败（不是「没有其他成员」）：403/网络错误时如实说加载失败，别谎报空
+const reassignCandidatesFailed = ref(false)
 const reassignLoading = ref(false)
 
 const statusText = (s) => ({ active: '生效', stopped: '已停用', archived: '已归档' }[s] || s)
@@ -178,18 +183,21 @@ const doArchive = async () => {
   }
 }
 
-/** 打开改派弹窗：先载入该组织成员作为候选人 */
+/** 打开改派弹窗：先载入该组织成员作为候选人
+ *  用管理员专用接口：members 要求「本组织成员」，管理员读不到 → 候选人恒空、改派不可用 */
 const openReassign = async (row) => {
   reassignRow.value = row
   newOwnerUserId.value = ''
   reassignCandidates.value = []
+  reassignCandidatesFailed.value = false
   reassignVisible.value = true
   reassignLoading.value = true
   try {
-    const res = await listMembers(row.id)
+    const res = await listMemberCandidates(row.id)
     reassignCandidates.value = (res.data || []).filter((m) => m.role !== 'owner')
   } catch {
-    // 拦截器已提示
+    // 拦截器已提示；单独标记，避免把「读不到」说成「没有人」
+    reassignCandidatesFailed.value = true
   } finally {
     reassignLoading.value = false
   }
@@ -215,6 +223,7 @@ onMounted(load)
 <style scoped>
 /* 字号/颜色取自全局 .tip；这里只加组间距 */
 .tip { margin: 0 0 var(--sp-2); }
+.tip--err { color: var(--el-color-danger); }
 
 /* ===== 留白·对称专项（范本 Qc.vue .grid-2 等高链）=====
    单卡被 .page-fill> :first-child 拉满整屏高，但卡内表格是内容高，

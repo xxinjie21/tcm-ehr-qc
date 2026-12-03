@@ -207,8 +207,19 @@ const loadMyOrg = async () => {
   }
 }
 
-const loadMembers = async () => {
-  if (!data.value.org) return
+/**
+ * 组织变更后同步顶栏与菜单用的登录态快照。
+ *
+ * <p>store 里的 orgId/orgRole 是登录时的快照（存在 localStorage），
+ * 建组 / 被转让 / 被移除后本机不会自己变：实测建组后顶栏仍写「未加入组织」、
+ * 转让后仍写「所有者」，要整页刷新才对。这里按变更点各调一次。</p>
+ */
+const refreshContext = async () => {
+  await userStore.refreshOrg()
+  await userStore.loadOrgs()
+}
+
+const loadMembers = async () => {  if (!data.value.org) return
   membersLoading.value = true
   membersFailed.value = false
   membersForbidden.value = false
@@ -243,6 +254,7 @@ const doCreate = async () => {
     createForm.purpose = ''
     await loadMyOrg()
     loadMembers()
+    refreshContext()
   } catch {
     // 拦截器已提示（配额 / 编码 / 重名后端会给出具体原因）
   } finally {
@@ -278,6 +290,7 @@ const doAdd = async () => {
     candidates.value = []
     loadMembers()
     loadMyOrg()
+    refreshContext()
   } catch {
     // 拦截器已提示
   }
@@ -292,6 +305,7 @@ const doRemove = async (row) => {
     ElMessage.success('已移除')
     loadMembers()
     loadMyOrg()
+    refreshContext()
   } catch {
     // 拦截器已提示
   }
@@ -306,13 +320,22 @@ const doTransfer = async (row) => {
     ElMessage.success('所有者已转让')
     loadMembers()
     loadMyOrg()
+    refreshContext()
   } catch {
     // 拦截器已提示
   }
 }
 
 const doLeave = async () => {
-  if (!(await confirmBox('退出后你立即失去本组织数据访问权限。确定退出？', '退出组织', { type: 'warning' }))) {
+  // 所有者退出时后端会把「最早加入的成员」自动升为所有者（leave 服务端逻辑）。
+  // 确认框必须说清继任者是谁，否则用户以为组织就此无人管（2026-12-03 实操：退出后 lisi 直接变所有者）。
+  const successor = data.value.myRole === 'owner'
+    ? (members.value || []).find((m) => m.role !== 'owner')
+    : null
+  const msg = successor
+    ? `退出后所有者将转给「${successor.username}」，你立即失去本组织数据访问权限。确定退出？`
+    : '退出后你立即失去本组织数据访问权限。确定退出？'
+  if (!(await confirmBox(msg, '退出组织', { type: 'warning' }))) {
     return
   }
   leaving.value = true

@@ -930,8 +930,11 @@ const handleSubmit = async () => {
   const direct = canDirect.value && mode.value === 'direct'
   const where = target.value === 'base' ? '基础层（影响所有组织）' : '当前组织'
   // 粘贴导入没有真实文件名，别让确认框显示「pasted-8-terms.json」这种内部产物名
+  // 条数取「待导入文件里实际有几条」，不能只看粘贴框的解析结果：
+  // 逐条填写建出的文件 parsedPasted 为空，确认框会写「粘贴的 0 条」而实际导入 1 条（2026-12-03 实操）。
   const isPasted = importFile.value.name.startsWith('pasted-')
-  const src = isPasted ? `粘贴的 ${parsedPasted.value.length} 条` : `「${importFile.value.name}」`
+  const willImport = importTerms.value.length || parsedPasted.value.length
+  const src = isPasted ? `粘贴的 ${willImport} 条` : `「${importFile.value.name}」`
   const ok = await confirmBox(
     `将把${src}并入【${where}】的${typeLabel(type.value)}词典（同标准词合并别名，不删除已有词条），立即生效。`,
     '确认合并导入',

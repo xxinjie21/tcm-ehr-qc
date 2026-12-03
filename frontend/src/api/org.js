@@ -35,6 +35,10 @@ export function activateGroup(id) {
 export function listMembers(orgId) {
   return request.get(`/orgs/${orgId}/members`)
 }
+// 管理员改派所有者前的候选人：管理员通常不在被治理组织里，走 members 必然 403
+export function listMemberCandidates(orgId) {
+  return request.get(`/orgs/${orgId}/member-candidates`)
+}
 export function addMember(orgId, userId) {
   return request.post(`/orgs/${orgId}/members`, { userId })
 }
