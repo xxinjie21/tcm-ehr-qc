@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
  * 与本项目「配置类一律以 DB 为权威 + 版本号失效」那条约束不冲突：那条约束管的是
  * 配置内容的权威来源，而这里只备忘「把这段文本编译成对象」的结果，内容仍来自 DB。
  *
- * 底层改用 Caffeine（《自研组件替换计划》#4）：原实现是「自写 ConcurrentHashMap
+ * 底层改用 Caffeine（见 docs/开发指南.md 第十一章）：原实现是「自写 ConcurrentHashMap
  * + 到界后只读不写」，属重复实现通用能力。换成 {@code Caffeine.maximumSize(512)} 后有两处变化：
  * ① 到界后按 Caffeine 的淘汰策略逐出冷门表达式，而不是「冻住最早写入的 512 条」——
  * 常用表达式反而更稳（不会被早期冷门项永久占位），只在「一个部署里出现过 &gt; 512 条不同格式规则」
@@ -53,3 +53,4 @@ public final class RegexCache {
         return CACHE.get(expr, Pattern::compile);
     }
 }
+

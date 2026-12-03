@@ -730,7 +730,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
      * <p>2026-10-28：解析改为「按记录并行」。实测全量 3.4 万条时 Jackson 解析
      * （110MB structured_data + 11MB qc_results）约占冷算的三成，而记录之间完全独立 ——
      * 这是本方法里唯一可并行、且不需要改任何统计口径的地方（SQL 侧全表扫描已是地板，
-     * 见 docs/superpowers/specs/2026-10-17-report-swr-cache-design.md）。</p>
+     * 见 docs/开发指南.md 第十一章第 1 条缓存口径）。</p>
      *
      * <p>① 保序：{@code Collectors.toList()} 按源列表顺序归并，与原先的 for 循环逐行同序
      * （下游 byMonth/coverage 不依赖行序，但 rangeOf 取首末时间要看顺序，不能赌）。

@@ -24,7 +24,7 @@ import java.util.Map;
  * 服务未启动 / 调用异常 / {@code nlp.enabled=false} 时返回 {@code null}，
  * 由调用方降级为空 9 类（{@code modelAvailable=false}），不阻塞主流程。
  *
- * HTTP 走 Spring {@link RestClient}（《自研组件替换计划》#3）：原实现直接用
+ * HTTP 走 Spring {@link RestClient}（见 docs/开发指南.md 第十一章）：原实现直接用
  * java.net.http 手拼 HttpRequest/HttpResponse，属重复实现通用能力。
  * 传输层仍是 JDK 客户端（{@link JdkClientHttpRequestFactory}），这是 Spring Boot 在没有
  * httpclient5 时的默认选择，不是自研。
@@ -206,3 +206,4 @@ public class PythonNlpClient {
         }
     }
 }
+

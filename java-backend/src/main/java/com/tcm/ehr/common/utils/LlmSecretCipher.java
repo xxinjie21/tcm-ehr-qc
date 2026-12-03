@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
  * 为什么用 GCM 而不是 CBC：GCM 带认证标签，密文被改动会在解密时报错，
  * 而不是悄悄解出一段垃圾明文。
  *
- * 加解密交给 spring-security-crypto 的 {@link Encryptors}（《自研组件替换计划》#2）：
+ * 加解密交给 spring-security-crypto 的 {@link Encryptors}（见 docs/开发指南.md 第十一章）：
  * 原实现手写 javax.crypto 的 IV 生成、拼接与 Base64 编解码，属重复实现通用能力。
  * 现在用 {@code Encryptors.delux(password, salt)} —— AES-256-GCM，密钥由 password + salt
  * 经 PBKDF2 派生，密文为 {@code hex(IV‖密文‖tag)}（每次加密随机 IV）。
@@ -108,3 +108,4 @@ public class LlmSecretCipher {
         }
     }
 }
+

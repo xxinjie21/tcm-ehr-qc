@@ -472,7 +472,7 @@ private TermEntry toEntry(Map<String, Object> src) {
     private String hashId(String orgId, String standardTerm) {
         String key = (orgId == null ? "" : orgId) + "|" + (standardTerm == null ? "" : standardTerm);
         try {
-            // 1. 摘要口径收敛到 RecordUtil.md5Hex（《自研组件替换计划》#12）。
+            // 1. 摘要口径收敛到 RecordUtil.md5Hex（见 docs/开发指南.md 第十一章）。
             // 外层 try 仍必须留且必须接 RuntimeException：md5Hex 取不到 MD5 时抛的是
             // IllegalStateException（不是原来手写版的 NoSuchAlgorithmException），
             // 这里要把它降级成 hashCode —— 与 StatsCache.keyOf 退空串是两套有意的取舍，不能统一。
@@ -490,3 +490,4 @@ private TermEntry toEntry(Map<String, Object> src) {
         return s.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 }
+

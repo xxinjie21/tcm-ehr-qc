@@ -14,7 +14,7 @@ import java.time.Duration;
  *
  * 为什么用 Redisson {@link RRateLimiter} 而不是自己写 Lua：限流是通用能力，
  * Redisson 已提供经过验证的实现，自写 ZSET 滑动窗口只是把同一件事再实现一遍
- * （《自研组件替换计划》#1）。原实现的 key 前缀、fail-open、空身份放行三条对外契约不变。
+ * （见 docs/开发指南.md 第十一章）。原实现的 key 前缀、fail-open、空身份放行三条对外契约不变。
  *
  * 语义已实测为「等价」，不是「令牌桶换滑动窗口」：Redisson 的 acquire 脚本
  * 把每次许可记进 ZSET（score = 时刻），下次取用时先 zrangebyscore 淘汰
@@ -91,3 +91,4 @@ public class RateLimiter {
         }
     }
 }
+

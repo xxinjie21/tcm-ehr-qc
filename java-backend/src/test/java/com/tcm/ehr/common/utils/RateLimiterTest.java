@@ -25,7 +25,7 @@ import static org.mockito.Mockito.when;
  * 接口限流（P2-31 / R12）的契约。
  *
  * <p>实现已由「自写 ZSET 滑动窗口 + Lua」换成 Redisson {@code RRateLimiter}
- * （《自研组件替换计划》#1），本测试随之改为钉住 Redisson 的用法，而不是原脚本的细节。
+ * （见 docs/开发指南.md 第十一章），本测试随之改为钉住 Redisson 的用法，而不是原脚本的细节。
  * 钉住四件事：① 判定走 {@code RRateLimiter.tryAcquire()}、key 带统一前缀
  * {@code tcm:ehr:rl:}；② <b>每次调用都要重设 rate 与 TTL</b> —— 前者是
  * {@code hsetnx} 语义（不重置已消耗额度，故可幂等重复调用；也正因如此不重设 TTL
@@ -122,3 +122,4 @@ class RateLimiterTest {
         assertDoesNotThrow(() -> limiter.check("ai", "u1", 60, WINDOW, "AI 请求过于频繁，请稍后再试"));
     }
 }
+

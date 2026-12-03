@@ -533,7 +533,7 @@ public class StatsCache {
     /**
      * 参数 → md5 摘要（决定 key 的命中范围）。
      *
-     * 摘要口径收敛到 {@link RecordUtil#md5Hex}（《自研组件替换计划》#12）。外层 try 兜的是
+     * 摘要口径收敛到 {@link RecordUtil#md5Hex}（见 docs/开发指南.md 第十一章）。外层 try 兜的是
      * Jackson 序列化失败，与 md5Hex 内部兜的 NoSuchAlgorithmException 不是一回事，
      * 这里降级为「退空串」（所有同类请求共用一个 key，仍有版本段隔离，可接受）。
      */
@@ -546,3 +546,4 @@ public class StatsCache {
         }
     }
 }
+

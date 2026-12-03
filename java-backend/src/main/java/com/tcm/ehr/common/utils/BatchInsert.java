@@ -17,7 +17,7 @@ import java.util.List;
  * 合并成多值 INSERT，往返数从「条数」降到「条数 / 500」。
  *
  * 批写机制已交给 MyBatis-Plus 官方 {@link SqlHelper#executeBatch}
- * （《自研组件替换计划》#11）：原实现自己 {@code openSession(BATCH, false)}、
+ * （见 docs/开发指南.md 第十一章）：原实现自己 {@code openSession(BATCH, false)}、
  * 手写「每 N 条 flush 一次 + 补尾批 + commit」，属重复实现框架已提供的能力。
  * 本类只保留两件框架没有的东西 —— ① 统一的 {@value #BATCH_SIZE} 口径与调用签名；
  * ② sqlSessionFactory 为 null 时退化为逐条写（单测直接 {@code new} 服务类、
@@ -79,3 +79,4 @@ public final class BatchInsert {
                 (session, row) -> session.getMapper(mapperType).insert(row));
     }
 }
+

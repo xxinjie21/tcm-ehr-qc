@@ -2,7 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 
-// 已登录用户的合法**系统级**角色（与后端 users.role 口径一致，见 docs/角色与权限矩阵.md：
+// 已登录用户的合法**系统级**角色（与后端 users.role 口径一致，见 docs/项目设计文档.md 第 10 节：
 // 系统级只有「管理员」；其余身份都是组织级，登录响应里另有 orgRole，不在这层判定）。
 // 注意：**没有「审核员」** —— 那是线上库 auditor 的 role 漂移出来的
 // （种子 SQL 写的是「用户」，线上被写成了「审核员」），属数据异常而非合法角色。

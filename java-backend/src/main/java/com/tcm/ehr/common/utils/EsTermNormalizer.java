@@ -753,7 +753,7 @@ public class EsTermNormalizer {
     /**
      * 三级判定（精确 / 包含 / 模糊），2026-10-18 起加护栏 R1–R4 + R6 + R7。
      *
-     * 规则集（依据见 {@code docs/术语归一与导出准确率提升计划.md} 节点 C，反例均来自全流程实测）：
+     * 规则集（依据见 {@code docs/质控规则与评分标准.md} 第十节护栏部分，反例均来自全流程实测）：
      * - R1 输入码点 &lt; 2 只允许精确命中（{@code 有→有汗}、{@code 血→血分证}）。
      * - R2 禁止 {@code standardTerm.contains(input)}（标准词方向的子串不认，
      *       {@code 脚气→干脚气}）；短简称走别名登记。
@@ -1018,3 +1018,4 @@ public class EsTermNormalizer {
         return Arrays.copyOf(buf, n);
     }
 }
+

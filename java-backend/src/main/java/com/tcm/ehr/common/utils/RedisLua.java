@@ -20,7 +20,7 @@ import java.util.List;
  *
  * 本类当前只有两个使用者：登录失败计数（{@link #incrWithTtlOnFirst}）与
  * JWT 令牌版本号（{@link #incrWithTtl}）。接口限流已改用 Redisson RRateLimiter
- * （《自研组件替换计划》#1），不再经由本类。
+ * （见 docs/开发指南.md 第十一章），不再经由本类。
  */
 public final class RedisLua {
 
@@ -87,3 +87,4 @@ public final class RedisLua {
         return redis.execute(INCR_WITH_TTL_RESET_SCRIPT, List.of(key), String.valueOf(ttl.toMillis()));
     }
 }
+
