@@ -2,6 +2,8 @@ package com.tcm.ehr.controller;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import com.tcm.ehr.common.domain.Result;
+import com.tcm.ehr.common.exception.BusinessException;
+import com.tcm.ehr.common.exception.ResourceNotFoundException;
 import com.tcm.ehr.common.utils.AsyncTaskRegistry;
 import com.tcm.ehr.common.utils.EntityNormalizer;
 import com.tcm.ehr.common.utils.NlpAsyncTasks;
@@ -64,13 +66,13 @@ public class NlpController {
      * @return 9 类实体（含归一结果与原文）；降级时为空结构 + unavailableReason
      */
     @PostMapping("/extract")
-    public ResponseEntity<Result<NlpExtractVO>> extract(@Valid @RequestBody NlpExtractDTO dto) {
+    public Result<NlpExtractVO> extract(@Valid @RequestBody NlpExtractDTO dto) {
         // 1. 取待抽取文本，为空回 400（其余情况一律降级）
         String text = dto == null ? null : dto.text();
         if (text == null || text.isBlank()) {
-            return ResponseEntity.badRequest().body(Result.error(400, "请输入待抽取文本"));
+            throw new BusinessException(400, "请输入待抽取文本");
         }
-        return ResponseEntity.ok(Result.ok(doExtract(text)));
+        return Result.ok(doExtract(text));
     }
 
     /**
@@ -87,7 +89,7 @@ public class NlpController {
             @Valid @RequestBody NlpExtractDTO dto) {
         String text = dto == null ? null : dto.text();
         if (text == null || text.isBlank()) {
-            return ResponseEntity.badRequest().body(Result.error(400, "请输入待抽取文本"));
+            throw new BusinessException(400, "请输入待抽取文本");
         }
         String taskId = nlpAsyncTasks.submit(() -> doExtract(text));
         return ResponseEntity.accepted().body(Result.ok(Map.of("taskId", taskId)));
@@ -101,16 +103,16 @@ public class NlpController {
      * @return state=RUNNING|DONE|FAILED；DONE 带 reply；FAILED 带 error
      */
     @GetMapping("/extract/async/{taskId}")
-    public ResponseEntity<Result<Map<String, Object>>> extractAsyncResult(@PathVariable String taskId) {
+    public Result<Map<String, Object>> extractAsyncResult(@PathVariable String taskId) {
         AsyncTaskRegistry.Snapshot<NlpExtractVO> s = nlpAsyncTasks.get(taskId);
         if (s == null) {
-            return ResponseEntity.status(404).body(Result.error(1006, "任务不存在或已过期"));
+            throw new ResourceNotFoundException("任务不存在或已过期");
         }
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("state", s.state().name());
         data.put("reply", s.reply());
         data.put("error", s.error());
-        return ResponseEntity.ok(Result.ok(data));
+        return Result.ok(data);
     }
 
     /**
@@ -215,13 +217,13 @@ public class NlpController {
      * @return 任务状态、进度、失败清单（截断存储）
      */
     @GetMapping("/extract/batch/{id}")
-    public ResponseEntity<Result<NlpTaskVO>> batchStatus(@PathVariable String id) {
+    public Result<NlpTaskVO> batchStatus(@PathVariable String id) {
         // 1. 取任务；2. 不存在回 404（前端轮询时据此停止轮询）
         NlpTaskVO vo = nlpBatchService.get(id);
         if (vo == null) {
-            return ResponseEntity.status(404).body(Result.error(404, "任务不存在"));
+            throw new ResourceNotFoundException(404, "任务不存在");
         }
-        return ResponseEntity.ok(Result.ok(vo));
+        return Result.ok(vo);
     }
 
     /**

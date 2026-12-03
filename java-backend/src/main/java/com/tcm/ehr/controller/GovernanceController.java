@@ -51,7 +51,7 @@ public class GovernanceController {
      * @return standardTerm=标准词（未命中时为原文）；level=命中层级（0=未命中）
      */
     @PostMapping("/governance/normalize")
-    public ResponseEntity<Result<Map<String, Object>>> normalize(@Valid @RequestBody NormalizeDTO dto) {
+    public Result<Map<String, Object>> normalize(@Valid @RequestBody NormalizeDTO dto) {
         // 1. 术语必填（错误体下沉：抛 BusinessException 由 GlobalExceptionHandler 统一出口）
         if (dto.term() == null || dto.term().isBlank()) {
             throw new com.tcm.ehr.common.exception.BusinessException(400, "请输入术语");
@@ -65,7 +65,7 @@ public class GovernanceController {
         Map<String, Object> data = new java.util.LinkedHashMap<>();
         data.put("standardTerm", r.standardTerm());
         data.put("level", r.level());
-        return ResponseEntity.ok(Result.ok(data));
+        return Result.ok(data);
     }
 
     /**

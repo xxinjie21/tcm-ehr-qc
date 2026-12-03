@@ -7,6 +7,7 @@ import com.tcm.ehr.common.exception.ForbiddenException;
 import com.tcm.ehr.common.utils.RequestUtils;
 // 组织级授权位已移除
 import com.tcm.ehr.common.domain.Result;
+import com.tcm.ehr.common.exception.ResourceNotFoundException;
 import com.tcm.ehr.domain.dto.FiltersDTO;
 import com.tcm.ehr.domain.dto.LogicCheckDTO;
 import com.tcm.ehr.domain.dto.QcBatchDTO;
@@ -22,7 +23,6 @@ import com.tcm.ehr.domain.vo.ScoreResultVO;
 import com.tcm.ehr.service.IQcBatchService;
 import com.tcm.ehr.service.IQcService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -114,13 +114,13 @@ public class QcController {
      * @return 进度与分级汇总；任务不存在时返回 404
      */
     @GetMapping("/score/batch/{id}")
-    public ResponseEntity<Result<QcTaskVO>> scoreBatchStatus(@PathVariable String id) {
+    public Result<QcTaskVO> scoreBatchStatus(@PathVariable String id) {
         // 1. 进度在表里；任务不存在与「任务被清理」同一表现
         QcTaskVO vo = qcBatchService.get(id);
         if (vo == null) {
-            return ResponseEntity.status(404).body(Result.error(404, "任务不存在"));
+            throw new ResourceNotFoundException(404, "任务不存在");
         }
-        return ResponseEntity.ok(Result.ok(vo));
+        return Result.ok(vo);
     }
 
     /**

@@ -1,6 +1,7 @@
 package com.tcm.ehr.controller;
 
 import com.tcm.ehr.common.domain.Result;
+import com.tcm.ehr.common.exception.BusinessException;
 import com.tcm.ehr.common.utils.EntityNormalizer;
 import com.tcm.ehr.common.utils.EsTermNormalizer;
 import com.tcm.ehr.common.utils.NlpAsyncTasks;
@@ -15,13 +16,14 @@ import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -58,8 +60,13 @@ class NlpControllerTest {
     @Test
     void blankTextReturns400() {
         NlpController controller = controller(mock(PythonNlpClient.class), null);
-        assertEquals(400, controller.extract(dto("   ")).getStatusCode().value());
-        assertEquals(400, controller.extract(new NlpExtractDTO(null)).getStatusCode().value());
+        // 错误出口收口后：空文本抛 BusinessException(400)，由 GlobalExceptionHandler 出 400/400
+        BusinessException e1 = assertThrows(BusinessException.class, () -> controller.extract(dto("   ")));
+        assertEquals(400, e1.getCode());
+        assertEquals(HttpStatus.BAD_REQUEST, e1.getStatus());
+        BusinessException e2 = assertThrows(BusinessException.class,
+                () -> controller.extract(new NlpExtractDTO(null)));
+        assertEquals(400, e2.getCode());
     }
 
     /**
@@ -88,9 +95,9 @@ class NlpControllerTest {
     void unavailableDegradesToEmptyVo() {
         PythonNlpClient client = mock(PythonNlpClient.class);
         when(client.extract(anyString())).thenReturn(null);
-        ResponseEntity<Result<NlpExtractVO>> resp = controller(client, null).extract(dto("发热"));
-        assertEquals(200, resp.getStatusCode().value());
-        NlpExtractVO vo = resp.getBody().getData();
+        Result<NlpExtractVO> resp = controller(client, null).extract(dto("发热"));
+        assertEquals(200, resp.getCode());
+        NlpExtractVO vo = resp.getData();
         assertFalse(vo.isModelAvailable());
         assertEquals(0, vo.getDiseases().size());
         assertEquals(0, vo.getHerbs().size());
@@ -117,9 +124,9 @@ class NlpControllerTest {
         when(termNormalizer.normalize(eq("tongue"), anyString(), eq("舌红")))
                 .thenReturn(new EsTermNormalizer.NormalizeResult("舌红", 0));
 
-        ResponseEntity<Result<NlpExtractVO>> resp =
+        Result<NlpExtractVO> resp =
                 controller(client, termNormalizer).extract(dto("咽痛"));
-        NlpExtractVO out = resp.getBody().getData();
+        NlpExtractVO out = resp.getData();
 
         NlpExtractVO.Entity symptom = out.getSymptoms().get(0);
         assertEquals("咽喉痛", symptom.getContent());

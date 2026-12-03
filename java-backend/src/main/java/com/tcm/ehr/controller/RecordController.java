@@ -2,6 +2,7 @@ package com.tcm.ehr.controller;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import com.tcm.ehr.common.domain.Result;
+import com.tcm.ehr.common.exception.ResourceNotFoundException;
 import jakarta.validation.Valid;
 import com.tcm.ehr.common.utils.OperationLogger;
 import com.tcm.ehr.domain.dto.CreateRecordDTO;
@@ -15,7 +16,6 @@ import com.tcm.ehr.domain.vo.RawRecordVO;
 import com.tcm.ehr.domain.vo.SearchVO;
 import com.tcm.ehr.service.IRecordService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -101,13 +101,13 @@ public class RecordController {
      * @return 21 原始字段 + structuredData + score/grade
      */
     @GetMapping("/raw/{recordId}")
-    public ResponseEntity<Result<RawRecordVO>> rawRecord(@PathVariable String recordId) {
+    public Result<RawRecordVO> rawRecord(@PathVariable String recordId) {
         // 1. 取原始数据；不存在与无权限都归为 404：数据域过滤在 service 内完成，不泄露"存在但看不到"
         RawRecordVO vo = recordService.getRawRecord(recordId);
         if (vo == null) {
-            return ResponseEntity.status(404).body(Result.error(404, "病历不存在"));
+            throw new ResourceNotFoundException(404, "病历不存在");
         }
-        return ResponseEntity.ok(Result.ok(vo));
+        return Result.ok(vo);
     }
 
     /**

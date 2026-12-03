@@ -1,6 +1,8 @@
 package com.tcm.ehr.controller;
 
 import com.tcm.ehr.common.domain.Result;
+import com.tcm.ehr.common.exception.BusinessException;
+import com.tcm.ehr.common.exception.ResourceNotFoundException;
 import com.tcm.ehr.common.utils.AiAsyncTasks;
 import com.tcm.ehr.common.utils.AsyncTaskRegistry;
 import com.tcm.ehr.common.utils.RateLimiter;
@@ -75,16 +77,16 @@ public class AiController {
     public ResponseEntity<Result<Map<String, String>>> submitAsync(@PathVariable String kind,
                                                                   @Valid @RequestBody AiQueryDTO dto) {
         if (!List.of("interpret", "review", "termsuggest").contains(kind)) {
-            return ResponseEntity.badRequest().body(Result.error(400, "不支持的 AI 动作"));
+            throw new BusinessException(400, "不支持的 AI 动作");
         }
         // 1. 与同步接口同一套必填校验：缺参数当场 400，不丢进任务里让用户等一轮才知道。
         // termsuggest 不看病历，校验的是待规范词表；interpret / review 必填 recordId。
         if ("termsuggest".equals(kind)) {
             if (dto == null || dto.getTerms() == null || dto.getTerms().isEmpty()) {
-                return ResponseEntity.badRequest().body(Result.error(400, "请提供待规范的术语"));
+                throw new BusinessException(400, "请提供待规范的术语");
             }
         } else if (dto == null || dto.getRecordId() == null || dto.getRecordId().isBlank()) {
-            return ResponseEntity.badRequest().body(Result.error(400, "未指定病历"));
+            throw new BusinessException(400, "未指定病历");
         }
         // 2. 限流放在真正的开销之前：参数非法（400）不计额度，避免「打错字」被算成滥用
         guardAiRate();
@@ -114,16 +116,16 @@ public class AiController {
      * @return state=RUNNING|DONE|FAILED；DONE 带 reply；FAILED 带 error（前端据此给可重试提示）
      */
     @GetMapping("/async/{taskId}")
-    public ResponseEntity<Result<Map<String, Object>>> asyncResult(@PathVariable String taskId) {
+    public Result<Map<String, Object>> asyncResult(@PathVariable String taskId) {
         AsyncTaskRegistry.Snapshot<AiReplyVO> s = aiAsyncTasks.get(taskId);
         if (s == null) {
-            return ResponseEntity.status(404).body(Result.error(1006, "任务不存在或已过期"));
+            throw new ResourceNotFoundException("任务不存在或已过期");
         }
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("state", s.state().name());
         data.put("reply", s.reply());
         data.put("error", s.error());
-        return ResponseEntity.ok(Result.ok(data));
+        return Result.ok(data);
     }
 
     /**
@@ -135,18 +137,18 @@ public class AiController {
      * @return answer=解读正文；source=结果来源（rule/llm）；llmAvailable=LLM 是否可用
      */
     @PostMapping("/interpret")
-    public ResponseEntity<Result<AiReplyVO>> interpret(@Valid @RequestBody AiQueryDTO dto) {
+    public Result<AiReplyVO> interpret(@Valid @RequestBody AiQueryDTO dto) {
         // 1. 必填校验在前：缺参数是 400，不该走到 service 才失败
         if (dto == null || dto.getRecordId() == null || dto.getRecordId().isBlank()) {
-            return ResponseEntity.badRequest().body(Result.error(400, "未指定病历"));
+            throw new BusinessException(400, "未指定病历");
         }
         // 2. 调服务；返回 null = 病历不存在
         guardAiRate();
         AiReplyVO vo = aiService.interpret(dto);
         if (vo == null) {
-            return ResponseEntity.status(404).body(Result.error(1006, "病历不存在"));
+            throw new ResourceNotFoundException("病历不存在");
         }
-        return ResponseEntity.ok(Result.ok(vo));
+        return Result.ok(vo);
     }
 
     /**
@@ -158,16 +160,16 @@ public class AiController {
      * @return answer=预检建议；source=rule/llm；llmAvailable=LLM 是否可用
      */
     @PostMapping("/review")
-    public ResponseEntity<Result<AiReplyVO>> review(@Valid @RequestBody AiQueryDTO dto) {
+    public Result<AiReplyVO> review(@Valid @RequestBody AiQueryDTO dto) {
         // 1. 必填校验 2. 病历不存在回 404
         if (dto == null || dto.getRecordId() == null || dto.getRecordId().isBlank()) {
-            return ResponseEntity.badRequest().body(Result.error(400, "未指定病历"));
+            throw new BusinessException(400, "未指定病历");
         }
         guardAiRate();
         AiReplyVO vo = aiService.review(dto);
         if (vo == null) {
-            return ResponseEntity.status(404).body(Result.error(1006, "病历不存在"));
+            throw new ResourceNotFoundException("病历不存在");
         }
-        return ResponseEntity.ok(Result.ok(vo));
+        return Result.ok(vo);
     }
 }

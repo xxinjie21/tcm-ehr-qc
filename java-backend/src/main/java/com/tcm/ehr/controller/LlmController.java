@@ -6,7 +6,6 @@ import com.tcm.ehr.domain.vo.LlmConfigVO;
 import com.tcm.ehr.domain.vo.LlmTestVO;
 import com.tcm.ehr.service.ILlmConfigService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -41,8 +40,8 @@ public class LlmController {
      * @return enabled=是否启用；provider=通道；apiKeySet/apiKeyMask=密钥是否已配及其掩码
      */
     @GetMapping("/config")
-    public ResponseEntity<Result<LlmConfigVO>> getConfig() {
-        return ResponseEntity.ok(Result.ok(llmConfigService.get()));
+    public Result<LlmConfigVO> getConfig() {
+        return Result.ok(llmConfigService.get());
     }
 
     /**
@@ -53,8 +52,8 @@ public class LlmController {
      * @return 当前用户生效的明文密钥；未配置返回空串
      */
     @GetMapping("/config/api-key")
-    public ResponseEntity<Result<String>> revealApiKey() {
-        return ResponseEntity.ok(Result.ok(llmConfigService.revealApiKey()));
+    public Result<String> revealApiKey() {
+        return Result.ok(llmConfigService.revealApiKey());
     }
 
     /**
@@ -68,8 +67,8 @@ public class LlmController {
      * @return 保存后生效的配置
      */
     @PutMapping("/config")
-    public ResponseEntity<Result<LlmConfigVO>> updateConfig(@Valid @RequestBody LlmConfigDTO dto) {
-        return ResponseEntity.ok(Result.ok("配置已生效", llmConfigService.update(dto)));
+    public Result<LlmConfigVO> updateConfig(@Valid @RequestBody LlmConfigDTO dto) {
+        return Result.ok("配置已生效", llmConfigService.update(dto));
     }
 
     /**
@@ -81,7 +80,7 @@ public class LlmController {
      * @return ok=是否连通；provider/model/latencyMs=探测结果
      */
     @PostMapping("/test")
-    public ResponseEntity<Result<LlmTestVO>> test(@Valid @RequestBody(required = false) LlmConfigDTO dto) {
-        return ResponseEntity.ok(Result.ok("连接正常", llmConfigService.test(dto)));
+    public Result<LlmTestVO> test(@Valid @RequestBody(required = false) LlmConfigDTO dto) {
+        return Result.ok("连接正常", llmConfigService.test(dto));
     }
 }
