@@ -1386,6 +1386,12 @@ label {
     display: none;
   }
   .clean-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* 窄屏：数字簇允许折行。四种统计在 720px 下会超出条宽，右端「已清洗」被裁；
+     .gs-group 原本 nowrap，父条 wrap 也救不了，这里放开即可（桌面端不受影响）。*/
+  .gs-group {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
 }
 </style>
 
