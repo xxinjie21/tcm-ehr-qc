@@ -9,8 +9,11 @@ import org.springframework.stereotype.Component;
  * AI 长响应的异步任务登记（批次 15 · 15.1）。
  *
  * 行为全部来自 {@link AsyncTaskRegistry}；本类只钉住三件事：共享层 key 前缀
- * {@code task:ai:}、结果载荷类型 {@link AiReplyVO}、以及 Spring 装配的线程池
+ * {@code tcm:ehr:task:ai:}、结果载荷类型 {@link AiReplyVO}、以及 Spring 装配的线程池
  * aiAsyncExecutor（见 AsyncConfig）。
+ *
+ * 前缀必须带 {@link RedisKeys#PREFIX}：任务结果 key 落在共享 Redis 上，裸 {@code task:ai:}
+ * 会与同一个库里的其它应用撞名。
  *
  * 通用部分（请求上下文传播、跨实例共享、有界队列）见基类文档。
  */
@@ -18,6 +21,6 @@ import org.springframework.stereotype.Component;
 public class AiAsyncTasks extends AsyncTaskRegistry<AiReplyVO> {
 
     public AiAsyncTasks(@Qualifier("aiAsyncExecutor") ThreadPoolTaskExecutor executor) {
-        super("task:ai:", AiReplyVO.class, executor);
+        super(RedisKeys.PREFIX + "task:ai:", AiReplyVO.class, executor);
     }
 }

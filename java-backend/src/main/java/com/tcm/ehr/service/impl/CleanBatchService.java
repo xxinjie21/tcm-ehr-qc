@@ -52,8 +52,8 @@ public class CleanBatchService implements ICleanBatchService {
 
     private static final Logger log = LoggerFactory.getLogger(CleanBatchService.class);
 
-    /** 提交互斥锁名（与质控/解析分开，互不影响） */
-    private static final String SUBMIT_LOCK = "lock:clean:submit";
+    /** 提交互斥锁名（与质控/解析分开，互不影响）；必须带项目前缀，见 RedisKeys */
+    private static final String SUBMIT_LOCK = com.tcm.ehr.common.utils.RedisKeys.PREFIX + "clean_batch:submit";
 
     private final CleanTaskMapper taskMapper;
     private final IGovernanceService governanceService;

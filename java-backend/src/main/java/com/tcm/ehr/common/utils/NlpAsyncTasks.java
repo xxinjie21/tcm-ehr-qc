@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
  * 单条 NLP 抽取的异步任务登记（AI-18）。
  *
  * 行为全部来自 {@link AsyncTaskRegistry}；本类只钉住三件事：共享层 key 前缀
- * {@code task:nlp:}、结果载荷类型 {@link NlpExtractVO}、以及 Spring 装配的线程池
+ * {@code tcm:ehr:task:nlp:}、结果载荷类型 {@link NlpExtractVO}、以及 Spring 装配的线程池
  * nlpAsyncExecutor（见 AsyncConfig）。
  *
  * 为什么单条抽取也要异步：NlpController.extract 原先要同步完成
@@ -21,6 +21,6 @@ import org.springframework.stereotype.Component;
 public class NlpAsyncTasks extends AsyncTaskRegistry<NlpExtractVO> {
 
     public NlpAsyncTasks(@Qualifier("nlpAsyncExecutor") ThreadPoolTaskExecutor executor) {
-        super("task:nlp:", NlpExtractVO.class, executor);
+        super(RedisKeys.PREFIX + "task:nlp:", NlpExtractVO.class, executor);
     }
 }
