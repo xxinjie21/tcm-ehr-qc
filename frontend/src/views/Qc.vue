@@ -276,16 +276,21 @@
                提交时间拿到 158px（19 字符日期需 168）、数字列拿到 58px（「34182」需 64），
                首尾都被裁掉一截且无提示。改成按内容给宽度：日期 160 / 状态 66 /
                三列数字 58 / 操作 58（合计 458，仍在一行内放下，不产生横滚）。 -->
-          <el-table-column label="提交时间" width="160">
+          <!-- 2026-12-03（用户：优化排版，表格没撑满）：上面那组固定 width 只够内容、
+               不参与分配，表体右侧永远剩一截空，且 15px 字号下日期实测 147.8px + 12 内边距
+               = 160 刚好卡在 160 的列上 → 逼出省略号（首行渲染成「2026-12-03 01:24:…」）。
+               改 min-width：内容够用（日期 168 / 状态 70 / 三列数字 62 / 操作 62 = 486），
+               多出来的宽度由 el-table 按比例摊给各列，表体左右都贴边。 -->
+          <el-table-column label="提交时间" min-width="168">
             <template #default="{ row }">{{ fmtDateTime(row.createTime) }}</template>
           </el-table-column>
-          <el-table-column label="状态" width="66">
+          <el-table-column label="状态" min-width="70">
             <template #default="{ row }">{{ taskStatusText(row) }}</template>
           </el-table-column>
-          <el-table-column prop="total" label="条数" width="58" />
-          <el-table-column prop="success" label="成功" width="58" />
-          <el-table-column prop="failed" label="失败" width="58" />
-          <el-table-column label="操作" width="58">
+          <el-table-column prop="total" label="条数" min-width="62" />
+          <el-table-column prop="success" label="成功" min-width="62" />
+          <el-table-column prop="failed" label="失败" min-width="62" />
+          <el-table-column label="操作" min-width="62">
             <template #default="{ row }">
               <el-button link type="primary" @click="viewTask(row.id)">查看</el-button>
             </template>
@@ -1075,7 +1080,11 @@ onMounted(() => {
    与同一个 gap，两行卡才会逐像素对齐。 */
 .task-std-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr);
+  /* 2026-12-03（用户：表格没撑满）：原来是 1 : 1.9 —— 左卡只有 490 宽，
+     6 列表格挤到日期列出省略号，而右卡 931 里「口径说明/规则配置」只用掉一半。
+     改成 1.15 : 1.6（1695 视口实测 583 : 836）：表格拿到 555 的内容宽，
+     右卡仍够两列 label/value 平铺。 */
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.6fr);
   gap: var(--sp-3);
   margin-bottom: var(--sp-3);
   align-items: start;
