@@ -52,7 +52,12 @@
                 >归档</el-button>
               </span>
             </el-tooltip>
-            <el-button link type="primary" size="small" @click="openReassign(row)">改派所有者</el-button>
+            <!-- 改派：继任者只能是本组织其它成员。已归档或只剩所有者一人时没有候选人，
+                 按钮留着就是死胡同入口（点开必报「该用户不在此组织」/候选为空），直接不渲染。 -->
+            <el-button
+              v-if="row.status !== 'archived' && (row.memberCount ?? 0) > 1"
+              link type="primary" size="small" @click="openReassign(row)"
+            >改派所有者</el-button>
           </template>
         </el-table-column>
       </el-table>
