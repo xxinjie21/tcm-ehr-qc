@@ -559,6 +559,23 @@ public class OrgServiceImpl extends ServiceImpl<OrgMapper, Organization>
     public List<OrgVOs.MemberInfo> members(String orgId) {
         requireOrg(orgId);
         requireOwnOrg(orgId);
+        return doMembers(orgId);
+    }
+
+    /**
+     * 成员名单（仅管理员）：不做「必须是本机构」校验。
+     *
+     * <p>管理员的兜底入口是 reassign-owner，但改派要先选人 —— 选人就要读名单，
+     * 而名单接口原先只认本机构成员，管理员读不到，改派因此永远无候选。</p>
+     */
+    @Override
+    public List<OrgVOs.MemberInfo> membersForAdmin(String orgId) {
+        requireOrg(orgId);
+        return doMembers(orgId);
+    }
+
+    /** 组名单装配：owner 排前、用户名批量取、查不到账号给「(已注销)」 */
+    private List<OrgVOs.MemberInfo> doMembers(String orgId) {
         List<OrgVOs.MemberInfo> out = new ArrayList<>();
         // 1. owner 排前，便于前端直接看出所有者
         List<OrganizationMember> rows = memberMapper.selectList(new QueryWrapper<OrganizationMember>()

@@ -86,6 +86,16 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
     /** 单个文本字段的修改上限（列是 TEXT，64KB；留足多字节字符的余量） */
     private static final int MAX_TEXT_LEN = 20000;
 
+    /**
+     * 年龄允许的写法：纯数字、纯「岁」、「岁+月」、「月」。
+     *
+     * <p>库里两种写法并存——纯数字 500 条（新建/导入规整过的），
+     * 「32岁1月」这类 HIS 原文写法 3.3 万条。只认数字时，那 3.3 万条病历
+     * 连改一个错字都保存不了（报「年龄需为 0~150 的数值」）。</p>
+     */
+    private static final java.util.regex.Pattern AGE_PATTERN =
+            java.util.regex.Pattern.compile("^(\\d{1,3}(?:\\.\\d+)?)(?:岁(?:\\d{1,2}月)?|月)?$");
+
     /** 有列宽限制的短字段（与 database-init.sql 的 VARCHAR 宽度一致） */
     private static final Map<String, Integer> TEXT_LIMITS = Map.of(
             "registrationNo", 50, "outpatientNo", 50, "gender", 10, "age", 20,
@@ -589,12 +599,13 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
             throw new IllegalArgumentException("性别只能选「男」「女」或「未知的性别」");
         }
         if ("age".equals(key)) {
-            try {
-                double d = Double.parseDouble(s);
-                if (d < 0 || d > 150) {
-                    throw new NumberFormatException();
-                }
-            } catch (NumberFormatException e) {
+            // 既接受数值，也接受 HIS 原文的「32岁」「32岁1月」；界限仍按首个数值 0~150 判
+            java.util.regex.Matcher m = AGE_PATTERN.matcher(s);
+            if (!m.matches()) {
+                throw new IllegalArgumentException("年龄需为 0~150 的数值，或「32岁」「32岁1月」这类写法");
+            }
+            double d = Double.parseDouble(m.group(1));
+            if (d < 0 || d > 150) {
                 throw new IllegalArgumentException("年龄需为 0~150 的数值");
             }
         }

@@ -185,4 +185,39 @@ class RecordOriginalFieldsUpdateTest {
         assertThrows(IllegalArgumentException.class,
                 () -> svc.updateRecord("不存在", bodyWith("prescription", "黄芪 30g")));
     }
+
+    @Test
+    @DisplayName("年龄允许 HIS 原文写法「32岁1月」：库中 3.3 万条是这个格式，否则一个字都改不了")
+    void ageWithUnitSuffixIsAccepted() {
+        Record r = new Record();
+        r.setId("r-age");
+        r.setOrgId("org-A");
+        r.setStatus("已完成");
+        r.setRegistrationNo("R009");
+        r.setOutpatientNo("O009");
+        r.setAge("32岁1月");
+        when(recordMapper.selectById("r-age")).thenReturn(r);
+
+        assertDoesNotThrow(() -> svc.updateRecord("r-age", bodyWith("age", "33岁2月")));
+        verify(recordMapper).update(isNull(), any());
+    }
+
+    @Test
+    @DisplayName("年龄纯数字与「N岁」都接受，越界与非数字仍拒绝")
+    void ageBoundsStillEnforced() {
+        Record r = new Record();
+        r.setId("r-age2");
+        r.setOrgId("org-A");
+        r.setStatus("已完成");
+        r.setRegistrationNo("R010");
+        r.setOutpatientNo("O010");
+        r.setAge("40");
+        when(recordMapper.selectById("r-age2")).thenReturn(r);
+
+        assertDoesNotThrow(() -> svc.updateRecord("r-age2", bodyWith("age", "41岁")));
+        assertThrows(IllegalArgumentException.class,
+                () -> svc.updateRecord("r-age2", bodyWith("age", "151")));
+        assertThrows(IllegalArgumentException.class,
+                () -> svc.updateRecord("r-age2", bodyWith("age", "四十岁")));
+    }
 }

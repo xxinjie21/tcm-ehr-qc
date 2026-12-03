@@ -184,6 +184,23 @@ public class OrgController {
     }
 
     /**
+     * 成员名单（仅管理员）——「改派所有者」选人用。
+     *
+     * <p>上面的成员接口要求「本组织 owner/member」，而管理员通常不在被治理的组织里，
+     * 于是改派弹窗永远读到 403、候选人恒为空，界面显示「除所有者外没有其他成员」，
+     * 管理员兜底能力实际不可用（2026-12-03 实操发现）。这里单开一条只读接口，
+     * 权限按系统角色「管理员」判，不走组内角色。</p>
+     *
+     * @param id 组织 ID
+     * @return 成员列表（含组内角色）
+     */
+    @RequireRole(roles = {"管理员"})
+    @GetMapping("/api/orgs/{id}/member-candidates")
+    public Result<List<OrgVOs.MemberInfo>> memberCandidates(@PathVariable String id) {
+        return Result.ok(orgService.membersForAdmin(id));
+    }
+
+    /**
      * 把用户加入本组织。
      *
      * 【权限：所有者（本组织）】只接受已存在的用户；重复加入无副作用。

@@ -71,6 +71,9 @@ public interface IOrgService extends IService<Organization> {
     /** GET /api/orgs/{id}/members */
     List<OrgVOs.MemberInfo> members(String orgId);
 
+    /** GET /api/orgs/{id}/member-candidates —— 管理员改派前的候选人名单（不做本机构校验） */
+    List<OrgVOs.MemberInfo> membersForAdmin(String orgId);
+
     /** POST /api/orgs/{id}/members —— 按用户名搜索后拉人（写 member） */
     void addMember(String orgId, String userId);
 
