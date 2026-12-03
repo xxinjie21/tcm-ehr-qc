@@ -145,7 +145,9 @@ class OrgServiceTest {
 
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
                 () -> service.createOrg(createReq("第四个", null), "u-heavy"));
-        assertTrue(e.getMessage().contains("最多同时创建"), e.getMessage());
+        // 文案口径：数是「未归档的 owner 组织」，所以说「拥有」而不是「创建」；
+        // 断言里带上数字，顺便钉住上限值（改成 4 个时必须同步改这里）。
+        assertTrue(e.getMessage().contains("最多同时拥有 3 个未归档的组织"), e.getMessage());
         verify(orgMapper, never()).insert(any(Organization.class));
     }
 
