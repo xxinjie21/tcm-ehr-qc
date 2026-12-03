@@ -1416,6 +1416,14 @@ aside::-webkit-scrollbar,
    时长：展开 200ms（--dur-base，与「换内容」同档）、收起 120ms（--dur-fast）——
    收起要「立刻收回视线」，且关闭到 DOM 移除仍在 200ms 预算内。
    实现：grid-template-rows 0fr ↔ 1fr 不需要 JS 量高，也不会在 auto 高度上失效。
+   ⚠️ 2026-12-03（用户：展开收起有卡顿）：行高必须写成 **minmax(0, 0fr / 1fr)**，
+     不能只写 `0fr` —— CSS 的 fr 等价于 `minmax(auto, 0fr)`，而 auto 下限取该项的
+     min-content：裁剪盒带 `padding: 6px 10px` 时这一项的最小高度是 12px，于是「收起」
+     实际停在 12px（元素 14px），动画变成 0 → 14px 瞬跳、再长到 93px；收起时先收到
+     14px 停住、再整体消失。实测就是这个 14px 台阶 + 末段空等，读作「卡顿」。
+     minmax(0, …) 把下限压到 0，0fr 才真的是 0（实测 12px → 0px）。
+     同时把 margin-block 并进同一条曲线：元素带 10px 上下外边距时，挂上/摘掉的那一帧
+     会把下面内容瞬移 20px，同样读作卡顿。
    ⚠️ 两种用法：
      ① 常驻式（v-show / class 切换）：外层 `.collapse` + 内层唯一子元素当裁剪盒，
         展开时加 `.is-open`；收起时内层立刻 visibility:hidden（否则里面仍可 Tab 到），
@@ -1424,11 +1432,11 @@ aside::-webkit-scrollbar,
         内层裁剪盒放在里面，enter-from / leave-to 由 Vue 加 0fr。 */
 .collapse {
   display: grid;
-  grid-template-rows: 0fr;
+  grid-template-rows: minmax(0, 0fr);
   transition: grid-template-rows var(--dur-fast) var(--ease-out);
 }
 .collapse.is-open {
-  grid-template-rows: 1fr;
+  grid-template-rows: minmax(0, 1fr);
   transition-duration: var(--dur-base);
 }
 .collapse > * {
@@ -1443,16 +1451,18 @@ aside::-webkit-scrollbar,
 }
 .collapse-slide-enter-active {
   transition: grid-template-rows var(--dur-base) var(--ease-out),
-    opacity var(--dur-base) var(--ease-out);
+    opacity var(--dur-base) var(--ease-out),
+    margin-block var(--dur-base) var(--ease-out);
 }
 .collapse-slide-leave-active {
   transition: grid-template-rows var(--dur-fast) var(--ease-out),
-    opacity var(--dur-fast) var(--ease-out);
+    opacity var(--dur-fast) var(--ease-out),
+    margin-block var(--dur-fast) var(--ease-out);
 }
 .collapse-slide-enter-from,
-.collapse-slide-leave-to { grid-template-rows: 0fr; opacity: 0; }
+.collapse-slide-leave-to { grid-template-rows: minmax(0, 0fr); opacity: 0; margin-block: 0; }
 .collapse-slide-enter-to,
-.collapse-slide-leave-from { grid-template-rows: 1fr; opacity: 1; }
+.collapse-slide-leave-from { grid-template-rows: minmax(0, 1fr); opacity: 1; margin-block: var(--cs-mb, 0); }
 /* ③ EP el-collapse（批量解析失败清单 / 注册页「同时创建组织」）自带的是
    `.el-collapse-transition-*-active` 里 var(--el-transition-duration)=0.3s 的
    max-height 过渡，与本档 200ms/120ms 不同源：同一屏里两种节奏。统一压到 --dur-base。

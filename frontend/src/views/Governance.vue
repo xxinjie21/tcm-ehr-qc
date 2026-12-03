@@ -975,7 +975,11 @@ onMounted(() => {
 .step-detail {
   /* 2026-11-17：补下间距。原来只写 margin-top，展开详述后「执行数据清洗」按钮直接咬在
      详述块底边上（用户截图反馈「没有上下间隔挨在一起」）。
-     .panel-bd 是普通 block，与 .flow-wrapper 的 margin-bottom 会折叠，上下都落在 --sp-3。 */
+     .panel-bd 是普通 block，与 .flow-wrapper 的 margin-bottom 会折叠，上下都落在 --sp-3。
+     2026-12-03：这 10px 上下外边距交给 ⑤ 的 margin-block 一起过渡（--cs-mb 给
+     .collapse-slide-enter-to / leave-from 用）—— 否则元素挂上/摘掉的那一帧，
+     下面的按钮会瞬移 20px，与高度动画拼起来就是用户说的「卡顿」。 */
+  --cs-mb: var(--sp-3);
   margin: var(--sp-3) 0;
   background: var(--surface);
   border: 1px solid var(--line);
@@ -992,6 +996,12 @@ onMounted(() => {
   min-height: 0;
   padding: var(--sp-2) var(--sp-3);
 }
+/* 收起态的外边距必须让给进场类：上面 .step-detail 的 margin 是 (0,2,0)（scoped 带
+   data-v），会压过 theme.css 里 .collapse-slide-enter-from 的 (0,1,0)，margins 就
+   一直停在 10px —— 元素摘掉时下面按钮还会跳。这里用两个类把 0 抬回 (0,3,0)。
+   实测：加了这条，展开时 margin 0→10px 与高度 2→94.9px 同步，按钮 y 单调下移。 */
+.step-detail.collapse-slide-enter-from,
+.step-detail.collapse-slide-leave-to { margin-block: 0; }
 .sd-hd {
   display: flex;
   align-items: center;
