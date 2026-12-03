@@ -258,35 +258,40 @@
         </span>
       </template>
       <!-- 2026-10-18 用户指令：最多50条也要内滚，固定高度、超出表体内滚、不再随条数无限撑长。
-           2026-12-02 用户：下面两个列表要比上面两张卡矮 —— 表格高度跟着卡高一起收；
-           卡头合并后正文只放表格，上限从「卡高 - 120」改到「卡高 - 96」（少掉提示行 24）。 -->
-      <el-table
-        :data="onlyFailedTasks ? taskList.filter((t) => t.failed > 0) : taskList"
-        border
-        size="small"
-        max-height="clamp(120px, calc(100vh - 834px), 224px)"
-      >
-        <!-- 2026-11-17：与 Top 表同改法 —— 移除 6 列固定 width（原 170/150/90/90/90/90），
-             列宽交给样式段里按容器比例的 colgroup 规则，否则 EP 会把固定宽写进 th、CSS 白改 -->
-        <!-- 2026-12-02 遮挡诊断（第 6 类：表格列宽不足）：6 列挤在 462px 里，
-             提交时间拿到 158px（19 字符日期需 168）、数字列拿到 58px（「34182」需 64），
-             首尾都被裁掉一截且无提示。改成按内容给宽度：日期 160 / 状态 66 /
-             三列数字 58 / 操作 58（合计 458，仍在一行内放下，不产生横滚）。 -->
-        <el-table-column label="提交时间" width="160">
-          <template #default="{ row }">{{ fmtDateTime(row.createTime) }}</template>
-        </el-table-column>
-        <el-table-column label="状态" width="66">
-          <template #default="{ row }">{{ taskStatusText(row) }}</template>
-        </el-table-column>
-        <el-table-column prop="total" label="条数" width="58" />
-        <el-table-column prop="success" label="成功" width="58" />
-        <el-table-column prop="failed" label="失败" width="58" />
-        <el-table-column label="操作" width="58">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="viewTask(row.id)">查看</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
+           2026-12-03（用户：表单没有撑满列表容器）：原先靠模板里的
+           `max-height: clamp(120px, calc(100vh - 834px), 224px)` 给表格封顶，
+           而卡高是 clamp(240, 100vh - 752, 320) —— 卡 320 时正文约 280、表格却只到 224，
+           底部空出 56px。改成与其他页同一套等高链：.fill-table 吃满正文剩余高度、
+           表格 height="100%"（数据不满时空白落在表体内，行多时表体内滚）。 -->
+      <div class="fill-table fill-table--task">
+        <el-table
+          :data="onlyFailedTasks ? taskList.filter((t) => t.failed > 0) : taskList"
+          border
+          size="small"
+          height="100%"
+        >
+          <!-- 2026-11-17：与 Top 表同改法 —— 移除 6 列固定 width（原 170/150/90/90/90/90），
+               列宽交给样式段里按容器比例的 colgroup 规则，否则 EP 会把固定宽写进 th、CSS 白改 -->
+          <!-- 2026-12-02 遮挡诊断（第 6 类：表格列宽不足）：6 列挤在 462px 里，
+               提交时间拿到 158px（19 字符日期需 168）、数字列拿到 58px（「34182」需 64），
+               首尾都被裁掉一截且无提示。改成按内容给宽度：日期 160 / 状态 66 /
+               三列数字 58 / 操作 58（合计 458，仍在一行内放下，不产生横滚）。 -->
+          <el-table-column label="提交时间" width="160">
+            <template #default="{ row }">{{ fmtDateTime(row.createTime) }}</template>
+          </el-table-column>
+          <el-table-column label="状态" width="66">
+            <template #default="{ row }">{{ taskStatusText(row) }}</template>
+          </el-table-column>
+          <el-table-column prop="total" label="条数" width="58" />
+          <el-table-column prop="success" label="成功" width="58" />
+          <el-table-column prop="failed" label="失败" width="58" />
+          <el-table-column label="操作" width="58">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="viewTask(row.id)">查看</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
 
       <RunBeam />
     </PanelCard>
@@ -1094,7 +1099,8 @@ onMounted(() => {
        - 下限 240：窗口再矮也不至于把「最近重算任务」压成两三行；
        - 中间 100vh-752：跟随窗口收缩/放大，与上排保持同一比例关系；
        - 上限 320：大屏上不无限长高，始终明显矮于上排。
-     表格的 max-height（模板里）按「卡高 - 120」同步取 clamp，两者必须一起改。 */
+     2026-12-03 起表格不再按「卡高 - 120」给 max-height，改成吃满正文（见下方
+     .fill-table--task）：卡高只有这一处定义，表格跟着走，不用再同步两处数字。 */
   height: clamp(240px, calc(100vh - 752px), 320px);
   min-height: 0;
 }
@@ -1103,6 +1109,25 @@ onMounted(() => {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+}
+/* 2026-12-03（用户：表单没有撑满列表容器）：左卡正文改成纵向弹性容器，
+   给 .fill-table--task 一个「确定高度」——等高链上任一环没有 flex/高度，
+   百分比高度就会静默退化成 auto，表格缩回内容高、卡底再空一块（同 .grid-2 那条注释）。 */
+.task-std-row__task :deep(.panel-bd) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+/* ⚠️ 选择器多带一层 .task-std-row__task：文件后半还有一条通用的
+   `.fill-table { flex: 0 0 auto }`，同特异度、源码在后，会把这里的 flex 压回去
+   （第一次改就踩到了：表格仍是 1099 的内容高）。 */
+.task-std-row__task .fill-table--task {
+  /* 吃满卡内剩余高度；表格自身 height="100%"，数据不满时空白落在表体内、行多时表体内滚。
+     ⚠️ flex-basis 必须是 0，不能是 auto：auto 时这个 div 的高度由内容（26 行的表格 1099px）
+     决定，`height:100%` 就没有可解析的确定高度，实测退化成内容高、整张表撑出卡外
+     （gap 为 -916）。写成 1 1 0 后实测表格 169 = 正文内容区高，底部 0 留白。 */
+  flex: 1 1 0;
+  min-height: 0;
 }
 /* 右卡正文层改成纵向 flex：滚动容器里百分比高度不可靠（实测 details 只到 355px，
    下部仍空 120px），改用「父 flex + 子 flex:1」把 details 拉到正文层高度 */
