@@ -8,6 +8,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -34,6 +37,8 @@ class ReportWarmupTest {
 
     private IStandardizationReportService reportService;
     private StatsCache mockCache;
+    /** 预热池由 AsyncConfig 提供（生产）；单测自带一个守护线程池，用例结束即关 */
+    private ExecutorService pool;
 
     @BeforeEach
     void setUp() {
@@ -42,16 +47,22 @@ class ReportWarmupTest {
         // 故这里显式注入一个 mock，让失效路径真的走到预热钩子。
         mockCache = mock(StatsCache.class);
         new StatsCacheInvalidator(mockCache);
+        pool = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "test-report-warmup");
+            t.setDaemon(true);
+            return t;
+        });
     }
 
     @AfterEach
     void tearDown() {
         // 静态钩子是进程级的：不清掉会污染同一 JVM 里的其它测试
         StatsCacheInvalidator.setWarmupHook(null);
+        pool.shutdownNow();
     }
 
     private ReportWarmup warmup(boolean adminCanViewData) {
-        ReportWarmup w = new ReportWarmup(reportService, adminCanViewData);
+        ReportWarmup w = new ReportWarmup(reportService, adminCanViewData, pool);
         w.setExecutorForTest(Runnable::run);
         return w;
     }

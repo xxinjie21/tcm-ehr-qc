@@ -5,7 +5,10 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 异步执行的线程池：统一交给 Spring 框架（{@link ThreadPoolTaskExecutor}），
@@ -101,5 +104,37 @@ public class AsyncConfig {
         e.setThreadNamePrefix(prefix);
         e.setDaemon(true);
         return e;
+    }
+
+    /**
+     * 看板缓存 SWR 的后台重算池（原来由 {@code StatsCache} 自己 new，2026-12-03 收口到这里）。
+     *
+     * 参数与原先逐字一致：1~2 线程、有界队列 16、满则丢弃（{@link ThreadPoolExecutor.DiscardPolicy}）。
+     * 会丢的只是「这一次提前重算」，下次读还会触发，不丢数据 —— 故不用 AbortPolicy 让读路径感知。
+     */
+    @Bean(destroyMethod = "shutdownNow")
+    public ExecutorService statsRefreshExecutor() {
+        return discardablePool(1, 2, 16, "stats-cache-refresh");
+    }
+
+    /** 报告预热池：单线程、队列容量 1、满则丢弃（取舍同 statsRefreshExecutor）。 */
+    @Bean(destroyMethod = "shutdownNow")
+    public ExecutorService reportWarmupExecutor() {
+        return discardablePool(1, 1, 1, "report-warmup");
+    }
+
+    /**
+     * 可丢弃池的唯一定义处：算得贵、宁可丢一次刷新机会，也不能因为写入密集把任务堆起来。
+     * 守护线程 + 60s 空闲回收；关停由 Spring 调 {@code shutdownNow}（见两个 Bean 的 destroyMethod）。
+     */
+    private static ThreadPoolExecutor discardablePool(int core, int max, int queueCapacity, String threadName) {
+        return new ThreadPoolExecutor(core, max, 60L, TimeUnit.SECONDS,
+                new ArrayBlockingQueue<>(queueCapacity),
+                r -> {
+                    Thread t = new Thread(r, threadName);
+                    t.setDaemon(true);
+                    return t;
+                },
+                new ThreadPoolExecutor.DiscardPolicy());
     }
 }

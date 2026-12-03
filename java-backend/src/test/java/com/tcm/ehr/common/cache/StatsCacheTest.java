@@ -18,6 +18,8 @@ import tools.jackson.databind.ObjectMapper;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -51,6 +53,8 @@ class StatsCacheTest {
     private StatsCache cache;
     /** 用一个 Map 充当 Redis 的键空间：get / set / increment 都落在同一命名空间，版本号语义才测得出 */
     private final Map<String, String> store = new HashMap<>();
+    /** 重算池由 AsyncConfig 提供（生产）；单测自带一个守护线程池，用例结束即关 */
+    private ExecutorService refreshPool;
     private final AtomicInteger loaderCalls = new AtomicInteger();
 
     @BeforeEach
@@ -74,13 +78,21 @@ class StatsCacheTest {
         // 单飞锁：默认当「领跑者」（拿得到锁），让既有用例保持确定性；
         // 跟随者分支另有专门用例覆盖。
         when(ops.setIfAbsent(anyString(), anyString(), any(Duration.class))).thenReturn(true);
-        cache = new StatsCache(redis, new ObjectMapper());
+        refreshPool = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "test-stats-refresh");
+            t.setDaemon(true);
+            return t;
+        });
+        cache = new StatsCache(redis, new ObjectMapper(), refreshPool);
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(contextReq()));
     }
 
     @AfterEach
     void tearDown() {
         RequestContextHolder.resetRequestAttributes();
+        if (refreshPool != null) {
+            refreshPool.shutdownNow();
+        }
     }
 
     private static MockHttpServletRequest contextReq() {

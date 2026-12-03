@@ -5,16 +5,14 @@ import com.tcm.ehr.service.IStandardizationReportService;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
-import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
 
 /**
  * 标准化报告预热器（2026-10-28）。
@@ -52,27 +50,24 @@ public class ReportWarmup {
     private final boolean adminCanViewData;
 
     /**
-     * 预热线程池：1 个守护线程 + 容量 1 的队列 + {@link ThreadPoolExecutor.DiscardPolicy}。
+     * 预热执行器：**声明在 AsyncConfig（{@code reportWarmupExecutor}）**，本类只注入。
      *
-     * <p>与 {@code StatsCache} 的后台重算池同一套取舍：算得贵，宁可丢一次刷新机会，
+     * <p>参数与取舍见该 Bean：1 个守护线程 + 容量 1 的队列 + {@code DiscardPolicy}。
+     * 与 {@code statsRefreshExecutor}（看板缓存重算）同一套取舍：算得贵，宁可丢一次刷新机会，
      * 也不能因为写入密集就把任务堆起来（丢掉的只是「这次提前算」，下次读仍会现算）。</p>
      */
-    private final ExecutorService pool = new ThreadPoolExecutor(
-            1, 1, 60L, TimeUnit.SECONDS, new ArrayBlockingQueue<>(1),
-            r -> {
-                Thread t = new Thread(r, "report-warmup");
-                t.setDaemon(true);
-                return t;
-            },
-            new ThreadPoolExecutor.DiscardPolicy());
+    private final ExecutorService pool;
 
     /** 实际提交预热的执行器；非 final 仅为测试可注入同步执行器（见 {@link #setExecutorForTest}） */
-    private Executor executor = pool;
+    private Executor executor;
 
     public ReportWarmup(IStandardizationReportService reportService,
-                        @Value("${auth.admin-can-view-data:true}") boolean adminCanViewData) {
+                        @Value("${auth.admin-can-view-data:true}") boolean adminCanViewData,
+                        @Qualifier("reportWarmupExecutor") ExecutorService pool) {
         this.reportService = reportService;
         this.adminCanViewData = adminCanViewData;
+        this.pool = pool;
+        this.executor = pool;
     }
 
     /** 启动时登记写后预热钩子（钩子是静态门面，见 StatsCacheInvalidator 的类注释） */
@@ -87,8 +82,8 @@ public class ReportWarmup {
 
     @PreDestroy
     void shutdown() {
+        // 只摘钩子；执行器是容器 Bean（AsyncConfig，destroyMethod = shutdownNow），不在这里关
         StatsCacheInvalidator.setWarmupHook(null);
-        pool.shutdownNow();
     }
 
     /**

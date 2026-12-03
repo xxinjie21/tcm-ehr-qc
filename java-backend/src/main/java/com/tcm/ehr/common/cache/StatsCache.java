@@ -7,9 +7,8 @@ import com.tcm.ehr.common.utils.RedisKeys;
 import com.tcm.ehr.common.utils.RequestUtils;
 import com.tcm.ehr.domain.dto.FiltersDTO;
 import com.tcm.ehr.domain.vo.StatsAllVO;
-import jakarta.annotation.PreDestroy;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
@@ -17,12 +16,9 @@ import tools.jackson.databind.ObjectMapper;
 import java.time.Duration;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
@@ -58,7 +54,6 @@ import java.util.regex.Pattern;
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class StatsCache {
 
     private static final String KEY_PREFIX = RedisKeys.PREFIX + "cache:stats:";
@@ -118,22 +113,24 @@ public class StatsCache {
     private final ObjectMapper objectMapper;
 
     /**
-     * SWR 后台重算池：1~2 线程、有界队列、守护线程，满则丢弃（DiscardPolicy）。
+     * SWR 后台重算池：**声明在 AsyncConfig（{@code statsRefreshExecutor}）**，本类只注入。
      *
-     * 有界而非无界：重算很贵（报告 ~5s），不能因为一次热点集中过期就把任务堆爆内存；
-     * 丢弃的只是「这次刷新机会」，下次读还会再触发，不会丢数据。
+     * 参数与取舍见该 Bean：1~2 线程、有界队列 16、满则丢弃（DiscardPolicy）。有界而非无界：
+     * 重算很贵（报告 ~5s），不能因为一次热点集中过期就把任务堆爆内存；丢弃的只是「这次刷新机会」，
+     * 下次读还会再触发，不会丢数据。生命周期随容器（Bean 上 destroyMethod = shutdownNow）。
      */
-    private final ExecutorService refreshPool = new ThreadPoolExecutor(
-            1, 2, 60L, TimeUnit.SECONDS, new ArrayBlockingQueue<>(16),
-            r -> {
-                Thread t = new Thread(r, "stats-cache-refresh");
-                t.setDaemon(true);
-                return t;
-            },
-            new ThreadPoolExecutor.DiscardPolicy());
+    private final ExecutorService refreshPool;
 
     /** 实际提交后台重算的执行器；非 final 仅为测试可注入同步执行器（见 {@link #setRefreshExecutorForTest}） */
-    private Executor refreshExecutor = refreshPool;
+    private Executor refreshExecutor;
+
+    public StatsCache(StringRedisTemplate redis, ObjectMapper objectMapper,
+                      @Qualifier("statsRefreshExecutor") ExecutorService refreshPool) {
+        this.redis = redis;
+        this.objectMapper = objectMapper;
+        this.refreshPool = refreshPool;
+        this.refreshExecutor = refreshPool;
+    }
 
     /** 本方法专用：缓存读 → 未命中/失败 → loader 现算并回填 */
     public StatsAllVO wordFreq(FiltersDTO filters, Supplier<StatsAllVO> loader) {
@@ -397,11 +394,6 @@ public class StatsCache {
     /** 测试用：替换后台重算执行器（可注入 {@code Runnable::run} 同步执行，让断言确定性） */
     void setRefreshExecutorForTest(Executor executor) {
         this.refreshExecutor = executor;
-    }
-
-    @PreDestroy
-    void shutdownRefreshPool() {
-        refreshPool.shutdown();
     }
 
     // ------------------------------------------------------------ 读写与版本
