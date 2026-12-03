@@ -896,11 +896,13 @@ const handleCreate = async () => {
   // 2. 置提交中状态，防止重复提交
   creating.value = true
   try {
-    // 3. 组装提交体：空的可选字段不下发，避免后端把空串当非法值
-    const payload = { ...form }
-    if (!payload.visitTime) delete payload.visitTime
-    if (payload.visitCount === '' || payload.visitCount == null) delete payload.visitCount
-    if (payload.age === '' || payload.age == null) delete payload.age
+    // 3. 组装提交体：空的可选字段一律不下发。
+    // 2026-12-03 实测踩到：只删了 visitTime/visitCount/age 三个，性别没选时仍下发 gender: ""，
+    // 后端 @Pattern 不认空串 → 弹「性别只能填『男』『女』或『未知的性别』」，而页面上性别没有
+    // 必填星号、字段角也没红点，用户看不出该改哪里。以后新增可选字段不必再单独加 if。
+    const payload = Object.fromEntries(
+      Object.entries(form).filter(([, v]) => v !== '' && v != null)
+    )
     // 4. 提交新增
     await createRecord(payload)
     ElMessage.success(`新增成功：登记号 ${payload.registrationNo}`)

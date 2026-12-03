@@ -424,7 +424,7 @@ import RunBeam from '@/components/RunBeam.vue'
 import RangeFilter from '@/components/RangeFilter.vue'
 import ScopeBar from '@/components/ScopeBar.vue'
 import { recomputeQc, listQcBatch, getQcBatch, cancelQcBatch, retryQcBatchFailed, qcScore, getQcRules, getDeductionStats } from '@/api/qc'
-import { searchRecords, getRawRecord } from '@/api/records'
+import { searchRecords, getRawRecord, countRecords } from '@/api/records'
 import { GRADE_OK } from '@/utils/grade'
 import { useUserStore } from '@/stores/user'
 import { fmtDateTime } from '@/utils/format'
@@ -752,10 +752,17 @@ const pollTask = async (id) => {
 
 // 质控评分计算：二次确认后提交异步任务，轮询进度直到终态
 const handleRecompute = async () => {
+  // 1. 确认框的条数要现取：precheckTotal 是「预检列表上一次查询」的 total，而筛选条上的
+  //    「今天」只填时间、不触发查询（全站约定），用户填完直接点重算时它还是旧范围的数字 ——
+  //    实测选「导入今天」后确认框写 34184 条、实际只重算 2 条。与清洗页同一做法：
+  //    确认前用 /records/count 按 filters 现数一遍；数不到就退回列表 total，不阻塞提交。
+  const affected = await countRecords({ ...filters })
+    .then((res) => (Number.isFinite(Number(res.data)) ? Number(res.data) : precheckTotal.value))
+    .catch(() => precheckTotal.value)
   if (!(await confirmBox(
-      `将按质控规则重算当前筛选范围内 ${precheckTotal.value} 条病历的评分与分级（覆盖现有分数），确认？`,
+      `将按质控规则重算当前筛选范围内 ${affected} 条病历的评分与分级（覆盖现有分数），确认？`,
       '质控评分计算',
-      { type: 'warning', confirmButtonText: `确认重算 ${precheckTotal.value} 条`, cancelButtonText: '取消' }))) {
+      { type: 'warning', confirmButtonText: `确认重算 ${affected} 条`, cancelButtonText: '取消' }))) {
     return
   }
   // 2. 置重算态：按钮进入 loading，避免重复触发
