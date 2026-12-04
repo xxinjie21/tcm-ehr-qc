@@ -12,8 +12,8 @@
 const MODE_LEN = { date: 10, minute: 16, second: 19 }
 
 /**
- * @param {string|Date|null|undefined} v 后端下发的 ISO 时间，如 2020-04-02T21:57:33
- * @param {'date'|'minute'|'second'} mode 精度：到日 2020-04-02 / 到分 2020-04-02 21:57 / 到秒 2020-04-02 21:57:33
+ * @param {string|Date|null|undefined} v 后端下发的 ISO 时间，如 T21:57:33
+ * @param {'date'|'minute'|'second'} mode 精度：到日 / 到分 21:57 / 到秒 21:57:33
  * @param {string} empty 空值占位
  * @returns {string}
  */

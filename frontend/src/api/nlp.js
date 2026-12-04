@@ -1,13 +1,22 @@
+/**
+ * api 层：NlpController 的前端调用封装。
+ * 使用页面：结构化解析 /nlp-extract。
+ * 约定：统一走 request 实例（token 由拦截器注入、错误由拦截器统一提示）；
+ *       需要取消的请求接收 signal，需要静默失败的请求传 silent。
+ */
+
 import request from '@/utils/request'
 import { pollAsyncTask } from '@/utils/asyncPoll'
 
 // 单条抽取（异步，AI-18）：提交拿任务号，再轮询结果。
 // 同步接口会把请求线程占住最长 30 秒（Python 转发 + ES 归一），异步后请求线程只做提交与查询。
+/** submitNlpExtractAsync：后端 POST /nlp/extract/async；入参 data */
 export function submitNlpExtractAsync(data) {
   return request.post('/nlp/extract/async', data)
 }
 
 /** 查单条抽取结果：state = RUNNING | DONE | FAILED */
+/** getNlpExtractResult：后端 GET /nlp/extract/async/${taskId}；入参 taskId */
 export function getNlpExtractResult(taskId) {
   return request.get(`/nlp/extract/async/${taskId}`)
 }
@@ -18,6 +27,7 @@ export function getNlpExtractResult(taskId) {
  * @param {{text: string}} data
  * @returns {Promise<object>} NlpExtractVO（结构与同步接口一致）
  */
+/** runNlpExtractAsync：本地封装或文件流处理，入参 data */
 export async function runNlpExtractAsync(data) {
   const submitted = await submitNlpExtractAsync(data)
   const taskId = submitted?.data?.taskId
@@ -33,26 +43,31 @@ export async function runNlpExtractAsync(data) {
 }
 
 // 批量解析：提交后台任务（仅管理员）
+/** submitNlpBatch：后端 POST /nlp/extract/batch；入参 data */
 export function submitNlpBatch(data) {
   return request.post('/nlp/extract/batch', data, { timeout: 60000 })
 }
 
 // 批量归一：不调 NLP，只对已有结构化数据重跑 ES 归一（补词典后让新词生效）
+/** submitNlpNormalizeBatch：后端 POST /nlp/extract/batch/normalize-only；入参 data */
 export function submitNlpNormalizeBatch(data) {
   return request.post('/nlp/extract/batch/normalize-only', data, { timeout: 60000 })
 }
 
 // 批量任务进度
+/** getNlpBatchProgress：后端 GET /nlp/extract/batch/${id}；入参 id */
 export function getNlpBatchProgress(id) {
   return request.get(`/nlp/extract/batch/${id}`)
 }
 
 // 仅重试失败的记录：按原任务模式重跑失败那批病历
+/** retryNlpBatchFailed：后端 POST /nlp/extract/batch/${id}/retry-failed；入参 id */
 export function retryNlpBatchFailed(id) {
   return request.post(`/nlp/extract/batch/${id}/retry-failed`)
 }
 
 // 取消批量任务
+/** cancelNlpBatch：后端 POST /nlp/extract/batch/${id}/cancel；入参 id */
 export function cancelNlpBatch(id) {
   return request.post(`/nlp/extract/batch/${id}/cancel`)
 }
@@ -72,6 +87,7 @@ export function cancelNlpBatch(id) {
 // 手动重探下次依旧要有提示。
 let healthOk = false
 
+/** getNlpHealth：后端 GET /nlp/health；入参 无 */
 export function getNlpHealth() {
   const p = request.get('/nlp/health', { timeout: 5000, silent: !healthOk })
   // 只认「探到有效载荷」（与 useNlpStatus 判空口径一致：data 非空才缓存结论）
@@ -82,6 +98,7 @@ export function getNlpHealth() {
 }
 
 // 批量任务列表（最近 50 条）
+/** listNlpBatch：后端 GET /nlp/extract/batch；入参 无 */
 export function listNlpBatch() {
   return request.get('/nlp/extract/batch')
 }

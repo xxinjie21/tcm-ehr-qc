@@ -2,7 +2,7 @@ import { onBeforeUnmount, ref } from 'vue'
 import { getTerms } from '@/api/dictionary'
 
 /**
- * 术语候选的取数与检索（批次 15 工作项 2/3 的共用部分）。
+ * 术语候选的取数与检索。
  *
  * <p><b>为什么抽成 composable 而不是共用一个控件</b>：两处需求的数据形状不同——
  * 人工复核的术语框是<b>自由文本</b>（一个字段可填「肝郁、脾虚」，提交时按分隔符拆），

@@ -8,7 +8,7 @@
          本页只按「科室 + 就诊时间」收窄（导入时间/分级对看板无意义，故隐藏）。 -->
     <ScopeBar>
       <RangeFilter v-model="filter" :show-grade="false" :show-import="false" />
-      <!-- 2026-12-02（用户：所有「查询 / 重置」按钮大小与样式要一致）：
+           <!-- （用户：所有「查询 / 重置」按钮大小与样式要一致）：
            本页原先是唯一一对手写「图标 + 查 询 / 重置」文字按钮，与其余页的圆形图标按钮不是一套。
            这里改成与 Records / Review / Qc / Dictionary / AuditLog 完全相同的写法：
            查询 = 主色圆形（带 loading），重置 = 白底圆形（loading 时禁用），尺寸走默认档。 -->
@@ -67,7 +67,7 @@
            两处都有会让看板与待办条各说一个数、对不上时无从判断谁对）。
            对标 E3「一个指标只出现一次且可下钻」：卡片即入口 —— 点了带上对应筛选去列表页，
            而筛选能落在 URL 上（对标 E5），所以下钻后的页面是可刷新、可分享的。 -->
-      <!-- 不再挂 .stagger-in（2026-12-02 批 6）：.stats 是 grid 栅格条，reveal.js 的
+           <!-- 不再挂 .stagger-in：.stats 是 grid 栅格条，reveal.js 的
            「栅格拆条」已经把这 5 张卡拆成 .rv-in 的独立块、按 24ms 步进编号。
            两条动画源同时命中同一批卡 = 切换页面时先浮起、.rv-in 摘除后 stagger 又从
            opacity 0 重播一遍（实测第 3/4 张 opacity 0.81 → 0.18 → 1），就是用户说的「闪一下」。
@@ -105,7 +105,7 @@
 
       <!-- 质控趋势（跨整行） -->
       <PanelCard title="质控趋势（按月）" class="mb">
-        <!-- 数据时间提到标题行末（2026-11-17，与「选择病历」卡同一口径）：图表前的正文从图开始 -->
+        <!-- 数据时间提到标题行末：图表前的正文从图开始 -->
         <template #header>
           <span>质控趋势（按月）</span>
           <FreshnessTag :time="loadedAt" reason="数据为本次页面读取时刻；解析/质控更新后请刷新" />
@@ -125,7 +125,7 @@
         <p v-if="trendFlat" class="trend-flat">近 {{ (extra.trend || []).length }} 个月无波动</p>
       </PanelCard>
 
-      <!-- 术语标准化覆盖（批次 28 由独立报告页并入）。2026-12-02 用户：「嵌套层数太多」——
+           <!-- 术语标准化覆盖（批次 28 由独立报告页并入）。用户：「嵌套层数太多」——
            原来外面套一层「术语标准化覆盖」卡、里面再套「本期图景」卡，点开就是卡中卡。
            现在只留 StandardizationCharts 自带的那一张「本期图景」卡：少一层边框、少一行标题，
            范围口径仍由 chartRangeLabel 传进去显示在卡头。 -->
@@ -175,6 +175,16 @@
 </template>
 
 <script setup>
+
+/**
+ * 页面：首页看板（路由 /dashboard）
+ * 区域：范围筛选条、三张指标卡（总数 / 合格率 / 无效）、待复核提醒、趋势图、
+ *       科室合格率、评分分布、词典规模、标准化质量报告。
+ * 接口：GET /api/stats/overview、/api/stats/extra、/api/stats/standardization-report、/api/stats/departments。
+ * 流程：进页并行拉四个区块 → 改范围后重新拉取 → 图表按返回值重绘。
+ * 边界：单个区块失败只在该区块降级为空态，不阻断整页；无数据显示空态而不是 0 值。
+ */
+
 // 首页看板：待办快捷条 + 指标卡 + 两张图（趋势折线、评分分布柱状）。
 // 数据来自 /stats/overview（指标卡）与 /stats/extra（图表），筛选条件只影响后者。
 import { reactive, ref, computed, onMounted, onBeforeUnmount, nextTick, onActivated } from 'vue'
@@ -219,7 +229,7 @@ const drill = (grade) => {
 const userStore = useUserStore()
 
 // 待办卡片按登录返回的菜单判断可达性；无权限时置灰并说明原因
-// 2026-12-02：menus 是树，必须摊平后再比标题（原写法对着一串对象比字符串，恒为 false，
+// menus 是树，必须摊平后再比标题（原写法对着一串对象比字符串，恒为 false，
 // 于是「人工复核」这类明明有权限的待办也会弹「不在你的菜单里」）
 const canVisit = (menuTitle) => userStore.menuTitles.has(menuTitle)
 // 待办卡片跳转：先按菜单判断可达性，无权限时只提示不跳转（避免点了才被 403 弹回）
@@ -414,7 +424,7 @@ const renderDist = () => {
       }
     },
     // left 40→56：全量口径下 Y 轴刻度会到「25,000」（五位 + 千分位），40px 装不下，刻度会被画布左边界裁成
-    // 「5,000 / 3,000 …」这样的残字（2026-10-28 截图实测）。
+    // 「5,000 / 3,000 …」这样的残字。
     grid: { left: 56, right: 16, top: 16, bottom: 28 },
     // F6：两条轴 axisLabel 补 13（原轴标签走 ECharts 默认字号，未随令牌上移）
     xAxis: { type: 'category', data: d.map((b) => b.bucket), axisLine: { lineStyle: { color: CHART.axisLine } }, axisLabel: { fontSize: 13 } },
@@ -509,7 +519,7 @@ const resetFilters = () => {
 onMounted(() => {
   loadAll()
   window.addEventListener('resize', handleResize)
-  // 2026-12-02 批 3（工单 3.14 B1，按用户逐帧实测返工）：冷启动时数据落地会把页面
+  // 批 3（工单 3.14 B1，按用户逐帧实测返工）：冷启动时数据落地会把页面
   // 一次性撑长（实测 164 / 445 两次硬跳）。挂在本页根节点上：挂载即钉住当前高度，
   // 数据到达后按距离 180/260/320ms 走**一次连续过渡**。
   // ⚠️ 容器里有 ECharts：钳位在 ResizeObserver 回调里同步做（本帧尚未绘制），
@@ -521,7 +531,7 @@ onMounted(() => {
 // 复用同一份已加载数据重绘即可（renderTrend/renderDist 内部仅在容器变化时才 dispose 重建）。
 onActivated(async () => {
   await nextTick()
-  // 2026-11-18（用户：切到别的页面再切回，图表莫名消失）：
+  // （用户：切到别的页面再切回，图表莫名消失）：
   // KeepAlive 只是把 DOM 藏起来（display:none），期间 window resize / 布局变化仍可能
   // 触发 handleResize → ECharts 在 0×0 容器上 resize，canvas 被改成 0 宽。
   // 回来时容器已经是真实尺寸，但实例还停在 0×0 —— 视觉上就是整块空白（图也没了）。
@@ -639,7 +649,7 @@ onBeforeUnmount(() => {
 /* 28.19-08：描述性指标统一等宽栅格。
    原先用 flex + flex:1，最后一张卡被剩余空间拉伸、与其余卡不等宽；
    改成 auto-fit 等分栅格，宽屏各占一份，窄屏自动收列。 */
-/* 2026-11-17：指标卡改成「3 + 2」两行满铺。
+/* 指标卡改成「3 + 2」两行满铺。
    auto-fit 在 1200 宽度只排 4 列，第 5 张掉到下一行左侧、右边三个空槽；
    硬写 5 列又太窄（实测每张 177px，卡内「34,182 病历总数」被截断成「病」）。
    做法：容器切 6 等分轨道，前三张各占 2 格（一行 3 张，每张 1/3），

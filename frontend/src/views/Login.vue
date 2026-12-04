@@ -44,6 +44,15 @@
 </template>
 
 <script setup>
+
+/**
+ * 页面：登录页（路由 /login）
+ * 区域：左侧品牌区 + 右侧登录表单（账号、密码、提交按钮、错误提示）。
+ * 接口：POST /api/auth/login（api/auth.js → AuthController）。
+ * 流程：校验表单 → 提交账号密码 → 存 token 与用户信息 → 拉组织信息 → 按角色跳首页。
+ * 边界：失败只提示「用户名或密码错误」，不暴露账号是否存在；提交中禁用按钮防重复提交。
+ */
+
 import { ref, reactive, onMounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'

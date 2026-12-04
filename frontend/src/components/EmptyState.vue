@@ -15,6 +15,15 @@
 </template>
 
 <script setup>
+
+/**
+ * 组件：空态占位（全站列表与区块复用）。
+ * 区域：图标、标题、说明、可选操作按钮。
+ * 接口：无。
+ * 流程：父组件传 title / hint / 按钮插槽 → 纯展示。
+ * 边界：不参与布局撑高，占位高度由父容器决定。
+ */
+
 import { ElMessage } from 'element-plus'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 

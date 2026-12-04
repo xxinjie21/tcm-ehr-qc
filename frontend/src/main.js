@@ -6,14 +6,14 @@ import 'element-plus/theme-chalk/el-message.css'
 import 'element-plus/theme-chalk/el-message-box.css'
 import 'element-plus/theme-chalk/el-loading.css'
 import './styles/theme.css'
-// 动效层（2026-12-02）：指针微反馈 / 状态切换 / 加载与顶栏进度，全部只用
+// 动效层：指针微反馈 / 状态切换 / 加载与顶栏进度，全部只用
 // transform·opacity·box-shadow，reduced-motion 下自动退出。必须在 theme.css 之后引，
 // 才能压过主题里的同名过渡。
 import './styles/motion.css'
 import router from './router'
 import App from './App.vue'
 import { installMotionPreference } from './utils/motion-pref'
-// 全站图标单一出口（2026-12-01）：页面里改用 <AppIcon name="…" />，
+// 全站图标单一出口：页面里改用 <AppIcon name="…" />，
 // 不再用「› ▾ ← ▸」字体字形。全局注册一次即可，页面无需逐个 import。
 import AppIcon from './components/AppIcon.vue'
 
@@ -23,8 +23,8 @@ installMotionPreference()
 app.component('AppIcon', AppIcon)
 app.use(createPinia())
 app.use(router)
-// 换页转场：**不再安装 View Transition**（2026-12-02 批 2）。
+// 换页转场：**不再安装 View Transition**。
 // 整页快照在表格页上要捕获 300–800ms，观感是「点了没反应 → 突然整页换掉」，比没有动画更像卡死；
 // 现在切页走的是零捕获的类名动画（MainLayout 调 reveal.js 的 staggerReveal 挂 .rv-in + 顶栏进程线）。
-// utils/view-transition.js 已删除（2026-12-02 批 5：零引用，文件与注释一起清掉）。
+// utils/view-transition.js 已删除。
 app.mount('#app')

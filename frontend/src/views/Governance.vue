@@ -6,13 +6,13 @@
          统计的加载 / 失败态（含重试按钮）原样保留，但只挂在数字组上：
          给整条加 loading 遮罩会让统计刷新期间范围筛选也点不了。 -->
     <section class="scope-bar" :title="`当前范围：${scopeText}`">
-      <!-- 2026-12-03（用户：行数太多）：整条压成一整行 —— 左「全库」口径三项数字，右三个筛选控件。
+           <!-- （用户：行数太多）：整条压成一整行 —— 左「全库」口径三项数字，右三个筛选控件。
            上一版是「数字 + 当前范围」一带、「筛选控件」一带，两行 99px。
            这次同时撤掉可见的「当前范围」文本：它本身就是这三个控件的取值（同一份 filters），
            条上的 title 仍给全称，不和控件抢宽度。
            数字 30px（--fs-xl）→ 22px（--fs-page）：仍是本页最大号文字，但不再把一条独占撑到 35px。 -->
       <div class="gs-group" :class="{ 'is-loading': statsLoading }">
-        <!-- 2026-12-02：这三个数是全库口径，而下方筛选默认「今天导入」——
+             <!-- 这三个数是全库口径，而下方筛选默认「今天导入」——
              同一屏两套范围，不标出来就会让人以为「显示 28804 就点了导出，结果导 0 条」。 -->
         <span class="gs-scope" title="下面三项是全库统计，不受右侧筛选影响；筛选只作用于清洗与导出">全库</span>
         <span class="gs" title="三张卡只统计「质控合格」的病历；清洗也默认在合格范围内进行（可在下方「分级」里改），因此「清洗总病历」不会超过合格数">
@@ -40,7 +40,7 @@
     </section>
 
     <!-- 数据清洗与术语归一（流程图）
-         2026-12-02：原「总述」是一条浅底整宽说明条，独占一行。并入卡头同一行（弱化字号），
+         原「总述」是一条浅底整宽说明条，独占一行。并入卡头同一行（弱化字号），
          卡头以下直接就是流程图，省一行高度 -->
     <PanelCard class="clean-card">
       <template #header>
@@ -68,7 +68,7 @@
             <div class="step-desc">{{ s.desc }}</div>
           </button>
           <!-- 末步留占位箭头，保证 5 张卡片等宽。
-               2026-11-17：字形「→」换成内联 SVG —— 字符箭头吃字体基线，
+               字形「→」换成内联 SVG —— 字符箭头吃字体基线，
                在等高 flex 行里会贴在 div 顶部、不同字体下粗细与倾角还会漂；
                SVG 走 stroke 1.6 + currentColor，与站内其它图标同一套线条语言。 -->
           <div class="step-arrow" :class="{ ghost: i === STEPS.length - 1 }" aria-hidden="true">
@@ -82,7 +82,7 @@
       </div>
 
       <!-- 28.18：点开的步骤详述；再点同一张卡或「收起」关闭。
-           2026-12-03：出现/收起不再只用 panel-fade 的纯淡入，改走 ⑤ collapse-slide ——
+           出现/收起不再只用 panel-fade 的纯淡入，改走 ⑤ collapse-slide ——
            高度 0fr↔1fr + 淡入，展开/收起时下面的按钮跟着走，而不是「啪」地跳上去。 -->
       <transition name="collapse-slide">
         <div v-if="activeStepInfo" class="step-detail">
@@ -98,7 +98,7 @@
         </div>
       </transition>
 
-      <!-- 清洗操作区（2026-10-21 重排）：按钮与「归一开关」同属一个居中操作块，
+           <!-- 清洗操作区：按钮与「归一开关」同属一个居中操作块，
            垂直紧凑排列。开关是次级选项，字号/颜色都弱于主按钮，不抢视觉。 -->
       <div class="clean-actions">
         <div class="ca-buttons">
@@ -109,7 +109,7 @@
             停止清洗
           </el-button>
         </div>
-        <!-- 两个开关并成一行（2026-12-02）：原来各占一行、各自 420px 两列网格，
+             <!-- 两个开关并成一行：原来各占一行、各自 420px 两列网格，
              整块多出 24px 高度，右侧还空着一大片 -->
         <div class="ca-opts">
           <!-- 归一开关：默认执行（保持原行为）。归一是五步里最耗时的一步，关掉可显著提速 -->
@@ -118,7 +118,7 @@
               执行术语归一<span class="ca-opt-hint">{{ clean.doNormalize ? '将原文统一为标准词（较慢）' : '只做去重、清理、隔离（快）' }}</span>
             </el-checkbox>
           </span>
-          <!-- 范围开关（2026-10-21）：清洗是数分钟级重活，通常只有新增/新解析的病历需要清洗；
+               <!-- 范围开关：清洗是数分钟级重活，通常只有新增/新解析的病历需要清洗；
                默认不勾（保持「全范围清洗」的原行为），勾上则只处理 governed=0 的病历。 -->
           <span class="ca-opt">
             <el-checkbox v-model="clean.onlyUncleaned" :disabled="clean.loading" size="small">
@@ -212,7 +212,7 @@
     <!-- 标准数据集导出（中下部） -->
     <PanelCard title="标准数据集导出" class="export-card">
       <div class="export-row">
-        <!-- 2026-12-03（用户：删除导出 json 格式的功能）：CSV / JSON 两档分段控件整组拿掉 ——
+             <!-- （用户：删除导出 json 格式的功能）：CSV / JSON 两档分段控件整组拿掉 ——
              只剩一档时不叫选择，格式恒为 CSV（脚本侧 EXPORT_FORMAT）。 -->
         <div>
           <!-- P0-1：这里原先是自己写的一套范围控件（ex-department 130px + 两个 daterange），
@@ -229,7 +229,7 @@
         </el-button>
       </div>
       <div class="tip" style="margin-top: var(--sp-2)">
-        <!-- 2026-12-02 落盘核对后改写：原文案说「手机号、身份证号自动打码」，但导出的 23 列里
+             <!-- 落盘核对后改写：原文案说「手机号、身份证号自动打码」，但导出的 23 列里
              根本没有这两类字段（records 表也不存），等于承诺了一个不存在的东西。
              实际只导「质控合格 且 已清洗」，末列是「原写法 → 标准词」的映射。 -->
         只导出「质控合格且已清洗」的病历。医生写法已统一成标准词，原写法与标准词的对照见末列。数据集不含手机号、身份证等身份字段。
@@ -239,7 +239,7 @@
            页面一关就没了。这里只在本机 localStorage 记元数据 + 当时的筛选载荷
            （不存病历数据本身），方便按同一口径重导。 -->
       <div v-if="exportHistory.length" class="export-history" :class="{ 'is-open': ehOpen }">
-        <!-- 2026-12-03（用户批注「默认收起」）：历史是本机留痕、不是每次导出都要看的，
+             <!-- 用户批注「默认收起」：历史是本机留痕、不是每次导出都要看的，
              默认折叠成一行标题；标题上常驻条数，收起时也知道攒了几条。 -->
         <button type="button" class="eh-hd" :aria-expanded="ehOpen" @click="ehOpen = !ehOpen">
           <AppIcon class="eh-caret" name="chevron-right" :size="12" />
@@ -263,7 +263,7 @@
         </div>
       </div>
 
-      <!-- 2026-12-04（用户：不能收起、没有展开动效）：预览块改走全站 ⑤ collapse-slide ——
+           <!-- （用户：不能收起、没有展开动效）：预览块改走全站 ⑤ collapse-slide ——
            外壳 grid 容器推 0fr↔1fr，内层裁剪；原来 v-if 直接出现，既不淡入也不推高度。 -->
       <transition name="collapse-slide">
         <div v-if="preview.result" class="preview-wrap">
@@ -327,6 +327,17 @@
 </template>
 
 <script setup>
+
+/**
+ * 页面：清洗与导出（路由 /governance）
+ * 区域：清洗卡（范围、开始清洗、进度、四类计数、历史）、导出卡（格式、预览、下载、最近导出）。
+ * 接口：GET /api/governance/stats、POST /api/governance/clean/batch、
+ *       GET /api/governance/clean/batch/{id}、GET /api/governance/clean/batch、
+ *       POST /api/governance/clean/batch/{id}/cancel、POST /api/export/dataset/preview、POST /api/export/dataset。
+ * 流程：选范围 → 提交清洗 → 轮询进度 → 展示计数与历史 → 导出前先预览再下载。
+ * 边界：只处理「质控合格且未清洗」的记录；文件流用 blob 触发下载，文件名取响应头。
+ */
+
 // 数据治理页：在「当前范围」内执行数据清洗与术语归一，并把质控合格病历导出为标准数据集。
 // 设计取舍：清洗只做去重标记 / 字段清理 / 空值规整 / 脏数据隔离 / 术语归一，既不删除病历、
 // 也不填充医生未书写的内容；导出恒只取质控合格病历，分级筛选只作用于清洗、不影响导出范围。
@@ -425,16 +436,16 @@ const stopCleanPoll = () => {
 // 执行数据清洗：先二次确认（文案明确「只标记不删除、不补医生未写内容」），
 // 再按当前 filters 提交；成功后写入分步结果与三级命中分布，并刷新顶部统计
 const handleClean = async () => {
-  // 1. 弹窗先行、条数后补（2026-10-20 修卡顿）：
+  // 1. 弹窗先行、条数后补：
   //    原实现先 await 预览接口拿条数、再弹窗，而那接口要数全库合格数并取样本脱敏，
   //    实测 6~7.7 秒 —— 用户点完按钮要等这么久才看到确认框。
   //    改为：用响应式 VNode 立即弹窗（先显示正在统计），预览请求并行发起，
   //    结果回来时弹窗内文字自动更新为真实条数。用户随时可确认，不必等统计。
   const affectedRef = ref(null)
   // 真正参与清洗的条数：清洗只吃 grade=合格，与范围总数不是一回事。
-  // 2026-12-03 实操：范围内 2 条、确认框写 2 条，任务 total 却是 0 —— 用户以为没执行。
+  // 实操：范围内 2 条、确认框写 2 条，任务 total 却是 0 —— 用户以为没执行。
   const qualifiedRef = ref(null)
-  // 2026-11-18 修「明明导入了却显示 0 条」：原来拿「导出预览」的条数当影响条数，
+  // 修「明明导入了却显示 0 条」：原来拿「导出预览」的条数当影响条数，
   // 而导出只统计「质控合格 且 已清洗」——刚导入、还没清洗的病历永远算 0，
   // 用户在清洗确认框里只看到 0，就以为范围内没数据。改用 /records/count 取范围总数。
   // 注意入参层级：导出接口吃 {filters:{...}}，而 /records/count 吃扁平的筛选字段，
@@ -480,7 +491,7 @@ const handleClean = async () => {
       { type: 'warning', confirmButtonText: '确认执行', cancelButtonText: '取消' }))) {
     return
   }
-  // 3. 立即进入「执行中」视觉（2026-10-21 修）：
+  // 3. 立即进入「执行中」视觉：
   //    ⚠️ 原来这里先 await previewDone 再置 loading —— 而预览接口实测要 6~7 秒，
   //    用户点完确认后这 6~7 秒按钮毫无反应，看起来像没点上。
   //    改为立即置位，预览的等待挪进提交前的并行等待（不影响提交结果）。
@@ -532,7 +543,7 @@ const pollCleanOnce = async () => {
         clean.percent = d.status === 'COMPLETED' ? 100 : clean.percent
         clean.result = {
           total: d.total, deduped: d.deduped, repaired: d.repaired,
-          // 2026-12-04：补 cleared —— 任务表原先没这一列，导致「空值规整」一格永远空白
+          // 补 cleared —— 任务表原先没这一列，导致「空值规整」一格永远空白
           cleared: d.cleared, isolated: d.isolated,
           normalized: d.normalized, manualSkipped: 0
         }
@@ -559,7 +570,7 @@ const startCleanPoll = () => {
   cleanTimer = setInterval(pollCleanOnce, 2000)
 }
 
-// 从任务列表恢复「运行中」的任务（2026-10-21）：
+// 从任务列表恢复「运行中」的任务：
 // 清洗已异步化，切换页面 / 刷新后前端丢了 taskId，用户就看不到运行情况 ——
 // 明明任务在跑，界面却像什么都没发生，再点还被「已有任务在运行」挡住。
 // 挂载时拉一次最近任务，若有 QUEUED/RUNNING 的就接着轮询。
@@ -603,14 +614,14 @@ const handleCancelClean = async () => {
 // 清洗范围：只作用于「质控合格」病历（后端同样强制合格），故不带分级维度。
 // 科室 / 就诊区间 / 导入区间 三个维度对清洗和导出都有效。
 //
-// 2026-12-02：默认口径由「今天导入」改成「全部」。
-// 依据是库里的真实分布：records 全部来自 2026-10-14（33682 条）与 10-15（500 条），
+// 默认口径由「今天导入」改成「全部」。
+// 依据是库里的真实分布：records 全部来自 （33682 条）与 10-15（500 条），
 // 之后再没有新导入 —— 默认「今天」等于默认一个空范围，页面顶部写着「11 待清洗」、
 // 下面清洗/导出却一条都碰不到，看起来就像数据不是今天的。
 // 现在默认与顶部统计同一口径（全部），要只看某天再自己选；
 // 清洗那一侧仍默认勾着「只清洗未清洗的」，所以默认跑只处理真正待清洗的那 11 条，不是全库重跑。
 const filters = reactive({ department: '', dateRange: null, importRange: null })
-// 2026-12-03（用户：删除导出 json 格式的功能）：格式不再可选，恒 CSV。
+// （用户：删除导出 json 格式的功能）：格式不再可选，恒 CSV。
 // 后端接口仍接受 format 参数，这里只是不再提供第二档入口。
 const EXPORT_FORMAT = 'csv'
 const exporting = ref(false)
@@ -659,7 +670,7 @@ const buildPayload = () => ({
  * 主键 / 编号这类定宽列保持 width，避免压缩后对不齐。
  */
 const PREVIEW_COLS = [
-  // 2026-12-04（用户：登记号字段要显示完整）：库里登记号是定长 16 位数字
+  // （用户：登记号字段要显示完整）：库里登记号是定长 16 位数字
   // （9384045810088744），13px 下要 178px 才装得下，原 150px 只差一两像素就被
   // show-overflow-tooltip 切成省略号。给到 200，留一点字号/字体回退的余量。
   { prop: 'registrationNo', label: '登记号', width: 200 },
@@ -716,7 +727,7 @@ const openDetail = (row) => {
 
 // 预览数据集：按当前范围取质控合格病历（后端只回前 10 条样本）；
 // 范围内无合格病历时 total 为 0，额外提示用户，而不是只丢一张空表出来。
-// 2026-12-04（用户：预览数据集还是不能点击收起）：同一个按钮兼收起 ——
+// （用户：预览数据集还是不能点击收起）：同一个按钮兼收起 ——
 // 已有结果时点击只清空结果（走 ⑤ collapse-slide 收起），不再重复请求。
 const handlePreview = async () => {
   if (preview.result) {
@@ -823,14 +834,14 @@ onMounted(() => {
   border-radius: 4px;
   padding: 1px 6px;
   cursor: help;
-  /* 2026-12-03（用户：同一 y 轴上的组件、文字全部要对齐）：簇内是 baseline 对齐，
+ /* （用户：同一 y 轴上的组件、文字全部要对齐）：簇内是 baseline 对齐，
      12px 的小标签跟 26px 数字同基线会整体掉到线下 —— 实测中心 125.2，比右侧
      控件、筛选项标签（120.1）低 5px，像挂在行尾。这枚是围框徽标而不是文字，
      改成按簇的交叉轴居中（120.1），与整条同高。 */
   align-self: center;
 }
 .gs b {
-  /* 2026-12-03 二次调整（用户：字调大一点）：22 → 26px，仍比原先独占一行的 30px 小，
+ /* 二次调整（用户：字调大一点）：22 → 26px，仍比原先独占一行的 30px 小，
      但要跟右侧三个控件挤在同一行，宽度只能从这里出：见下面 .rf-item--* 的收窄 */
   font-size: 26px;
   color: var(--ink);
@@ -856,7 +867,7 @@ onMounted(() => {
   color: var(--text-sub-strong);
 }
 
-/* 顶部范围条（2026-12-03 用户：行数太多 → 压成一整行）
+/* 顶部范围条
    左「全库」口径三项统计，右三个筛选控件；flex-wrap 只作窄屏兜底。
    上一版是两带（统计 +「当前范围」/ 控件带），99px 两行；这次连可见的「当前范围」一起撤掉
    —— 它本来就是这三个控件的取值（同一份 filters），条上 title 仍给「当前范围：…」全称。
@@ -901,12 +912,12 @@ onMounted(() => {
 /* 一行放得下的宽度（≥1331）：三项固定宽度，合计 194 + 288 + 356 + 间距 28 = 866，
    加左侧统计簇 413（26px 数字、簇内间距 10）、条内间距 20、竖线 1 + 内边距 12 = 1312
    （1707 视口内容宽 1415，余量 ~100）。
-   2026-12-03（用户：就诊时间与导入时间两个框大小要一致、刚好放得下日期、别太长）：
+
    两个区间编辑器统一 228（= RangeFilter 里的 --rf-range-w），项宽跟着变成
    标签 52 + 间距 8 + 228 = 288；导入时间再加「今天」按钮 → 356。
    实测 210 时两个日期格 72px、scrollWidth 77 会截掉末位；228 时 82/82 完整。 */
 .scope-bar :deep(.range-filter) { flex: 1 1 auto; flex-wrap: nowrap; align-items: center; }
-/* 2026-12-03（用户：优化排版，文字被遮挡了）：科室项原来被钉成 166 宽（flex 0 1 166px），
+/* （用户：优化排版，文字被遮挡了）：科室项原来被钉成 166 宽（flex 0 1 166px），
    而它的内容是「科室」26 + 间距 8 + 下拉 160 = 194 —— 少 28px，又因为下拉在 theme.css 里
    是 width:160!important 压不下去，多出来的 28 就横向溢出，压住了后面「就诊时间」的
    第一个字（实测下拉右沿 427.4、下一项左沿 415.5，重叠 12px，截图里「就」字被箭头盖掉）。
@@ -929,7 +940,7 @@ onMounted(() => {
 /* 阶梯瘦身：不压字号，只按「先减信息、再收控件」的顺序退，每档都不折字、不横向滚动。
    ⚠️ 必须写在上面那组基础宽度规则之后 —— 同一元素、同特异度，靠源码顺序生效 */
 @media (max-width: 1330px) {
-  /* 2026-12-03（用户：优化排版，文字被遮挡了）：这一段整体重排。
+ /* （用户：优化排版，文字被遮挡了）：这一段整体重排。
      ① 控件带改成**独占一整行**（flex-basis 100%）：原先它是 1 1 auto，会和左侧统计挤在同一行，
         统计只剩 427 宽、控件带拿到 570 后被挤成「科室 + 就诊时间 / 导入时间」两行，
         第二行还从 677 起笔，整条像被切掉一角。
@@ -950,7 +961,7 @@ onMounted(() => {
 }
 
 /* ===== 流程说明条 =====
-   2026-12-02：说明已并入卡头（.hd-tip），这条浅底说明条不再渲染，样式一并撤掉 */
+   说明已并入卡头（.hd-tip），这条浅底说明条不再渲染，样式一并撤掉 */
 
 /* ===== 清洗流程图 ===== */
 .flow-wrapper {
@@ -958,12 +969,12 @@ onMounted(() => {
   align-items: stretch;
   gap: 6px;
   margin-bottom: var(--sp-2);
-  /* 2026-12-03：给 .step-desc 的分档查询提供容器（只查 inline-size，不改布局） */
+ /* 给 .step-desc 的分档查询提供容器（只查 inline-size，不改布局） */
   container-type: inline-size;
 }
 .flow-step {
   display: flex;
-  /* 2026-10-18：align-items:center → stretch。原居中使各卡按自身内容高在行内垂直错落、说明一行/两行卡高不一；
+ /* align-items:center → stretch。原居中使各卡按自身内容高在行内垂直错落、说明一行/两行卡高不一；
      stretch 配合 .flow-wrapper 的 align-items:stretch，5 张卡全部拉到最高卡等高、底边对齐 */
   align-items: stretch;
   flex: 1 1 0;
@@ -990,8 +1001,8 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  /* 2026-11-17：内容整组垂直居中（原来数字圆贴顶、说明沉底，中段空一大块）。
-     2026-12-03：说明不再预留固定两行，这里的中线才等于墨迹中线（见 .step-desc 注释） */
+ /* 内容整组垂直居中（原来数字圆贴顶、说明沉底，中段空一大块）。
+     说明不再预留固定两行，这里的中线才等于墨迹中线（见 .step-desc 注释） */
   justify-content: center;
 }
 .step-card:hover {
@@ -1003,13 +1014,13 @@ onMounted(() => {
   box-shadow: 0 0 0 1px var(--ochre) inset;
 }
 /* 28.18：点开的步骤详述
-   2026-12-03：外壳改成 grid 容器（grid-template-rows 由 ⑤ collapse-slide 驱动 0fr↔1fr），
+   外壳改成 grid 容器（grid-template-rows 由 ⑤ collapse-slide 驱动 0fr↔1fr），
    内边距挪到 .sd-inner —— 边框在外、裁剪在里，收起时高度才能收到 0 而不留 2px 边框厚的空条 */
 .step-detail {
-  /* 2026-11-17：补下间距。原来只写 margin-top，展开详述后「执行数据清洗」按钮直接咬在
+ /* 补下间距。原来只写 margin-top，展开详述后「执行数据清洗」按钮直接咬在
      详述块底边上（用户截图反馈「没有上下间隔挨在一起」）。
      .panel-bd 是普通 block，与 .flow-wrapper 的 margin-bottom 会折叠，上下都落在 --sp-3。
-     2026-12-03：这 10px 上下外边距交给 ⑤ 的 margin-block 一起过渡（--cs-mb 给
+     这 10px 上下外边距交给 ⑤ 的 margin-block 一起过渡（--cs-mb 给
      .collapse-slide-enter-to / leave-from 用）—— 否则元素挂上/摘掉的那一帧，
      下面的按钮会瞬移 20px，与高度动画拼起来就是用户说的「卡顿」。 */
   --cs-mb: var(--sp-3);
@@ -1019,7 +1030,7 @@ onMounted(() => {
   border-left: 3px solid var(--ochre);
   border-radius: var(--radius-md);
   display: grid;
-  /* 2026-12-03：这里**不能**再写 grid-template-rows:
+ /* 这里**不能**再写 grid-template-rows:
      scoped 选择器（.step-detail[data-v] 两个类）会盖过 theme.css 里
      .collapse-slide-enter-from 的 0fr（一个类），高度就只有瞬跳没有动画。
      单行单子元素时 auto 与 1fr 等高，交给 ⑤ 那套自己管。 */
@@ -1091,12 +1102,12 @@ onMounted(() => {
 }
 /* 每步的一句话解释：卡内常显，不再收进折叠区 */
 .step-desc {
-  /* 2026-11-17：改固定上间距 + 两行最小高度。
+ /* 改固定上间距 + 两行最小高度。
      原来靠 margin-top:auto 沉底：五张卡虽然等高，但内容是「顶部对齐 + 说明贴底」，
      中段留白全挤在数字圆与说明之间，观感上上下都不居中。
      现在说明固定占两行高度，五张卡的内容块等高，配合 .step-card 的 justify-content:center
      把整组落在卡片中线。
-     2026-12-03（用户：这里 y 轴没对齐）：宽屏下五条文案其实都只有一行，
+     宽屏下五条文案其实都只有一行，
      预留的第二行空着留在盒子底部 —— 内容块 107.6 里只有 86.8 是墨迹，
      整组被顶高 11.8px，卡片上轻下重；而卡间箭头压在卡片中线（29x.3），
      于是「箭头 vs 文字块」看着不在一条轴。改成按容器宽度分档：够宽就取消预留
@@ -1115,7 +1126,7 @@ onMounted(() => {
   .step-desc { min-height: calc(1.6em * 2); }
 }
 /* 箭头定宽，末步用同宽占位，保证 5 张卡片等宽。
-   2026-11-17：改 flex 居中 —— 此前只有 text-align:center（只管水平），
+   改 flex 居中 —— 此前只有 text-align:center（只管水平），
    .flow-step 是 align-items:stretch，箭头 div 被拉到与卡片等高，
    单行字符按 line-height 顶在上沿，看起来悬在卡片上方；
    现在两轴居中，箭头落在卡片的垂直中线上。 */
@@ -1195,7 +1206,7 @@ onMounted(() => {
 }
 
 /* 28.14：不确定进度条与失败报告
-   2026-12-04（用户：进度条不动态）：Element Plus 的 indeterminate 只把 inner 用
+   Element Plus 的 indeterminate 只把 inner 用
    keyframes 从 left:-100% 扫到 100%，宽度仍取 percentage —— percent=0 时宽度也是 0，
    扫了个空。这里给不确定态一条可见宽度（34%），扫动才看得见；
    有真实进度时不干预，宽度交回 percentage 的过渡。 */
@@ -1279,10 +1290,10 @@ onMounted(() => {
 .export-row {
   display: flex;
   gap: var(--sp-3);
-  /* 2026-12-03（用户：同一 y 轴上的组件、文字全部要对齐）：原先 flex-end ——
+ /* （用户：同一 y 轴上的组件、文字全部要对齐）：原先 flex-end ——
      32px 的控件贴底下沿，30px 的分段控件比它们高 2px、中心差 1px。
      改成整行按中心对齐。
-     2026-12-03 二次（用户：删除导出 json 格式）：分段控件整组拿掉，
+     分段控件整组拿掉，
      这一行现在是「范围筛选 + 预览 + 导出下载」三件。 */
   align-items: center;
   flex-wrap: nowrap;
@@ -1418,7 +1429,7 @@ label {
   }
 }
 
-/* ===== 2026-12-04 视觉整理（ui-ux-pro-max · visual-system：数字卡 + 编号栏步骤 + 同排操作） =====
+/* ===== 视觉整理（ui-ux-pro-max · visual-system：数字卡 + 编号栏步骤 + 同排操作） =====
    只动观感与节奏，不动清洗/导出逻辑、按钮尺寸语义与折叠交互。 */
 
 /* 1. 顶部四个数从「一行细字」变成 4 枚同规格 mini 卡：数字 20/600 等宽数字，
@@ -1446,7 +1457,7 @@ label {
 }
 .gs-group { gap: 6px; }
 
-/* 2. 五步：细边框圆角卡 + 等宽编号 01–05（2026-12-04 三次，用户：「不如我之前做的好看」——
+/* 2. 五步：细边框圆角卡 + 等宽编号 01–05（用户评价：「不如我之前做的好看」——
       通高竖线 + 顶部刻度线把一条流程切成五片带横线的格子，比卡形更碎；回到卡形，
       内容在卡内居中，编号、标题、说明三行左边界对齐）。 */
 .step-card {
@@ -1515,7 +1526,7 @@ label {
 /* 5. 页面与「日志审计」同高（theme.css .page-fill 的 130px 推算）：min-height 一屏，
       等于所有页面的页面长度一致；内容按原样从顶部排、卡片按内容高，不拉伸、
       不居中、不留空态区、不开卡内滚动 —— 就是原版那个观感。
-      2026-12-04 第五次试过「两卡 flex 撑满一屏」，卡内被拉出 211 / 285px 的缝，
+      试过「两卡 flex 撑满一屏」，卡内被拉出 211 / 285px 的缝，
       观感更差，已回滚（用户：改错了，算了不改了回滚）。 */
 .gov-page {
   display: flex;
@@ -1547,7 +1558,7 @@ label {
   margin-top: var(--sp-3);
   margin-bottom: 0;
 }
-/* 导出卡：最后一行「最近导出」收起时贴卡底（2026-12-04 用户：怎么留了一行空白）。
+/* 导出卡：最后一行「最近导出」收起时贴卡底。
    卡内底部内边距从 16 收到 6，历史区的上内边距从 6 收到 4 —— 收起态不再多出一条空行；
    展开态那 0fr↔1fr 的高度仍从这条线往下长。 */
 .gov-page > .panel.export-card :deep(.panel-bd) {

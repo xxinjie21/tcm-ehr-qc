@@ -27,10 +27,10 @@ const routes = [
       { path: 'qc-check', name: 'QcCheck', component: () => import('@/views/Qc.vue'), meta: { title: '质控校验' } },
       { path: 'governance', name: 'Governance', component: () => import('@/views/Governance.vue'), meta: { title: '清洗与导出' } },
       { path: 'dictionary', name: 'Dictionary', component: () => import('@/views/Dictionary.vue'), meta: { title: '术语词典' } },
-      // 术语批量导入：「术语词典」的子项。2026-11-18 精简后只剩"组长/管理员批量写入"一条路
+      // 术语批量导入：「术语词典」的子项。 精简后只剩"组长/管理员批量写入"一条路
       // （POST /dictionary/parse 只解析做预检，POST /dictionary/import 落库），组员只读词典。
       { path: 'dictionary/import', name: 'DictionaryImport', component: () => import('@/views/DictionaryImport.vue'), meta: { title: '术语批量导入' } },
-      // 2026-11-18 融合：「词典维护」中间页已撤 —— 查看/单条增删改/AI 补词/导出/归档回滚
+      // 融合：「词典维护」中间页已撤 —— 查看/单条增删改/AI 补词/导出/归档回滚
       // 都在术语词典页，批量导入（含整层替换）在导入页。旧路径重定向，收藏夹/旧链接不 404。
       { path: 'dictionary/manage', redirect: '/dictionary' },
       { path: 'dictionary/mine', redirect: '/dictionary' },

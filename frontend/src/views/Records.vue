@@ -5,12 +5,12 @@
     <el-tabs v-model="activeTab" class="records-tabs">
       <!-- ============ 病历查询 ============ -->
       <el-tab-pane label="病历查询" name="query">
-        <!-- 2026-12-02：卡头去掉 —— 页签已经写着「病历查询」，卡里再写一遍是重复占 49px。
+             <!-- 卡头去掉 —— 页签已经写着「病历查询」，卡里再写一遍是重复占 49px。
              数据时间并入下方工具行，表格因此多出一行高度。 -->
         <PanelCard class="records-list">
           <RangeFilter v-model="query" />
           <div class="actions">
-            <!-- 2026-12-02：查询/重置改纯图标（圆形按钮 + 悬停 title），一行里省出约 90px -->
+            <!-- 查询/重置改纯图标（圆形按钮 + 悬停 title），一行里省出约 90px -->
             <el-button type="primary" circle :loading="searching" title="查 询" aria-label="查 询" @click="handleSearch">
               <AppIcon name="search" />
             </el-button>
@@ -271,7 +271,7 @@
                     :show-word-limit="!!f.max"
                     clearable
                   />
-                  <!-- 2026-12-03（用户：不要显示到这种信息，改成 hover）：校验失败不再在字段
+                       <!-- （用户：不要显示到这种信息，改成 hover）：校验失败不再在字段
                        下方铺一行红字 —— 21 个字段的栅格里每出现一条就把那一行整体顶高，
                        表单一边填一边跳。改成输入框右上角一个红点「!」：悬停看原因，点击把光标送进该字段。
                        文案仍由 el-form-item 的 #error 插槽给出（就是原来那条），只是不再渲染文字。 -->
@@ -319,6 +319,17 @@
 </template>
 
 <script setup>
+
+/**
+ * 页面：病历数据（路由 /records）
+ * 区域：范围筛选条、操作按钮组（新增 / 导入 / 删除）、病历列表与分页、导入对话框、详情弹窗。
+ * 接口：POST /api/records/search、/api/records/count、/api/records/import、/api/records/import/preview、
+ *       POST /api/records、PUT /api/records/{id}、DELETE /api/records、GET /api/records/raw/{id}、
+ *       GET /api/logs/by-object、POST /api/qc/score。
+ * 流程：筛选变更 → 取消上一次请求并发起新查询 → 渲染列表 → 行点击开详情 → 写操作成功后刷新列表。
+ * 边界：翻页与筛选带 signal 取消旧请求，防旧响应覆盖新结果；删除前二次确认；范围条件全空时前端先拦截。
+ */
+
 import { reactive, ref, computed, onMounted, onActivated, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -393,7 +404,7 @@ const hasFilter = computed(() => {
 })
 const page = ref(1)
 const pageSize = ref(20)
-// 2026-12-03：筛选条的「今天」只填时间、不再自动查，于是「筛选值」与「列表当前口径」
+// 筛选条的「今天」只填时间、不再自动查，于是「筛选值」与「列表当前口径」
 // 会出现短暂不一致。这里记下最后一次真正发起查询时的筛选指纹，用于把两者区分开 ——
 // 否则「删除范围内全部匹配病历（共 N 条）」会把上一次查询的 total 说成新范围的条数。
 const appliedSig = ref('')
@@ -421,7 +432,7 @@ const deepLinkRecordId = typeof route.query.recordId === 'string' ? route.query.
 /**
  * 只有「现在真的在病历数据页」时才允许读写 URL 的 tab。
  *
- * <p>2026-12-03（用户：病历数据页点侧栏跳转坏掉）：本页常驻 KeepAlive，离开本页时
+ * <p>（用户：病历数据页点侧栏跳转坏掉）：本页常驻 KeepAlive，离开本页时
  * route.query.tab 照样会变（变成目标页的值，如 /nlp-extract 的 ?tab=batch）。此时若按
  * 本页口径（batch 不在 query/import/create 里 → 归一成 query）算完再写回 URL，就会把
  * 刚点开的目标页地址改成 ?tab=query —— 表现为「点侧栏以后跳转坏掉」。所以每个写 URL
@@ -429,13 +440,13 @@ const deepLinkRecordId = typeof route.query.recordId === 'string' ? route.query.
  */
 const isMyRoute = () => route.path === '/records'
 
-// 2026-12-02（用户：侧栏改文件树，页内三个页签标题收到树下面）：tab 以 URL 为唯一真源 ——
+// （用户：侧栏改文件树，页内三个页签标题收到树下面）：tab 以 URL 为唯一真源 ——
 // 侧栏点「病历批量导入」就是 /records?tab=import，页内不再画一条页签栏。
 // 反向也接上：导入完成后代码里会 activeTab='query'，此时把 URL 一起改掉，侧栏高亮才对。
 const TAB_KEYS = ['query', 'import', 'create']
 const tabOf = (v) => (TAB_KEYS.includes(v) ? v : 'query')
 
-// 2026-12-03：缺省 / 非法值一并补写成解析结果（与结构化解析同口径）。否则 URL 里留着
+// 缺省 / 非法值一并补写成解析结果（与结构化解析同口径）。否则 URL 里留着
 // ?tab=single 这种别页残留时，内容按 query 显示、侧栏却匹配不到子项，只能亮父项。
 const syncTabFromUrl = () => {
   if (!isMyRoute()) return
@@ -462,7 +473,7 @@ useUrlFilters(query, page, pageSize, { keep: ['tab'] })
 // 查询列表：翻页 / 改筛选 / 重试共用同一入口
 const handleSearch = () => loadList()
 
-// 2026-12-03（用户）：筛选条上的「今天」只填导入时间，不自动查 —— 查询统一走「查 询」按钮。
+// （用户）：筛选条上的「今天」只填导入时间，不自动查 —— 查询统一走「查 询」按钮。
 
 // B3 列头排序（评分 / 接诊时间）：更新查询并回第 1 页 —— 排序变了，旧页码没有意义。
 // sortBy/sortOrder 随 useUrlFilters 入 URL，刷新/分享可还原；空串不落 URL（默认序）。
@@ -979,7 +990,7 @@ const handleCreate = async () => {
   creating.value = true
   try {
     // 3. 组装提交体：空的可选字段一律不下发。
-    // 2026-12-03 实测踩到：只删了 visitTime/visitCount/age 三个，性别没选时仍下发 gender: ""，
+    // 注意：踩到：只删了 visitTime/visitCount/age 三个，性别没选时仍下发 gender: ""，
     // 后端 @Pattern 不认空串 → 弹「性别只能填『男』『女』或『未知的性别』」，而页面上性别没有
     // 必填星号、字段角也没红点，用户看不出该改哪里。以后新增可选字段不必再单独加 if。
     const payload = Object.fromEntries(
@@ -1013,7 +1024,7 @@ onMounted(async () => {
 
 <style scoped>
 /* 标签页：去掉底部分隔线，避免与面板边框叠成双线 */
-/* 2026-12-02（用户：侧栏改文件树）：三个页签标题（病历查询 / 批量导入 / 单条新增）
+/* （用户：侧栏改文件树）：三个页签标题（病历查询 / 批量导入 / 单条新增）
    已收到左侧树下面，页内这条页签栏不再画 —— 省掉 39px，也让同一件事只有一个入口。
    页签仍在 DOM 里（只藏 header），状态与懒加载逻辑不受影响。 */
 .records-tabs :deep(.el-tabs__header) {
@@ -1022,7 +1033,7 @@ onMounted(async () => {
 .records-tabs :deep(.el-tabs__nav-wrap::after) {
   display: none;
 }
-/* 2026-12-04（用户：下面留空太多）：查询卡的表格原用 max-height: calc(100vh − 353px) 封顶，
+/* （用户：下面留空太多）：查询卡的表格原用 max-height: calc(100vh − 353px) 封顶，
    卡片被 .flow-fill-tabs 拉到底后，卡内剩的 66px 全落在分页下方。改成表格吃满剩余高度、
    分页贴卡底：.records-list（纵列）→ :deep(.panel-bd)（同列）→ el-table flex:1。
    这条高度链之所以能成立，是因为 .flow-fill-tabs 给 .records-page 写死了
@@ -1042,14 +1053,14 @@ onMounted(async () => {
   flex: 1 1 auto;
   min-height: 0;
 }
-/* 2026-12-04（用户：单条新增病历也有这个问题）：表单只到 860，卡片被撑到 967，
+/* （用户：单条新增病历也有这个问题）：表单只到 860，卡片被撑到 967，
    底部 100px 空白。表单列改成弹性列 + space-between：五个分区与按钮行把余量均分，
    按钮行贴到卡底，既不留大白，也不把某一块单独拉高。 */
 .create-card {
   display: flex;
   flex-direction: column;
 }
-/* 2026-12-04（用户：这个页面也有留空问题）：导入页只有「说明 + 拖拽区 + 按钮」三块，
+/* （用户：这个页面也有留空问题）：导入页只有「说明 + 拖拽区 + 按钮」三块，
    卡片撑到页底后下方空 630px。把拖拽区做成弹性块：它吃掉剩余高度，虚线框随卡片长高，
    导入中出现的进度条 / 结果表接在它下面（内容多了 panel-bd 自己滚，卡片不长高）。 */
 .import-card {
@@ -1079,7 +1090,7 @@ onMounted(async () => {
   align-items: center;
   justify-content: center;
 }
-/* 2026-12-04（预演）：有预演结果时拖拽已经完成，它不该继续吃掉半屏 ——
+/* （预演）：有预演结果时拖拽已经完成，它不该继续吃掉半屏 ——
    压成一条提示条，把剩余高度全部让给明细表，否则表格被挤到卡外、只能卡内滚动看。 */
 .import-card.has-preview :deep(.uploader) {
   flex: 0 0 auto;
@@ -1268,7 +1279,7 @@ onMounted(async () => {
   line-height: 1.5;
   padding-bottom: 0;
 }
-/* 2026-12-03：校验失败只留字段右上角一枚红点「!」，文案进 hover 气泡。
+/* 校验失败只留字段右上角一枚红点「!」，文案进 hover 气泡。
    #error 插槽会把 EP 默认的 .el-form-item__error（top:100% 的行下红字）整块替换掉，
    所以定位要落在红点自己身上：绝对定位到控件右上角外侧，不占流 → 表单高度恒定。 */
 .field-err {

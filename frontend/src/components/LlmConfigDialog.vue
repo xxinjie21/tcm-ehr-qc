@@ -154,6 +154,15 @@
 </template>
 
 <script setup>
+
+/**
+ * 组件：模型设置弹窗（页面 /records、/review、/dictionary/import 的 AI 入口）。
+ * 区域：总开关、通道、BaseURL、API Key（掩码 + 显隐）、模型、温度、超时、功能开关、测试连接、保存。
+ * 接口：GET /api/llm/config、GET /api/llm/config/api-key、PUT /api/llm/config、POST /api/llm/test。
+ * 流程：打开读配置回填 → 可先测试再保存 → 保存成功关闭并提示。
+ * 边界：密钥留空表示不修改；真实密钥只在点显示时读取，关闭弹窗即丢弃，不写本地存储。
+ */
+
 // LLM 配置弹窗：左栏「通道与接入」，右栏「模型参数 + 探测结果」。
 // 配置存在服务端内存（LlmConfigStore），保存即生效；API Key 不落盘，点眼睛才按需读取明文。
 import { computed, reactive, ref } from 'vue'

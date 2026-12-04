@@ -1,4 +1,4 @@
-// 进场动效（2026-12-02，用户要求「页面内容从上到下依次显现」，参考其笔记站的做法）：
+// 进场动效：
 // 参考站是「块级元素逐个 6px 上浮 + 淡入，块与块步进 18ms、单块 380–400ms」，
 // 观感是内容自页面向下一条一条长出来，而不是整页一起淡入。
 //
@@ -15,7 +15,7 @@
 import { isMotionReduced } from './motion-pref'
 
 const STEP_MS = 18 // 与参考站一致：每块比上一块晚 18ms
-const MAX_DELAY_MS = 200 // 总延迟封顶（2026-12-02 批 2：300 → 200，整段 ≤ 420ms）
+const MAX_DELAY_MS = 200 // 总延迟封顶（300 → 200，整段 ≤ 420ms）
 const DURATION_MS = 200 // 与 theme.css 的 .rv-in（200ms / 4px / cubic-bezier(.22,.8,.2,1)）一致
 const MAX_BLOCKS = 10 // 「换层」后最多 10 块（延迟封顶 96ms，块数不影响总时长，只影响 DOM 数量）
 const SKIP_INNER = '.el-table, .el-pagination, .el-dialog, .el-overlay, [data-no-reveal]'
@@ -46,7 +46,7 @@ function unwrap(el) {
 
 // 「栅格条」：display:grid + 3–6 个可见子元素 + 每个都矮于 200px（看板的 5 张指标卡就是这种）。
 // 判据全部走计算样式，不写死 .stats 之类的类名 —— 换主题/改结构也成立。
-// 这是「换层」之外唯一允许再拆一层的例外（2026-12-02 用户拍板，别扩大）。
+// 这是「换层」之外唯一允许再拆一层的例外。
 function isGridStrip(el) {
   const cs = getComputedStyle(el)
   if (!/grid/.test(cs.display)) return false
@@ -61,13 +61,13 @@ export function staggerReveal(container, { step = STEP_MS, maxDelay = MAX_DELAY_
 
   const root = unwrap(container)
 
-  // 只收一层（2026-12-02 批 2）：此前把 l1 和 l1 的子元素都收进来，父子各挂一次 .rv-in，
+  // 只收一层：此前把 l1 和 l1 的子元素都收进来，父子各挂一次 .rv-in，
   // 子块实际爬了 12px（父 6 + 子 6）且两者延迟差 18ms —— 观感是「往上爬两步、中间顿一下」，
   // 这是切页抖的主因。工单原稿里那句 `blocks.some(b => b.contains(l1))` 是空操作
   // （l1 之间互不包含，永远命不中），照抄旧句等于没改；真正的改法就是不收第二层。
   const blocks = visibleChildren(root)
 
-  // 「换层」（2026-12-02 用户拍板，替代整体拆粒度）—— 三条规则，缺一条就回到叠加抖动：
+  // 「换层」—— 三条规则，缺一条就回到叠加抖动：
   //   ① 只换不叠：某块高度 > 320px 且内部没有 .el-table 时，用**它自己的**可见子块替换它，
   //      父块不参与动画 —— 任何时刻只有一层在位移；
   //   ② 替换后最多 4 个，总数不超过 6（MAX_BLOCKS），超出截断，其余共用最后一档延迟；
@@ -103,7 +103,7 @@ export function staggerReveal(container, { step = STEP_MS, maxDelay = MAX_DELAY_
     striped.push(b)
   }
   const finalBlocks = striped.slice(0, MAX_BLOCKS)
-  // 兜底（2026-12-04 用户：组织管理的页面切换动效没有了）：整页只有一个 el-table 时，
+  // 兜底：整页只有一个 el-table 时，
   // unwrap 会一路钻到 .fill-table，而它的子元素全被 SKIP_INNER 过滤掉 —— 一个块都收不到，
   // 于是切页时这条页什么也不演，就是硬切。这里退一步：没有块就给最内层壳自己挂一次，
   // 页面至少有一次「4px 上浮 + 淡入」的出现感（表格内部仍不拆，行不会逐条动）。
@@ -137,7 +137,7 @@ export function staggerReveal(container, { step = STEP_MS, maxDelay = MAX_DELAY_
 }
 
 /**
- * ⚠️ 2026-12-03 删除 `staggerRevealWhenSettled`（等数据安静再演首屏分层）。
+ * ⚠️ 删除 `staggerRevealWhenSettled`（等数据安静再演首屏分层）。
  *
  * <p>原因（用户：首页页面登录进来的时候会闪烁两次）：进外壳时 App.vue 的 page-fade
  * 已经把整屏从 0 淡到 1（实测 359ms → 566ms），它再在 559ms 把 10 个内容块压回 0

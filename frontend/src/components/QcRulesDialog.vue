@@ -179,6 +179,15 @@
 </template>
 
 <script setup>
+
+/**
+ * 组件：质控规则弹窗（页面 /qc-check「质控规则」按钮）。
+ * 区域：完整性要素、格式规则、一致性规则、扣分维度四个分区 + 保存 / 恢复默认。
+ * 接口：GET /api/qc/rules、PUT /api/qc/rules、POST /api/qc/rules/reset。
+ * 流程：打开时拉规则渲染表单 → 编辑 → 保存后展示后端返回的规则与自然语言描述。
+ * 边界：无自定义规则时后端返回内置默认并带 warnings；保存即生效，影响后续评分与重算。
+ */
+
 // 规则配置弹窗：接收页面已加载的生效规则与可选项目录，编辑副本在弹窗内部，
 // 保存 / 恢复默认成功后通过 saved 事件把服务端返回交还页面刷新摘要。
 import { reactive, ref, computed, watch } from 'vue'

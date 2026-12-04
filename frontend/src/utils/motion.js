@@ -1,5 +1,5 @@
 /**
- * 动效层（2026-12-02）
+ * 动效层
  * 样式在 styles/motion.css，这里只负责「需要知道指针位置」的那几样：
  *   1. 按钮涟漪：按下时在坐标处铺一个 span（手册 17）；
  *   2. 主按钮磁吸：指针在按钮内时把按钮朝指针方向拉最多 2px（手册 06）；
@@ -23,8 +23,8 @@ export function installMotion() {
     cleanups.push(() => target.removeEventListener(type, fn, opts))
   }
 
-  /* 1~3 涟漪 / 磁吸 / 光斑：2026-12-02 动效规范明确不做，已整段移除。
-     微反馈只留 CSS 的底色·投影·0.4% 收缩（见 styles/motion.css §1）。 */
+ /* 1~3 涟漪 / 磁吸 / 光斑： 动效规范明确不做，已整段移除。
+ 微反馈只留 CSS 的底色·投影·0.4% 收缩（见 styles/motion.css 设计约束）。 */
 
   /* ---------- 3 开关：按压瞬态类（触屏上 :active 不稳，用 pointerdown 兜住） ----------
      全局委托一次，不在各页各挂一份；锚点跟着 checked 换边，CSS 只负责放大。 */

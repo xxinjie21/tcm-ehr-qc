@@ -31,6 +31,15 @@
 </template>
 
 <script setup>
+
+/**
+ * 组件：加载骨架（全站首屏与弹窗加载态复用）。
+ * 区域：按 variant 渲染列表 / 表单 / 卡片占位行，带无障碍 label。
+ * 接口：无。
+ * 流程：父组件传 variant / rows / label → 纯展示。
+ * 边界：装饰动画在 prefers-reduced-motion 下关闭。
+ */
+
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 /**
@@ -39,7 +48,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
  * <p>props 只留三个：行数、形状变体、可选的一行说明文字。宽度按行号轻微错落
  * （末行短一截），读起来像「内容正在一条条来」，而不是一条静止的色带。</p>
  *
- * <p>2026-12-02（动效规范 3.3）：<b>请求超过 300ms 才显示骨架</b>。本地接口常在 100ms 内
+ * <p>（动效规范 3.3）：<b>请求超过 300ms 才显示骨架</b>。本地接口常在 100ms 内
  * 返回，骨架一闪而过比不显示更像「页面抽了一下」。所以挂载后先等 300ms 再露出来；
  * 提前卸载（数据到了）就清掉定时器，一次都不会闪。</p>
  */

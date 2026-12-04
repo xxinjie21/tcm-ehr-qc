@@ -1,6 +1,6 @@
 <template>
   <!-- 宽度 min(1180px, 94vw) 保证窄屏不横向溢出。
-       2026-12-02（用户：弹窗位置有点偏下）：top 原来 6vh（997 高屏 ≈ 60px），加上正文
+       top 原来 6vh（997 高屏 ≈ 60px），加上正文
        86vh-190 的定高，整窗 965 高、下沿 1025 越过视口 28px，看着整块往下坠。
        改成贴顶 24px + 整窗高度不超过视口，差额由正文内滚承担（见样式段）。 -->
   <el-dialog
@@ -127,6 +127,15 @@
 </template>
 
 <script setup>
+
+/**
+ * 组件：病历详情弹窗（页面 /records 列表行点击、/review 对照）。
+ * 区域：页签「病历详情 / 结构化数据 / 质控明细 / 活动」，详情页签支持原文编辑。
+ * 接口：GET /api/records/raw/{id}、PUT /api/records/{id}、POST /api/qc/score、GET /api/logs/by-object。
+ * 流程：打开 → 并行取原文 / 评分 / 活动 → 渲染页签 → 保存后 emit('updated') 让列表刷新。
+ * 边界：关闭先走出场动画再销毁；保存中禁用按钮防重复提交；改原文重算哈希，重复时展示后端文案。
+ */
+
 // 病历详情弹窗（共用）：病历数据页与清洗页都用它，差别只在标题。
 // 左栏原始 21 字段默认只读，可切到编辑态改原文（改动留痕）；右栏为结构化数据 + AI 解读。
 import { computed, ref, watch } from 'vue'
@@ -146,7 +155,7 @@ const props = defineProps({
   title: { type: String, default: '病历详情' },
   // 病历行对象，需含 21 个原始字段 + structuredData + score/grade
   record: { type: Object, default: null },
-  // ⚠️ 2026-12-02 批 4-1：origin 已不再使用（飞行入场整段删除），但父组件仍在传，
+  // ⚠️ 批 4-1：origin 已不再使用（飞行入场整段删除），但父组件仍在传，
   //    先保留这个 prop 不删，避免动到调用方；将来要不要摘由父组件那边统一决定。
   origin: { type: Object, default: null }
 })
@@ -159,7 +168,7 @@ const editing = defineModel('editing', { type: Boolean, default: false })
 // 保存成功：父组件据此重查这条病历并刷新列表（登记号/科室等摘要列可能变了）
 const emit = defineEmits(['updated'])
 
-/* ---------- 入场 / 关闭（2026-12-02 批 4-1）----------
+/* ---------- 入场 / 关闭----------
    入场不再用 WAAPI 从「点击行」飞过来：实测飞行 330–340ms、起手 opacity .3、
    translate(91.5px,-182px)、缩放恒 1，比平常弹窗重得多，而且起点随行位置变，
    第一行和最后一页行开出来的观感不一样。
@@ -238,7 +247,7 @@ const saveOriginal = async () => {
   try {
     await updateRecord(props.record.id, { ...draft.value })
     editing.value = false
-    // 成功对勾：按钮原地变勾停 900ms 再变回文字（2026-12-02 用户点名要的那一下）
+    // 成功对勾：按钮原地变勾停 900ms 再变回文字
     justSaved.value = true
     setTimeout(() => { justSaved.value = false }, 900)
     ElMessage.success('原文已保存；结构化数据与质控结论未更新，需重新解析后再质控')
@@ -359,7 +368,7 @@ const normDiffs = computed(() => {
   background: var(--line-soft);
   color: var(--text-sub-strong);
 }
-/* 2026-12-02（用户：弹窗有点偏下）：整窗高度锁在视口内 —— 顶部 24px 起、上下各留 24px，
+/* （用户：弹窗有点偏下）：整窗高度锁在视口内 —— 顶部 24px 起、上下各留 24px，
    内容超出由正文内滚，绝不再出现「弹窗下沿跑到屏幕外、整块看着往下坠」。
    ⚠️ 弹窗根节点（.record-detail-dialog）是 el-dialog 内部的 teleport 产物，拿不到本组件的
    scope 属性，scoped 选择器对它无效 —— 「整窗定高 + 正文 flex」两条写在 theme.css 里，
@@ -392,7 +401,7 @@ const normDiffs = computed(() => {
   gap: var(--sp-4);
   /* 用户要求「固定一栏 + 滑动条」：两栏等高锚定、不再整体滚动，
      内容多时各自内部滚动（左原始字段固定、右结构化+AI 内容多走内滚）
-     2026-12-02：高度不再写死 86vh-190（那个数只为凑 6vh 的顶距），改成吃满弹窗剩余高度 */
+     高度不再写死 86vh-190（那个数只为凑 6vh 的顶距），改成吃满弹窗剩余高度 */
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;

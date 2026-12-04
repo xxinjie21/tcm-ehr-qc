@@ -1,8 +1,16 @@
+/**
+ * api 层：AiController 的前端调用封装。
+ * 使用页面：病历详情 AI 解读、复核 AI 预检、词典补词建议。
+ * 约定：统一走 request 实例（token 由拦截器注入、错误由拦截器统一提示）；
+ *       需要取消的请求接收 signal，需要静默失败的请求传 silent。
+ */
+
 import request from '@/utils/request'
 import { pollAsyncTask } from '@/utils/asyncPoll'
 import { getAiCache, setAiCache } from '@/utils/aiCache'
 
 // AI 质控解读：规则出结论 + LLM 叙述；LLM 不可用降级模板
+/** aiInterpret：后端 POST /ai/interpret；入参 data */
 export function aiInterpret(data) {
   return request.post('/ai/interpret', data)
 }
@@ -34,6 +42,7 @@ const POLL_TIMEOUT_MS = 150000
  * @param {(state: string) => void} [onState] 每次轮询回调当前状态，用于显示「正在生成…」
  * @returns {Promise<object>} reply（结构与同步接口的返回值一致）
  */
+/** runAiAsync：本地封装或文件流处理，入参 kind, data, onState */
 export async function runAiAsync(kind, data, onState) {
   const submitted = await aiSubmit(kind, data)
   const taskId = submitted?.data?.taskId
@@ -46,7 +55,7 @@ export async function runAiAsync(kind, data, onState) {
 }
 
 /**
- * 带会话缓存的 AI 生成（2026-11-17）。
+ * 带会话缓存的 AI 生成。
  *
  * <p>同 kind + 同一病历，在一次标签页生命周期内只真正跑一次模型。用户反馈的两类浪费
  * 都来自「每次进页面都重新提交」：复核页进页即自动生成 AI 预检建议、病历详情里关掉再打开
@@ -56,6 +65,7 @@ export async function runAiAsync(kind, data, onState) {
  * @param {object} data 请求体
  * @param {{force?: boolean}} [opts] force=true 时不读缓存（用户明确点「重新生成」时才该这么调）
  */
+/** runAiCached：本地封装或文件流处理，入参 kind, data, { force = false } = {} */
 export async function runAiCached(kind, data, { force = false } = {}) {
   const id = data?.recordId || ''
   if (!force && id) {
@@ -80,6 +90,7 @@ export async function runAiCached(kind, data, { force = false } = {}) {
  * @param {(state: string) => void} [onState]
  * @returns {Promise<object>} AiReplyVO，结果在 termSuggestions 里
  */
+/** runTermSuggest：本地封装或文件流处理，入参 data, onState */
 export function runTermSuggest(data, onState) {
   return runAiAsync('termsuggest', data, onState)
 }

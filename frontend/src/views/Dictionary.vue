@@ -1,21 +1,21 @@
 <template>
   <!-- 词典管理页：按术语类型（疾病 / 证候 / 症状 / 中药 / 方剂 / 舌象 / 脉象 / 病因）查看与维护。
        页签：词典查询（组内 / 系统默认两档，组员只读）/ 归档版本（组长可回滚）。
-       2026-11-18 精简方案：提案域整体下线 —— 组员只读，组长与管理员在本页
+       精简方案：提案域整体下线 —— 组员只读，组长与管理员在本页
        单条增删改（含 AI 补词建议），批量写入走侧栏「批量导入」页；原「词典维护」
        中间页已融合进本页与导入页，每次写入都会留一份归档快照。 -->
   <div class="dict-page flow-fill-tabs">
     <!-- 页头：一句话交代两个页签各自管什么，避免新用户对着名词猜。
          页签划分依据是「谁能改」：词典查询=浏览 + 单条维护；归档版本=历史与回滚。 -->
     <div class="dict-guide">
-      <!-- 2026-12-01：原来只写「切成单层后可增删改」，但能不能改跟切不切层无关、
+           <!-- 原来只写「切成单层后可增删改」，但能不能改跟切不切层无关、
            而跟这一层归谁管有关 —— 补上归属说明，免得组员以为切过去就能改 -->
       <span class="dg-item" title="系统默认层归管理员，组内层归本组组长"><b>词典查询</b>按归一层显示，切单层可增删改</span>
       <span class="dg-item" title="历史快照，可回滚到任一版本"><b>归档版本</b>可回滚</span>
       <!-- 归一词典层是全站唯一入口，就在这一行末尾：点开可对 8 类术语词典各选一层，
            保存进组织规则集（normalization.dictScopes），刷新后保持。
            按钮文字带当前层名，所以它同时是状态显示，页面上不再另摆一排 radio。 -->
-      <!-- 术语类型筛选器（2026-11-17 用户指令「上下两行合并一下」）：
+           <!-- 术语类型筛选器：
            原为引导条下方独占一行（约 40px），把「范围」与「类型」拆成两层读。
            类型是**全局过滤**（切类型后三个页签的数据都跟着换）、不是页面导航，
            因此仍用 radio-group 而不是页签，只把这一行并回引导条内、与右侧按钮组一起靠右。 -->
@@ -27,9 +27,9 @@
           </el-radio-button>
         </el-radio-group>
       </div>
-      <!-- 批量导入：2026-12-04 起是侧栏独立页面（与「词典查询 / 归档版本」同级），
+           <!-- 批量导入：是侧栏独立页面（与「词典查询 / 归档版本」同级），
            本页不再放入口，避免同一功能两个按钮。 -->
-      <!-- 恢复出厂（2026-12-02）：管理员用仓库里的 dictionaries/*.json 整层覆盖系统词典。
+           <!-- 恢复出厂：管理员用仓库里的 dictionaries/*.json 整层覆盖系统词典。
            走接口而不是让管理员改文件 —— 覆盖前会先归档当前系统词典，否则重置完就回不去了。 -->
       <el-button v-if="userStore.isAdmin" class="dg-action" size="small" plain
         :loading="resetting" @click="resetFromFile">
@@ -39,7 +39,7 @@
            但「有写权限的人进来找不到编辑入口」是实测出来的真问题：原来按钮只写
            「归一词典层：全部显示（系统＋组内）」，读不出「点它能解决我不能编辑」这层因果。
            只读时把文案改成直说状态的版本，点击仍走原来的层设置弹窗。 -->
-      <!-- 2026-12-03（用户：切术语类型有抖动）：按钮文字是「归一词典层：{各类型各自的层名}」，
+           <!-- （用户：切术语类型有抖动）：按钮文字是「归一词典层：{各类型各自的层名}」，
            层名长短不同（「仅系统默认」/「全部显示（系统＋组内）」），切类型时按钮宽 168 ↔ 128，
            整条引导行的类型筛选与右侧按钮跟着左右跳 40px。宽屏下按最长文案定宽，字变宽不变。
            窄档（≤1140）本身已挤，不设下限，避免溢出。 -->
@@ -54,7 +54,7 @@
     <el-tabs v-model="tab" class="dict-tabs">
 
     <el-tab-pane label="词典查询" name="baseline">
-    <!-- 2026-12-02：卡头并入搜索行 —— 页签已写「词典查询」，标题只补类型 -->
+    <!-- 卡头并入搜索行 —— 页签已写「词典查询」，标题只补类型 -->
     <PanelCard class="q-card">
       <div class="search-row">
         <span class="q-title">词典查询（{{ typeLabel(typeKey) }}）</span>
@@ -71,7 +71,7 @@
         <el-button type="primary" circle :loading="loadingTerms" title="查 询" aria-label="查 询" @click="loadTerms()">
           <AppIcon name="search" />
         </el-button>
-        <!-- 2026-12-03（用户：版本显示可读性不高）：原先把内容指纹末 8 位当版本号印在页头
+             <!-- （用户：版本显示可读性不高）：原先把内容指纹末 8 位当版本号印在页头
              （「版本 079f8492」）—— 一串十六进制对人没有任何信息量，也没法和「归档版本」
              页签里的 vN 对上。改成人类版本：本层最新归档的版本号 v12，与归档列表同源；
              悬停给出「第几次归档 / 什么时候 / 谁写的」，点击直接跳到归档版本。
@@ -95,7 +95,7 @@
       <!-- 高度随分页大小联动（表头 40 + 每行 40 × 当前页大小 + 余量 8）：
            固定高度的目的是「选了多少条/页就能看到多少行」——当前页整页铺开，不再有隐藏行。
            原公式按 32px 估算，而本表未加 size="small"（表头与行高实测均为 40px），
-           于是 20 条/页只放得下 16 行、表格内部仍滚 160px（M23 复测 2026-10-06 未过）。
+           于是 20 条/页只放得下 16 行、表格内部仍滚 160px（复测未过）。
            每页条数可调（20~200），行数多时由页面自身滚动 -->
         <!-- P0-3：去掉 v-loading 遮罩（它把表头与上一页术语一起盖住了）。
              加载中由下方 #empty 的 EmptyState 渲染骨架屏，表头保持可见 -->
@@ -104,7 +104,7 @@
       <div class="fill-table">
         <el-table ref="termsTable" :data="terms" border stripe height="100%">
           <!-- 空态解释「为什么空、怎么才有内容」：走下方 #empty 插槽；:empty-text 是死代码已删 -->
-          <!-- 2026-11-17：术语列与别名列比例调整。原来术语列只有 min-width 240、别名列没设宽度，
+               <!-- 术语列与别名列比例调整。原来术语列只有 min-width 240、别名列没设宽度，
                el-table 把多余宽度全给了术语列（实测术语 670 / 别名 230），一条标准词占半屏，
                而需要横向铺开的别名标签被挤成三行。现术语收窄到 220、别名给足 320。 -->
           <el-table-column prop="standardTerm" label="标准术语" min-width="220" />
@@ -153,7 +153,7 @@
         @current-change="loadTerms(false)"
         @size-change="handleSizeChange"
       />
-      <!-- 单条新增与 AI 补词建议不在这里做（2026-11-18 用户口径）：
+           <!-- 单条新增与 AI 补词建议不在这里做：
            新增词条 / AI 判「挂别名还是新建」统一走侧栏「批量导入」——
            那一页能粘贴一条、也能整份导入，AI 建议面板也在那里，不必两处各留一套。
            本页只保留围绕已有词条的「编辑 / 删除」。 -->
@@ -167,12 +167,12 @@
     </el-tab-pane>
 
     <el-tab-pane label="归档版本" name="archives">
-    <!-- 2026-12-02：卡头去掉、标题并入工具行（页签已写着「归档版本」） -->
+    <!-- 卡头去掉、标题并入工具行（页签已写着「归档版本」） -->
     <PanelCard class="arch-card">
       <div class="rv-row">
         <span class="arch-title">归档版本</span>
         <el-button class="rv-refresh" size="small" :loading="archivesLoading" @click="loadArchives">刷新归档</el-button>
-        <!-- 归档的层不跟「归一取词层」绑死（2026-12-02）：归一取词层改的是全站归一口径，
+             <!-- 归档的层不跟「归一取词层」绑死：归一取词层改的是全站归一口径，
              拿它当浏览开关等于「想看系统层历史，先改掉所有病历的归一规则」。
              这里给一个纯浏览用的层切换：管理员两层都能看、都能回滚；组长只看本组。 -->
         <el-radio-group v-if="userStore.canWriteBaseDict" v-model="archiveViewLayer"
@@ -184,7 +184,7 @@
              只写归档快照留痕，不覆盖当前词典。没有草稿时不显示这颗按钮。 -->
         <el-button v-if="canWrite && draftCount" size="small" :loading="migrating"
           @click="migrateDrafts">迁移本地草稿（{{ draftCount }}）</el-button>
-        <!-- 2026-12-03（用户：文字太多，要方便答辩读）：原来这段是一整段 5 句说明，
+             <!-- （用户：文字太多，要方便答辩读）：原来这段是一整段 5 句说明，
              答辩时要边讲边让人读，读不完。压成一句半，剩下的规则收进右侧 ⓘ：
                留下 = 每次写入留快照 / 带「当前」的就是生效版 / 回滚前先备份 / 可用 N 份
                收走 = 各层保留份数、元信息永久保留、「相对当前」的算法（列头已有同名提示） -->
@@ -192,7 +192,7 @@
           <el-tag size="small" :type="archiveViewLayer === 'base' ? 'info' : 'success'" effect="plain"
             style="margin-right: 6px">当前显示：{{ archiveViewLayer === 'base' ? '系统默认词典' : '本组词典' }}</el-tag>
           每次写入自动留快照，带「当前」的就是此刻生效的那一版；回滚前会先备份当前内容，切错还能切回。
-          <!-- 2026-12-03（用户：切术语类型有抖动）：这段原来带 v-if="archives.length"，
+               <!-- （用户：切术语类型有抖动）：这段原来带 v-if="archives.length"，
                有的类型有归档、有的没有，切一下就多/少「可用快照 2/5 份。」这一截（实测宽 893 ↔ 787），
                后面的 ⓘ 与整行跟着跳。改为始终渲染，数字变、宽度不变。 -->
           可用快照 <b>{{ snapshotCount }}</b>/{{ MAX_SNAPSHOTS }} 份<template
@@ -215,7 +215,7 @@
         <el-table-column label="版本" width="130">
           <template #default="{ row }">
             <span>v{{ row.versionNo }}</span>
-            <!-- 2026-12-02：内容与该层此刻完全一致＝「现在用的就是这一版」，
+                 <!-- 内容与该层此刻完全一致＝「现在用的就是这一版」，
                  回滚到它等于空操作。原来只有版本号，用户分不清哪个是当前版 -->
             <el-tag v-if="row.current" size="small" type="success" effect="dark"
               style="margin-left: 6px">当前</el-tag>
@@ -308,7 +308,7 @@
         </el-table-column>
         <el-table-column label="取词层（归一使用）" min-width="300">
           <template #default="{ row }">
-            <!-- 2026-11-18：这里就是「归一用哪份词典」的唯一入口，radio 直接改草稿，
+                 <!-- 这里就是「归一用哪份词典」的唯一入口，radio 直接改草稿，
                  点 footer「保存」才写进组织规则集（后端 normalization.dictScopes） -->
             <el-radio-group v-model="scopeDraft[row.value]" size="small" :aria-label="`${row.label}归一取词层`">
               <el-radio-button v-for="s in SCOPE_OPTIONS" :key="s.value" :value="s.value">
@@ -390,6 +390,16 @@
 </template>
 
 <script setup>
+
+/**
+ * 页面：术语词典（路由 /dictionary）
+ * 区域：分层切换（基础层 / 组织层）、类型页签、搜索、词条表、增删改表单、历史版本、重建索引。
+ * 接口：GET/POST/PUT/DELETE /api/dictionary/terms*、POST /api/dictionary/terms/batch、
+ *       GET /api/dictionary/archives、POST /api/dictionary/archives/{no}/rollback、POST /api/dictionary/reindex。
+ * 流程：选层与类型 → 查询列表 → 单条编辑（返回新版本号）→ 历史版本可整层回滚。
+ * 边界：写接口带整层乐观锁 expectedVersion，冲突返回 4091 时提示刷新重试；组员只读。
+ */
+
 // 词典管理页：类型切换会同时刷新「词典查询」与「归档版本」两块数据。
 import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -436,7 +446,7 @@ const TYPE_LABELS = {
 
 /** 术语类型选项（页头 radio-group 的数据源） */
 
-// 术语词典写入分两层（2026-12-01 与后端 requireDictWrite 对齐）：
+// 术语词典写入分两层：
 //   base（系统默认词典）→ 只认系统管理员；
 //   org （组内词典）    → 只认本组组长，管理员在本组不是组长时同样不能改。
 // 组员两层都只读。前端只负责不展示无效入口，真正的边界在后端。
@@ -467,7 +477,7 @@ const canRollbackHere = computed(() =>
   archiveViewLayer.value === 'base' ? userStore.canWriteBaseDict : userStore.canWriteOrgDict)
 
 /**
- * 层按钮的文案（2026-12-02）。
+ * 层按钮的文案。
  *
  * <p>并集视图只读这件事本身是对的，但原来按钮只写「归一词典层：全部显示（系统＋组内）」，
  * 用户读不出「我为什么不能编辑」和「点这个能解决」之间的因果，实测里就表现为
@@ -535,7 +545,7 @@ const writeLayer = computed(() => (viewScope.value === 'base' ? 'base' : 'org'))
 const writeLayerLabel = computed(() => (writeLayer.value === 'base' ? '系统默认词典' : '组内词典'))
 
 /**
- * 系统层改动的影响面（2026-12-02）。
+ * 系统层改动的影响面。
  *
  * <p>基础层是所有组织共用的一份（{@code org_id=''}），管理员一次编辑会立刻改变
  * 所有「系统默认 / 全部显示」口径组织的归一结果。页面上原来只说「写入层 系统默认词典」，
@@ -573,7 +583,7 @@ const qType = String(route.query.type || '')
 const typeKey = ref(TYPE_OPTIONS.some((t) => t.value === qType) ? qType : TYPE_OPTIONS[0].value)
 /** 当前任务页签：baseline 词典查询（只读并集视图，切换单层后才有编辑入口）/ archives 归档版本
  *  （界面只有这两个页签；原「提案审核」页签与对应接口均已下线，后端也没有实现，见审查报告第十五节）
- *  2026-12-02（侧栏改文件树）：这两个页签收到左侧树下面（/dictionary?tab=baseline|archives），
+ * （侧栏改文件树）：这两个页签收到左侧树下面（/dictionary?tab=baseline|archives），
  *  URL 是唯一真源，页内页签栏不再画。 */
 const tab = ref('baseline')
 const DICT_TABS = ['baseline', 'archives']
@@ -606,11 +616,11 @@ const total = ref(0)
  */
 const autoFellBack = reactive({})
 
-// ===== 单条维护 + 版本对账（2026-11-18 精简方案新增）=====
+// ===== 单条维护 + 版本对账=====
 /** 当前层的内容版本；写接口必须带它，过期后端回 4091 */
 const termVersion = ref('')
 /**
- * 页头「版本 vN」用的归档信息（2026-12-03）。
+ * 页头「版本 vN」用的归档信息。
  *
  * <p>为什么不显示 termVersion：它是 SHA-256 内容指纹，末 8 位（原来的「版本 079f8492」）
  * 既不可读，也和归档版本号不是一套编号 —— 用户看到 v2 才知道「这是第 2 版、能回滚到 v2」。
@@ -1056,7 +1066,7 @@ const oldestSnapshotVersionNo = computed(() => archives.value
 const willBePurged = (row) =>
   archiveFull.value && row.snapshotPresent && row.versionNo === oldestSnapshotVersionNo.value
 /**
- * 归档列表看哪一层（2026-12-02 改为独立开关）。
+ * 归档列表看哪一层。
  *
  * <p>此前层是跟着「归一取词层」算的：只有把该类型的归一口径切成「仅系统默认」，
  * 归档页签才会去列基础层快照 —— 想看一眼系统词典的历史，得先改掉全站归一规则，
@@ -1065,7 +1075,7 @@ const willBePurged = (row) =>
  */
 const archiveViewLayer = ref('org')
 /**
- * 用户手动切过浏览层没有（2026-12-03）。
+ * 用户手动切过浏览层没有。
  *
  * <p>「全部显示」口径下，本组层为空时页面内容整份来自系统层，页头版本也就指向系统层；
  * 归档页签却默认停在「本组词典」，于是两边看着像两个版本（实测：页头 v2、归档列表 v3）。
@@ -1107,7 +1117,7 @@ const doRollback = async (row) => {
   const layerName = layer === 'base' ? '系统默认词典' : '本组词典'
   // 空词典版本要额外说一句：回滚它等于把这一层清空，不是「恢复成有词的某一版」
   const empty = row.snapshotPresent && row.termCount === 0
-  // 2026-12-02：内容与此刻一致的版本，回滚是空操作 —— 先说清楚，免得以为「点了没反应」
+  // 内容与此刻一致的版本，回滚是空操作 —— 先说清楚，免得以为「点了没反应」
   const same = row.current
   const delta = (row.addedCount === null || row.addedCount === undefined)
     ? ''
@@ -1247,7 +1257,7 @@ onMounted(async () => {
    → panel-bd(纵列弹性) → .fill-table(flex:1) → el-table height="100%"。
    链上任一环高度不定，百分比就退化为 auto、表格缩回内容高、卡底又空一块。 */
 .dict-page {
-  /* 2026-12-04：与全站 page-fill / flow-fill 统一到 130px（旧 186 是过期常数，
+ /* 与全站 page-fill / flow-fill 统一到 130px（旧 186 是过期常数，
      会让卡底比日志审计等页高出一截） */
   height: calc(100vh - 130px);
   display: flex;
@@ -1283,7 +1293,7 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
 }
-/* 2026-12-04（用户：术语词典下的页面切换动效没有了）：解法上移到 theme.css 的
+/* （用户：术语词典下的页面切换动效没有了）：解法上移到 theme.css 的
    .el-tabs__content > .el-tab-pane（纯淡入 → 8px 上浮 + 淡入），全站页签共用一条，
    本页不再单独覆盖 —— 两处各写一层会叠成 400ms 双淡入。 */
 .q-card :deep(.panel-bd),
@@ -1299,7 +1309,7 @@ onMounted(async () => {
   min-height: 0;
   margin-top: var(--sp-3);
 }
-/* 2026-12-03（用户：切换术语类型时有抖动）——上一版只定宽了四处，抖的是表体本身，两条：
+/* （用户：切换术语类型时有抖动）——上一版只定宽了四处，抖的是表体本身，两条：
    ① Element Plus 的 el-tag 内层挂着 <Transition name="el-zoom-in-center" appear>，
       每颗标签挂载都从 scaleX(0) 涨到 1（300ms，实测 transform 矩阵 0.017 → 1）。
       切类型时 20 行的别名标签全部重挂，整列一起「缩进去再长出来」；表格本身已有
@@ -1337,7 +1347,7 @@ onMounted(async () => {
 }
 
 /* 类型 tab：激活态与下划线改用主题墨色，替换 Element Plus 默认蓝。
-   2026-12-02（侧栏改文件树）：「词典查询 / 归档版本」两个页签标题已收到左侧树下面，
+   「词典查询 / 归档版本」两个页签标题已收到左侧树下面，
    页内页签栏不再画 —— 省 40px，也避免同一件事两个入口。 */
 .dict-tabs {
   /* 页签栏已隐藏，这条 4px 只会让卡底比其它页高 4px（实测 21 vs 17），整页撑满后归零 */
@@ -1352,7 +1362,7 @@ onMounted(async () => {
 .dict-tabs :deep(.el-tabs__active-bar) {
   background-color: var(--ink-mid);
 }
-/* 查询行：单行水平排布，窄屏自动换行（2026-12-01 修：原 `.search-row,` 后面直接跟了
+/* 查询行：单行水平排布，窄屏自动换行（修：原 `.search-row,` 后面直接跟了
    注释与 `.dl-up`，逗号把两者并成了一条规则 —— .search-row 实际只拿到一个颜色，
    布局全靠默认，输入框还写死 320px。这里补回真正的布局与弹性宽度。 */
 .search-row {
@@ -1373,7 +1383,7 @@ onMounted(async () => {
   min-width: 200px;
   max-width: 460px;
 }
-/* 页头版本号（2026-12-03）：从「一串指纹」改成可点的 vN。
+/* 页头版本号：从「一串指纹」改成可点的 vN。
    按钮形态只为可点 + 可聚焦，视觉上仍是行内文字：无边框、无底色、继承字号，
    悬停才出现下划线（不用渐变，也不抢「共 N 条」那半句的分量） */
 .tip .ver {
@@ -1392,9 +1402,9 @@ onMounted(async () => {
 }
 .tip .ver.is-empty { cursor: help; }
 .tip .ver.is-empty:hover { color: var(--text-sub-strong); text-decoration: none; }
-/* 归档页签的说明行（2026-12-03）：一行读完；细则收进右侧 ⓘ 的悬停气泡 */
+/* 归档页签的说明行：一行读完；细则收进右侧 ⓘ 的悬停气泡 */
 .arch-tip { line-height: 1.6; }
-/* 2026-12-03（切术语类型有抖动）：不同类型的归档层不同，标签在「系统默认词典」(131px)
+/* （切术语类型有抖动）：不同类型的归档层不同，标签在「系统默认词典」(131px)
    与「本组词典」(94px) 之间切换，整行说明跟着左右挪 37px。按长的那个定宽，字变宽不变。 */
 .arch-tip .el-tag { min-width: 132px; justify-content: center; }
 .arch-info {
@@ -1452,7 +1462,7 @@ onMounted(async () => {
 .fmt-detail summary::-webkit-details-marker {
   display: none;
 }
-/* 折叠三角改矢量（2026-12-01）：原先 content:'▸' 是字体字形，粗细与基线随字体漂，
+/* 折叠三角改矢量：原先 content:'▸' 是字体字形，粗细与基线随字体漂，
    在 13px 辅助字号下还会糊。改成内联 SVG（描边色走主色 #3d5a4c），尺寸 10px 内联对齐。 */
 .fmt-detail summary::before {
   content: '';
@@ -1514,11 +1524,11 @@ onMounted(async () => {
   gap: var(--sp-2);
   flex-wrap: wrap;
 }
-/* 2026-12-03（切术语类型有抖动）：刷新按钮在 :loading 时会多出一颗转圈图标，
+/* （切术语类型有抖动）：刷新按钮在 :loading 时会多出一颗转圈图标，
    实测宽 76 → 93，把右边的层切换和整行说明推过去 17px、加载完再弹回。
    按加载态定宽，转圈时不再撑开。 */
 .rv-refresh { min-width: 93px; }
-/* 2026-12-03（用户：刷新归档「有抖动」）：外宽定住后，抖的是按钮里的字 ——
+/* （用户：刷新归档「有抖动」）：外宽定住后，抖的是按钮里的字 ——
    转圈图标是文字流里的兄弟节点，出现就把「刷新归档」推右 8.5px
    （实测文字 x 324.93 → 333.43），接口回来再弹回原位，30ms 内闪一下。
    把转圈提出来绝对定位，塞进左侧 20px 的空隙里，两个字状态文字都居中不动。 */
@@ -1552,7 +1562,7 @@ onMounted(async () => {
   color: var(--ochre-text);
   margin-left: var(--sp-2);
 }
-/* 归档列表「比上一版」列（2026-12-02） */
+/* 归档列表「比上一版」列 */
 .delta-add {
   color: var(--ok-text, #3f7a4f);
   font-weight: 600;
@@ -1569,10 +1579,10 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  /* 2026-11-17：与 .el-pagination 同口径，表格到分页统一留 --sp-3 */
+ /* 与 .el-pagination 同口径，表格到分页统一留 --sp-3 */
   margin-top: var(--sp-3);
 }
-/* 单条新增与 AI 补词建议已移到「批量导入」页（2026-11-18），本页不再需要 .rv-add / .ai-suggest 样式 */
+/* 单条新增与 AI 补词建议已移到「批量导入」页，本页不再需要 .rv-add / .ai-suggest 样式 */
 
 /* ===== 页头：术语类型筛选器 ===== */
 /* 一句话交代四个页签管什么：对���名词页签，新用户只能靠猜 */
@@ -1592,7 +1602,7 @@ onMounted(async () => {
   margin-right: 2px;
 }
 /* 一行放不下时宁可让说明文字收窄，也不把按钮折到第二行。
-   2026-12-02 批 5：只给 min-width: 0 不够，flex-basis 还是 auto，
+   批 5：只给 min-width: 0 不够，flex-basis 还是 auto，
    收的是「可收缩的富余」而不是文本本身；补 flex: 1 1 auto 才真的会窄。
    max-width: max-content 是给宽屏用的：有余量时不把说明撑开（撑开会把右侧按钮组顶左）。 */
 .dict-guide > .dg-item {
@@ -1614,13 +1624,13 @@ button.el-button--small.dg-action {
   margin-left: auto;
   align-self: center;
 }
-/* 2026-12-03：层名长短随类型变，按最长文案（「全部显示（系统＋组内）」168px）定宽，
+/* 层名长短随类型变，按最长文案（「全部显示（系统＋组内）」168px）定宽，
    切类型时按钮不再伸缩，右侧整簇不跟着左右跳。窄档不设下限，见模板注释。 */
 @media (min-width: 1141px) {
   .dg-scope { min-width: 168px; }
 }
 /* ===== 词典范围：页面上只有一颗按钮（就在页头引导条那一行） ===== */
-/* 术语类型：已并入引导条同一行（2026-11-17），margin-left:auto 与右侧两颗按钮一起靠右；
+/* 术语类型：已并入引导条同一行，margin-left:auto 与右侧两颗按钮一起靠右；
    前者吃掉全部剩余空间，后面 .dg-action 的 auto 便不再产生空隙。
    窄屏 wrap 时它自成一个块，仍按行内顺序排。 */
 .dg-types {
@@ -1629,7 +1639,7 @@ button.el-button--small.dg-action {
   gap: var(--sp-2);
   margin-left: auto;
 }
-/* 2026-12-02 批 5：1024 档引导条只有 760 宽，类型筛选 + 三颗按钮的固定部分要 855，
+/* 批 5：1024 档引导条只有 760 宽，类型筛选 + 三颗按钮的固定部分要 855，
    说明项即使收到 0 仍溢出 51px。这里只在窄档收类型筛选的内边距（字号不动、不折行、
    按钮文案不截），8 颗 × 各收 6px 共让出 96px。1536/1280 不进这段，观感不变。 */
 @media (max-width: 1140px) {

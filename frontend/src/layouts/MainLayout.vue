@@ -32,7 +32,7 @@
           @show="markNoticesRead"
         >
           <template #reference>
-            <!-- 2026-11-18（用户：「红点要显示待办数量」）：红点里放数字 = 当前待办条数。
+                 <!-- （用户：「红点要显示待办数量」）：红点里放数字 = 当前待办条数。
                  计数口径是 notices（全部待办），不是 unreadNotices —— 点开面板会把这批标成
                  已读，挂在未读上数字会直接清零、红点跟着灭，就失去了「有待办就常亮」的意义。
                  max=99 避免三位数把铃铛撑变形；超过 99 显示 99+。 -->
@@ -52,7 +52,7 @@
                     fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"
                   />
                 </svg>
-                <!-- 2026-11-18（用户：「有待办就要常亮」）：铃铛标记改成 dot 形态的常亮红点 ——
+                     <!-- （用户：「有待办就要常亮」）：铃铛标记改成 dot 形态的常亮红点 ——
                      有未读/待办时红点亮着不放，无待办时整颗隐藏。原来那版是数字角标（显示 1~9），
                      用户要的是「有个红点一直亮」这个状态信号，不是条数；条数仍由 aria-label 播报，
                      点开面板也能逐条看到。 -->
@@ -82,7 +82,7 @@
         </el-popover>
         <!-- 导入 LLM（菜单项「我的 LLM」）：**对所有登录用户开放，不按角色隐藏** ——
      配置已改为「每个用户一份」（后端写 user_llm_config 自己那一行，管理员也只改自己的），
-     若按管理员隐藏，普通用户就没有入口配自己的模型。校正于 2026-10-05（原注释写「仅管理员可见」已过期）。 -->
+     若按管理员隐藏，普通用户就没有入口配自己的模型。按实际校验规则校正（原注释写「仅管理员可见」已过期）。 -->
         <el-button link class="llm-entry" @click="llmVisible = true">
           智能模型设置
         </el-button>
@@ -130,7 +130,7 @@
           </svg>
           <span class="org-switch__name">{{ currentOrgName }}</span>
         </span>
-        <!-- 账号按钮（2026-12-02）：原先是「用户名（纯文本）+ 角色徽标 + 退出」三个并列元素，
+             <!-- 账号按钮：原先是「用户名（纯文本）+ 角色徽标 + 退出」三个并列元素，
              退出要单独找一个 21px 高的文字链接，演示时来回切身份更麻烦。收成一个按钮：
              点开看当前身份、进「我的组织」、退出；本机开发模式下还能一键切演示账号。 -->
         <el-dropdown trigger="click" placement="bottom-end" @command="onAccountCommand">
@@ -161,7 +161,7 @@
 
     <div class="layout">
       <aside class="rise-1" :class="{ 'is-drawer-open': drawerOpen }">
-        <!-- 2026-12-02 三版（用户：层级靠三重信号、间距有节奏、hover/选中要有反馈）+ 四改（用户：
+             <!-- 三版（用户：层级靠三重信号、间距有节奏、hover/选中要有反馈）+ 四改（用户：
              「数据处理 / 系统配置不要能收起和展开」）：分组标题回到静态标签，不是按钮、没有三角、
              没有折叠状态；层级全交给字号/字重/颜色/缩进/引导线。
              组内只摊开「当前模块」的子视图 —— 三个模块的子项同时摊开会把树拉成两屏。 -->
@@ -206,7 +206,7 @@
 
       <main id="main-content" ref="mainRef" @scroll="onMainScroll">
         <!-- 面包屑：承载分组与当前位置。
-             ⚠️ 2026-12-02 批 3 返工：这里原来带 class="page-enter"（继承 theme.css 的 page-fade
+             ⚠️ 返工说明：这里原来带 class="page-enter"（继承 theme.css 的 page-fade
              整体淡入）。逐帧实测：它和页根各有一条 page-fade，被 main.is-page-in 压住后
              又各自从头重播 —— 511ms 掉回 opacity 0.25 的第二次淡入就有它一份。
              现在 .page-enter 上已没有任何动画，这个类留着只会是下次踩坑的引子，故摘掉。 -->
@@ -226,7 +226,7 @@
              刻意**不用** <Transition mode="out-in">（Vue 3.5 下对不同组件类型的分支会卡死，
              详见 theme.css ①b）；也刻意不加 include（本 router-view 的子路由即全部业务页）。
              滚动复原见下方 watch(route.path)。 -->
-        <!-- ⚠️ 2026-12-02 批 3 返工（实测，别踩）：这个 class="page-enter" 落不落地**看路由**。
+             <!-- ⚠️ 批 3 返工（实测，别踩）：这个 class="page-enter" 落不落地**看路由**。
              Dashboard / Review 的页面根能拿到（实测 <DIV class="page-enter">），Records 的页面根
              拿不到（实测只有 data-v-*）—— router-view 的 slot 给的 Component 是 VNode，
              `<component :is="vnode">` 的 class 合并并不可靠。
@@ -282,7 +282,7 @@ import { governanceStats } from '@/api/governance'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { staggerReveal } from '@/utils/reveal'
-// 动效层（2026-12-02）：涟漪 / 磁吸 / 鼠标光斑 / 顶栏滚动进度，见 styles/motion.css 顶部说明。
+// 动效层：涟漪 / 磁吸 / 鼠标光斑 / 顶栏滚动进度，见 styles/motion.css 顶部说明。
 // 装在外壳上而不是各页里 —— 这些反馈是全站的，页面只负责结构。
 import { installMotion } from '@/utils/motion'
 import { useUserStore } from '@/stores/user'
@@ -305,7 +305,7 @@ const onMainScroll = () => {
 // flush:'post' —— 等新页挂上、DOM 到位再写回：缓存页已是完整高度，写回有效；新页取 0。
 let lastPath = route.path
 
-// 换页：**只有一套入场**（2026-12-02 批 3 返工：消掉「切页闪一下」）
+// 换页：**只有一套入场**
 //   · main：不做任何透明度动画。旧实现是 `main.is-page-in` 的 page-fade 从 0.25 起步，
 //     实测 181ms 新页首帧被压到 0.25、343ms 才回到 1 —— 第一次淡入；
 //   · 页根 `.page-enter`：不再带动画。旧实现靠 `main.is-page-in > .page-enter
@@ -327,7 +327,7 @@ watch(
   (to, from) => {
     const pathChanged = to[0] !== lastPath
     lastPath = to[0]
-    // 2026-12-04（用户：术语词典 / 结构化解析的页面切换动效没了）：这两处的「换页」只是
+    // （用户：术语词典 / 结构化解析的页面切换动效没了）：这两处的「换页」只是
     // query.tab 变（词典查询 ↔ 归档版本、单条解析 ↔ 批量解析），路径没变 —— 旧逻辑只在
     // pathChanged 时编号，于是切页签等于硬切。只认 tab，不认其它 query：筛选条件用
     // router.replace 写 URL，若按「query 变就演」处理，改一次筛选就整页淡一遍。
@@ -340,7 +340,7 @@ watch(
   { flush: 'post' }
 )
 // 三件事都不再做：幕布、View Transition、main 的整体透明度动画；
-// 加上 2026-12-02 批 3 返工删掉的「顶栏进程线」和「页根展开线」——
+// 加上 批 3 返工删掉的「顶栏进程线」和「页根展开线」——
 // 顶部只要还有东西在换页时出现，就会被读成闪，一律不留。
 
 
@@ -363,7 +363,7 @@ onMounted(() => {
   userStore.refreshOrg()
   userStore.loadOrgs()
   loadNotices()
-  // 首屏**不再**播块级 stagger（2026-12-03，用户：首页页面登录进来的时候会闪烁两次）
+  // 首屏**不再**播块级 stagger
   // 逐帧实测（1695×897，admin 登录）：359ms 外壳 .app-shell 由 page-fade 从 0 淡到 1
   // （566ms 结束）；559ms 起 10 个内容块又被 .rv-in 压回 0、到 720ms 才淡完 ——
   // 同一片区域先后跑了两层透明度动画（整屏一次 + 内容再一次），就是「闪两次」。
@@ -380,7 +380,7 @@ onBeforeUnmount(() => {
 
 // 菜单项全量定义；实际渲染项由登录返回的 menus 过滤，
 // 未开发页面显示占位页
-// 2026-12-02（用户：侧边栏改成文件树）：带 children 的模块在树里可展开。子项分两类：
+// （用户：侧边栏改成文件树）：带 children 的模块在树里可展开。子项分两类：
 //   ① view: true —— **页内子视图**（病历查询 / 批量导入 / 单条新增 …），不是独立权限节点，
 //      用 tab 参数区分（/records?tab=import）；父项有权限就显示，不受后端 menus 约束。
 //   ② 无 view —— 真实路由 + 独立权限（如「术语批量导入」），照旧按后端 menus 过滤。
@@ -401,7 +401,7 @@ const ALL_MENUS = [
   { group: '系统配置', title: '术语词典', path: '/dictionary', children: [
     { title: '词典查询', path: '/dictionary', tab: 'baseline', view: true },
     { title: '归档版本', path: '/dictionary', tab: 'archives', view: true },
-    // 2026-12-04（用户：批量导入也写成和归档版本同级的页面）：侧栏与「词典查询 / 归档版本」
+    // （用户：批量导入也写成和归档版本同级的页面）：侧栏与「词典查询 / 归档版本」
     // 同一缩进，标签收短成「批量导入」（父项已写「术语词典」）；权限仍按后端菜单的
     // 「术语批量导入」判定，label 只影响显示，title 继续给面包屑对齐 route.meta.title。
     { title: '术语批量导入', label: '批量导入', path: '/dictionary/import' }
@@ -413,7 +413,7 @@ const ALL_MENUS = [
 
 const GROUP_ORDER = ['数据处理', '系统配置']
 
-// ===== 文件树（2026-12-02 四改）=====
+// ===== 文件树=====
 // 用户：分层级靠三重信号、组间间距大于组内、hover/选中要有反馈；
 // 但「数据处理 / 系统配置不要能收起和展开」—— 分组标题是静态标签，没有折叠状态。
 
@@ -459,13 +459,13 @@ const onNavKeydown = (e) => {
  *
  * <p>原先只做 `route.path === node.path` 精确匹配：侧栏只有 10 个菜单项，而部分页面
  * 是某个菜单的**子孙路径**却不在菜单里 —— 例如「我的词典」/dictionary/mine 明明属于
- * 「术语词典」，进去之后侧栏一条都不亮，用户看不出自己在哪个模块（2026-11-17 用户反馈）。
+ * 「术语词典」，进去之后侧栏一条都不亮，用户看不出自己在哪个模块。
  * 现在改成「精确命中，或命中其子孙路径」。</p>
  *
  * <p>父子不双亮：子孙路径如果恰好是某个子菜单项（如 /dictionary/import），只亮子项、
  * 不再亮父项 —— 否则同一时刻两处高亮，反而分不清当前页。</p>
  *
- * <p>2026-12-02（侧栏改文件树）：子视图用 <b>同一路由 + tab 参数</b> 区分，路径都一样，
+ * <p> （侧栏改文件树）：子视图用 <b>同一路由 + tab 参数</b> 区分，路径都一样，
  * 所以命中判断必须带上 tab —— 否则「病历查询 / 批量导入 / 单条新增」会三条同时高亮。</p>
  */
 const currentTab = computed(() => {
@@ -491,16 +491,16 @@ const isActive = (node) => {
 /**
  * 菜单由登录响应的 menus 决定（与 AuthServiceImpl.menusOf 一致）；空分组不渲染。
  *
- * <p>批次 17 起 menus 是**树**（带 children）。过滤要分别看父项与子项：
+ * <p> 起 menus 是**树**（带 children）。过滤要分别看父项与子项：
  * 后端给组长/成员的是「父项 + 空 children」，给管理员的是「父项 + 导入子项」，
  * 这里按各自的 title 列表分别过滤，父项没被授权时其子项也不该出现。</p>
  *
- * <p>2026-12-02：页内子视图（view: true，如「病历查询」）不是权限节点，后端 menus 里没有它们，
+ * <p> 页内子视图（view: true，如「病历查询」）不是权限节点，后端 menus 里没有它们，
  * 所以只校验父项是否授权 —— 否则整批子项会被过滤光。</p>
  */
 const menuGroups = computed(() => {
   const allowed = userStore.menus || []
-  // 2026-12-04：后端 menus 是树，子项标题（如「术语批量导入」）过去没进 allowSet，
+  // 后端 menus 是树，子项标题（如「术语批量导入」）过去没进 allowSet，
   // 于是真实路由子项被自己的权限判定过滤掉 —— 侧栏里只剩两个页内视图。
   const titles = (list) => (Array.isArray(list) ? list.flatMap((m) => (typeof m === 'string'
     ? [m]
@@ -585,7 +585,7 @@ const onSwitchOrg = async (command) => {
 }
 
 /**
- * 账号菜单（2026-12-02）：当前身份 / 我的组织 / 账号切换 / 退出。
+ * 账号菜单：当前身份 / 我的组织 / 账号切换 / 退出。
  *
  * <p>账号切换只在本机 dev 构建里出现（`import.meta.env.DEV`）：允许添加任意账号并一键免密切换，
  * 演示时不用反复登出。清单存本机 localStorage（含密码，仅用于免密切换），
@@ -596,7 +596,7 @@ const isDev = import.meta.env.DEV
 const QUICK_ACCOUNTS_KEY = 'tcm:quickAccounts'
 const DEFAULT_ACCOUNTS = [
   { username: 'admin', password: '123456', label: 'admin（管理员 · 默认组组长）' },
-  /* 2026-12-03（用户：少了一个账号 auditor）：库里 audit-0001 一直是 active、默认组成员，
+ /* （用户：少了一个账号 auditor）：库里 audit-0001 一直是 active、默认组成员，
      演示「日志审计」要单独用它登录，默认清单里却漏了 */
   { username: 'auditor', password: '123456', label: 'auditor（组员）' },
   { username: 'zhangsan', password: '123456', label: 'zhangsan（组员）' },
@@ -612,7 +612,7 @@ const loadQuickAccounts = () => {
     // 存坏了就回默认清单，不影响登录
   }
   if (!saved) return DEFAULT_ACCOUNTS.map((a) => ({ ...a }))
-  /* 2026-12-03：清单存在 localStorage 里，默认账号后加的这一条（auditor）不会自己出现 ——
+ /* 清单存在 localStorage 里，默认账号后加的这一条（auditor）不会自己出现 ——
      老浏览器一直停在旧的三条上。这里只「补缺」：已存的账号（含用户改过的密码）原样保留，
      缺的按默认顺序插进去，顺序与全新构建一致。 */
   const have = new Set(saved.map((a) => a.username))
@@ -879,7 +879,7 @@ const handleLogout = async () => {
   line-height: 32px;
 }
 /* 导入 LLM 入口：与「退出」同为顶栏次级操作，样式保持一致。
-   P1-2（第三轮）：文字链接实测 36×21 / 69×21（padding:2px），命中区只有 21px 高，
+ （第三轮）：文字链接实测 36×21 / 69×21（padding:2px），命中区只有 21px 高，
    而同排通知铃铛已修到 32×32 —— 三个操作只修了中间那个。这里补齐：
    只放大命中区、视觉不变（文字仍 15px）。el-button link 自带 padding:2px 会压低行高，
    用 min-height + 负 margin 抵消，避免把顶栏撑高。 */
@@ -1058,7 +1058,7 @@ const handleLogout = async () => {
 }
 /* 账号按钮：与组织切换同一触发器形态（32px 命中区、深色底浅色字、hover 浅底），
    内部仍用原来的 .user-name / .user-role 两个类，视觉与改造前一致，只是变成可点的 */
-/* 2026-12-03（用户：不要这个圆圈）：账号按钮开头的「姓名首字圆片」整个去掉，
+/* （用户：不要这个圆圈）：账号按钮开头的「姓名首字圆片」整个去掉，
    姓名 + 角色直接起排。原先的 3px 左内边距是给圆片让位的，一并回到左右各 6px */
 .account-btn {
   display: inline-flex;
@@ -1127,7 +1127,7 @@ const handleLogout = async () => {
   overflow: hidden;
 }
 aside {
-  /* 2026-12-02 三版（用户：三层信号、间距有节奏、折叠要动、长列表好扫）：
+ /* 三版（用户：三层信号、间距有节奏、折叠要动、长列表好扫）：
      176 宽是上一版实测值 —— 子项缩进 28 后 6 字标题仍有 40px 余量，不折行。 */
   width: 176px;
   background: var(--el-table-header-bg-color);
@@ -1191,7 +1191,7 @@ aside::-webkit-scrollbar-track { background: transparent; }
   border-left: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
 }
 
-/* ---------- 二级：只跟路由走（2026-12-02 用户：删掉悬停展开/移开收起）----------
+/* ---------- 二级：只跟路由走----------
    进了这个模块才摊开子视图，切换模块时用 grid 行高过渡，不硬跳；
    不响应 hover —— 鼠标划过不该让菜单自己长出来再收回去。 */
 .nav-kids {
@@ -1239,7 +1239,7 @@ aside::-webkit-scrollbar-track { background: transparent; }
 .nav-item {
   height: 34px;
   padding: 0 10px 0 18px;
-  /* 2026-12-03 用户「字调大一点点」：13.5 / 12.5 各 +1（行高不动，34 / 32 的行盒够放） */
+ /* 用户「字调大一点点」：13.5 / 12.5 各 +1（行高不动，34 / 32 的行盒够放） */
   font-size: 14.5px;
   font-weight: 450;
 }

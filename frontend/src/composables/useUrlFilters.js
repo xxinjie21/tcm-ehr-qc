@@ -33,13 +33,13 @@ export function useUrlFilters(state, page, pageSize, options = {}) {
   const route = useRoute()
   const router = useRouter()
   const omit = new Set(options.omit || [])
-  // 2026-12-03：这里原先漏了 defaults 的取值，defaultOf 里引用到一个不存在的变量，
+  // 这里原先漏了 defaults 的取值，defaultOf 里引用到一个不存在的变量，
   // 于是每次 write() 都抛 ReferenceError（被 router.replace 的 catch 外层吞了一半），
   // 结果是**全站筛选都不再写回 URL**：链接刷新/分享回到默认视图。补上并给布尔量默认 false
   // （否则 false 会被当成「非默认」写进链接，URL 里永远挂着一串 =false）。
   const defaults = options.defaults || {}
   // keep：URL 里这些键不归本组合式管，写回时原样带着走。
-  // 2026-12-02（侧栏文件树）：/records?tab=import 的 tab 就是这种「页内子视图」参数，
+  // （侧栏文件树）：/records?tab=import 的 tab 就是这种「页内子视图」参数，
   // 不 keep 的话每改一次筛选就被 write() 抹掉，侧栏高亮和页面内容会对不上。
   const keep = (options.keep || []).map(String)
 

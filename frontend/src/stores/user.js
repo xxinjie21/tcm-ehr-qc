@@ -8,7 +8,7 @@ import { getMyOrg, listMyOrgs, switchOrg as switchOrgApi } from '@/api/org'
  * （菜单、引导页文案）；服务端每请求由 JwtInterceptor 重新解析组织，
  * 客户端改 localStorage 无效 —— 不要在这里做任何鉴权逻辑。</p>
  *
- * <p>2026-12-01：后端两个成员级授权位（can_write_dictionary / can_write_qc_rules）
+ * <p> 后端两个成员级授权位（can_write_dictionary / can_write_qc_rules）
  * 已从表与接口中删除，前端不再保存任何「权限快照」布尔值 ——
  * 写权限一律由下面的 getters 按 role / orgRole 现算，少一份会过期的东西。</p>
  */
@@ -31,7 +31,7 @@ export const useUserStore = defineStore('user', {
     hasOrg: (s) => !!s.orgId && s.orgId !== '',
     isOrgOwner: (s) => s.orgRole === 'owner',
     /**
-     * 词典写入权限**分两层**（2026-12-01 与后端 requireDictWrite 对齐）：
+ * 词典写入权限**分两层**：
      *
      * <ul>
      *   <li>{@code base}（系统默认词典，影响全部组织）→ 只认系统管理员；</li>
@@ -56,7 +56,7 @@ export const useUserStore = defineStore('user', {
     /**
      * 菜单名集合（父项 + 子项都摊平），给「这张卡能不能点进去」这类判断用。
      *
-     * <p>2026-12-02 修：批次 17 起 menus 已经是**树**（{title, path, children}），
+ * <p> 修： 起 menus 已经是**树**（{title, path, children}），
      * 首页待办卡却还在用 `menus.includes('人工复核')` 直接比字符串 ——
      * 对着一堆对象比字符串永远 false，于是一条待办都点不进去，
      * 全都弹「不在你的菜单里，不可访问」。</p>

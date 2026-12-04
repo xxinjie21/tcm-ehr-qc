@@ -40,7 +40,7 @@
           <AppIcon name="search" />
         </el-button>
         <!-- 导出依赖「日志可用」：加载失败时禁用，避免对空列表做导出。
-             2026-12-02：与查询一致改纯图标，窄窗（1448）下这一行才放得下 -->
+             与查询一致改纯图标，窄窗（1448）下这一行才放得下 -->
         <el-button circle :loading="exporting" :disabled="logFailed" title="导出 CSV" aria-label="导出 CSV" @click="handleExport">
           <AppIcon name="download" />
         </el-button>
@@ -69,7 +69,7 @@
         <el-table-column label="所属组织" width="150" show-overflow-tooltip>
           <template #default="{ row }">{{ row.orgName || '—' }}</template>
         </el-table-column>
-        <!-- 2026-12-03（用户：文字被压缩的字段要有 hover）：这一列是唯一漏掉的 ——
+             <!-- （用户：文字被压缩的字段要有 hover）：这一列是唯一漏掉的 ——
              定宽 110，而「批量解析-重试失败」这类长动作的标签实测 126px，被格子边缘硬切掉一截，
              悬停也没有任何提示。加上 show-overflow-tooltip 后，格子内容超出时悬停即出全文
              （EP 用 cell 的 scrollWidth > clientWidth 判定，标签超宽同样命中）。
@@ -124,6 +124,15 @@
 </template>
 
 <script setup>
+
+/**
+ * 页面：审计日志（路由 /audit-log）
+ * 区域：筛选条（操作类型 / 操作人 / 时间区间）、日志表、分页、导出。
+ * 接口：GET /api/logs、GET /api/logs/actions、GET /api/logs/export。
+ * 流程：进页拉列表与类型选项 → 改筛选重查 → 按当前筛选导出 CSV。
+ * 边界：翻页用 signal 取消旧请求；可见范围由后端按角色与组织收窄，页面只展示。
+ */
+
 // 操作日志页：管理员查看审计留痕。
 // 对外只提供两个入口 —— 查询/分页（只读）与导出 CSV。
 // 日志只增不删（§七 L3）：日志删除功能已删，清理只能由运维人工归档。
@@ -281,8 +290,8 @@ onMounted(() => {
   font-size: var(--fs-base);
   line-height: 32px;
 }
-/* 2026-12-01：控件宽度改弹性 —— 原先 140/200/140/360 四个写死 px，
-   宽屏右侧留空、1366 屏时间区间挤成 200px 放不下「2026-12-01 00:00:00」。
+/* 控件宽度改弹性 —— 原先 140/200/140/360 四个写死 px，
+   宽屏右侧留空、1366 屏时间区间挤成 200px 放不下完整日期时间。
    现在各字段给 min/max，时间区间吃剩余宽度。 */
 .filter-row .fld--action { flex: 0 1 170px; min-width: 130px; max-width: 220px; }
 .filter-row .fld--kw { flex: 1 1 220px; min-width: 170px; max-width: 320px; }

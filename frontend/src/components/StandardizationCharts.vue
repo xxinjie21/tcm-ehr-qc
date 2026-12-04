@@ -4,7 +4,7 @@
        才能看出哪一类是短板、哪几个词最该补。这里把同一份数据画成两张横向条形图，
        放在第一屏（KPI 卡下方），不改动任何数值口径 —— 数据全部由父页传入。
 
-       审查修复（2026-10-08 标准化质量报告前端清单）：
+       审查修复项（标准化质量报告前端清单）：
        - P0-1 方案A：左图由「绝对条数堆叠」改为「百分比条」—— 条长 = 归一率，
          与标题声称的指标严格一致；抽取/已归一/未归一移入 tooltip（数值口径不变）。
        - P0-2：两图共用同一份 CHART_BASE（grid / 字号 / 浮层），x=0 起点与右边界对齐。
@@ -16,16 +16,16 @@
     <template #header>
       本期图景
       <span v-if="rangeLabel" class="tip">{{ rangeLabel }}</span>
-      <!-- 2026-12-02（用户：要能收起）：整卡可折叠，收起时卡头保留。
-           2026-12-03（用户：默认要收起）：默认值改成收起，且不再从 localStorage 读旧状态 -->
+           <!-- （用户：要能收起）：整卡可折叠，收起时卡头保留。
+           默认值改成收起，且不再从 localStorage 读旧状态 -->
       <button type="button" class="sc-toggle" :aria-expanded="!collapsed" @click="toggle">
         {{ collapsed ? '展开' : '收起' }}
         <span class="sc-caret" :class="{ 'is-collapsed': collapsed }">▾</span>
       </button>
     </template>
-    <!-- 2026-12-03（用户：所有能展开收起的组件都要有动效）：v-show 的硬切换成
+         <!-- （用户：所有能展开收起的组件都要有动效）：v-show 的硬切换成
          本站 ⑤ .collapse（高度 0fr↔1fr + 淡入）。
-         2026-12-04（用户：展开卡顿）：图表在收起态就由空闲预热画好（.sc-chart 高度固定
+         图表在收起态就由空闲预热画好（.sc-chart 高度固定
          320px，不随裁剪盒变），展开只剩纯 CSS 揭示，动画里没有任何 init/resize/重绘。 -->
     <div class="collapse" :class="{ 'is-open': !collapsed, 'is-instant': instant }">
       <div class="sc-bd">
@@ -33,7 +33,7 @@
       <div class="sc-cell">
         <div class="sc-hd">
           各类术语归一率
-          <!-- ⚠️ 2026-10-21 修正：原文「条长 = 归一率，越短越该先补」会误导 ——
+               <!-- ⚠️ 修正：原文「条长 = 归一率，越短越该先补」会误导 ——
                归一率低不等于该补词表：实测症状归一率最低（约 55%），但其未归一实体里
                约 85% 是**抽取错位的噪声**（脉诊手法/舌象碎片/病程描述），补进词典属错映射。
                该补哪类，应看下方「未归一实体 TOP」里的具体词，而非只看条长。 -->
@@ -89,6 +89,15 @@
 </template>
 
 <script setup>
+
+/**
+ * 组件：标准化质量图表组（页面 /dashboard 底部报告区）。
+ * 区域：甲乙两类指标概览、字段覆盖率条形图、趋势折线、缺口提示。
+ * 接口：无请求，数据由父组件传入（来源 GET /api/stats/standardization-report）。
+ * 流程：父组件传报告对象 → 拆成图表序列 → 渲染；指标口径不在本组件计算。
+ * 边界：报告为空显示空态；图表宽度跟随容器，窗口变化时重绘以消除模糊。
+ */
+
 import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import PanelCard from '@/components/PanelCard.vue'
 import echarts from '@/utils/echarts'
@@ -103,14 +112,14 @@ const props = defineProps({
   loading: { type: Boolean, default: false },
   /** P0-4：父页接口失败（与 loading、空数据互斥） */
   error: { type: Boolean, default: false },
-  /** 范围口径标签（父页传入，如「导入 2026-10-17」）：空串时不渲染 */
+ /** 范围口径标签（父页传入，如「导入 」）：空串时不渲染 */
   rangeLabel: { type: String, default: '' }
 })
 
 const emit = defineEmits(['retry'])
 
-// ---- 折叠（2026-12-02 用户：要能收起）----
-// 2026-12-03（用户：本期图景默认要收起，进入页面就应该默认收起）：
+// ---- 折叠----
+// （用户：本期图景默认要收起，进入页面就应该默认收起）：
 // **默认收起，且不再读 localStorage** —— 原来把状态存在 tcm.dash.charts.collapsed 里，
 // 老用户存过 '0'（展开）就会一直是展开的，与「进页面就收起」相悖。
 // 现在每次挂载都是收起态，展开只是本次会话里的临时动作，刷新/切回首页即回到收起。
@@ -231,7 +240,7 @@ const renderCov = () => {
   }
   const rows = covBars.value
   covChart.setOption({
-    // 2026-12-04（用户：展开卡顿）：关掉默认 1000ms 的柱身生长。
+    // （用户：展开卡顿）：关掉默认 1000ms 的柱身生长。
     // 高度动效已经在演「内容长出来」，再叠一层 bar 补间就变成「点完还在慢慢长」。
     animation: false,
     // 两图 tooltip 结构对齐（P1-3）：词 / 值 两段 + marker + 13px（与看板模块同号）
@@ -382,7 +391,7 @@ onMounted(() => {
   window.addEventListener('resize', handleResize)
 })
 // KeepAlive 复原时重画两张图（容器被移出又插回 DOM）；数据未变，用现有 props 重绘即可。
-// 2026-12-03（用户：进入页面就应该默认收起）：切回本页也要回到收起态 ——
+// （用户：进入页面就应该默认收起）：切回本页也要回到收起态 ——
 // 组件实例被 KeepAlive 缓存，展开动作会跟着回来，所以激活时程序化复位一次（不带动效）。
 onActivated(() => {
   resetCollapsed()

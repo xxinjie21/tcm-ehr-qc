@@ -4,10 +4,10 @@
          页面不能连一条出路都没有，否则用户卡死在这；全部角色都需要。
          L6（审查报告）：原先复用 rh-link（那是给提示条用的 13px 文字链），
          挂在页头主入口上显得突兀；改用与页内其余操作一致的 el-button。 -->
-    <!-- 2026-12-04（用户）：顶部「返回术语词典」按钮去掉 —— 侧栏已有独立入口，
+         <!-- （用户）：顶部「返回术语词典」按钮去掉 —— 侧栏已有独立入口，
          页面顶部这条只为「没有出路」兜底，现在出路在侧栏，留着重了。
          导入成功 / 失败区的返回按钮仍然保留（那两处是流程结束时的下一步）。 -->
-    <!-- 2026-12-02：组员进本页时整页按钮都是灰的（后端也会 403），但界面上没有一句话说清为什么。
+         <!-- 组员进本页时整页按钮都是灰的（后端也会 403），但界面上没有一句话说清为什么。
          不加这条，读起来就是「功能坏了」「为什么点不动」。 -->
     <div v-if="!userStore.canWriteOrgDict && !userStore.canWriteBaseDict" class="readonly-bar">
       组内词典仅本组组长可维护，系统默认词典仅管理员可维护。你当前只能查看：需要补词请把词表发给组长。
@@ -19,13 +19,13 @@
         · 「合并进组内词典」：只增不删，同标准词合并别名
         · 「整层替换」：以文件为准，文件里没有的词条会被删除（确认框会报净删除条数）
       组员只读词典，需要补词请把词表发给组长。写前自动归档，可在「术语词典」页回滚。
-      2026-11-18：提案审核与本机个人词典均已下线；原「词典维护」中间页已撤。
+      提案审核与本机个人词典均已下线；原「词典维护」中间页已撤。
     -->
     <!-- 导入后的重跑引导（批次 21）：
          词表改了不等于归一结果改了 —— structured_data 是解析时写下的快照。
          不说清楚，用户会以为「导入没生效」，然后反复重传同一个文件。
 
-         ⚠️ 2026-10-21 修正：原实现让用户重跑「结构化解析 + 质控」，方向错了。
+         ⚠️ 修正说明：原实现让用户重跑「结构化解析 + 质控」，方向错了。
          解析只负责把文本抽成实体，实体→标准词的映射由**归一**完成；
          补词表只需重跑归一（接口 /nlp/extract/batch/normalize-only），
          不必重跑解析 —— 后者代价大得多（实测重抽约 1 小时 vs 仅归一约 17 分钟），
@@ -112,7 +112,7 @@
 
           <!-- 没有现成文件时不必先去造一个：直接在这里录词即可。两个方式：
                · 逐条填写（默认）—— 标准词 / 别名 各占一个输入框，列头写死标签，
-                 不再靠「Tab 分隔」这种看不见的约定来区分两列（2026-11-18 用户反馈：
+                 不再靠「Tab 分隔」这种看不见的约定来区分两列（用户反馈：
                  标准词与别名很难区分填写）；
                · 批量粘贴 —— 整列粘进来（Excel 两列、或一串顿号分隔的标准词）。
                两种方式共用一个出口：词条数组 → JSON File → 与上传完全相同的预览 / 提交链路。 -->
@@ -147,7 +147,7 @@
               </div>
               <div class="row-foot">
                 <el-button size="small" @click="addRow">+ 添加一行</el-button>
-                <!-- 两个录入方式给同一个入口（2026-12-04 用户：两个模式都要能用 AI 建议）：
+                     <!-- 两个录入方式给同一个入口：
                      入参各取自己那份词条，不靠 computed 猜来源 -->
                 <el-button
                   size="small"
@@ -166,7 +166,7 @@
               <div class="paste-d">
                 每行一条，标准词与别名之间用 Tab 分隔（Excel 复制即 Tab）；也可粘贴「A、B、C」这类连续的标准词。<b>粘贴后自动预览。</b>
               </div>
-              <!-- 初始一行（2026-11-17 用户指令：像对话式输入框一样一行起步、随内容自适应）；
+                   <!-- 初始一行；
                    粘贴多行后由 v-autoheight 撑开，不再一上来就占 4 行空白 -->
               <el-input
                 ref="pasteTextRef"
@@ -342,7 +342,7 @@
                原先它们竖着堆成一长串，主操作跟在一堆说明后面，找不到落脚点。 -->
           <div class="confirm-area">
             <!-- 组长/管理员可选写入口径；其余身份只有本地一条路，不给选择避免困惑。
-                 2026-11-18 融合：原「词典维护」页的「保存改动（整层覆盖）」挪到这里，
+                 融合：原「词典维护」页的「保存改动（整层覆盖）」挪到这里，
                  成为第三种去向「整层替换」—— 合并只增不删，替换以文件为准（可净删除）。 -->
             <div v-if="canDirect" class="target-row">
               <span class="tr-key">导入方式</span>
@@ -357,7 +357,7 @@
             <div v-if="isAdmin && mode !== 'local'" class="target-row target-row--layer">
               <span class="tr-key">写入层</span>
               <el-radio-group v-model="target" size="small">
-                <!-- 组内层只归本组组长（2026-12-01）：管理员不是本组组长时这一项置灰，
+                     <!-- 组内层只归本组组长：管理员不是本组组长时这一项置灰，
                      与后端 requireDictWrite 同口径，避免「选得了、点了 403」 -->
                 <el-radio-button value="org" :disabled="!userStore.canWriteOrgDict">当前组织</el-radio-button>
                 <el-radio-button value="base">基础层（影响所有组织）</el-radio-button>
@@ -462,7 +462,17 @@
 </template>
 
 <script setup>
-// 批量导入词典（2026-11-18：本机个人词典已下线，只剩写组内/基础层两条路）。
+
+/**
+ * 页面：词典批量导入（路由 /dictionary/import）
+ * 区域：三步卡（选类型 → 粘贴 / 上传 → 解析预览）、右栏预览与统计、确认导入 / 草稿归档、AI 补词。
+ * 接口：POST /api/dictionary/parse、POST /api/dictionary/import、
+ *       POST /api/dictionary/archives/from-draft、POST /api/ai/async/termsuggest。
+ * 流程：选类型 → 粘贴或选文件 → 解析出词条与统计 → 人工检查 → 确认导入 → 提示新版本与索引状态。
+ * 边界：导入必须带 expectedVersion（整层乐观锁）；解析失败不写任何数据；重复标准词按合并处理并在预览标出。
+ */
+
+// 批量导入词典。
 import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, genFileId } from 'element-plus'
@@ -494,7 +504,7 @@ const typeLabel = (v) => (TYPES.find((t) => t.value === v) || {}).label || v
 const userStore = useUserStore()
 const isAdmin = computed(() => userStore.role === '管理员')
 /**
- * 「直接写入目标层」的资格 = 当前选中层可写（2026-12-01 收紧）。
+ * 「直接写入目标层」的资格 = 当前选中层可写。
  *
  * 原先按身份算（管理员 || 组长），于是管理员在不是组长的组织里选「当前组织」也会有
  * 整层替换按钮，点下去后端 403。现在按**目标层**判断：
@@ -507,7 +517,7 @@ const canDirect = computed(() => canWriteTarget.value)
 const router = useRouter()
 // 来源页（「术语词典」）会把当前选中的类型放进 query.type，下面用它决定默认值
 const route = useRoute()
-/** 返回去向：一律回术语词典并带上当前类型（2026-11-18 融合后「词典维护」中间页已撤，
+/** 返回去向：一律回术语词典并带上当前类型（融合后「词典维护」中间页已撤，
  *  旧链接的 from=manage / from=mine 也收口到这里，不再 404） */
 const backPath = computed(() => ({ path: '/dictionary', query: { type: type.value } }))
 const backLabel = computed(() => '返回术语词典')
@@ -537,11 +547,11 @@ const rerunDismissed = ref(false)
 // 页内下拉仍可自由改 —— 只是默认值跟着来源走。
 const qType = String(route.query.type || '')
 const type = ref(TYPES.some((t) => t.value === qType) ? qType : 'herb')
-// 2026-11-18：本机个人词典已整体下线（个人词典不参与归一，留着只会造成两套词表）。
+// 本机个人词典已整体下线（个人词典不参与归一，留着只会造成两套词表）。
 // 默认落到更安全的「合并进组内词典」——整层替换会删词，不该成为默认。
 const mode = ref('direct')
 const target = ref('org')
-// 组内层只归本组组长（2026-12-01 与后端 requireDictWrite 同口径）：
+// 组内层只归本组组长：
 // 管理员在自己不是组长的组织里进本页时，组内层写不进去，默认落到他确实能写的基础层，
 // 免得一进来就是「选好了层、点提交才 403」。
 if (!userStore.canWriteOrgDict && userStore.canWriteBaseDict) target.value = 'base'
@@ -576,7 +586,7 @@ const lintIssues = computed(() => {
 const lintErrors = computed(() => lint.value?.errors?.length || 0)
 const lintWarnings = computed(() => lint.value?.warnings?.length || 0)
 
-// 2026-11-18：本机个人词典（localStorage 副本 + 合并确认弹窗）整体下线。
+// 本机个人词典（localStorage 副本 + 合并确认弹窗）整体下线。
 // 理由：个人词典不参与归一，留着等于维护第二套词表；需要留痕的旧草稿可在
 // 「术语词典」页的「归档版本」里一键迁移成快照。
 
@@ -654,7 +664,7 @@ const pastedText = ref('')
 const pasteTextRef = ref(null)
 
 /**
- * 粘贴框内 Tab = 写一个制表符（2026-12-04 用户：Tab 会被浏览器拿去切焦点，分隔符根本打不进去）。
+ * 粘贴框内 Tab = 写一个制表符。
  *
  * 为什么必须拦：textarea 里 Tab 不是字符输入，浏览器默认行为是移动焦点；
  * 提示里又要求「标准词 Tab 别名」，于是手敲的用户永远敲不出合法格式，只能去 Excel 里绕。
@@ -735,11 +745,11 @@ const pastedFingerprint = ref('')
 /** 指纹 = 标准词 + 别名，顺序敏感（改一个别名也算变了） */
 const fingerprintOf = (terms) => JSON.stringify(terms.map((t) => [t.standardTerm, t.aliases || []]))
 /** 粘贴生成的待导入文件是否已因内容被改动而失效。
- *  2026-11-18：两个入口（逐条填写 / 批量粘贴）共用一份指纹，比较对象必须跟着当前入口走，
+ * 两个入口（逐条填写 / 批量粘贴）共用一份指纹，比较对象必须跟着当前入口走，
  *  否则在「逐条填写」下拿空粘贴框去比，会永远判成「已失效」、把导入按钮按死。 */
 const pastedStale = computed(() => !!pastedFingerprint.value
   && fingerprintOf(entryMode.value === 'rows' ? manualTerms.value : parsedPasted.value) !== pastedFingerprint.value)
-/** 能否提交导入（H5：粘贴内容变了就不能再导旧文件；2026-12-01：目标层不可写时按钮直接禁用） */
+/** 能否提交导入（H5：粘贴内容变了就不能再导旧文件；目标层不可写时按钮直接禁用） */
 const canImport = computed(() => !!importFile.value && !pastedStale.value && canWriteTarget.value)
 
 /** 撤回待导入文件（M10）：预览 / 体检 / 结果一并回到「未选择」态 */
@@ -783,7 +793,7 @@ const applyTerms = (terms, silent = true) => {
 
 const usePastedText = (silent = false) => applyTerms(parsedPasted.value, silent)
 
-// ---- 逐条填写（2026-11-18 用户：标准词与别名很难区分填写）----
+// ---- 逐条填写----
 // 粘贴框里「标准词 Tab 别名」全靠不可见的 Tab 分隔，肉眼分不清哪列是哪列，
 // 粘进来空格与 Tab 混用还会串列。所以把主路径改成**两列输入框**：
 // 左框只收标准词、右框只收别名，列头写死标签，格式不再靠约定。
@@ -875,7 +885,7 @@ const confirmable = computed(() =>
 const SUGGEST_BATCH_SIZE = 50
 
 /**
- * AI 建议的入参由**调用方显式给出**（2026-12-04 起两个手动录入方式都接了按钮）：
+ * AI 建议的入参由**调用方显式给出**（两个手动录入方式都接了按钮）：
  *   · 上传区的「开启 AI 建议」→ 该文件解析出的词条（importTerms）
  *   · 逐条填写的「AI 建议怎么补」→ 左侧那几张标准词表（manualTerms）
  *   · 粘贴行的「AI 建议怎么补」→ 粘贴框当前的词条（parsedPasted）
@@ -953,7 +963,7 @@ const applySuggestions = () => {
     standardTerm,
     aliases: [...bag].filter((a) => a && a !== standardTerm)
   }))
-  // 回填到**当前正在用的那个入口**（2026-12-04）：逐条填写回填两列表格，
+  // 回填到**当前正在用的那个入口**：逐条填写回填两列表格，
   // 批量粘贴回填文本框；否则在逐条填写里点「采用」，改动会落在看不见的粘贴框里。
   if (entryMode.value === 'rows') {
     manualRows.value = terms.map((t) => ({
@@ -979,7 +989,7 @@ const handleSubmit = async () => {
   const where = target.value === 'base' ? '基础层（影响所有组织）' : '当前组织'
   // 粘贴导入没有真实文件名，别让确认框显示「pasted-8-terms.json」这种内部产物名
   // 条数取「待导入文件里实际有几条」，不能只看粘贴框的解析结果：
-  // 逐条填写建出的文件 parsedPasted 为空，确认框会写「粘贴的 0 条」而实际导入 1 条（2026-12-03 实操）。
+  // 逐条填写建出的文件 parsedPasted 为空，确认框会写「粘贴的 0 条」而实际导入 1 条。
   const isPasted = importFile.value.name.startsWith('pasted-')
   const willImport = importTerms.value.length || parsedPasted.value.length
   const src = isPasted ? `粘贴的 ${willImport} 条` : `「${importFile.value.name}」`
@@ -1027,7 +1037,7 @@ const handleSubmit = async () => {
   }
 
   /**
-   * 整层替换（2026-11-18 融合：原「词典维护」页的「保存改动」整层覆盖挪到这里）。
+ * 整层替换。
    *
    * 与「合并导入」的区别：合并不删词，替换以文件为准 —— 文件里没有的词条会被删掉。
    * 所以确认框必须在解析之后弹，把「由 X 条变为 Y 条（净删除 Z 条）」摆给用户看。
@@ -1420,9 +1430,9 @@ const handleSubmit = async () => {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(320px, 420px);
   gap: 0 var(--sp-3);
-  /* 2026-12-04（用户：日志审计那个长度不错，相似的都用它）：整页撑到与其它列表页
+ /* （用户：日志审计那个长度不错，相似的都用它）：整页撑到与其它列表页
      同一条下沿；grid 单行 auto，多出来的高度按默认 align-content 分给行，两栏一起长高。
-     2026-12-04 三次（用户：「不如我之前做的好看」）：回到 min-height —— 高度只保证一屏，
+     回到 min-height —— 高度只保证一屏，
      卡片按各自内容高，不把余量塞进任何卡片内部。 */
   min-height: calc(100vh - 130px);
   /* 等高对称：行内两栏默认 stretch，矮栏（格式示例）被拉到与左栏同高。
@@ -1440,10 +1450,10 @@ const handleSubmit = async () => {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  /* 2026-12-04 三次（用户：不要用多余滑动条滚动）：去掉卡内 overflow:auto ——
+ /* 三次（用户：不要用多余滑动条滚动）：去掉卡内 overflow:auto ——
      卡片高度由内容决定，内容不装就用页面滚动，不再在卡里造一条细滚动条。 */
   overflow: visible;
-  /* 2026-12-04（用户：下面留空太多）：左列三步只到 831，卡片被等高拉到 951，
+ /* （用户：下面留空太多）：左列三步只到 831，卡片被等高拉到 951，
      底部空 120px。三步之间把余量均分（space-between），步骤间隔自然变宽，
      而不是在最后一步下面堆一块白。内容超高时本条自动失效，照旧在卡内滚动。 */
   justify-content: flex-start;
@@ -1605,7 +1615,7 @@ const handleSubmit = async () => {
   flex-wrap: wrap;
 }
 
-/* ===== 2026-12-04 视觉整理（ui-ux-pro-max · visual-system：编辑式规格表 + 编号栏步骤） =====
+/* ===== 视觉整理（ui-ux-pro-max · visual-system：编辑式规格表 + 编号栏步骤） =====
    只做观感与节奏，不改任何流程、控件尺寸语义与交互；覆盖层放最后，靠同特异性后置生效。 */
 
 /* 1. 三步流程改「编号栏」：左侧 26px 等宽编号 + 一列细竖线把三步串起来。
@@ -1667,7 +1677,7 @@ const handleSubmit = async () => {
 .row-foot { margin-top: var(--sp-2); }
 
 /* 4. 两栏与「日志审计」同高（.page-fill 的 130px 推算）
-   2026-12-04 第四次（用户：「批量导入的页面长度还是和日志审计不一致」）：
+
    前面让两栏按内容高（align-items: start）时，卡底只到 805 / 579，下面是
    一条 174px 的整片空白 —— 页面看着比审计页短一截。现在改成等高：
    两栏一起被拉到 min-height 的一屏，余量交给**有内容的两处**吸收，
@@ -1743,7 +1753,7 @@ const handleSubmit = async () => {
 }
 
 /* 5. 动效：拖拽区只换描边与底色（160ms，不动尺寸）；组件切换 / 结果展开统一走
-      「4px 上浮 + 淡入 200ms」（2026-12-04 用户：批量导入的组件切换与展开没有动效）。
+      「4px 上浮 + 淡入 200ms」（用户：批量导入的组件切换与展开没有动效）。
       覆盖 theme.css 的 swap-in 140ms —— 本页块件多、140ms 读不出来。 */
 .dict-import .swap-in {
   animation: dv-prev-in 200ms var(--ease-out) both;

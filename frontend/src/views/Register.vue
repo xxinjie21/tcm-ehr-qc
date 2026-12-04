@@ -67,6 +67,15 @@
 </template>
 
 <script setup>
+
+/**
+ * 页面：注册页（路由 /register）
+ * 区域：注册表单（用户名、密码、确认密码、注册按钮、返回登录）。
+ * 接口：POST /api/auth/register（api/auth.js → AuthController）。
+ * 流程：前端校验两次密码一致 → 提交 → 成功后跳登录页。
+ * 边界：用户名重复由后端唯一索引兜底，前端原样展示后端文案；角色固定为「用户」，前端不传 role。
+ */
+
 import { ref, reactive, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'

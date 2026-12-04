@@ -1,5 +1,5 @@
 <template>
-    <!-- 2026-12-03（用户：组件切换也要有动效）：打开一条任务时详情区是「从无到有」，
+         <!-- （用户：组件切换也要有动效）：打开一条任务时详情区是「从无到有」，
          之前几段 section 一起瞬现、页面高度一跳。根节点常驻（父页用 ref 调 open），
          所以用 .is-in 在「首次拿到内容」时重播一次 ⑥ swap-in（200ms 纯淡入）；
          只淡入不位移 —— 面板在文档流里，位移会把下面整块带着抖。 -->
@@ -7,7 +7,7 @@
       <!-- 加载态：骨架占位（P0-3），不挂 v-loading 遮罩；仅在尚无内容时出现，已有内容保持可见 -->
       <LoadingSkeleton v-if="detailLoading && !current && !record" variant="form" :rows="8" label="正在读取复核详情…" />
       <!-- ② 当前任务卡：详情区头部。
-           2026-11-17 用户指令「不需要这个按钮因为有重复功能了」—— 头部右上角的「关闭详情」
+           用户指令「不需要这个按钮因为有重复功能了」—— 头部右上角的「关闭详情」
            与底部吸底条那颗完全同一功能（都调 closeReview），页面上出现两个同义出口反而要多判一次。
            现只保留底部那颗（读到最底也有出口）；本行上方历史注释记录的「视线落在头部、出口要在
            这里出现」的诉求，改由「详情弹窗右上角的 ×」承担，不再重复一颗。 -->
@@ -26,7 +26,7 @@
       </section>
 
       <!-- ③ 病历原文对照（可折叠）
-           2026-12-03（用户：所有能展开收起的组件都要有动效）：原生 <details> 开合是瞬跳，
+           原生 <details> 开合是瞬跳，
            换成本站 ⑤ .collapse（高度 0fr↔1fr + 淡入），三角同一张图 rotate 90° -->
       <div v-if="record" class="raw-panel" :class="{ 'is-open': rawOpen }">
         <button
@@ -80,7 +80,7 @@
             </div>
             <div v-if="!deductions.length && precheck" class="ok">无扣分项</div>
 
-            <!-- AI 预检建议改为**按需生成**（2026-11-17 用户指令：进复核就自动跑、白烧 token）。
+                 <!-- AI 预检建议改为**按需生成**。
                  命中会话缓存时直接显示上次结论（零请求，并标注「本次会话已缓存」）；
                  没缓存时只给一颗入口按钮；有结论后可点「重新生成」主动重跑一次。 -->
             <p class="ded-hd">
@@ -192,7 +192,7 @@
           <template v-else>复核通过＝按当前数据重算并结案；保存修改＝只写回修正、任务留在待复核；通过即重算分数，不通过可选填原因（记入审计日志）并按隔离归档处理。</template>
         </span>
         <div class="btns">
-          <!-- 关闭入口：全页只此一处（顶部任务卡那颗按 2026-11-17 用户指令删掉，
+               <!-- 关闭入口：全页只此一处（顶部任务卡那颗按 用户指令删掉，
                与这里重复）；想只读退出就点它 -->
           <el-button :disabled="submitting || rejecting" @click="closeReview">关闭详情</el-button>
           <!-- 复核不通过：与清洗隔离同一口径（置无效 + 作废任务 + 留痕），原因选填、二次确认防误点；物理病历保留可追溯 -->
@@ -221,6 +221,16 @@
 </template>
 
 <script setup>
+
+/**
+ * 组件：复核详情面板（页面 /review 选中任务后展开）。
+ * 区域：左原文、中结构化对照（核心字段高亮）、右评分与 AI 建议、底部备注与提交。
+ * 接口：GET /api/records/raw/{id}、POST /api/qc/score、POST /api/records/{id}/review、
+ *       POST /api/records/{id}/reject、POST /api/ai/async/review。
+ * 流程：选中 → 并行取原文 / 评分 / AI 建议 → 人工修正核心字段 → 通过或驳回 → emit('submitted') 刷新列表。
+ * 边界：核心字段补齐才算结案；提交带 fingerprint 防并发覆盖；AI 失败降级为空建议，不阻断复核。
+ */
+
 // 复核详情面板（②~⑥）：当前任务卡 / 病历原文对照 / 左右对比 / 提交反馈 / 底部操作。
 // 由 Review.vue 页内抽出；「进入复核」所需的数据加载、修正表单与提交裁决逻辑都在此。
 import { ref, reactive, computed, watch } from 'vue'
@@ -287,7 +297,7 @@ const fmt = (t) => (t ? fmtDateTime(t,'minute') : '—')
 const detailLoading = ref(false)
 const current = ref(null)
 const record = ref(null)
-// ③ 原文对照的开合（2026-12-03：details 换成按钮 + ⑤ .collapse，开合要有高度动效）
+// ③ 原文对照的开合
 const rawOpen = ref(false)
 const precheck = ref(null)
 const aiAnswer = ref('')
@@ -295,7 +305,7 @@ const aiSource = ref('')
 // AI 预检建议独立加载态（AI-19）：原来它与「读取复核详情」共用 detailLoading，
 // LLM 慢时复核员要等最长 150s 才能看到左侧扣分明细。现在详情先出、建议异步补入。
 const aiLoading = ref(false)
-// 这份建议是否来自会话缓存（2026-11-17）：界面上明确标注「本次会话已缓存」，
+// 这份建议是否来自会话缓存：界面上明确标注「本次会话已缓存」，
 // 让人知道再进来不会重新计费，也免得以为系统没生成过
 const aiFromCache = ref(false)
 const remark = ref('')
@@ -470,7 +480,7 @@ const buildCorrected = () => {
 }
 
 /**
- * 复核后预估：由服务端算，前端不再自己加减分（2026-12-02 报告第七节第 7 项）。
+ * 复核后预估：由服务端算，前端不再自己加减分。
  *
  * 原先是「用当前分 + 已补齐核心字段的扣分加回」，只覆盖「核心字段缺失」一类扣分，
  * 合格线又靠另一次请求取阈值 —— 两套口径各自演进后就会同屏打架：这栏写着「合格」，
@@ -552,7 +562,7 @@ const openReview = async (row) => {
     //    不再被 LLM 生成时长拖住
     detailLoading.value = false
   }
-  // 7. AI 预检建议**不再进页即生成**（2026-11-17 用户指令：进入复核就自动跑，白烧 token）。
+  // 7. AI 预检建议**不再进页即生成**。
   //    这里只读会话缓存：命中就把上次结论直接补进面板（零请求），没命中就留给复核员点按钮。
   const cachedAi = getAiCache('review', row.recordId)
   if (cachedAi) {
@@ -563,7 +573,7 @@ const openReview = async (row) => {
 }
 
 /**
- * 取 AI 预检建议（AI-19 → 2026-11-17 改为「按需触发 + 会话缓存」）。
+ * 取 AI 预检建议（AI-19 → 改为「按需触发 + 会话缓存」）。
  *
  * <p>不再由 {@link openReview} 自动触发：进入复核就自动跑一次模型，复核员只是翻一眼也要计费。
  * 现在只有两条入口 —— {@link requestAi}（首次，先读缓存、命中则零请求）与
@@ -645,7 +655,7 @@ const closeReview = () => {
 const recordIsolated = computed(() => record.value?.grade === '无效')
 
 /**
- * 仍未补齐的核心字段（2026-12-02）。
+ * 仍未补齐的核心字段。
  *
  * <p>扣分明细里 type='核心字段缺失' 的项，如果对应输入框现在还是空的，就说明
  * 现在提交也过不了合格线。原先这个信息只在提交之后以「状态：待复核，65 分」回一行，
@@ -752,7 +762,7 @@ defineExpose({ open: openReview, close: closeReview })
 </script>
 
 <style scoped>
-/* 2026-12-03：详情区首次拿到内容 → ⑥ swap-in 200ms 纯淡入（只此一处动画源）。
+/* 详情区首次拿到内容 → ⑥ swap-in 200ms 纯淡入（只此一处动画源）。
    比列表换记录的 140ms 慢一档：这里是「打开一条任务」，一次性、不是连点。 */
 .rd-root.is-in {
   animation: swap-in 200ms var(--ease-out);
@@ -809,7 +819,7 @@ defineExpose({ open: openReview, close: closeReview })
 .deadline b {
   color: var(--danger);
 }
-/* 顶部那颗「关闭详情」已按 2026-11-17 用户指令移除（与底部吸底条那颗重复），
+/* 顶部那颗「关闭详情」已按 用户指令移除（与底部吸底条那颗重复），
    原来的 .task-card .close-top 规则一并删掉；.deadline 的 margin-left:auto 仍在，
    截止时间照旧贴右收口，任务卡排版不变。 */
 
@@ -840,8 +850,8 @@ defineExpose({ open: openReview, close: closeReview })
   outline: 2px solid rgba(47, 70, 57, 0.45);
   outline-offset: 2px;
 }
-/* 折叠三角改矢量（2026-12-01）：与词典/结构化解析同一套 10px 内联 SVG。
-   2026-12-03：展开不再换图，同一张图 rotate 90°（配合 ⑤ .collapse 的高度动效） */
+/* 折叠三角改矢量：与词典/结构化解析同一套 10px 内联 SVG。
+   展开不再换图，同一张图 rotate 90°（配合 ⑤ .collapse 的高度动效） */
 .raw-panel .raw-hd::before {
   content: '';
   display: inline-block;
@@ -1048,7 +1058,7 @@ defineExpose({ open: openReview, close: closeReview })
 .ai-box p {
   margin: 0 0 var(--sp-1);
 }
-/* 「生成 AI 预检建议」入口（2026-11-17）：未生成时的占位块。
+/* 「生成 AI 预检建议」入口：未生成时的占位块。
    与 .ai-box 同一左边距与字号，视觉上仍是「建议区」而不是多出来的一个按钮条；
    说明文字弱化成一行小字，让人一眼看见「这个动作会花钱」。 */
 .ai-entry {
@@ -1088,7 +1098,7 @@ defineExpose({ open: openReview, close: closeReview })
 .preview b {
   font-size: var(--fs-title);
 }
-/* 「仍缺核心字段」提示条（2026-12-02）：与上一条预估同一处，但要让人一眼看出是拦路信息 */
+/* 「仍缺核心字段」提示条：与上一条预估同一处，但要让人一眼看出是拦路信息 */
 .preview--warn {
   margin-top: var(--sp-2);
   background: var(--ochre-light, #f6ecd8);

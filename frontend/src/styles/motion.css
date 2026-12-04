@@ -83,7 +83,7 @@
 }
 
 /* ===== 1 按钮：按下即回应，不发光、不旋转 =====
-   2026-12-02（用户动效规范）：去掉涟漪、磁吸、图标旋转 —— 那三样在数据后台上会抢注意力。
+   去掉涟漪、磁吸、图标旋转 —— 那三样在数据后台上会抢注意力。
    只留三件事：hover 上浮 1px、按下归零并 0.4% 收缩、底色/投影各深一档。
    :root:root:root 只为压过 theme.css 里既有的 :active 规则。 */
 :root:root .el-button {
@@ -115,7 +115,7 @@
 
 /* ===== 3 开关 / 复选 / 单选：切换的手感 =====
    手册 42（拟物开关：滑块按下时变宽再回弹）。
-   2026-12-02 批 4-2：滑块只往「离开的那一边」的反方向长，锚点跟着 checked 换边；
+   批 4-2：滑块只往「离开的那一边」的反方向长，锚点跟着 checked 换边；
    1.12 在 16px 的 knob 上只有 1px，实测看不出来，放大到 1.28（约 4.5px）。 */
 :root:root .el-switch__action {
   transition: transform var(--dur-base) var(--ease-spring),
@@ -208,7 +208,7 @@
 
 /* ===== 6 表格与分页：点得动的反馈 ===== */
 /* 行底色与首列竖条一起过渡：原先竖条是瞬现的，扫视长表时会「跳」。
-   2026-12-02 批 3：实测行过渡落在 **td** 上，不是 tr —— 真凶是 EP 自带的
+   批 3：实测行过渡落在 **td** 上，不是 tr —— 真凶是 EP 自带的
    `.el-table--enable-row-transition .el-table__body td.el-table__cell{transition:background-color .25s 1ms}`
    （0.25s + 1ms 延迟，权重 0,4,0）。下面两条：tr 管首列 inset 竖条，td 压掉 EP 的 0.25s。 */
 .el-table__row {
@@ -308,7 +308,7 @@
 /* ===== 10 鼠标光斑：已移除（2026-12-02 动效规范「不做光标跟随光斑」）===== */
 
 /* ===== 12 悬停下划线：从左长出、向右收走 =====
-   2026-12-02（用户点名采用 hover underline）：
+
    - 悬停：transform-origin 在左，scaleX 0 → 1，线从左边「长」出来；
    - 移开：origin 立刻切到右，scaleX 1 → 0，线往右「收」走，不是原路缩回。
    移开那一瞬 scale 仍是 1、线还是满宽，origin 切换看不出跳。
@@ -341,8 +341,8 @@ main .el-button.is-link:not(.is-disabled):hover::after {
 }
 
 /* ===== 13 边框流光：一道光沿卡片边缘跑圈（进行中状态用）=====
-   2026-12-02（用户：批量任务执行时用 border beam）；
-   2026-12-02 批 4-3（用户：流光换 SVG）：
+   ；
+   批 4-3（用户：流光换 SVG）：
    原来让一个同尺寸的 ::after 沿 offset-path: rect 巡边，offset-distance 的百分比
    不按真实路程算 —— 圆角处走得快、四条边按边长分摊，右侧与底部会比左边慢半拍。
    现在整段 @supports(offset-path) 删除，改成组件 components/RunBeam.vue 里的一条
@@ -366,7 +366,7 @@ main .el-button.is-link:not(.is-disabled):hover::after {
 }
 
 /* ===== 14 弹窗：后面变暗又变模糊 =====
-   2026-12-02（用户：modal 后面变暗变模糊，Esc 与点空白都能关）：
+
    Esc 与点遮罩关闭是 Element 自己的行为，这里只补「幕布」这一层。
    theme.css 早先把遮罩改成宣纸半透明白（去黑化），这里按用户新口径压回暖墨色，
    并加一层 2px 模糊 —— 保持纸感，不回到纯黑。 */
@@ -390,7 +390,7 @@ main .el-button.is-link:not(.is-disabled):hover::after {
 }
 
 /* ===== 16 校验：先红抖，改对了闪一下绿 =====
-   2026-12-02（用户：输错了抖两下＋红字；改对再点变绿）：
+
    is-error 的抖动见第 2 节；这里补「由错转对」的那一下 —— Element 校验通过会给
    .is-success，类一挂上动画自动播一次，随后回到常态描边，不会一直绿着。 */
 .el-form-item.is-success .el-input__wrapper,
@@ -408,7 +408,7 @@ main .el-button.is-link:not(.is-disabled):hover::after {
 }
 
 /* ===== 17 箭头推移 =====
-   2026-12-02（用户：箭头往右推一下，文字从下面换上来，别整块抖）：
+
    本系统里带箭头的入口是「待办卡」与「指标卡」的 chevron。做法是箭头单独位移 3px，
    卡片本体不动（整块位移会带着数字一起抖，反而显得廉价）。 */
 .todo-arrow,
@@ -421,7 +421,7 @@ main .el-button.is-link:not(.is-disabled):hover::after {
 }
 
 /* ===== 18 分段控件：底槽内阴影 + 白色滑块外投影 =====
-   2026-12-02（用户：底槽带内阴影，白滑块带外投影，切换时同时改 left 与 width）：
+
    用法 —— 给 el-radio-group 根节点加 class="mo-seg"。
    --seg-x / --seg-w 由 utils/motion.js 按当前选中项的真实位置写入；
    CSS 只负责滑块本体与过渡，所以项目里每个分组是「同一套皮」。 */
@@ -530,7 +530,7 @@ main .el-button.is-link:not(.is-disabled):hover::after {
 }
 
 /* ===== 19 三点跳动 =====
-   2026-12-02（用户：三个点错开相位上下跳，比转圈更轻；悬停/点一下再播一轮）：
+
    用法 —— <span class="mo-dots"><i></i><i></i><i></i></span>，跟在「加载中…」这类文案前。
    相位差 160ms；悬停与点击各补播一轮（触屏没有 hover，所以点击也触发）。 */
 .mo-dots {
@@ -556,7 +556,7 @@ main .el-button.is-link:not(.is-disabled):hover::after {
 }
 
 /* ===== 20 成功对勾：按钮原地换成对勾，停一下再变回来 =====
-   2026-12-02（用户：按钮转一圈变成对勾，停一下再变回来）：
+
    由 utils/motion.js 的 flashCheck(btn) 换 innerHTML 触发，时长与「停一下」都在 JS 里。 */
 .mo-check {
   display: inline-flex;
@@ -571,7 +571,7 @@ main .el-button.is-link:not(.is-disabled):hover::after {
 
 /* ===== 21 换页：顶栏不再有任何"进程线"（2026-12-02 批 3 返工 · 整段删除）=====
    沿革：整块幕布（560ms）→ 换成顶栏底边 2px 赭色线（route-line 400ms）。
-   2026-12-02 用户逐帧实测：这条线每次切页都在 y=52 整宽闪一道，80ms opacity .95、
+   用户逐帧实测：这条线每次切页都在 y=52 整宽闪一道，80ms opacity .95、
    487ms 才归 0；和「幕布」是同一类"给换页发个信号"的做法。
    换页的信号已经由内容块自己的 .rv-in（4px 上浮）承担，顶部不需要再加一条线，
    故 .topbar::before / .topbar.is-routing::before / @keyframes route-line 全部删除，

@@ -31,6 +31,15 @@
 </template>
 
 <script setup>
+
+/**
+ * 组件：指标卡（页面 /dashboard 顶部三卡、/review 统计卡）。
+ * 区域：标题、主数值、单位 / 百分比、说明标签、可选强调色。
+ * 接口：无请求，数值由父组件传入。
+ * 流程：父组件传 label / value / hint → 纯展示；百分比由调用方算好再传，口径不在组件内。
+ * 边界：无数据显示占位符而不是 0，避免「没统计」被读成「统计为 0」。
+ */
+
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { isMotionReduced } from '../utils/motion-pref'
 

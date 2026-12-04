@@ -1,6 +1,6 @@
 <template>
   <div class="page-fill">
-    <!-- 2026-12-02：卡头去掉 —— 面包屑已写「我的组织」，标题重复占一行高度 -->
+    <!-- 卡头去掉 —— 面包屑已写「我的组织」，标题重复占一行高度 -->
     <PanelCard>
       <!-- 按身份切三种视图：所有者（成员管理）/ 成员（组织信息）/ 未加入组织（引导） -->
       <!-- 加载遮罩：容器常驻、遮罩只进出（与 Dashboard / Governance / Qc / Review 一致）。
@@ -145,6 +145,17 @@
 </template>
 
 <script setup>
+
+/**
+ * 页面：我的课题组（路由 /my-org）
+ * 区域：组信息卡、成员表（角色 / 加入时间 / 操作）、邀请成员弹窗、转让 / 退出 / 归档确认。
+ * 接口：GET /api/my-org、GET /api/orgs/users、POST /api/orgs/{id}/members、
+ *       DELETE /api/orgs/{id}/members/{userId}、PUT /api/orgs/{id}/members/{uid}/transfer-owner、
+ *       POST /api/orgs/{id}/leave、POST /api/orgs/{id}/stop、/activate。
+ * 流程：进页拉组织与成员 → 邀请后局部刷新成员表 → 转让 / 退出后重新拉组织状态。
+ * 边界：一人一组，加入失败给出明确原因；所有者需先转让才能退出；无组织显示空态与建组入口。
+ */
+
 // 我的组织：所有者管理成员（按用户名搜索拉人 / 授权 / 移除 / 转让）、成员看组织信息、
 // 未加入组织可自助创建。批次 6 起无审批、无「待加入池」。
 import { computed, onMounted, reactive, ref } from 'vue'
@@ -328,7 +339,7 @@ const doTransfer = async (row) => {
 
 const doLeave = async () => {
   // 所有者退出时后端会把「最早加入的成员」自动升为所有者（leave 服务端逻辑）。
-  // 确认框必须说清继任者是谁，否则用户以为组织就此无人管（2026-12-03 实操：退出后 lisi 直接变所有者）。
+  // 确认框必须说清继任者是谁，否则用户以为组织就此无人管。
   const successor = data.value.myRole === 'owner'
     ? (members.value || []).find((m) => m.role !== 'owner')
     : null

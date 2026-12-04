@@ -69,6 +69,15 @@
 </template>
 
 <script setup>
+
+/**
+ * 组件：术语标签组（页面 /records 详情、/review 对照、/nlp 结果的实体展示）。
+ * 区域：一组可点击标签（标准词 + 别名提示 + 归一档位色），超长省略与悬浮展开。
+ * 接口：无请求，词条由父组件传入。
+ * 流程：父组件传实体数组 → 去重渲染 → 点击 emit('pick') 供父组件定位原文或填入表单。
+ * 边界：空数组不渲染容器；未归一词用弱化样式区分，不隐藏。
+ */
+
 import { computed, nextTick, ref, watch } from 'vue'
 import { getTerms } from '@/api/dictionary'
 import { ElMessage } from 'element-plus'

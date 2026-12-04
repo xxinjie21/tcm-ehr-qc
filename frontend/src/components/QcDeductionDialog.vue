@@ -45,7 +45,7 @@
           <el-table-column prop="reason" label="原因">
             <template #default="{ row }">
               <div class="ded-reason">{{ row.reason }}</div>
-              <!-- 术语未标准化这条要说明白「哪些词没收录」。2026-12-02 起后端 reason 已直接带词名
+                   <!-- 术语未标准化这条要说明白「哪些词没收录」。后端 reason 已直接带词名
                    （如「症状 1：杂梦」），此时只显示原因行即可；老数据（reason 里没有词名）仍用
                    下面的标签补一份清单。missedNormTerms 与后端同一口径（normLevel 缺失即未命中）。 -->
               <div
@@ -76,6 +76,15 @@
 </template>
 
 <script setup>
+
+/**
+ * 组件：扣分明细弹窗（页面 /qc-check 评分结果、/records 详情质控页签）。
+ * 区域：总分与分级、按维度分组的扣分条目、逻辑冲突清单。
+ * 接口：无直接请求，数据由父组件传入（父组件调 POST /api/qc/score）。
+ * 流程：接收评分结果 → 按维度聚合 → 冲突项单独高亮。
+ * 边界：无扣分显示「无扣分项」；未评分显示空态，不显示 0 分。
+ */
+
 // 扣分明细弹窗：detail 由父页在打开前取好；合格线随规则变化传入，
 // 阈值未就绪时统一显示「—」，不再退回 90（那个 90 是后端出厂默认值的拷贝）。
 import { computed } from 'vue'
