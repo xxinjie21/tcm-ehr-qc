@@ -10,13 +10,9 @@ import com.tcm.ehr.common.utils.RequestUtils;
 import com.tcm.ehr.common.domain.Result;
 import com.tcm.ehr.common.exception.ResourceNotFoundException;
 import com.tcm.ehr.domain.dto.FiltersDTO;
-import com.tcm.ehr.domain.dto.LogicCheckDTO;
 import com.tcm.ehr.domain.dto.QcBatchDTO;
-import com.tcm.ehr.domain.dto.QcCheckDTO;
 import com.tcm.ehr.domain.dto.QcScoreDTO;
 import com.tcm.ehr.domain.vo.DeductionStatsVO;
-import com.tcm.ehr.domain.vo.LogicCheckVO;
-import com.tcm.ehr.domain.vo.QcCheckVO;
 import com.tcm.ehr.domain.vo.QcRulesVO;
 import com.tcm.ehr.domain.vo.QcTaskVO;
 import com.tcm.ehr.domain.vo.QcTasksVO;
@@ -37,7 +33,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 
 /**
- * 质控：事前检查、逻辑一致性、单条评分、批量重算，以及评分规则的读/写/重置与扣分聚合。
+ * 质控：单条评分、批量重算，以及评分规则的读/写/重置与扣分聚合。
  *
  * 评分口径由 {@link QcRuleSet} 决定，判定不经过 LLM。
  */
@@ -49,32 +45,6 @@ public class QcController {
     private final IQcService qcService;
     /* 规则写权限（2026-12-01 收紧）：只认本组组长；管理员在本组不是组长时不生效 */
     private final IQcBatchService qcBatchService;
-
-    /**
-     * 事前质控：要素缺失与格式校验。
-     *
-     * 【权限：登录即可】缺失按"结构化与原始列都为空"判定。
-     *
-     * @param dto recordId=病历ID（必填）；structuredData=可选，缺省时读取库中结构化数据
-     * @return missingFields=缺失的核心要素；formatErrors=年龄/性别格式问题
-     */
-    @PostMapping("/check")
-    public Result<QcCheckVO> check(@Valid @RequestBody QcCheckDTO dto) {
-        return Result.ok(qcService.check(dto));
-    }
-
-    /**
-     * 诊疗逻辑一致性检查。
-     *
-     * 【权限：登录即可】按当前规则表判定，规则未覆盖的要素不判冲突。
-     *
-     * @param dto patternList/formulaList 待判定的要素
-     * @return conflicts=冲突描述；consistent=是否无冲突
-     */
-    @PostMapping("/check/logic")
-    public Result<LogicCheckVO> checkLogic(@Valid @RequestBody LogicCheckDTO dto) {
-        return Result.ok(qcService.checkLogic(dto));
-    }
 
     /**
      * 单条病历评分（不落库）。

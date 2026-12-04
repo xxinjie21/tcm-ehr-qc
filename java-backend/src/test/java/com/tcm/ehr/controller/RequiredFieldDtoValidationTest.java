@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <p>原则是<b>不严于现有服务端守卫</b>：只给已有判空逻辑的字段补约束，
  * 且 message 与守卫文案逐字一致（两条出口都是 HTTP 400 + code=400，
  * 见 {@code GlobalExceptionHandler}），因此对使用者是纯提前、不改语义。
- * 没有任何服务端守卫的字段（FiltersDTO / LogicCheckDTO / QcBatchDTO 等）
+ * 没有任何服务端守卫的字段（FiltersDTO / QcBatchDTO 等）
  * 一律不补，避免凭空加严。</p>
  */
 class RequiredFieldDtoValidationTest {

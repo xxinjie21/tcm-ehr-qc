@@ -29,7 +29,8 @@ import java.util.Map;
 /**
  * AI 消费端接口：质控解读、复核预检、术语补词。
  *
- * 读病历受组织数据域约束；LLM 不可用时降级为规则输出，不阻塞也不外泄底层异常。
+ * <p>对外只有异步一条路：提交拿任务号、轮询取结果。读病历受组织数据域约束；
+ * LLM 不可用时降级为规则输出，不阻塞也不外泄底层异常。</p>
  */
 @RestController
 @RequestMapping("/api/ai")
@@ -65,11 +66,12 @@ public class AiController {
     /**
      * 异步提交一次 AI 生成（批次 15 · 15.1）。
      *
-     * 【权限：登录即可】与同步接口**同一套校验**，只是把「等 LLM 生成」搬到专用线程池：请求线程立即返回
+     * 【权限：登录即可】把「等 LLM 生成」放到专用线程池：请求线程立即返回
      * 202 + 任务号，前端轮询 {@code GET /api/ai/async/{taskId}}。这样长响应不再占请求线程，
      * 用户也可以离开页面再回来取结果（15.2 的「可离开页面」）。
      *
-     * 同步接口保留不动：调用方按需选择，向后兼容。termsuggest 只有异步这一条路。
+     * <p>原来的同步 {@code POST /api/ai/interpret}、{@code /review} 已随前端全量异步化下线，
+     * 不再保留第二条入口。</p>
      *
      * @param kind interpret | review | termsuggest
      * @return 202 + {taskId}
@@ -127,50 +129,5 @@ public class AiController {
         data.put("reply", s.reply());
         data.put("error", s.error());
         return Result.ok(data);
-    }
-
-    /**
-     * 生成单份病历的质控解读。
-     *
-     * 【权限：登录即可】规则出结论，LLM 仅做叙述增强；病历不存在返回 404。
-     *
-     * @param dto recordId=病历ID（必填）
-     * @return answer=解读正文；source=结果来源（rule/llm）；llmAvailable=LLM 是否可用
-     */
-    @PostMapping("/interpret")
-    public Result<AiReplyVO> interpret(@Valid @RequestBody AiQueryDTO dto) {
-        // 1. 必填校验在前：缺参数是 400，不该走到 service 才失败
-        if (dto == null || dto.getRecordId() == null || dto.getRecordId().isBlank()) {
-            throw new BusinessException(ApiCode.BAD_REQUEST, "未指定病历");
-        }
-        // 2. 调服务；返回 null = 病历不存在
-        guardAiRate();
-        AiReplyVO vo = aiService.interpret(dto);
-        if (vo == null) {
-            throw new ResourceNotFoundException("病历不存在");
-        }
-        return Result.ok(vo);
-    }
-
-    /**
-     * 生成复核预检意见。
-     *
-     * 【权限：登录即可】基于规则重算的扣分明细给出建议，病历不存在返回 404。
-     *
-     * @param dto recordId=病历ID（必填）
-     * @return answer=预检建议；source=rule/llm；llmAvailable=LLM 是否可用
-     */
-    @PostMapping("/review")
-    public Result<AiReplyVO> review(@Valid @RequestBody AiQueryDTO dto) {
-        // 1. 必填校验 2. 病历不存在回 404
-        if (dto == null || dto.getRecordId() == null || dto.getRecordId().isBlank()) {
-            throw new BusinessException(ApiCode.BAD_REQUEST, "未指定病历");
-        }
-        guardAiRate();
-        AiReplyVO vo = aiService.review(dto);
-        if (vo == null) {
-            throw new ResourceNotFoundException("病历不存在");
-        }
-        return Result.ok(vo);
     }
 }

@@ -2,22 +2,18 @@ package com.tcm.ehr.service;
 
 import com.baomidou.mybatisplus.spring.service.IService;
 import com.tcm.ehr.common.config.QcRuleSet;
-import com.tcm.ehr.domain.dto.LogicCheckDTO;
-import com.tcm.ehr.domain.dto.QcCheckDTO;
 import com.tcm.ehr.domain.dto.QcScoreDTO;
 import com.tcm.ehr.domain.dto.FiltersDTO;
 import com.tcm.ehr.domain.po.Record;
 import com.tcm.ehr.domain.vo.DeductionStatsVO;
-import com.tcm.ehr.domain.vo.LogicCheckVO;
 import com.tcm.ehr.domain.vo.QcBatchResultVO;
-import com.tcm.ehr.domain.vo.QcCheckVO;
 import com.tcm.ehr.domain.vo.QcRulesVO;
 import com.tcm.ehr.domain.vo.ScoreResultVO;
 
 import java.util.Set;
 
 /**
- * 质控服务：事前检查、逻辑一致性、单条评分，以及评分规则的维护与扣分聚合。
+ * 质控服务：单条评分，以及评分规则的维护与扣分聚合。
  *
  * §七 L5：批量重算已从本接口移除（改为异步任务，见 IQcBatchService）。
  * 本接口保留 processOne 所需的单条处理能力，供 worker 复用。
@@ -25,22 +21,6 @@ import java.util.Set;
  * 评分口径由 {@link QcRuleSet} 决定，判定不经 LLM。
  */
 public interface IQcService extends IService<Record> {
-
-    /**
-     * 事前检查：核心要素缺失与格式校验。
-     *
-     * @param dto recordId=病历ID；structuredData=可选，缺省读库
-     * @return missingFields=缺失要素；formatErrors=格式问题
-     */
-    QcCheckVO check(QcCheckDTO dto);
-
-    /**
-     * 逻辑一致性检查。
-     *
-     * @param dto patternList/formulaList 待判定要素
-     * @return conflicts=冲突描述；consistent=是否无冲突
-     */
-    LogicCheckVO checkLogic(LogicCheckDTO dto);
 
     /**
      * 单条评分（不落库）。

@@ -12,15 +12,11 @@ import com.tcm.ehr.common.utils.RecordFilter;
 import com.tcm.ehr.common.utils.RecordKeyset;
 import com.tcm.ehr.common.utils.RecordUtil;
 import com.tcm.ehr.common.utils.RequestUtils;
-import com.tcm.ehr.domain.dto.LogicCheckDTO;
-import com.tcm.ehr.domain.dto.QcCheckDTO;
 import com.tcm.ehr.domain.dto.QcScoreDTO;
 import com.tcm.ehr.domain.dto.FiltersDTO;
 import com.tcm.ehr.domain.po.Record;
 import com.tcm.ehr.domain.vo.DeductionStatsVO;
-import com.tcm.ehr.domain.vo.LogicCheckVO;
 import com.tcm.ehr.domain.vo.QcBatchResultVO;
-import com.tcm.ehr.domain.vo.QcCheckVO;
 import com.tcm.ehr.domain.vo.QcRulesVO;
 import com.tcm.ehr.domain.vo.ScoreResultVO;
 import com.tcm.ehr.mapper.RecordMapper;
@@ -71,80 +67,6 @@ public class QcServiceImpl extends ServiceImpl<RecordMapper, Record> implements 
 
     /** 扣分统计缓存基准 TTL：60 ± 10s（数据仅质控重算 / 导入后变化） */
     private static final java.time.Duration DEDUCTION_TTL = java.time.Duration.ofSeconds(60);
-
-    // ------------------------------------------------------------------ 检查
-
-    /**
-     * 单条完整性 + 格式检查，只读、不落库。
-     *
-     * 结构化数据取请求优先、病历回退（缺省时按 recordId 载入）；完整性元素在
-     * 「结构化字段缺失且原始字段回退也为空」时记入缺失清单，格式规则仅对已载入的原始病历逐条
-     * 校验。单条检查不做重复判定，duplicate 恒为 false。
-     *
-     * @param dto 检查请求（recordId + 可选 structuredData），可为 null
-     * @return 缺失字段清单与格式错误清单
-     */
-    @Override
-    public QcCheckVO check(QcCheckDTO dto) {
-        // 1. 载入原始病历（缺省时按 recordId 取，无则 null）
-        Record raw = loadRaw(dto == null ? null : dto.recordId());
-        // 2. 组装结构化数据：请求内联优先、病历回退
-        Map<String, Object> data = asMap(null, raw == null ? null : raw.getStructuredData());
-        // 3. 取当前生效规则
-        QcRuleSet rules = ruleStore.getFor(RequestUtils.currentOrgId());
-
-        // 4. 完整性检查：结构化字段缺失且原始字段回退也为空，才记入缺失清单
-        QcCheckVO vo = new QcCheckVO();
-        for (QcRuleSet.Element el : rules.getCompleteness().getElements()) {
-            if (!structuredPresent(el.getSource(), data) && !rawPresent(el.getFallback(), raw)) {
-                vo.getMissingFields().add(el.getName());
-            }
-        }
-        // 5. 格式检查：仅对已载入的原始病历逐条校验
-        if (raw != null) {
-            for (QcRuleSet.FormatRule fr : rules.getFormat()) {
-                String v = rawValue(raw, fr.getField());
-                if (v != null && !formatOk(fr, v)) {
-                    String label = fr.getLabel() == null ? fr.getField() : fr.getLabel();
-                    vo.getFormatErrors().add(new QcCheckVO.FormatError(label,
-                            (fr.getReason() == null ? label + "格式不正确" : fr.getReason()) + "：" + v));
-                }
-            }
-        }
-        // 6. 单条检查不做重复判定，duplicate 恒为 false
-        vo.setDuplicate(false);
-        return vo;
-    }
-
-    /**
-     * 一致性（逻辑冲突）检查，只读。
-     *
-     * 把请求中的证型 / 中药 / 方剂列表交给 {@link LogicChecker}，按当前一致性规则求冲突项；
-     * dto 为 null 时按空数据检查，结果视为无冲突。
-     *
-     * ⚠️ 中药的 map key 必须是 herbs（= EntityTypes 里 herb 的 structuredKey），
-     * 写成 herbList（DTO 的属性名）会让「证候 → 中药」规则永远取不到值。
-     *
-     * @param dto 含 patternList / formulaList / herbList 的检查请求，可为 null
-     * @return 冲突清单及「是否一致」标志（冲突为空即一致）
-     */
-    @Override
-    public LogicCheckVO checkLogic(LogicCheckDTO dto) {
-        // 1. 组装检查数据（dto 为空按空数据检查）
-        Map<String, Object> data = new java.util.LinkedHashMap<>();
-        if (dto != null) {
-            data.put("patternList", dto.getPatternList());
-            data.put("formulaList", dto.getFormulaList());
-            data.put("herbs", dto.getHerbList());
-        }
-        // 2. 按当前一致性规则求冲突项
-        List<String> conflicts = LogicChecker.check(data, ruleStore.getFor(RequestUtils.currentOrgId()).getConsistency());
-        // 3. 冲突为空即视为一致
-        LogicCheckVO vo = new LogicCheckVO();
-        vo.setConflicts(conflicts);
-        vo.setConsistent(conflicts.isEmpty());
-        return vo;
-    }
 
     // ------------------------------------------------------------------ 评分
 
@@ -563,45 +485,6 @@ public class QcServiceImpl extends ServiceImpl<RecordMapper, Record> implements 
             //    否则「病历没结构化」与「JSON 坏了」两种原因在结果里看不出区别
             log.warn("[质控] 结构化数据解析失败，按「未结构化」计分：{}", e.getMessage());
             return null;
-        }
-    }
-
-    /** 该结构化字段是否非空（要素"有记录"的判据之一） */
-    private boolean structuredPresent(String key, Map<String, Object> data) {
-        // 1. 只有「是列表且非空」才算要素有记录；空数组与缺键同义
-        return key != null && data != null && data.get(key) instanceof List<?> list && !list.isEmpty();
-    }
-
-    /** 原始列里任一回退字段有值（判"漏抽"：病历写了但没被抽出来） */
-    private boolean rawPresent(List<String> fields, Record raw) {
-        // 1. 任一回退字段有值就算「病历写了」——用于区分真缺失与漏抽
-        if (raw == null || fields == null) {
-            return false;
-        }
-        for (String f : fields) {
-            if (rawValue(raw, f) != null) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** 格式规则是否通过：enum 看白名单，regex 匹表达式；表达式非法时放行（不算病历错） */
-    private boolean formatOk(QcRuleSet.FormatRule fr, String v) {
-        // 1. enum 规则看值是否在白名单里
-        if ("enum".equalsIgnoreCase(fr.getType())) {
-            return fr.getValues() != null && fr.getValues().contains(v);
-        }
-        // 2. 没配表达式就跳过校验
-        if (fr.getExpr() == null || fr.getExpr().isBlank()) {
-            return true;
-        }
-        try {
-            // 3. P2-1：走 RegexCache —— 与 QcScorer.formatOk 同一份备忘，表达式是配置常量
-            return com.tcm.ehr.common.utils.RegexCache.of(fr.getExpr()).matcher(v).matches();
-        } catch (Exception e) {
-            // 3. 规则自身写错（表达式非法）时放行：宁可漏判也不能给病历记错
-            return true;
         }
     }
 
