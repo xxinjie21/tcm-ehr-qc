@@ -1,5 +1,6 @@
 package com.tcm.ehr.common.utils;
 
+import com.tcm.ehr.common.entity.QcGrades;
 import com.tcm.ehr.domain.po.Record;
 import com.tcm.ehr.domain.vo.ScoreResultVO;
 
@@ -24,10 +25,14 @@ public final class QcScorer {
      * 且 StatsCache 还自维护一份 GRADES 白名单。改一处漏十一处时
      * 编译器完全不会报错：{@code switch} 落到 default、导出条件一条都匹配不上、
      * 待办列表变空 —— 属于悄悄数据错乱。故统一到此，下游一律引用常量。
+     *
+     * <p>字面量本身后来搬到了 {@link QcGrades}（最底层 entity 包），因为缓存层
+     * {@code StatsCache} 也要用这三个值，却不该反向依赖打分逻辑。本类保留这三个别名，
+     * 是为了不改动 12 处既有调用点；取值仍然一字未改。</p>
      */
-    public static final String GRADE_QUALIFIED = "合格";
-    public static final String GRADE_PENDING = "待复核";
-    public static final String GRADE_INVALID = "无效";
+    public static final String GRADE_QUALIFIED = QcGrades.QUALIFIED;
+    public static final String GRADE_PENDING = QcGrades.PENDING;
+    public static final String GRADE_INVALID = QcGrades.INVALID;
 
     private QcScorer() {
     }
