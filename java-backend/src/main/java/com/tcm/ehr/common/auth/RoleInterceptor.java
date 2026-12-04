@@ -1,10 +1,10 @@
-package com.tcm.ehr.common.interceptors;
+package com.tcm.ehr.common.auth;
 
 import com.tcm.ehr.common.api.Result;
 
 
 import tools.jackson.databind.ObjectMapper;
-import com.tcm.ehr.common.annotation.RequireRole;
+import com.tcm.ehr.common.auth.RequireRole;
 import com.tcm.ehr.common.web.RequestUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;

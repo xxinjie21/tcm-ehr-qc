@@ -55,7 +55,7 @@ public class DictionaryServiceImpl implements IDictionaryService {
 
 
     private final IEsTermIndexService esTermIndexService;
-    private final com.tcm.ehr.common.utils.DistLock distLock;
+    private final com.tcm.ehr.common.concurrency.DistLock distLock;
     private final com.tcm.ehr.service.IDictionaryTermStore termStore;
     private final ObjectMapper objectMapper;
 
@@ -269,8 +269,8 @@ public class DictionaryServiceImpl implements IDictionaryService {
         List<TermEntry> previous = termStore.read(org, type);
         String version = termStore.replace(org, type, next);
         try {
-            distLock.runLocked(com.tcm.ehr.common.utils.DistLock.dictRebuildLock(type, org),
-                    com.tcm.ehr.common.utils.DistLock.NO_WAIT,
+            distLock.runLocked(com.tcm.ehr.common.concurrency.DistLock.dictRebuildLock(type, org),
+                    com.tcm.ehr.common.concurrency.DistLock.NO_WAIT,
                     () -> {
                         try {
                             esTermIndexService.rebuild(type, org, next, version);
@@ -563,8 +563,8 @@ public class DictionaryServiceImpl implements IDictionaryService {
             // 锁按「类型+组织」划分，不做全局单键；拿不到锁直接拒绝，不放行。
             // 等待 0 秒：导入是在线写路径，冲突时立刻回 409，
             // 不把 3 秒等待加到用户的响应时间上 —— 等 3 秒后给的还是同一句「有并发重建」。
-            distLock.runLocked(com.tcm.ehr.common.utils.DistLock.dictRebuildLock(type, orgId),
-                    com.tcm.ehr.common.utils.DistLock.NO_WAIT,
+            distLock.runLocked(com.tcm.ehr.common.concurrency.DistLock.dictRebuildLock(type, orgId),
+                    com.tcm.ehr.common.concurrency.DistLock.NO_WAIT,
                     () -> {
                         try {
                             esTermIndexService.rebuild(type, orgId, entries, contentVersion);
@@ -835,8 +835,8 @@ public class DictionaryServiceImpl implements IDictionaryService {
         // 等待 0 秒：这是 POST /api/dictionary/reindex 的在线路径，
         // 且外层会对多个 (type, org) 逐个重建 —— 每个都等 3 秒会成倍放大响应时间；
         // 拿不到锁的 (type, org) 由外层记进 failures，立即返回、可重试。
-        distLock.runLocked(com.tcm.ehr.common.utils.DistLock.dictRebuildLock(type, orgId),
-                com.tcm.ehr.common.utils.DistLock.NO_WAIT,
+        distLock.runLocked(com.tcm.ehr.common.concurrency.DistLock.dictRebuildLock(type, orgId),
+                com.tcm.ehr.common.concurrency.DistLock.NO_WAIT,
                 () -> {
                     try {
                         esTermIndexService.rebuild(type, orgId, entries, version);

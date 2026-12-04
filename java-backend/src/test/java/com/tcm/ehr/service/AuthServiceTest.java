@@ -4,7 +4,7 @@ import com.tcm.ehr.domain.vo.OrgResolution;
 import com.tcm.ehr.common.api.BadCredentialsException;
 import com.tcm.ehr.common.api.ForbiddenException;
 import com.tcm.ehr.common.api.UnauthorizedException;
-import com.tcm.ehr.common.utils.JwtUtil;
+import com.tcm.ehr.common.auth.JwtUtil;
 import com.tcm.ehr.domain.po.OrganizationMember;
 import com.tcm.ehr.domain.po.Organization;
 import com.tcm.ehr.domain.po.User;

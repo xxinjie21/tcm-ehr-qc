@@ -3,7 +3,7 @@ package com.tcm.ehr.service.impl;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.tcm.ehr.common.api.ConcurrentOperationException;
 import com.tcm.ehr.common.utils.DictMeta;
-import com.tcm.ehr.common.utils.DistLock;
+import com.tcm.ehr.common.concurrency.DistLock;
 import com.tcm.ehr.common.utils.EntityNormalizer;
 import com.tcm.ehr.common.utils.PythonNlpClient;
 import com.tcm.ehr.common.web.RequestUtils;

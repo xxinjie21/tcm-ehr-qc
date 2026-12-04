@@ -1,5 +1,7 @@
 package com.tcm.ehr.service.impl;
 
+import com.tcm.ehr.common.concurrency.DistLock;
+
 import com.tcm.ehr.common.config.QcRuleSet;
 import com.tcm.ehr.domain.dto.DeleteRecordsDTO;
 import com.tcm.ehr.domain.dto.FiltersDTO;

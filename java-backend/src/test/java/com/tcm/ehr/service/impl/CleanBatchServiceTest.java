@@ -1,7 +1,7 @@
 package com.tcm.ehr.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
-import com.tcm.ehr.common.utils.DistLock;
+import com.tcm.ehr.common.concurrency.DistLock;
 import com.tcm.ehr.domain.po.CleanTask;
 import com.tcm.ehr.mapper.CleanTaskMapper;
 import com.tcm.ehr.service.IGovernanceService;

@@ -12,7 +12,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.tcm.ehr.common.config.QcRuleSet;
 import com.tcm.ehr.common.config.QcRuleStore;
-import com.tcm.ehr.common.utils.DistLock;
+import com.tcm.ehr.common.concurrency.DistLock;
 import com.tcm.ehr.common.utils.OperationLogger;
 import com.tcm.ehr.common.utils.RecordFilter;
 import com.tcm.ehr.common.utils.RecordKeyset;

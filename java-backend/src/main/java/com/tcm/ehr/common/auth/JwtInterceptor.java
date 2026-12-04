@@ -1,6 +1,8 @@
-package com.tcm.ehr.common.interceptors;
+package com.tcm.ehr.common.auth;
 
-import com.tcm.ehr.common.utils.JwtUtil;
+import com.tcm.ehr.common.utils.RecordFilter;
+
+import com.tcm.ehr.common.auth.JwtUtil;
 import com.tcm.ehr.common.web.RequestUtils;
 import com.tcm.ehr.domain.vo.OrgResolution;
 import com.tcm.ehr.service.IOrgService;

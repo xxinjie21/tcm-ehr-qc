@@ -10,7 +10,7 @@ import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.tcm.ehr.common.api.TermIndexUnavailableException;
 import com.tcm.ehr.common.utils.BatchInsert;
 import com.tcm.ehr.common.utils.DictMeta;
-import com.tcm.ehr.common.utils.DistLock;
+import com.tcm.ehr.common.concurrency.DistLock;
 import com.tcm.ehr.common.utils.EntityNormalizer;
 import com.tcm.ehr.common.utils.NlpTextComposer;
 import com.tcm.ehr.common.utils.PythonNlpClient;

@@ -1,4 +1,4 @@
-package com.tcm.ehr.common.interceptors;
+package com.tcm.ehr.common.auth;
 
 import com.tcm.ehr.common.api.Result;
 import jakarta.servlet.http.HttpServletResponse;

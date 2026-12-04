@@ -1,4 +1,6 @@
-package com.tcm.ehr.common.utils;
+package com.tcm.ehr.common.auth;
+
+import com.tcm.ehr.common.utils.TextUtil;
 
 import com.tcm.ehr.common.api.ServiceNotReadyException;
 import lombok.extern.slf4j.Slf4j;

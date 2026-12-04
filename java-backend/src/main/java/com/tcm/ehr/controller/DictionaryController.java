@@ -1,7 +1,7 @@
 package com.tcm.ehr.controller;
 
 import com.tcm.ehr.common.api.ApiCode;
-import com.tcm.ehr.common.annotation.RequireRole;
+import com.tcm.ehr.common.auth.RequireRole;
 import com.tcm.ehr.common.entity.EntityTypes;
 import com.tcm.ehr.common.api.Result;
 import com.tcm.ehr.common.api.BusinessException;

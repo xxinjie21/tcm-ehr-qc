@@ -1,5 +1,7 @@
 package com.tcm.ehr.common.utils;
 
+import com.tcm.ehr.common.auth.LlmSecretCipher;
+
 import com.tcm.ehr.common.api.ServiceNotReadyException;
 
 

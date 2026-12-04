@@ -1,4 +1,4 @@
-package com.tcm.ehr.common.utils;
+package com.tcm.ehr.common.concurrency;
 
 import com.tcm.ehr.common.web.RequestUtils;
 

@@ -2,7 +2,7 @@ package com.tcm.ehr.common.config;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import com.tcm.ehr.common.utils.LlmSecretCipher;
+import com.tcm.ehr.common.auth.LlmSecretCipher;
 import com.tcm.ehr.domain.po.UserLlmConfig;
 import com.tcm.ehr.mapper.UserLlmConfigMapper;
 import lombok.extern.slf4j.Slf4j;

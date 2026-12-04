@@ -1,4 +1,6 @@
-package com.tcm.ehr.common.utils;
+package com.tcm.ehr.common.concurrency;
+
+import com.tcm.ehr.common.utils.RedisKeys;
 
 import com.tcm.ehr.domain.vo.AiReplyVO;
 import org.springframework.beans.factory.annotation.Qualifier;

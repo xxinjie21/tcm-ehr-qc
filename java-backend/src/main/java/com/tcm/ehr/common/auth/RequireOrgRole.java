@@ -1,4 +1,4 @@
-package com.tcm.ehr.common.annotation;
+package com.tcm.ehr.common.auth;
 
 import com.tcm.ehr.common.api.Result;
 

@@ -1,6 +1,6 @@
 package com.tcm.ehr.service;
 
-import com.tcm.ehr.common.utils.JwtUtil;
+import com.tcm.ehr.common.auth.JwtUtil;
 import com.tcm.ehr.mapper.OrgMapper;
 import com.tcm.ehr.mapper.OrgMemberMapper;
 import com.tcm.ehr.service.impl.AuthServiceImpl;

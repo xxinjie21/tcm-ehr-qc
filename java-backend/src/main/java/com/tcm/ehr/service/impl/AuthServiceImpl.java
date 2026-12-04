@@ -5,7 +5,7 @@ import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.tcm.ehr.common.api.BadCredentialsException;
 import com.tcm.ehr.common.api.ForbiddenException;
 import com.tcm.ehr.common.api.UnauthorizedException;
-import com.tcm.ehr.common.utils.JwtUtil;
+import com.tcm.ehr.common.auth.JwtUtil;
 import com.tcm.ehr.common.utils.RedisKeys;
 import com.tcm.ehr.common.utils.RedisLua;
 import com.tcm.ehr.common.web.RequestUtils;

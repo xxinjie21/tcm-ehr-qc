@@ -6,7 +6,7 @@ import com.tcm.ehr.common.api.Result;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.tcm.ehr.common.api.ConcurrentOperationException;
-import com.tcm.ehr.common.utils.DistLock;
+import com.tcm.ehr.common.concurrency.DistLock;
 import com.tcm.ehr.common.web.RequestUtils;
 import com.tcm.ehr.domain.dto.CleanDTO;
 import com.tcm.ehr.domain.dto.FiltersDTO;

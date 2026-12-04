@@ -11,7 +11,7 @@ import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import tools.jackson.databind.ObjectMapper;
 import com.tcm.ehr.common.utils.TextUtil;
 import com.tcm.ehr.common.api.ForbiddenException;
-import com.tcm.ehr.common.utils.DistLock;
+import com.tcm.ehr.common.concurrency.DistLock;
 import com.tcm.ehr.common.utils.RecordFilter;
 import com.tcm.ehr.common.utils.RecordUtil;
 import com.tcm.ehr.common.utils.ReviewTaskUtil;
@@ -707,7 +707,7 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
             // 并发读按「删除前的旧数据」现算并回填，提交后统计就持着已删病历直到 TTL 到期
             // （最长 60s）—— 用户对「删了 4 万条图表数字没变」最敏感。
             // afterCommit 在无活动事务时立即执行，故单测直调路径行为不变。
-            com.tcm.ehr.common.utils.DistLock.afterCommit(
+            com.tcm.ehr.common.concurrency.DistLock.afterCommit(
                     com.tcm.ehr.common.cache.StatsCacheInvalidator::invalidateStats); // 删除 → 词频过期（B1）
         }
         return vo;
@@ -731,7 +731,7 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
         DeleteRecordsVO vo = deleter().deleteByFilter(filters);
         if (vo.getDeletedCount() > 0) {
             // 2. W2：同上，失效移到事务提交之后
-            com.tcm.ehr.common.utils.DistLock.afterCommit(
+            com.tcm.ehr.common.concurrency.DistLock.afterCommit(
                     com.tcm.ehr.common.cache.StatsCacheInvalidator::invalidateStats); // 范围删除 → 词频过期（B1）
         }
         return vo;

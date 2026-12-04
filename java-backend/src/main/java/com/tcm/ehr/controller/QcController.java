@@ -5,7 +5,7 @@ import com.tcm.ehr.common.web.GlobalExceptionHandler;
 
 import com.tcm.ehr.common.api.ApiCode;
 import org.springframework.web.bind.annotation.RequestMapping;
-import com.tcm.ehr.common.annotation.RequireRole;
+import com.tcm.ehr.common.auth.RequireRole;
 import com.tcm.ehr.common.config.QcRuleSet;
 import com.tcm.ehr.common.api.ForbiddenException;
 import com.tcm.ehr.common.web.RequestUtils;

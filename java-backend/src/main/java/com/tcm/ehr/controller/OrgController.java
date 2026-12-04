@@ -3,8 +3,8 @@ package com.tcm.ehr.controller;
 import com.tcm.ehr.common.api.ForbiddenException;
 
 
-import com.tcm.ehr.common.annotation.RequireOrgRole;
-import com.tcm.ehr.common.annotation.RequireRole;
+import com.tcm.ehr.common.auth.RequireOrgRole;
+import com.tcm.ehr.common.auth.RequireRole;
 import com.tcm.ehr.common.utils.OperationLogger;
 import com.tcm.ehr.common.web.RequestUtils;
 import com.tcm.ehr.common.api.Result;

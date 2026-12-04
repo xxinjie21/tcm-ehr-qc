@@ -1,5 +1,7 @@
 package com.tcm.ehr.service;
 
+import com.tcm.ehr.common.auth.OrgRoleInterceptor;
+
 import com.tcm.ehr.common.api.ForbiddenException;
 import com.tcm.ehr.common.api.ResourceNotFoundException;
 import com.tcm.ehr.domain.dto.OrgDTOs;

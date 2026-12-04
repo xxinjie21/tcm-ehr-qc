@@ -295,7 +295,7 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
         // W1：必须落在**事务提交之后** —— 本方法带 @Transactional，提交前清缓存会让并发读
         // 按「未提交的旧数据」现算并回填，事务提交后缓存就持着旧值直到 TTL 到期（最长 60s）。
         // afterCommit 在无活动事务时立即执行，故单测直调路径行为不变。
-        com.tcm.ehr.common.utils.DistLock.afterCommit(
+        com.tcm.ehr.common.concurrency.DistLock.afterCommit(
                 com.tcm.ehr.common.cache.StatsCacheInvalidator::invalidateStats);
         return vo;
     }
