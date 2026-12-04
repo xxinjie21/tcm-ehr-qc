@@ -68,7 +68,8 @@ router.beforeEach((to) => {
   const isPublic = to.path === '/login' || to.path === '/register'
 
   if (!isPublic && !userStore.token) {
-    return '/login'
+    // 带上原地址，登录成功后直接回到想去的页面（Login.vue 只接受站内路径）
+    return { path: '/login', query: { redirect: to.fullPath } }
   }
   if (isPublic) {
     return true

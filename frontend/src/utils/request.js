@@ -42,16 +42,36 @@ request.interceptors.request.use((config) => {
 })
 
 // 401：清登录态（token / role / menus）并回登录页；403：仅提示无权限，不跳转
+
+// 一次 401 会连带多个并发请求一起失败，只处理第一次。
+// 不加这个开关，退出登录的瞬间会连续 logout + 连续 replace，页面抖一下才停。
+let redirecting = false
+
 function redirectToLogin() {
-  // 1. 记录当前路由（用于登录后回跳）
+  if (redirecting) return
+  redirecting = true
   const current = router.currentRoute.value
+  // 1. 已经在登录页就不跳（登录时密码错也是 401，此时只需要提示，不能把 redirect 再套一层）
+  const onLogin = current.path === '/login'
+  const target = onLogin ? '/login' : '/login?redirect=' + encodeURIComponent(current.fullPath)
   // 2. 清登录态
   useUserStore().logout()
-  // 3. 非登录页则跳登录页并带上 redirect
-  if (current.path !== '/login') {
-    // 带上被中断的目标页（含 query），登录成功后由 Login.vue 还原
-    router.push({ path: '/login', query: { redirect: current.fullPath } })
+  if (onLogin) {
+    redirecting = false
+    return
   }
+  // 跳转前只提示这一次：同一次 401 会连带十几个接口同时失败，
+  // 逐条弹后端文案会在屏幕上叠一摞「未登录或token失效」
+  ElMessage.error('登录已过期，请重新登录')
+  // 3. 先走路由跳转（不整页刷新，快）。路由被守卫挡住或失败时，1 秒后整页替换兜底，
+  //    避免用户停在一个所有请求都 401 的页面上反复点。
+  router.replace(target).catch(() => {})
+  setTimeout(() => {
+    if (router.currentRoute.value.path !== '/login') {
+      window.location.replace(target)
+    }
+    redirecting = false
+  }, 1000)
 }
 
 request.interceptors.response.use(
@@ -70,11 +90,11 @@ request.interceptors.response.use(
       //   就弹一条「接口不存在」纯属噪音，页面自己会显示「不知道服务状态」）。
       // ⚠️ 只跳过提示：logout（401 清登录态 / 跳登录）与 silent 无关，必须照旧执行，
       //    否则一次后台探测撞上过期 token，登录态会被静默吞掉、用户毫无感知。
-      if (!response.config?.silent) {
-        ElMessage.error(message)
-      }
-      if (logout) {
+      // 要跳登录页时由 redirectToLogin 统一提示一次，这里不重复弹后端文案。
+      if (logout && router.currentRoute.value.path !== '/login') {
         redirectToLogin()
+      } else if (!response.config?.silent) {
+        ElMessage.error(message)
       }
       return Promise.reject(new Error(res.msg))
     }
@@ -89,11 +109,10 @@ request.interceptors.response.use(
     const { message, logout } = describeHttpError(error)
     // 同上：silent 只压提示不压副作用。error.config 在请求还没发出的错误里可能不存在
     // （如请求拦截器抛错），用可选链按「不静默」处理，宁可多提示也不吞掉真问题。
-    if (!error.config?.silent) {
-      ElMessage.error(message)
-    }
-    if (logout) {
+    if (logout && router.currentRoute.value.path !== '/login') {
       redirectToLogin()
+    } else if (!error.config?.silent) {
+      ElMessage.error(message)
     }
     return Promise.reject(error)
   }
