@@ -1,5 +1,7 @@
 package com.tcm.ehr.common.config;
 
+import com.tcm.ehr.common.concurrency.DistLock;
+
 import com.tcm.ehr.common.api.ConcurrentOperationException;
 import com.tcm.ehr.common.api.ServiceNotReadyException;
 import com.tcm.ehr.service.IDictionaryFileService;

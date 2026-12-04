@@ -1,9 +1,9 @@
 package com.tcm.ehr.service.impl;
 
-import com.tcm.ehr.common.config.LlmConfig;
-import com.tcm.ehr.common.config.LlmConfigStore;
-import com.tcm.ehr.common.config.LlmProperties;
-import com.tcm.ehr.common.utils.LlmClient;
+import com.tcm.ehr.common.llm.LlmConfig;
+import com.tcm.ehr.common.llm.LlmConfigStore;
+import com.tcm.ehr.common.llm.LlmProperties;
+import com.tcm.ehr.common.llm.LlmClient;
 import com.tcm.ehr.common.auth.LlmSecretCipher;
 import com.tcm.ehr.domain.po.UserLlmConfig;
 import com.tcm.ehr.mapper.UserLlmConfigMapper;

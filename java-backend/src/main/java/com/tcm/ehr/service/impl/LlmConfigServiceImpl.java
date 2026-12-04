@@ -1,11 +1,11 @@
 package com.tcm.ehr.service.impl;
 
 import com.tcm.ehr.common.infra.TextUtil;
-import com.tcm.ehr.common.config.LlmConfig;
-import com.tcm.ehr.common.config.LlmConfigStore;
+import com.tcm.ehr.common.llm.LlmConfig;
+import com.tcm.ehr.common.llm.LlmConfigStore;
 import com.tcm.ehr.common.web.RequestUtils;
 import com.tcm.ehr.common.api.LlmProbeException;
-import com.tcm.ehr.common.utils.LlmClient;
+import com.tcm.ehr.common.llm.LlmClient;
 import com.tcm.ehr.domain.dto.LlmConfigDTO;
 import com.tcm.ehr.domain.vo.LlmConfigVO;
 import com.tcm.ehr.domain.vo.LlmTestVO;

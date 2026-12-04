@@ -1,5 +1,7 @@
 package com.tcm.ehr.domain.vo;
 
+import com.tcm.ehr.common.qc.QcScorer;
+
 import lombok.Data;
 
 import java.util.ArrayList;

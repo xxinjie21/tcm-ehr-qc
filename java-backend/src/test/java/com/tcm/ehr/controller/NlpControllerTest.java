@@ -1,15 +1,17 @@
 package com.tcm.ehr.controller;
 
+import com.tcm.ehr.common.entity.NormLevel;
+
 import com.tcm.ehr.common.web.GlobalExceptionHandler;
 
 
 import com.tcm.ehr.common.api.Result;
 import com.tcm.ehr.common.api.BusinessException;
-import com.tcm.ehr.common.utils.EntityNormalizer;
-import com.tcm.ehr.common.utils.EsTermNormalizer;
+import com.tcm.ehr.common.nlp.EntityNormalizer;
+import com.tcm.ehr.common.nlp.EsTermNormalizer;
 import com.tcm.ehr.common.concurrency.NlpAsyncTasks;
 import com.tcm.ehr.common.infra.OperationLogger;
-import com.tcm.ehr.common.utils.PythonNlpClient;
+import com.tcm.ehr.common.nlp.PythonNlpClient;
 import com.tcm.ehr.domain.dto.NlpExtractDTO;
 import com.tcm.ehr.domain.vo.NlpExtractVO;
 import com.tcm.ehr.domain.vo.NlpHealthVO;

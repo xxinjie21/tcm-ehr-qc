@@ -1,7 +1,7 @@
 package com.tcm.ehr.service.impl;
 
-import com.tcm.ehr.common.config.QcRuleSet;
-import com.tcm.ehr.common.config.QcRuleStore;
+import com.tcm.ehr.common.qc.QcRuleSet;
+import com.tcm.ehr.common.qc.QcRuleStore;
 import com.tcm.ehr.domain.po.Record;
 import com.tcm.ehr.domain.vo.QcBatchResultVO;
 import com.tcm.ehr.mapper.RecordMapper;

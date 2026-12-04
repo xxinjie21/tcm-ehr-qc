@@ -1,5 +1,7 @@
 package com.tcm.ehr.common.entity;
 
+import com.tcm.ehr.common.qc.QcScorer;
+
 import com.tcm.ehr.common.infra.StatsCache;
 
 /**

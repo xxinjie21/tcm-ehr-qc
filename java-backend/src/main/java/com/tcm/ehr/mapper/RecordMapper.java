@@ -1,5 +1,7 @@
 package com.tcm.ehr.mapper;
 
+import com.tcm.ehr.common.nlp.EntityNormalizer;
+
 import com.tcm.ehr.common.infra.RecordFilter;
 
 import com.tcm.ehr.common.web.RequestUtils;

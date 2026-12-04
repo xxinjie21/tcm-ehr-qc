@@ -1,5 +1,7 @@
 package com.tcm.ehr.common.infra;
 
+import com.tcm.ehr.common.qc.QcScorer;
+
 import com.tcm.ehr.domain.po.Record;
 
 /**

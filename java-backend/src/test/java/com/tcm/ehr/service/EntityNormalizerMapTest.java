@@ -1,7 +1,11 @@
 package com.tcm.ehr.service;
 
-import com.tcm.ehr.common.utils.EsTermNormalizer;
-import com.tcm.ehr.common.utils.EntityNormalizer;
+import com.tcm.ehr.common.qc.QcScorer;
+
+import com.tcm.ehr.common.entity.NormLevel;
+
+import com.tcm.ehr.common.nlp.EsTermNormalizer;
+import com.tcm.ehr.common.nlp.EntityNormalizer;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 

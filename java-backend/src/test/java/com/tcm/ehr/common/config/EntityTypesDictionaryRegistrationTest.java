@@ -1,5 +1,7 @@
 package com.tcm.ehr.common.config;
 
+import com.tcm.ehr.common.nlp.EntityNormalizer;
+
 import com.tcm.ehr.common.entity.EntityTypes;
 
 import com.tcm.ehr.domain.vo.NlpExtractVO;

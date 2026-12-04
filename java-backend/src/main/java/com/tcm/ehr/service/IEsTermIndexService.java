@@ -1,5 +1,8 @@
 package com.tcm.ehr.service;
 
+import com.tcm.ehr.common.concurrency.DistLock;
+import com.tcm.ehr.common.nlp.EsTermNormalizer;
+
 import com.tcm.ehr.domain.po.TermEntry;
 
 import java.io.IOException;

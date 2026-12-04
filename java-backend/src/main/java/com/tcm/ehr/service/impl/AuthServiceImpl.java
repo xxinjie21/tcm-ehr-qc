@@ -1,5 +1,7 @@
 package com.tcm.ehr.service.impl;
 
+import com.tcm.ehr.common.auth.RequireOrgRole;
+
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.tcm.ehr.common.api.BadCredentialsException;

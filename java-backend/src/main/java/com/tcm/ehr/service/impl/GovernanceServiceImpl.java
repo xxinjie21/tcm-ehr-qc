@@ -1,24 +1,28 @@
 package com.tcm.ehr.service.impl;
 
+import com.tcm.ehr.common.qc.QcRuleStore;
+
+import com.tcm.ehr.common.entity.NormLevel;
+
 import com.tcm.ehr.common.api.Result;
 
 
-import com.tcm.ehr.common.utils.QcScorer;
+import com.tcm.ehr.common.qc.QcScorer;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 import com.tcm.ehr.common.infra.TextUtil;
-import com.tcm.ehr.common.utils.DictMeta;
-import com.tcm.ehr.common.utils.EntityNormalizer;
-import com.tcm.ehr.common.utils.EsTermNormalizer;
+import com.tcm.ehr.common.nlp.DictMeta;
+import com.tcm.ehr.common.nlp.EntityNormalizer;
+import com.tcm.ehr.common.nlp.EsTermNormalizer;
 import com.tcm.ehr.common.infra.RecordFilter;
 import com.tcm.ehr.common.infra.RecordKeyset;
 import com.tcm.ehr.common.infra.RecordUtil;
 import com.tcm.ehr.common.web.RequestUtils;
 import com.tcm.ehr.common.infra.StructuredDataMeta;
-import com.tcm.ehr.common.utils.TermGuard;
+import com.tcm.ehr.common.nlp.TermGuard;
 import com.tcm.ehr.domain.dto.ExportDTO;
 import com.tcm.ehr.domain.dto.FiltersDTO;
 import com.tcm.ehr.domain.po.Record;
@@ -73,12 +77,12 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
      * final 字段会改变构造签名、破坏它们。{@code required=false}：单测无此 bean 时退回出厂默认范围。
      */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.tcm.ehr.common.config.QcRuleStore qcRuleStore;
+    private com.tcm.ehr.common.qc.QcRuleStore qcRuleStore;
 
     /** 本组织参与归一的类型集合；无 store（单测）时退回出厂默认（9 类，含病因） */
     private Set<String> normScope() {
         return qcRuleStore == null
-                ? Set.copyOf(com.tcm.ehr.common.config.QcRuleSet.DEFAULT_NORMALIZATION_TYPES)
+                ? Set.copyOf(com.tcm.ehr.common.qc.QcRuleSet.DEFAULT_NORMALIZATION_TYPES)
                 : qcRuleStore.normalizationTypes(RequestUtils.currentOrgId());
     }
 

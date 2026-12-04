@@ -1,5 +1,7 @@
 package com.tcm.ehr.common.concurrency;
 
+import com.tcm.ehr.common.auth.JwtInterceptor;
+
 import com.tcm.ehr.common.web.RequestUtils;
 
 import com.tcm.ehr.common.api.ApiCode;

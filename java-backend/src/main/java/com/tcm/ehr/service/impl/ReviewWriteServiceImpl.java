@@ -1,5 +1,7 @@
 package com.tcm.ehr.service.impl;
 
+import com.tcm.ehr.common.nlp.EntityNormalizer;
+
 import com.tcm.ehr.common.api.Result;
 
 
@@ -9,11 +11,11 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 import com.tcm.ehr.service.IReviewWriteService;
-import com.tcm.ehr.common.config.QcRuleStore;
+import com.tcm.ehr.common.qc.QcRuleStore;
 import com.tcm.ehr.common.api.ConcurrentOperationException;
 import com.tcm.ehr.common.api.ForbiddenException;
 import com.tcm.ehr.common.api.ResourceNotFoundException;
-import com.tcm.ehr.common.utils.QcScorer;
+import com.tcm.ehr.common.qc.QcScorer;
 import com.tcm.ehr.common.infra.RecordFilter;
 import com.tcm.ehr.common.web.RequestUtils;
 import com.tcm.ehr.common.infra.StructuredDataMeta;

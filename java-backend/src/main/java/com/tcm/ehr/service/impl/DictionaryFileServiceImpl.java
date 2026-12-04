@@ -1,5 +1,7 @@
 package com.tcm.ehr.service.impl;
 
+import com.tcm.ehr.common.entity.EntityTypes;
+
 import tools.jackson.databind.ObjectMapper;
 import com.tcm.ehr.domain.po.TermEntry;
 import com.tcm.ehr.service.IDictionaryFileService;

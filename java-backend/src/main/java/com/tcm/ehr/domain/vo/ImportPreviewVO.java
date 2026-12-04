@@ -12,7 +12,7 @@ import java.util.List;
          *
          * <p>解决的是「上传完只看到一个总数」：用户点「预览」时先把文件解析一遍，
          * 把每一行的状态（可直接导入 / 重复 / 解析失败）摆出来，确认无误再真正导入。
-         * 解析与去重约定完全复用导入链路（{@link com.tcm.ehr.common.utils.excel.ExcelSheetImporter}
+         * 解析与去重约定完全复用导入链路（{@link com.tcm.ehr.common.excel.ExcelSheetImporter}
          * 与 {@code RecordUtil#textHash}），这里不另写一套判定。</p>
          */
 @Data

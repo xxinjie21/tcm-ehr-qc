@@ -1,6 +1,6 @@
 package com.tcm.ehr.domain.dto;
 
-import com.tcm.ehr.common.config.QcRuleSet;
+import com.tcm.ehr.common.qc.QcRuleSet;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;

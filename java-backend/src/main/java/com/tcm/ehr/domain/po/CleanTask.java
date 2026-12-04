@@ -1,5 +1,7 @@
 package com.tcm.ehr.domain.po;
 
+import com.tcm.ehr.common.entity.NormLevel;
+
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 import lombok.EqualsAndHashCode;

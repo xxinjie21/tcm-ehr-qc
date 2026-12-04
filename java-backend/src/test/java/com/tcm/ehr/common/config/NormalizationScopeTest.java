@@ -1,6 +1,11 @@
 package com.tcm.ehr.common.config;
 
-import com.tcm.ehr.common.utils.QcScorer;
+import com.tcm.ehr.common.qc.QcRuleSet;
+import com.tcm.ehr.common.qc.QcRuleStore;
+
+import com.tcm.ehr.common.entity.NormLevel;
+
+import com.tcm.ehr.common.qc.QcScorer;
 import com.tcm.ehr.mapper.QcRuleMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

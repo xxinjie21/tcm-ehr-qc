@@ -1,5 +1,7 @@
 package com.tcm.ehr.mapper;
 
+import com.tcm.ehr.common.concurrency.DistLock;
+
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.tcm.ehr.domain.po.QcTask;
 import org.apache.ibatis.annotations.Mapper;

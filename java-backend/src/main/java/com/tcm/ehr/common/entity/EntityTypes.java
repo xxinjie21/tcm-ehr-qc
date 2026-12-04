@@ -1,5 +1,9 @@
 package com.tcm.ehr.common.entity;
 
+import com.tcm.ehr.common.qc.QcRuleSet;
+import com.tcm.ehr.common.nlp.EntityNormalizer;
+import com.tcm.ehr.common.nlp.NlpTextComposer;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;

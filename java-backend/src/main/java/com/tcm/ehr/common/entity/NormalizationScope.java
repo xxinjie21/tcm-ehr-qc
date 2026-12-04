@@ -1,5 +1,9 @@
 package com.tcm.ehr.common.entity;
 
+import com.tcm.ehr.common.qc.QcRuleStore;
+import com.tcm.ehr.common.nlp.EntityNormalizer;
+import com.tcm.ehr.common.nlp.EsTermNormalizer;
+
 import java.util.Set;
 
 /**

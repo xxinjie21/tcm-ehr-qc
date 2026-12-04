@@ -1,5 +1,7 @@
 package com.tcm.ehr.common.web;
 
+import com.tcm.ehr.common.auth.JwtInterceptor;
+
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 

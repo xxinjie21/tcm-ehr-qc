@@ -1,5 +1,7 @@
 package com.tcm.ehr.common.infra;
 
+import com.tcm.ehr.common.auth.JwtInterceptor;
+
 import com.tcm.ehr.common.web.RequestUtils;
 
 

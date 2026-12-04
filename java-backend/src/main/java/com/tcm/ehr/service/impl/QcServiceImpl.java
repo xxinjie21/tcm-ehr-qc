@@ -9,10 +9,10 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
-import com.tcm.ehr.common.config.QcRuleSet;
-import com.tcm.ehr.common.config.QcRuleStore;
-import com.tcm.ehr.common.utils.LogicChecker;
-import com.tcm.ehr.common.utils.QcScorer;
+import com.tcm.ehr.common.qc.QcRuleSet;
+import com.tcm.ehr.common.qc.QcRuleStore;
+import com.tcm.ehr.common.qc.LogicChecker;
+import com.tcm.ehr.common.qc.QcScorer;
 import com.tcm.ehr.common.infra.RecordFilter;
 import com.tcm.ehr.common.infra.RecordKeyset;
 import com.tcm.ehr.common.infra.RecordUtil;
@@ -198,12 +198,12 @@ public class QcServiceImpl extends ServiceImpl<RecordMapper, Record> implements 
         // 1. 规则本体与加载告警直接来自 store，保证前端看到的和评分用的是同一份
         QcRulesVO vo = new QcRulesVO(ruleStore.getFor(RequestUtils.currentOrgId()), ruleStore.warnings());
         // 2. 自然语言描述与字段目录同源生成，规则一改文案跟着改
-        vo.setDescriptions(com.tcm.ehr.common.config.QcRuleDescriber.describe(ruleStore.getFor(RequestUtils.currentOrgId())));
-        vo.setCatalogElements(com.tcm.ehr.common.config.QcRuleDescriber.catalogElements());
-        vo.setCatalogFormats(com.tcm.ehr.common.config.QcRuleDescriber.catalogFormats());
+        vo.setDescriptions(com.tcm.ehr.common.qc.QcRuleDescriber.describe(ruleStore.getFor(RequestUtils.currentOrgId())));
+        vo.setCatalogElements(com.tcm.ehr.common.qc.QcRuleDescriber.catalogElements());
+        vo.setCatalogFormats(com.tcm.ehr.common.qc.QcRuleDescriber.catalogFormats());
         // 3. 一致性那行的摘要由规则数据拼装下发 —— 前端写死过一次「（证候 → 中药 / 舌象 / 脉象）」，
         // 而规则里没有舌象/脉象，改规则也不改文案
-        vo.setConsistencySummary(com.tcm.ehr.common.config.QcRuleDescriber.consistencySummary(ruleStore.getFor(RequestUtils.currentOrgId())));
+        vo.setConsistencySummary(com.tcm.ehr.common.qc.QcRuleDescriber.consistencySummary(ruleStore.getFor(RequestUtils.currentOrgId())));
         return vo;
     }
 

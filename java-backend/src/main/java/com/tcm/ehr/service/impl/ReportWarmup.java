@@ -1,5 +1,7 @@
 package com.tcm.ehr.service.impl;
 
+import com.tcm.ehr.common.auth.JwtInterceptor;
+
 import com.tcm.ehr.common.infra.StatsCacheInvalidator;
 import com.tcm.ehr.service.IStandardizationReportService;
 import jakarta.annotation.PostConstruct;

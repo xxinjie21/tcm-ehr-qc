@@ -1,11 +1,11 @@
 package com.tcm.ehr.service.impl;
 
 import com.tcm.ehr.common.infra.StatsCacheInvalidator;
-import com.tcm.ehr.common.utils.QcScorer;
+import com.tcm.ehr.common.qc.QcScorer;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
-import com.tcm.ehr.common.utils.EntityNormalizer;
+import com.tcm.ehr.common.nlp.EntityNormalizer;
 import com.tcm.ehr.common.web.RequestUtils;
 import com.tcm.ehr.common.infra.ReviewTaskUtil;
 import com.tcm.ehr.common.infra.TextUtil;
