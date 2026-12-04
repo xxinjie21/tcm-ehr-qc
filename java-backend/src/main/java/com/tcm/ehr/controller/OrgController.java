@@ -1,10 +1,13 @@
 package com.tcm.ehr.controller;
 
+import com.tcm.ehr.common.api.ForbiddenException;
+
+
 import com.tcm.ehr.common.annotation.RequireOrgRole;
 import com.tcm.ehr.common.annotation.RequireRole;
 import com.tcm.ehr.common.utils.OperationLogger;
-import com.tcm.ehr.common.utils.RequestUtils;
-import com.tcm.ehr.common.domain.Result;
+import com.tcm.ehr.common.web.RequestUtils;
+import com.tcm.ehr.common.api.Result;
 import com.tcm.ehr.domain.dto.OrgDTOs;
 import com.tcm.ehr.domain.vo.OrgVOs;
 import com.tcm.ehr.service.IOrgService;

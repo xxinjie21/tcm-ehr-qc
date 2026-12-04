@@ -1,8 +1,11 @@
 package com.tcm.ehr.controller;
 
+import com.tcm.ehr.common.api.Result;
+
+
 import tools.jackson.databind.ObjectMapper;
-import com.tcm.ehr.common.exception.BadCredentialsException;
-import com.tcm.ehr.common.exception.GlobalExceptionHandler;
+import com.tcm.ehr.common.api.BadCredentialsException;
+import com.tcm.ehr.common.web.GlobalExceptionHandler;
 import com.tcm.ehr.domain.dto.LoginDTO;
 import com.tcm.ehr.domain.dto.RegisterDTO;
 import com.tcm.ehr.domain.vo.LoginVO;

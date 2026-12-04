@@ -3,7 +3,7 @@ package com.tcm.ehr.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.tcm.ehr.common.utils.RecordFilter;
-import com.tcm.ehr.common.utils.RequestUtils;
+import com.tcm.ehr.common.web.RequestUtils;
 import com.tcm.ehr.domain.dto.FiltersDTO;
 import com.tcm.ehr.domain.dto.StatsDTO;
 import com.tcm.ehr.domain.po.Record;

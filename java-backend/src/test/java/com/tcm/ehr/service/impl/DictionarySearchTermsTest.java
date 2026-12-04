@@ -1,5 +1,8 @@
 package com.tcm.ehr.service.impl;
 
+import com.tcm.ehr.common.api.Result;
+
+
 import com.tcm.ehr.common.utils.DistLock;
 import com.tcm.ehr.domain.po.TermEntry;
 import com.tcm.ehr.service.IDictionaryTermStore;

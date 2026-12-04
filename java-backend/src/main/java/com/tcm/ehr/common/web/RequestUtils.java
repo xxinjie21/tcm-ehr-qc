@@ -1,4 +1,4 @@
-package com.tcm.ehr.common.utils;
+package com.tcm.ehr.common.web;
 
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;

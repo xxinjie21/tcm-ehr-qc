@@ -1,4 +1,4 @@
-package com.tcm.ehr.common.exception;
+package com.tcm.ehr.common.api;
 
 /**
  * LLM 连通性探测失败。

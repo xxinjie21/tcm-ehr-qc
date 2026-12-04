@@ -1,5 +1,8 @@
 package com.tcm.ehr.common.utils;
 
+import com.tcm.ehr.common.api.ServiceNotReadyException;
+
+
 import com.tcm.ehr.common.config.AiFeature;
 import com.tcm.ehr.common.config.LlmConfig;
 import com.tcm.ehr.common.config.LlmConfigStore;
@@ -138,8 +141,8 @@ class LlmPerUserConfigTest {
     void withoutKeySavingSecretIsRejectedNotDowngradedToPlain() {
         LlmSecretCipher none = new LlmSecretCipher("", SALT);
         assertFalse(none.available());
-        com.tcm.ehr.common.exception.ServiceNotReadyException e = org.junit.jupiter.api.Assertions.assertThrows(
-                com.tcm.ehr.common.exception.ServiceNotReadyException.class,
+        com.tcm.ehr.common.api.ServiceNotReadyException e = org.junit.jupiter.api.Assertions.assertThrows(
+                com.tcm.ehr.common.api.ServiceNotReadyException.class,
                 () -> none.encrypt("sk-secret"));
         assertTrue(e.getMessage().contains("TCM_LLM_ENC_KEY"), e.getMessage());
     }

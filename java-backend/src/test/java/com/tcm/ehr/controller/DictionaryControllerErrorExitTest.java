@@ -1,6 +1,9 @@
 package com.tcm.ehr.controller;
 
-import com.tcm.ehr.common.exception.GlobalExceptionHandler;
+import com.tcm.ehr.common.api.Result;
+
+
+import com.tcm.ehr.common.web.GlobalExceptionHandler;
 import com.tcm.ehr.common.utils.OperationLogger;
 import com.tcm.ehr.service.IDictArchiveService;
 import com.tcm.ehr.service.IDictionaryFileService;
@@ -28,7 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *
  * <p>控制器原先有 41 处手拼 {@code ResponseEntity.badRequest().body(Result.error(...))}，
  * 错误码与 HTTP 状态的对应关系散在每个 return 里。收口后一律抛
- * {@link com.tcm.ehr.common.exception.BusinessException}，由 {@link GlobalExceptionHandler}
+ * {@link com.tcm.ehr.common.api.BusinessException}，由 {@link GlobalExceptionHandler}
  * 出货。本类钉住的是「收口前后对外可见的东西没变」：</p>
  *
  * <ul>

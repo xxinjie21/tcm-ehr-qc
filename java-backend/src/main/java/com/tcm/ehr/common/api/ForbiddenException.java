@@ -1,4 +1,7 @@
-package com.tcm.ehr.common.exception;
+package com.tcm.ehr.common.api;
+
+import com.tcm.ehr.common.web.GlobalExceptionHandler;
+
 
 /**
  * 行级数据域越权：功能权限之外的数据行权限校验失败，

@@ -1,6 +1,6 @@
 package com.tcm.ehr.common.utils;
 
-import com.tcm.ehr.common.exception.TermIndexUnavailableException;
+import com.tcm.ehr.common.api.TermIndexUnavailableException;
 import com.tcm.ehr.domain.po.TermEntry;
 import com.tcm.ehr.service.IEsTermIndexService;
 import org.junit.jupiter.api.BeforeEach;

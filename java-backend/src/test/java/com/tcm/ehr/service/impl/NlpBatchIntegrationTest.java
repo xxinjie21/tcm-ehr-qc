@@ -7,7 +7,7 @@ import com.tcm.ehr.common.config.AsyncConfig;
 import com.tcm.ehr.common.utils.DistLock;
 import com.tcm.ehr.common.utils.EntityNormalizer;
 import com.tcm.ehr.common.utils.PythonNlpClient;
-import com.tcm.ehr.common.utils.RequestUtils;
+import com.tcm.ehr.common.web.RequestUtils;
 import com.tcm.ehr.common.utils.StructuredDataMeta;
 import com.tcm.ehr.domain.po.NlpTask;
 import com.tcm.ehr.domain.po.NlpTaskItem;

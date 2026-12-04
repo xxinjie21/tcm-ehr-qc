@@ -1,5 +1,8 @@
 package com.tcm.ehr.common.annotation;
 
+import com.tcm.ehr.common.api.Result;
+
+
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;

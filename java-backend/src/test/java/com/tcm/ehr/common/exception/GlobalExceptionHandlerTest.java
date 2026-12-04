@@ -1,6 +1,12 @@
 package com.tcm.ehr.common.exception;
 
-import com.tcm.ehr.common.domain.Result;
+import com.tcm.ehr.common.web.GlobalExceptionHandler;
+import com.tcm.ehr.common.api.UnauthorizedException;
+import com.tcm.ehr.common.api.ConcurrentOperationException;
+import com.tcm.ehr.common.api.ServiceNotReadyException;
+
+
+import com.tcm.ehr.common.api.Result;
 import com.tcm.ehr.common.utils.OperationLogger;
 import com.tcm.ehr.controller.DictionaryController;
 import com.tcm.ehr.service.IDictionaryService;

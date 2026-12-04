@@ -1,5 +1,8 @@
 package com.tcm.ehr.service;
 
+import com.tcm.ehr.common.api.ForbiddenException;
+
+
 import com.baomidou.mybatisplus.spring.service.IService;
 import com.tcm.ehr.domain.dto.CreateRecordDTO;
 import com.tcm.ehr.domain.dto.DeleteRecordsDTO;

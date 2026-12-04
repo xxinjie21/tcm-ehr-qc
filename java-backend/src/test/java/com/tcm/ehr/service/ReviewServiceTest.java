@@ -2,8 +2,8 @@ package com.tcm.ehr.service;
 
 import com.tcm.ehr.common.config.QcRuleSet;
 import com.tcm.ehr.common.config.QcRuleStore;
-import com.tcm.ehr.common.exception.ConcurrentOperationException;
-import com.tcm.ehr.common.exception.ResourceNotFoundException;
+import com.tcm.ehr.common.api.ConcurrentOperationException;
+import com.tcm.ehr.common.api.ResourceNotFoundException;
 import com.tcm.ehr.common.utils.EntityNormalizer;
 import com.tcm.ehr.common.utils.EsTermNormalizer;
 import com.tcm.ehr.common.utils.RecordUtil;

@@ -1,14 +1,14 @@
 package com.tcm.ehr.controller;
 
-import com.tcm.ehr.common.exception.ApiCode;
+import com.tcm.ehr.common.api.ApiCode;
 import com.tcm.ehr.common.annotation.RequireRole;
 import com.tcm.ehr.common.entity.EntityTypes;
-import com.tcm.ehr.common.domain.Result;
-import com.tcm.ehr.common.exception.BusinessException;
-import com.tcm.ehr.common.exception.ForbiddenException;
+import com.tcm.ehr.common.api.Result;
+import com.tcm.ehr.common.api.BusinessException;
+import com.tcm.ehr.common.api.ForbiddenException;
 import com.tcm.ehr.common.utils.OperationLogger;
 import com.tcm.ehr.common.utils.PageSizeGuard;
-import com.tcm.ehr.common.utils.RequestUtils;
+import com.tcm.ehr.common.web.RequestUtils;
 import com.tcm.ehr.domain.po.DictArchiveVersion;
 import com.tcm.ehr.domain.po.TermEntry;
 import com.tcm.ehr.domain.vo.ImportResultVO;

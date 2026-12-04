@@ -1,5 +1,8 @@
 package com.tcm.ehr.service.impl;
 
+import com.tcm.ehr.common.api.Result;
+
+
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import tools.jackson.core.type.TypeReference;
@@ -11,7 +14,7 @@ import com.tcm.ehr.common.utils.QcScorer;
 import com.tcm.ehr.common.utils.RecordFilter;
 import com.tcm.ehr.common.utils.RecordKeyset;
 import com.tcm.ehr.common.utils.RecordUtil;
-import com.tcm.ehr.common.utils.RequestUtils;
+import com.tcm.ehr.common.web.RequestUtils;
 import com.tcm.ehr.domain.dto.QcScoreDTO;
 import com.tcm.ehr.domain.dto.FiltersDTO;
 import com.tcm.ehr.domain.po.Record;

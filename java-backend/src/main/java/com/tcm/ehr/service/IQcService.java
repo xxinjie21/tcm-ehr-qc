@@ -1,5 +1,8 @@
 package com.tcm.ehr.service;
 
+import com.tcm.ehr.common.api.Result;
+
+
 import com.baomidou.mybatisplus.spring.service.IService;
 import com.tcm.ehr.common.config.QcRuleSet;
 import com.tcm.ehr.domain.dto.QcScoreDTO;

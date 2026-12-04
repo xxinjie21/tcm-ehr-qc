@@ -1,7 +1,10 @@
 package com.tcm.ehr.controller;
 
-import com.tcm.ehr.common.domain.Result;
-import com.tcm.ehr.common.exception.BusinessException;
+import com.tcm.ehr.common.web.GlobalExceptionHandler;
+
+
+import com.tcm.ehr.common.api.Result;
+import com.tcm.ehr.common.api.BusinessException;
 import com.tcm.ehr.common.utils.EntityNormalizer;
 import com.tcm.ehr.common.utils.EsTermNormalizer;
 import com.tcm.ehr.common.utils.NlpAsyncTasks;

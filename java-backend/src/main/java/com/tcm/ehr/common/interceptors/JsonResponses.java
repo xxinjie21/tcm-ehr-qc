@@ -1,6 +1,6 @@
 package com.tcm.ehr.common.interceptors;
 
-import com.tcm.ehr.common.domain.Result;
+import com.tcm.ehr.common.api.Result;
 import jakarta.servlet.http.HttpServletResponse;
 import tools.jackson.databind.ObjectMapper;
 

@@ -1,4 +1,4 @@
-package com.tcm.ehr.common.domain;
+package com.tcm.ehr.common.api;
 
 import lombok.Data;
 

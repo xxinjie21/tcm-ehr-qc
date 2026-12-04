@@ -1,6 +1,6 @@
 package com.tcm.ehr.controller;
 
-import com.tcm.ehr.common.domain.Result;
+import com.tcm.ehr.common.api.Result;
 import com.tcm.ehr.domain.dto.LlmConfigDTO;
 import com.tcm.ehr.domain.vo.LlmConfigVO;
 import com.tcm.ehr.domain.vo.LlmTestVO;

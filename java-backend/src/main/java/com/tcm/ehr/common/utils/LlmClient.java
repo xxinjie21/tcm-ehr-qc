@@ -1,5 +1,8 @@
 package com.tcm.ehr.common.utils;
 
+import com.tcm.ehr.common.web.RequestUtils;
+
+
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.openai.client.OpenAIClientAsyncImpl;

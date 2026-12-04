@@ -4,7 +4,7 @@ import com.tcm.ehr.common.entity.QcGrades;
 import com.tcm.ehr.common.utils.RecordFilter;
 import com.tcm.ehr.common.utils.RecordUtil;
 import com.tcm.ehr.common.utils.RedisKeys;
-import com.tcm.ehr.common.utils.RequestUtils;
+import com.tcm.ehr.common.web.RequestUtils;
 import com.tcm.ehr.domain.dto.FiltersDTO;
 import com.tcm.ehr.domain.vo.StatsAllVO;
 import lombok.extern.slf4j.Slf4j;

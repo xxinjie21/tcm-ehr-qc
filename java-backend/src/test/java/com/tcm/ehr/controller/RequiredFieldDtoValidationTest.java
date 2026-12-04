@@ -1,5 +1,8 @@
 package com.tcm.ehr.controller;
 
+import com.tcm.ehr.common.web.GlobalExceptionHandler;
+
+
 import com.tcm.ehr.domain.dto.DeleteRecordsDTO;
 import com.tcm.ehr.domain.dto.NlpExtractDTO;
 import com.tcm.ehr.domain.dto.NormalizeDTO;

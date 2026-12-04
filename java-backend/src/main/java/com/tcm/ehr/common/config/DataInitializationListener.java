@@ -1,7 +1,7 @@
 package com.tcm.ehr.common.config;
 
-import com.tcm.ehr.common.exception.ConcurrentOperationException;
-import com.tcm.ehr.common.exception.ServiceNotReadyException;
+import com.tcm.ehr.common.api.ConcurrentOperationException;
+import com.tcm.ehr.common.api.ServiceNotReadyException;
 import com.tcm.ehr.service.IDictionaryFileService;
 import com.tcm.ehr.common.entity.EntityTypes;
 import com.tcm.ehr.service.IDictionaryTermStore;

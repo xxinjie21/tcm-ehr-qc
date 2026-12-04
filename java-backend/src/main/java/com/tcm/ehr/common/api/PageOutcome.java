@@ -1,4 +1,4 @@
-package com.tcm.ehr.common.domain;
+package com.tcm.ehr.common.api;
 
 /**
  * 批量任务「一页处理完毕」的结果判定。

@@ -1,7 +1,7 @@
 package com.tcm.ehr.common.interceptors;
 
 import com.tcm.ehr.common.annotation.RequireOrgRole;
-import com.tcm.ehr.common.utils.RequestUtils;
+import com.tcm.ehr.common.web.RequestUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;

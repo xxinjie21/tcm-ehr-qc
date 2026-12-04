@@ -25,7 +25,7 @@ public interface IAuthService extends IService<User> {
      * @param username 用户名
      * @param password 明文密码
      * @return token=JWT；role=系统级角色；menus=该身份可见的菜单；组上下文见 LoginVO
-     * @throws com.tcm.ehr.common.exception.BadCredentialsException 用户名或密码错误
+     * @throws com.tcm.ehr.common.api.BadCredentialsException 用户名或密码错误
      * @throws IllegalStateException 账号被停用，或所属课题组被停用
      */
     LoginVO login(String username, String password);

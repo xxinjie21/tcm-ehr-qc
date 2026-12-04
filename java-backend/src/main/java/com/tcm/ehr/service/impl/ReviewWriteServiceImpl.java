@@ -1,18 +1,21 @@
 package com.tcm.ehr.service.impl;
 
-import com.tcm.ehr.common.exception.ApiCode;
+import com.tcm.ehr.common.api.Result;
+
+
+import com.tcm.ehr.common.api.ApiCode;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 import com.tcm.ehr.service.IReviewWriteService;
 import com.tcm.ehr.common.config.QcRuleStore;
-import com.tcm.ehr.common.exception.ConcurrentOperationException;
-import com.tcm.ehr.common.exception.ForbiddenException;
-import com.tcm.ehr.common.exception.ResourceNotFoundException;
+import com.tcm.ehr.common.api.ConcurrentOperationException;
+import com.tcm.ehr.common.api.ForbiddenException;
+import com.tcm.ehr.common.api.ResourceNotFoundException;
 import com.tcm.ehr.common.utils.QcScorer;
 import com.tcm.ehr.common.utils.RecordFilter;
-import com.tcm.ehr.common.utils.RequestUtils;
+import com.tcm.ehr.common.web.RequestUtils;
 import com.tcm.ehr.common.utils.StructuredDataMeta;
 import com.tcm.ehr.common.utils.ReviewTaskUtil;
 import com.tcm.ehr.domain.dto.ReviewDTO;

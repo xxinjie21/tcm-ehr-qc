@@ -1,5 +1,8 @@
 package com.tcm.ehr.service;
 
+import com.tcm.ehr.common.api.ConcurrentOperationException;
+
+
 import com.tcm.ehr.domain.po.TermEntry;
 import com.tcm.ehr.domain.vo.ImportResultVO;
 import com.tcm.ehr.service.IDictionaryTermStore;
@@ -302,7 +305,7 @@ class DictionaryImportTest {
         DictionaryServiceImpl locked = new DictionaryServiceImpl(esIndex,
                 lockStub(false), termStore, new ObjectMapper());
 
-        assertThrows(com.tcm.ehr.common.exception.ConcurrentOperationException.class,
+        assertThrows(com.tcm.ehr.common.api.ConcurrentOperationException.class,
                 () -> locked.importDictionary(TYPE, json("d.json", "[{\"standardTerm\":\"喉痹\"}]")));
 
         // 库内容退回导入前（previous 为空列表），ES 一次都不能碰，也不得记已同步

@@ -1,6 +1,17 @@
-package com.tcm.ehr.common.exception;
+package com.tcm.ehr.common.web;
 
-import com.tcm.ehr.common.domain.Result;
+import com.tcm.ehr.common.api.ApiCode;
+import com.tcm.ehr.common.api.BadCredentialsException;
+import com.tcm.ehr.common.api.BusinessException;
+import com.tcm.ehr.common.api.ConcurrentOperationException;
+import com.tcm.ehr.common.api.ForbiddenException;
+import com.tcm.ehr.common.api.LlmProbeException;
+import com.tcm.ehr.common.api.RateLimitedException;
+import com.tcm.ehr.common.api.ResourceNotFoundException;
+import com.tcm.ehr.common.api.Result;
+import com.tcm.ehr.common.api.ServiceNotReadyException;
+import com.tcm.ehr.common.api.TermIndexUnavailableException;
+import com.tcm.ehr.common.api.UnauthorizedException;
 import lombok.extern.slf4j.Slf4j;
 import jakarta.validation.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;

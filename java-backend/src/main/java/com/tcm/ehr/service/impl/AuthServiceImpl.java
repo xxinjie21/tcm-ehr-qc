@@ -2,13 +2,13 @@ package com.tcm.ehr.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
-import com.tcm.ehr.common.exception.BadCredentialsException;
-import com.tcm.ehr.common.exception.ForbiddenException;
-import com.tcm.ehr.common.exception.UnauthorizedException;
+import com.tcm.ehr.common.api.BadCredentialsException;
+import com.tcm.ehr.common.api.ForbiddenException;
+import com.tcm.ehr.common.api.UnauthorizedException;
 import com.tcm.ehr.common.utils.JwtUtil;
 import com.tcm.ehr.common.utils.RedisKeys;
 import com.tcm.ehr.common.utils.RedisLua;
-import com.tcm.ehr.common.utils.RequestUtils;
+import com.tcm.ehr.common.web.RequestUtils;
 import com.tcm.ehr.domain.dto.OrgDTOs;
 import com.tcm.ehr.domain.dto.RegisterDTO;
 import com.tcm.ehr.domain.po.OrganizationMember;

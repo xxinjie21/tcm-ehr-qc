@@ -1,5 +1,8 @@
 package com.tcm.ehr.service.impl;
 
+import com.tcm.ehr.common.api.ForbiddenException;
+
+
 import com.tcm.ehr.domain.po.Record;
 import com.tcm.ehr.domain.vo.RawRecordVO;
 import com.tcm.ehr.mapper.RecordMapper;

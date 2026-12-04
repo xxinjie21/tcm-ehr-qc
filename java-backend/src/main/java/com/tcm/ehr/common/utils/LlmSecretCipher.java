@@ -1,6 +1,6 @@
 package com.tcm.ehr.common.utils;
 
-import com.tcm.ehr.common.exception.ServiceNotReadyException;
+import com.tcm.ehr.common.api.ServiceNotReadyException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.encrypt.Encryptors;

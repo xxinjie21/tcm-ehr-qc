@@ -1,6 +1,6 @@
 package com.tcm.ehr.common.utils;
 
-import com.tcm.ehr.common.exception.RateLimitedException;
+import com.tcm.ehr.common.api.RateLimitedException;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RRateLimiter;
 import org.redisson.api.RateType;

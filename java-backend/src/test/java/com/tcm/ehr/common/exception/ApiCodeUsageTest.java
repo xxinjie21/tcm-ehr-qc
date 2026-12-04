@@ -1,5 +1,10 @@
 package com.tcm.ehr.common.exception;
 
+import com.tcm.ehr.common.api.ResourceNotFoundException;
+import com.tcm.ehr.common.api.ApiCode;
+import com.tcm.ehr.common.api.BusinessException;
+
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 

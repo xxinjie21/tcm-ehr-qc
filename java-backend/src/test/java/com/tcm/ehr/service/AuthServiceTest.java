@@ -1,9 +1,9 @@
 package com.tcm.ehr.service;
 
 import com.tcm.ehr.domain.vo.OrgResolution;
-import com.tcm.ehr.common.exception.BadCredentialsException;
-import com.tcm.ehr.common.exception.ForbiddenException;
-import com.tcm.ehr.common.exception.UnauthorizedException;
+import com.tcm.ehr.common.api.BadCredentialsException;
+import com.tcm.ehr.common.api.ForbiddenException;
+import com.tcm.ehr.common.api.UnauthorizedException;
 import com.tcm.ehr.common.utils.JwtUtil;
 import com.tcm.ehr.domain.po.OrganizationMember;
 import com.tcm.ehr.domain.po.Organization;

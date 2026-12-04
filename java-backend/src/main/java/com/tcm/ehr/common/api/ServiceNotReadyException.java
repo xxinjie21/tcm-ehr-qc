@@ -1,4 +1,4 @@
-package com.tcm.ehr.common.exception;
+package com.tcm.ehr.common.api;
 
 /**
  * 服务未就绪（缺少必要配置）-> HTTP 503 + code=1011。

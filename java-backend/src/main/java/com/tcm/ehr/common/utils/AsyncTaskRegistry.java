@@ -1,7 +1,9 @@
 package com.tcm.ehr.common.utils;
 
-import com.tcm.ehr.common.exception.ApiCode;
-import com.tcm.ehr.common.exception.BusinessException;
+import com.tcm.ehr.common.web.RequestUtils;
+
+import com.tcm.ehr.common.api.ApiCode;
+import com.tcm.ehr.common.api.BusinessException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;

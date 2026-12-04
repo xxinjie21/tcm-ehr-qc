@@ -1,14 +1,17 @@
 package com.tcm.ehr.controller;
 
-import com.tcm.ehr.common.exception.ApiCode;
+import com.tcm.ehr.common.web.GlobalExceptionHandler;
+
+
+import com.tcm.ehr.common.api.ApiCode;
 import org.springframework.web.bind.annotation.RequestMapping;
 import com.tcm.ehr.common.annotation.RequireRole;
 import com.tcm.ehr.common.config.QcRuleSet;
-import com.tcm.ehr.common.exception.ForbiddenException;
-import com.tcm.ehr.common.utils.RequestUtils;
+import com.tcm.ehr.common.api.ForbiddenException;
+import com.tcm.ehr.common.web.RequestUtils;
         // 组织级授权位已移除
-import com.tcm.ehr.common.domain.Result;
-import com.tcm.ehr.common.exception.ResourceNotFoundException;
+import com.tcm.ehr.common.api.Result;
+import com.tcm.ehr.common.api.ResourceNotFoundException;
 import com.tcm.ehr.domain.dto.FiltersDTO;
 import com.tcm.ehr.domain.dto.QcBatchDTO;
 import com.tcm.ehr.domain.dto.QcScoreDTO;

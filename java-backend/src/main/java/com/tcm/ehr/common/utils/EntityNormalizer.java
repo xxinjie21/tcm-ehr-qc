@@ -145,7 +145,7 @@ public class EntityNormalizer {
 
     /** 就地归一抽取结果中的 8 类 Entity 与 herbs（共 9 路），返回命中统计 */
     public NormStat normalize(NlpExtractVO vo) {
-        return normalize(vo, com.tcm.ehr.common.utils.RequestUtils.currentOrgId());
+        return normalize(vo, com.tcm.ehr.common.web.RequestUtils.currentOrgId());
     }
 
     /**
@@ -827,7 +827,7 @@ public class EntityNormalizer {
 
     /** 从原始字段回补抽取漏掉 / 截断的实体。 */
     public void backfillFromRaw(NlpExtractVO vo, String prescription, String tcmDiagnosis, String pattern) {
-        backfillFromRaw(vo, com.tcm.ehr.common.utils.RequestUtils.currentOrgId(),
+        backfillFromRaw(vo, com.tcm.ehr.common.web.RequestUtils.currentOrgId(),
                 prescription, tcmDiagnosis, null, pattern);
     }
 

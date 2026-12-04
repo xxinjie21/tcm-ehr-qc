@@ -1,13 +1,13 @@
 package com.tcm.ehr.controller;
 
-import com.tcm.ehr.common.exception.ApiCode;
-import com.tcm.ehr.common.domain.Result;
-import com.tcm.ehr.common.exception.BusinessException;
-import com.tcm.ehr.common.exception.ResourceNotFoundException;
+import com.tcm.ehr.common.api.ApiCode;
+import com.tcm.ehr.common.api.Result;
+import com.tcm.ehr.common.api.BusinessException;
+import com.tcm.ehr.common.api.ResourceNotFoundException;
 import com.tcm.ehr.common.utils.AiAsyncTasks;
 import com.tcm.ehr.common.utils.AsyncTaskRegistry;
 import com.tcm.ehr.common.utils.RateLimiter;
-import com.tcm.ehr.common.utils.RequestUtils;
+import com.tcm.ehr.common.web.RequestUtils;
 import com.tcm.ehr.domain.dto.AiQueryDTO;
 import com.tcm.ehr.domain.vo.AiReplyVO;
 import com.tcm.ehr.service.IAiService;

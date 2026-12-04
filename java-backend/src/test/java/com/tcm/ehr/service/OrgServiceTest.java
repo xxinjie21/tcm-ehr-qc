@@ -1,7 +1,7 @@
 package com.tcm.ehr.service;
 
-import com.tcm.ehr.common.exception.ForbiddenException;
-import com.tcm.ehr.common.exception.ResourceNotFoundException;
+import com.tcm.ehr.common.api.ForbiddenException;
+import com.tcm.ehr.common.api.ResourceNotFoundException;
 import com.tcm.ehr.domain.dto.OrgDTOs;
 import com.tcm.ehr.domain.po.Organization;
 import com.tcm.ehr.domain.po.OrganizationMember;

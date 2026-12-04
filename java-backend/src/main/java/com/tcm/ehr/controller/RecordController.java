@@ -1,9 +1,9 @@
 package com.tcm.ehr.controller;
 
-import com.tcm.ehr.common.exception.ApiCode;
+import com.tcm.ehr.common.api.ApiCode;
 import org.springframework.web.bind.annotation.RequestMapping;
-import com.tcm.ehr.common.domain.Result;
-import com.tcm.ehr.common.exception.ResourceNotFoundException;
+import com.tcm.ehr.common.api.Result;
+import com.tcm.ehr.common.api.ResourceNotFoundException;
 import jakarta.validation.Valid;
 import com.tcm.ehr.common.utils.OperationLogger;
 import com.tcm.ehr.domain.dto.CreateRecordDTO;
@@ -146,7 +146,7 @@ public class RecordController {
         // 2. 留痕要写明范围是否跨机构：管理员「看全部」时这条会把全部机构一起删掉，
         // 日志里只写「按范围」事后看不出影响面
         operationLogger.log("病历删除", "按范围", "共" + vo.getDeletedCount() + "条"
-                + (com.tcm.ehr.common.utils.RequestUtils.viewAllOrgs() ? "（全部机构）" : ""));
+                + (com.tcm.ehr.common.web.RequestUtils.viewAllOrgs() ? "（全部机构）" : ""));
         return Result.ok("删除成功", vo);
     }
 

@@ -1,4 +1,4 @@
-package com.tcm.ehr.common.exception;
+package com.tcm.ehr.common.api;
 
 /**
  * 业务错误码的唯一出处（前端按 code 出文案，HTTP 状态表达"哪一类失败"）。

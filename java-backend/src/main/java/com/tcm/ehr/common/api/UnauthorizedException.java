@@ -1,4 +1,4 @@
-package com.tcm.ehr.common.exception;
+package com.tcm.ehr.common.api;
 
 /**
  * 未认证/凭证不可用：账号被停用、token 失效等。

@@ -1,4 +1,7 @@
-package com.tcm.ehr.common.exception;
+package com.tcm.ehr.common.api;
+
+import com.tcm.ehr.common.web.GlobalExceptionHandler;
+
 
 /**
  * 并发互斥未获锁（同一操作正在进行）-> HTTP 409 + code=409。

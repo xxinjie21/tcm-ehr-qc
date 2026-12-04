@@ -1,17 +1,17 @@
 package com.tcm.ehr.controller;
 
-import com.tcm.ehr.common.exception.ApiCode;
+import com.tcm.ehr.common.api.ApiCode;
 import org.springframework.web.bind.annotation.RequestMapping;
-import com.tcm.ehr.common.domain.Result;
-import com.tcm.ehr.common.exception.BusinessException;
-import com.tcm.ehr.common.exception.ResourceNotFoundException;
+import com.tcm.ehr.common.api.Result;
+import com.tcm.ehr.common.api.BusinessException;
+import com.tcm.ehr.common.api.ResourceNotFoundException;
 import com.tcm.ehr.common.utils.AsyncTaskRegistry;
 import com.tcm.ehr.common.utils.EntityNormalizer;
 import com.tcm.ehr.common.utils.NlpAsyncTasks;
 import com.tcm.ehr.common.utils.OperationLogger;
 import com.tcm.ehr.common.utils.PythonNlpClient;
 import com.tcm.ehr.common.utils.RecordFilter;
-import com.tcm.ehr.common.utils.RequestUtils;
+import com.tcm.ehr.common.web.RequestUtils;
 import com.tcm.ehr.domain.dto.NlpBatchDTO;
 import jakarta.validation.Valid;
 import com.tcm.ehr.domain.dto.NlpExtractDTO;

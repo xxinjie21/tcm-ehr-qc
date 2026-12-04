@@ -1,12 +1,12 @@
 package com.tcm.ehr.service.impl;
 
-import com.tcm.ehr.common.exception.ApiCode;
+import com.tcm.ehr.common.api.ApiCode;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
-import com.tcm.ehr.common.exception.ForbiddenException;
-import com.tcm.ehr.common.exception.ResourceNotFoundException;
-import com.tcm.ehr.common.utils.RequestUtils;
+import com.tcm.ehr.common.api.ForbiddenException;
+import com.tcm.ehr.common.api.ResourceNotFoundException;
+import com.tcm.ehr.common.web.RequestUtils;
 import com.tcm.ehr.domain.po.OrganizationMember;
 import com.tcm.ehr.domain.po.Organization;
 import com.tcm.ehr.domain.po.User;

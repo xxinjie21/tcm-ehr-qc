@@ -1,4 +1,4 @@
-package com.tcm.ehr.common.exception;
+package com.tcm.ehr.common.api;
 
 /**
  * 登录认证失败异常（用户名不存在或密码错误）。

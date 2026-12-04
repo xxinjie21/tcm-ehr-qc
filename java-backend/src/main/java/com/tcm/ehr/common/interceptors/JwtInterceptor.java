@@ -1,7 +1,7 @@
 package com.tcm.ehr.common.interceptors;
 
 import com.tcm.ehr.common.utils.JwtUtil;
-import com.tcm.ehr.common.utils.RequestUtils;
+import com.tcm.ehr.common.web.RequestUtils;
 import com.tcm.ehr.domain.vo.OrgResolution;
 import com.tcm.ehr.service.IOrgService;
 import io.jsonwebtoken.Claims;

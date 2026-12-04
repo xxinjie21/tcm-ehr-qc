@@ -1,4 +1,7 @@
-package com.tcm.ehr.common.exception;
+package com.tcm.ehr.common.api;
+
+import com.tcm.ehr.common.web.GlobalExceptionHandler;
+
 
 import org.springframework.http.HttpStatus;
 

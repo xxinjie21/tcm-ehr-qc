@@ -1,4 +1,7 @@
-package com.tcm.ehr.common.exception;
+package com.tcm.ehr.common.api;
+
+import com.tcm.ehr.common.web.GlobalExceptionHandler;
+
 
 /**
  * 术语索引（Elasticsearch）不可用 -> HTTP 503 + code=1010。

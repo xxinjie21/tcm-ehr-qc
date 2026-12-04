@@ -1,5 +1,8 @@
 package com.tcm.ehr.common.utils;
 
+import com.tcm.ehr.common.web.RequestUtils;
+
+
 import com.tcm.ehr.domain.vo.AiReplyVO;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
