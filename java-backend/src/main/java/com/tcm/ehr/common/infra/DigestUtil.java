@@ -1,4 +1,4 @@
-package com.tcm.ehr.common.utils;
+package com.tcm.ehr.common.infra;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;

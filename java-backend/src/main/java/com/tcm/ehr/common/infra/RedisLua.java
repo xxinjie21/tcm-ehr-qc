@@ -1,4 +1,4 @@
-package com.tcm.ehr.common.utils;
+package com.tcm.ehr.common.infra;
 
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;

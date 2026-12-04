@@ -1,5 +1,7 @@
 package com.tcm.ehr.common.utils;
 
+import com.tcm.ehr.common.infra.TextUtil;
+
 import com.tcm.ehr.common.api.TermIndexUnavailableException;
 import com.tcm.ehr.domain.po.TermEntry;
 import com.tcm.ehr.service.IEsTermIndexService;

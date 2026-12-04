@@ -1,5 +1,8 @@
 package com.tcm.ehr.common.utils;
 
+import com.tcm.ehr.common.infra.RecordUtil;
+import com.tcm.ehr.common.infra.StatsCache;
+
 import com.tcm.ehr.common.entity.QcGrades;
 import com.tcm.ehr.domain.po.Record;
 import com.tcm.ehr.domain.vo.ScoreResultVO;

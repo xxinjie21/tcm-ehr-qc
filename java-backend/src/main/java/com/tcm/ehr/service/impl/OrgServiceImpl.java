@@ -1,5 +1,7 @@
 package com.tcm.ehr.service.impl;
 
+import com.tcm.ehr.common.infra.RecordFilter;
+
 import com.tcm.ehr.common.api.ApiCode;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;

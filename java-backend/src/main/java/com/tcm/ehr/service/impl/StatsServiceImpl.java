@@ -1,8 +1,11 @@
 package com.tcm.ehr.service.impl;
 
+import com.tcm.ehr.common.infra.StatsCache;
+import com.tcm.ehr.common.infra.StatsCacheInvalidator;
+
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
-import com.tcm.ehr.common.utils.RecordFilter;
+import com.tcm.ehr.common.infra.RecordFilter;
 import com.tcm.ehr.common.web.RequestUtils;
 import com.tcm.ehr.domain.dto.FiltersDTO;
 import com.tcm.ehr.domain.dto.StatsDTO;
@@ -75,7 +78,7 @@ public class StatsServiceImpl extends ServiceImpl<RecordMapper, Record> implemen
     // 词典真源：统计必须与归一读同一处，否则看板数字和实际生效词典对不上
     private final com.tcm.ehr.service.IDictionaryTermStore termStore;
     // 词频统计短 TTL 缓存：只缓 /stats/all 的词频分布，按数据域 + 筛选条件隔离
-    private final com.tcm.ehr.common.cache.StatsCache statsCache;
+    private final com.tcm.ehr.common.infra.StatsCache statsCache;
 
     /** 查询可选科室列表，只读。 */
     @Override

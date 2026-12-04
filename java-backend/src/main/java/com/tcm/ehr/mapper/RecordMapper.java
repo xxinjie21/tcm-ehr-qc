@@ -1,5 +1,7 @@
 package com.tcm.ehr.mapper;
 
+import com.tcm.ehr.common.infra.RecordFilter;
+
 import com.tcm.ehr.common.web.RequestUtils;
 
 
@@ -26,7 +28,7 @@ public interface RecordMapper extends BaseMapper<Record> {
      * 指标卡聚合（管理员「看全部」路径）：按 grade 约定对**全部机构**聚合。
      *
      * 只允许管理员调用（Service 层按 {@code RequestUtils.viewAllOrgs} 分支），
-     * 约定与 {@link com.tcm.ehr.common.utils.RecordFilter} 的「管理员 = 全部」一致。
+     * 约定与 {@link com.tcm.ehr.common.infra.RecordFilter} 的「管理员 = 全部」一致。
      */
     @Select("""
             SELECT
@@ -44,9 +46,9 @@ public interface RecordMapper extends BaseMapper<Record> {
      * ⚠️ fail-closed：这里永远是「org_id 等值过滤」，不存在任何「没传 org → 不限」
      * 的分支 —— orgId 传哨兵值（RecordFilter.NO_GROUP_SENTINEL）、空串或
      * {@code null} 时自然查到 0 行，绝不会退化成全表（那会跨机构泄漏）。
-     * 与 {@link com.tcm.ehr.common.utils.RecordFilter#operatorScope} 同约定。
+     * 与 {@link com.tcm.ehr.common.infra.RecordFilter#operatorScope} 同约定。
      *
-     * orgId 取自 {@link com.tcm.ehr.common.utils.RecordFilter#domainOrgId}。
+     * orgId 取自 {@link com.tcm.ehr.common.infra.RecordFilter#domainOrgId}。
      */
     @Select("""
             SELECT
@@ -68,7 +70,7 @@ public interface RecordMapper extends BaseMapper<Record> {
      * 点击跳到全量复核列表，数字必须与列表一致，不能随筛选漂移。
      *
      * @param wrapper 只含数据域 + 用户筛选的条件，**不含 ORDER BY**
-     *                （由 {@link com.tcm.ehr.common.utils.RecordFilter#buildForAggregate} 产出）
+     *                （由 {@link com.tcm.ehr.common.infra.RecordFilter#buildForAggregate} 产出）
      */
     @Select("""
             SELECT
@@ -206,7 +208,7 @@ public interface RecordMapper extends BaseMapper<Record> {
      * 。
      *
      * @param wrapper 只含数据域 + 用户筛选的条件，**不含 ORDER BY**
-     *                （由 {@link com.tcm.ehr.common.utils.RecordFilter#buildForAggregate} 产出）
+     *                （由 {@link com.tcm.ehr.common.infra.RecordFilter#buildForAggregate} 产出）
      * @return 每行 {@code {month, total, qualified, pendingReview}}，按月份升序
      */
     @Select("""
@@ -316,7 +318,7 @@ public interface RecordMapper extends BaseMapper<Record> {
      * 调用方 StatsServiceImpl 另有一层白名单校验，绝不接受外部输入。
      *
      * @param wrapper  只含数据域 + 用户筛选的条件，**不含 ORDER BY**
-     *                 （由 {@link com.tcm.ehr.common.utils.RecordFilter#buildForAggregate} 产出）
+     *                 （由 {@link com.tcm.ehr.common.infra.RecordFilter#buildForAggregate} 产出）
      * @param jsonPath structured_data 里的数组路径，如 {@code $.diseases[*]}
      * @param limit    TopN
      * @return 每行 {@code {term: 词, cnt: 次数}}，按次数降序、词名升序

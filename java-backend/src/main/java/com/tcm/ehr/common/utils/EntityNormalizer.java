@@ -1,6 +1,6 @@
 package com.tcm.ehr.common.utils;
 
-import com.tcm.ehr.common.utils.TextUtil;
+import com.tcm.ehr.common.infra.TextUtil;
 import com.tcm.ehr.domain.vo.NlpExtractVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

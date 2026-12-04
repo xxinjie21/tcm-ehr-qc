@@ -1,9 +1,9 @@
-package com.tcm.ehr.common.cache;
+package com.tcm.ehr.common.infra;
 
 import com.tcm.ehr.common.entity.QcGrades;
-import com.tcm.ehr.common.utils.RecordFilter;
-import com.tcm.ehr.common.utils.RecordUtil;
-import com.tcm.ehr.common.utils.RedisKeys;
+import com.tcm.ehr.common.infra.RecordFilter;
+import com.tcm.ehr.common.infra.RecordUtil;
+import com.tcm.ehr.common.infra.RedisKeys;
 import com.tcm.ehr.common.web.RequestUtils;
 import com.tcm.ehr.domain.dto.FiltersDTO;
 import com.tcm.ehr.domain.vo.StatsAllVO;

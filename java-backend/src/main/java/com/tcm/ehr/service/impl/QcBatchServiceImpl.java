@@ -4,7 +4,7 @@ import com.tcm.ehr.common.api.Result;
 
 
 import com.tcm.ehr.common.api.ApiCode;
-import com.tcm.ehr.common.cache.StatsCacheInvalidator;
+import com.tcm.ehr.common.infra.StatsCacheInvalidator;
 import com.tcm.ehr.common.api.BusinessException;
 import com.tcm.ehr.common.api.ForbiddenException;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -13,9 +13,9 @@ import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.tcm.ehr.common.config.QcRuleSet;
 import com.tcm.ehr.common.config.QcRuleStore;
 import com.tcm.ehr.common.concurrency.DistLock;
-import com.tcm.ehr.common.utils.OperationLogger;
-import com.tcm.ehr.common.utils.RecordFilter;
-import com.tcm.ehr.common.utils.RecordKeyset;
+import com.tcm.ehr.common.infra.OperationLogger;
+import com.tcm.ehr.common.infra.RecordFilter;
+import com.tcm.ehr.common.infra.RecordKeyset;
 import com.tcm.ehr.common.web.RequestUtils;
 import com.tcm.ehr.domain.dto.FiltersDTO;
 import com.tcm.ehr.domain.dto.QcBatchDTO;
@@ -90,7 +90,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
     private static final int LIST_LIMIT = 50;
 
     /** 提交互斥锁名：跨实例只允许一个「查重 + 入队」同时进行 */
-    private static final String SUBMIT_LOCK = com.tcm.ehr.common.utils.RedisKeys.PREFIX + "qc_batch:submit";
+    private static final String SUBMIT_LOCK = com.tcm.ehr.common.infra.RedisKeys.PREFIX + "qc_batch:submit";
 
     private final QcTaskMapper taskMapper;
     private final RecordMapper recordMapper;

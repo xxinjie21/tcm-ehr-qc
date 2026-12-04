@@ -1,4 +1,4 @@
-package com.tcm.ehr.common.utils;
+package com.tcm.ehr.common.infra;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.extension.toolkit.SqlHelper;

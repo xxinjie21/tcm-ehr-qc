@@ -1,7 +1,7 @@
 package com.tcm.ehr.common.auth;
 
-import com.tcm.ehr.common.utils.RedisKeys;
-import com.tcm.ehr.common.utils.RedisLua;
+import com.tcm.ehr.common.infra.RedisKeys;
+import com.tcm.ehr.common.infra.RedisLua;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;

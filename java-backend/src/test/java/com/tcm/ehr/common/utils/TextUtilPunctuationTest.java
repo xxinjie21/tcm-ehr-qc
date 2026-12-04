@@ -1,5 +1,7 @@
 package com.tcm.ehr.common.utils;
 
+import com.tcm.ehr.common.infra.TextUtil;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 

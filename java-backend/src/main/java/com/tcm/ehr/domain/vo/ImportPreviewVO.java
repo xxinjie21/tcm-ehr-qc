@@ -1,5 +1,7 @@
 package com.tcm.ehr.domain.vo;
 
+import com.tcm.ehr.common.infra.RecordUtil;
+
 import lombok.Data;
 
 import java.util.ArrayList;

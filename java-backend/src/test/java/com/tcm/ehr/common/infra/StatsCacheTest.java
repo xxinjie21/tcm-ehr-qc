@@ -1,4 +1,5 @@
-package com.tcm.ehr.common.cache;
+package com.tcm.ehr.common.infra;
+
 
 import com.tcm.ehr.domain.dto.FiltersDTO;
 import com.tcm.ehr.domain.vo.StatsAllVO;

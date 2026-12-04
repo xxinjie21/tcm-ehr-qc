@@ -1,5 +1,7 @@
 package com.tcm.ehr.service.impl;
 
+import com.tcm.ehr.common.infra.RecordFilter;
+
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
@@ -8,7 +10,7 @@ import com.tcm.ehr.common.concurrency.DistLock;
 import com.tcm.ehr.common.utils.EntityNormalizer;
 import com.tcm.ehr.common.utils.PythonNlpClient;
 import com.tcm.ehr.common.web.RequestUtils;
-import com.tcm.ehr.common.utils.StructuredDataMeta;
+import com.tcm.ehr.common.infra.StructuredDataMeta;
 import com.tcm.ehr.domain.po.NlpTask;
 import com.tcm.ehr.domain.po.NlpTaskItem;
 import com.tcm.ehr.domain.po.Record;

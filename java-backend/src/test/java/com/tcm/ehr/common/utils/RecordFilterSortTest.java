@@ -1,5 +1,7 @@
 package com.tcm.ehr.common.utils;
 
+import com.tcm.ehr.common.infra.RecordFilter;
+
 import com.tcm.ehr.domain.dto.FiltersDTO;
 import com.tcm.ehr.domain.dto.SearchDTO;
 import org.junit.jupiter.api.DisplayName;

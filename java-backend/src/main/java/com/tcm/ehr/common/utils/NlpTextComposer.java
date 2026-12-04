@@ -1,5 +1,7 @@
 package com.tcm.ehr.common.utils;
 
+import com.tcm.ehr.common.infra.RecordUtil;
+
 import com.tcm.ehr.domain.po.Record;
 
 import java.util.List;

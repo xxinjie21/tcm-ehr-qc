@@ -1,6 +1,6 @@
 package com.tcm.ehr.common.auth;
 
-import com.tcm.ehr.common.utils.RecordFilter;
+import com.tcm.ehr.common.infra.RecordFilter;
 
 import com.tcm.ehr.common.auth.JwtUtil;
 import com.tcm.ehr.common.web.RequestUtils;

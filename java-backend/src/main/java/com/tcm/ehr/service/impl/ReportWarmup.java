@@ -1,6 +1,6 @@
 package com.tcm.ehr.service.impl;
 
-import com.tcm.ehr.common.cache.StatsCacheInvalidator;
+import com.tcm.ehr.common.infra.StatsCacheInvalidator;
 import com.tcm.ehr.service.IStandardizationReportService;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;

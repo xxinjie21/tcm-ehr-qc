@@ -1,5 +1,8 @@
 package com.tcm.ehr.common;
 
+import com.tcm.ehr.common.infra.RedisKeys;
+import com.tcm.ehr.common.infra.StatsCache;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -42,7 +45,7 @@ class StructureGuardTest {
     @Test
     @DisplayName("Redis 键前缀字面量只能在 RedisKeys 里出现")
     void redisKeyPrefixOnlyInRedisKeys() throws IOException {
-        List<String> offenders = scan(KEY_PREFIX, "common/utils/RedisKeys.java");
+        List<String> offenders = scan(KEY_PREFIX, "common/infra/RedisKeys.java");
         assertTrue(offenders.isEmpty(),
                 "Redis 键必须用 RedisKeys.PREFIX 拼，不要写字面量：\n" + String.join("\n", offenders));
     }

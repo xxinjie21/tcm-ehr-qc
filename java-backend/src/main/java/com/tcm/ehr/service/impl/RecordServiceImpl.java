@@ -3,20 +3,20 @@ package com.tcm.ehr.service.impl;
 import com.tcm.ehr.common.utils.excel.ExcelSheetImporter;
 import com.tcm.ehr.common.utils.excel.ExcelHeaderFields;
 import com.tcm.ehr.common.utils.excel.ExcelCellParser;
-import com.tcm.ehr.common.cache.StatsCacheInvalidator;
+import com.tcm.ehr.common.infra.StatsCacheInvalidator;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import tools.jackson.databind.ObjectMapper;
-import com.tcm.ehr.common.utils.TextUtil;
+import com.tcm.ehr.common.infra.TextUtil;
 import com.tcm.ehr.common.api.ForbiddenException;
 import com.tcm.ehr.common.concurrency.DistLock;
-import com.tcm.ehr.common.utils.RecordFilter;
-import com.tcm.ehr.common.utils.RecordUtil;
-import com.tcm.ehr.common.utils.ReviewTaskUtil;
+import com.tcm.ehr.common.infra.RecordFilter;
+import com.tcm.ehr.common.infra.RecordUtil;
+import com.tcm.ehr.common.infra.ReviewTaskUtil;
 import com.tcm.ehr.common.web.RequestUtils;
-import com.tcm.ehr.common.utils.StructuredDataMeta;
+import com.tcm.ehr.common.infra.StructuredDataMeta;
 import com.tcm.ehr.domain.dto.CreateRecordDTO;
 import com.tcm.ehr.domain.dto.DeleteRecordsDTO;
 import com.tcm.ehr.domain.dto.FiltersDTO;
@@ -708,7 +708,7 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
             // （最长 60s）—— 用户对「删了 4 万条图表数字没变」最敏感。
             // afterCommit 在无活动事务时立即执行，故单测直调路径行为不变。
             com.tcm.ehr.common.concurrency.DistLock.afterCommit(
-                    com.tcm.ehr.common.cache.StatsCacheInvalidator::invalidateStats); // 删除 → 词频过期（B1）
+                    com.tcm.ehr.common.infra.StatsCacheInvalidator::invalidateStats); // 删除 → 词频过期（B1）
         }
         return vo;
     }
@@ -732,7 +732,7 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
         if (vo.getDeletedCount() > 0) {
             // 2. W2：同上，失效移到事务提交之后
             com.tcm.ehr.common.concurrency.DistLock.afterCommit(
-                    com.tcm.ehr.common.cache.StatsCacheInvalidator::invalidateStats); // 范围删除 → 词频过期（B1）
+                    com.tcm.ehr.common.infra.StatsCacheInvalidator::invalidateStats); // 范围删除 → 词频过期（B1）
         }
         return vo;
     }

@@ -1,6 +1,6 @@
 package com.tcm.ehr.common.concurrency;
 
-import com.tcm.ehr.common.utils.RedisKeys;
+import com.tcm.ehr.common.infra.RedisKeys;
 
 import com.tcm.ehr.domain.vo.NlpExtractVO;
 import org.springframework.beans.factory.annotation.Qualifier;

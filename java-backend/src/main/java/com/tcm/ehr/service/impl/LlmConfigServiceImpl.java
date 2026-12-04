@@ -1,6 +1,6 @@
 package com.tcm.ehr.service.impl;
 
-import com.tcm.ehr.common.utils.TextUtil;
+import com.tcm.ehr.common.infra.TextUtil;
 import com.tcm.ehr.common.config.LlmConfig;
 import com.tcm.ehr.common.config.LlmConfigStore;
 import com.tcm.ehr.common.web.RequestUtils;

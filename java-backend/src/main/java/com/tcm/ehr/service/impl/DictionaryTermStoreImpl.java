@@ -5,7 +5,7 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.tcm.ehr.service.IDictionaryTermStore;
 import com.tcm.ehr.common.entity.EntityTypes;
-import com.tcm.ehr.common.utils.BatchInsert;
+import com.tcm.ehr.common.infra.BatchInsert;
 import com.tcm.ehr.domain.po.DictionaryTerm;
 import com.tcm.ehr.domain.po.DictionaryVersion;
 import com.tcm.ehr.domain.po.TermEntry;

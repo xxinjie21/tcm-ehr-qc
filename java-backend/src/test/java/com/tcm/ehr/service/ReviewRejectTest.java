@@ -6,7 +6,7 @@ import com.tcm.ehr.common.api.ForbiddenException;
 import com.tcm.ehr.common.api.ResourceNotFoundException;
 import com.tcm.ehr.common.utils.EntityNormalizer;
 import com.tcm.ehr.common.utils.QcScorer;
-import com.tcm.ehr.common.utils.ReviewTaskUtil;
+import com.tcm.ehr.common.infra.ReviewTaskUtil;
 import com.tcm.ehr.domain.dto.ReviewDTO;
 import com.tcm.ehr.domain.po.Record;
 import com.tcm.ehr.domain.po.ReviewTask;

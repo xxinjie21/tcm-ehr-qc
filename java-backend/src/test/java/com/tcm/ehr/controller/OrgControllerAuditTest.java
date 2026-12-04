@@ -1,6 +1,6 @@
 package com.tcm.ehr.controller;
 
-import com.tcm.ehr.common.utils.OperationLogger;
+import com.tcm.ehr.common.infra.OperationLogger;
 import com.tcm.ehr.domain.dto.OrgDTOs;
 import com.tcm.ehr.service.IOrgService;
 import org.junit.jupiter.api.BeforeEach;

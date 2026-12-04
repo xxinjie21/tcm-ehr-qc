@@ -7,7 +7,7 @@ import com.tcm.ehr.common.api.ServiceNotReadyException;
 
 
 import com.tcm.ehr.common.api.Result;
-import com.tcm.ehr.common.utils.OperationLogger;
+import com.tcm.ehr.common.infra.OperationLogger;
 import com.tcm.ehr.controller.DictionaryController;
 import com.tcm.ehr.service.IDictionaryService;
 import jakarta.validation.ConstraintViolationException;

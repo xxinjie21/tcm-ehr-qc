@@ -9,15 +9,15 @@ import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
-import com.tcm.ehr.common.utils.TextUtil;
+import com.tcm.ehr.common.infra.TextUtil;
 import com.tcm.ehr.common.utils.DictMeta;
 import com.tcm.ehr.common.utils.EntityNormalizer;
 import com.tcm.ehr.common.utils.EsTermNormalizer;
-import com.tcm.ehr.common.utils.RecordFilter;
-import com.tcm.ehr.common.utils.RecordKeyset;
-import com.tcm.ehr.common.utils.RecordUtil;
+import com.tcm.ehr.common.infra.RecordFilter;
+import com.tcm.ehr.common.infra.RecordKeyset;
+import com.tcm.ehr.common.infra.RecordUtil;
 import com.tcm.ehr.common.web.RequestUtils;
-import com.tcm.ehr.common.utils.StructuredDataMeta;
+import com.tcm.ehr.common.infra.StructuredDataMeta;
 import com.tcm.ehr.common.utils.TermGuard;
 import com.tcm.ehr.domain.dto.ExportDTO;
 import com.tcm.ehr.domain.dto.FiltersDTO;
@@ -296,7 +296,7 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
         // 按「未提交的旧数据」现算并回填，事务提交后缓存就持着旧值直到 TTL 到期（最长 60s）。
         // afterCommit 在无活动事务时立即执行，故单测直调路径行为不变。
         com.tcm.ehr.common.concurrency.DistLock.afterCommit(
-                com.tcm.ehr.common.cache.StatsCacheInvalidator::invalidateStats);
+                com.tcm.ehr.common.infra.StatsCacheInvalidator::invalidateStats);
         return vo;
     }
 

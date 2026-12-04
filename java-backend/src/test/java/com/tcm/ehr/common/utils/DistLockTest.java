@@ -1,5 +1,7 @@
 package com.tcm.ehr.common.utils;
 
+import com.tcm.ehr.common.infra.RedisKeys;
+
 import com.tcm.ehr.common.concurrency.DistLock;
 
 import com.tcm.ehr.common.api.ConcurrentOperationException;

@@ -1,4 +1,4 @@
-package com.tcm.ehr.common.utils;
+package com.tcm.ehr.common.infra;
 
 /**
  * 分页条数统一：把「每页条数」钳到合理区间。

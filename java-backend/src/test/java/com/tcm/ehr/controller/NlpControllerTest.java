@@ -8,7 +8,7 @@ import com.tcm.ehr.common.api.BusinessException;
 import com.tcm.ehr.common.utils.EntityNormalizer;
 import com.tcm.ehr.common.utils.EsTermNormalizer;
 import com.tcm.ehr.common.concurrency.NlpAsyncTasks;
-import com.tcm.ehr.common.utils.OperationLogger;
+import com.tcm.ehr.common.infra.OperationLogger;
 import com.tcm.ehr.common.utils.PythonNlpClient;
 import com.tcm.ehr.domain.dto.NlpExtractDTO;
 import com.tcm.ehr.domain.vo.NlpExtractVO;

@@ -1,5 +1,7 @@
 package com.tcm.ehr.common.entity;
 
+import com.tcm.ehr.common.infra.StatsCache;
+
 /**
  * 质控分级常量：库里存的值、前端比对的值、导出写进表格的值，全以这三个字面量为准。
  *

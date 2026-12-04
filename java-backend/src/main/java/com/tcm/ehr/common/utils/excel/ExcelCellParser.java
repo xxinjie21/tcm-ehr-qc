@@ -1,6 +1,6 @@
 package com.tcm.ehr.common.utils.excel;
 
-import com.tcm.ehr.common.utils.TextUtil;
+import com.tcm.ehr.common.infra.TextUtil;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DateUtil;

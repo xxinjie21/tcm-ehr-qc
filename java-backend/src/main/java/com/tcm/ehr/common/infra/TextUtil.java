@@ -1,4 +1,4 @@
-package com.tcm.ehr.common.utils;
+package com.tcm.ehr.common.infra;
 
 /**
  * 文本小工具（阶段3 P3.2 去重统一）。

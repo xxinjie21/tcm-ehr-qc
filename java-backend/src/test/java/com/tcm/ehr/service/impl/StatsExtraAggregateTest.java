@@ -1,7 +1,7 @@
 package com.tcm.ehr.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.tcm.ehr.common.cache.StatsCache;
+import com.tcm.ehr.common.infra.StatsCache;
 import com.tcm.ehr.domain.po.Record;
 import com.tcm.ehr.domain.vo.StatsVO;
 import com.tcm.ehr.mapper.RecordMapper;

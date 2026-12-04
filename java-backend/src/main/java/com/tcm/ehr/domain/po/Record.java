@@ -1,5 +1,7 @@
 package com.tcm.ehr.domain.po;
 
+import com.tcm.ehr.common.infra.RecordUtil;
+
 import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
@@ -90,7 +92,7 @@ public class Record {
      * 严格同源，六条写入路径（导入 / 单条新增 / 写回结构化数据 / 清洗归一 / NLP 重解析 /
      * 复核）都无需各自维护。
      *
-     * 语义参考实现仍是 {@link com.tcm.ehr.common.utils.StructuredDataMeta#isManuallyEdited}，
+     * 语义参考实现仍是 {@link com.tcm.ehr.common.infra.StructuredDataMeta#isManuallyEdited}，
      * 生成列表达式与它逐例等价（Boolean true / 非零数字 / 字符串 "true" 为真）。
      */
     /** 是否人工修改过结构化数据；数据库生成列，应用侧只读不写 */

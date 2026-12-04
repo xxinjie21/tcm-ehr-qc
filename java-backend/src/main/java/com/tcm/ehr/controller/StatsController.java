@@ -1,5 +1,7 @@
 package com.tcm.ehr.controller;
 
+import com.tcm.ehr.common.infra.RecordFilter;
+
 import com.tcm.ehr.common.api.Result;
 import com.tcm.ehr.domain.dto.FiltersDTO;
 import com.tcm.ehr.domain.dto.StatsDTO;

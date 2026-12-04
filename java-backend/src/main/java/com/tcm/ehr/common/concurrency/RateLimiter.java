@@ -1,6 +1,6 @@
 package com.tcm.ehr.common.concurrency;
 
-import com.tcm.ehr.common.utils.RedisKeys;
+import com.tcm.ehr.common.infra.RedisKeys;
 
 import com.tcm.ehr.common.api.RateLimitedException;
 import lombok.extern.slf4j.Slf4j;

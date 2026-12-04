@@ -2,23 +2,23 @@ package com.tcm.ehr.service.impl;
 
 import com.tcm.ehr.common.api.ApiCode;
 import com.tcm.ehr.common.api.PageOutcome;
-import com.tcm.ehr.common.cache.StatsCacheInvalidator;
+import com.tcm.ehr.common.infra.StatsCacheInvalidator;
 import com.tcm.ehr.common.api.BusinessException;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.tcm.ehr.common.api.TermIndexUnavailableException;
-import com.tcm.ehr.common.utils.BatchInsert;
+import com.tcm.ehr.common.infra.BatchInsert;
 import com.tcm.ehr.common.utils.DictMeta;
 import com.tcm.ehr.common.concurrency.DistLock;
 import com.tcm.ehr.common.utils.EntityNormalizer;
 import com.tcm.ehr.common.utils.NlpTextComposer;
 import com.tcm.ehr.common.utils.PythonNlpClient;
 import com.tcm.ehr.common.api.ForbiddenException;
-import com.tcm.ehr.common.utils.RecordFilter;
-import com.tcm.ehr.common.utils.RecordKeyset;
+import com.tcm.ehr.common.infra.RecordFilter;
+import com.tcm.ehr.common.infra.RecordKeyset;
 import com.tcm.ehr.common.web.RequestUtils;
-import com.tcm.ehr.common.utils.StructuredDataMeta;
+import com.tcm.ehr.common.infra.StructuredDataMeta;
 import com.tcm.ehr.domain.dto.FiltersDTO;
 import com.tcm.ehr.domain.dto.NlpBatchDTO;
 import com.tcm.ehr.domain.po.NlpTask;
@@ -92,7 +92,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
     /** 「最近任务」列表的上限；超出时回 truncated=true，别让页面把这一页当全部 */
     private static final int LIST_LIMIT = 50;
     /** 提交互斥锁名：跨实例只允许一个「查重 + 入库」同时进行 */
-    private static final String SUBMIT_LOCK = com.tcm.ehr.common.utils.RedisKeys.PREFIX + "nlp_batch:submit";
+    private static final String SUBMIT_LOCK = com.tcm.ehr.common.infra.RedisKeys.PREFIX + "nlp_batch:submit";
     /** 无待认领任务时 worker 的轮询间隔（毫秒）；也就是「提交后最长多久开始跑」 */
     private static final long POLL_INTERVAL_MS = 1000;
     /** 一次认领扫描最多取几个候选：小批即可，避免一次把本实例的 worker 全占满 */

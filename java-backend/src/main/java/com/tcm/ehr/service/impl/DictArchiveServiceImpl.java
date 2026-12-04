@@ -1,7 +1,7 @@
 package com.tcm.ehr.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.tcm.ehr.common.utils.BatchInsert;
+import com.tcm.ehr.common.infra.BatchInsert;
 import com.tcm.ehr.service.IDictArchiveService;
 import com.tcm.ehr.service.IDictionaryTermStore;
 import com.tcm.ehr.domain.po.DictArchiveTerm;

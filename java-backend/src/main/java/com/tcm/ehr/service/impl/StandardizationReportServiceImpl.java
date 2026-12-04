@@ -1,9 +1,9 @@
 package com.tcm.ehr.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.tcm.ehr.common.cache.StatsCache;
+import com.tcm.ehr.common.infra.StatsCache;
 import com.tcm.ehr.common.entity.EntityTypes;
-import com.tcm.ehr.common.utils.RecordFilter;
+import com.tcm.ehr.common.infra.RecordFilter;
 import com.tcm.ehr.common.utils.RegexCache;
 import com.tcm.ehr.common.web.RequestUtils;
 import com.tcm.ehr.domain.dto.FiltersDTO;

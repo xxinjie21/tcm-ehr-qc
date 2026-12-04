@@ -5,7 +5,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import com.tcm.ehr.common.api.Result;
 import com.tcm.ehr.common.api.ResourceNotFoundException;
 import jakarta.validation.Valid;
-import com.tcm.ehr.common.utils.OperationLogger;
+import com.tcm.ehr.common.infra.OperationLogger;
 import com.tcm.ehr.domain.dto.CreateRecordDTO;
 import com.tcm.ehr.domain.dto.DeleteRecordsDTO;
 import com.tcm.ehr.domain.dto.FiltersDTO;

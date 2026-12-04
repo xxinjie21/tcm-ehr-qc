@@ -1,6 +1,6 @@
 package com.tcm.ehr.service.impl;
 
-import com.tcm.ehr.common.utils.RecordFilter;
+import com.tcm.ehr.common.infra.RecordFilter;
 import com.tcm.ehr.domain.dto.DeleteRecordsDTO;
 import com.tcm.ehr.domain.po.Record;
 import com.tcm.ehr.mapper.RecordMapper;

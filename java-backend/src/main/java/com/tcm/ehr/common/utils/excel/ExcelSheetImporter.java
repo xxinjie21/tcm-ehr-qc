@@ -1,7 +1,7 @@
 package com.tcm.ehr.common.utils.excel;
 
-import com.tcm.ehr.common.utils.ExcelRawStreamReader;
-import com.tcm.ehr.common.utils.TextUtil;
+import com.tcm.ehr.common.infra.ExcelRawStreamReader;
+import com.tcm.ehr.common.infra.TextUtil;
 import com.tcm.ehr.domain.po.Record;
 import com.tcm.ehr.domain.vo.ImportSummaryVO;
 import org.apache.poi.ss.usermodel.Cell;

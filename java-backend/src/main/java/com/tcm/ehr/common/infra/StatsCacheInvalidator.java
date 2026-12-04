@@ -1,4 +1,4 @@
-package com.tcm.ehr.common.cache;
+package com.tcm.ehr.common.infra;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;

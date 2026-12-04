@@ -4,7 +4,7 @@ import com.tcm.ehr.common.api.Result;
 
 
 import com.tcm.ehr.common.web.GlobalExceptionHandler;
-import com.tcm.ehr.common.utils.OperationLogger;
+import com.tcm.ehr.common.infra.OperationLogger;
 import com.tcm.ehr.service.IDictArchiveService;
 import com.tcm.ehr.service.IDictionaryFileService;
 import com.tcm.ehr.service.IDictionaryLintService;

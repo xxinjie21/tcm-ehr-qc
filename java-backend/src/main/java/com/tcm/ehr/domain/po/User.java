@@ -1,5 +1,7 @@
 package com.tcm.ehr.domain.po;
 
+import com.tcm.ehr.common.infra.RecordFilter;
+
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;

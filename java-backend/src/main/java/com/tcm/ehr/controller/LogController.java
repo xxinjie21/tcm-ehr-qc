@@ -1,7 +1,7 @@
 package com.tcm.ehr.controller;
 
 import org.springframework.web.bind.annotation.RequestMapping;
-import com.tcm.ehr.common.utils.PageSizeGuard;
+import com.tcm.ehr.common.infra.PageSizeGuard;
 import com.tcm.ehr.common.api.Result;
 import com.tcm.ehr.service.ILogService;
 import lombok.RequiredArgsConstructor;
