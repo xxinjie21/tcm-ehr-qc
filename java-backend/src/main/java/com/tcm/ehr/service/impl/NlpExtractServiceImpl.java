@@ -27,6 +27,11 @@ public class NlpExtractServiceImpl implements INlpExtractService {
     @Value("${nlp.enabled:false}")
     private boolean nlpEnabled;
 
+    /** 单测用：直接指定开启状态，避免为一个配置项起 Spring 上下文 */
+    void setNlpEnabledForTest(boolean enabled) {
+        this.nlpEnabled = enabled;
+    }
+
     @Override
     public NlpExtractVO extract(String text) {
         // 1. 转发 Python 抽取服务
