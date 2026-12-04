@@ -53,7 +53,13 @@ function redirectToLogin() {
   const current = router.currentRoute.value
   // 1. 已经在登录页就不跳（登录时密码错也是 401，此时只需要提示，不能把 redirect 再套一层）
   const onLogin = current.path === '/login'
-  const target = onLogin ? '/login' : '/login?redirect=' + encodeURIComponent(current.fullPath)
+  // 用 router.resolve 生成地址，不要手拼字符串：原地址里的 ? & = 必须整体编码，
+  // 否则 /records?grade=A&dept=X 会变成 redirect=/records?grade=A + 一个多余的 dept 参数，
+  // 登录后回跳就只剩第一个筛选条件。
+  const loginHref = router.resolve({
+    path: '/login',
+    query: onLogin ? {} : { redirect: current.fullPath }
+  }).href
   // 2. 清登录态
   useUserStore().logout()
   if (onLogin) {
@@ -65,10 +71,10 @@ function redirectToLogin() {
   ElMessage.error('登录已过期，请重新登录')
   // 3. 先走路由跳转（不整页刷新，快）。路由被守卫挡住或失败时，1 秒后整页替换兜底，
   //    避免用户停在一个所有请求都 401 的页面上反复点。
-  router.replace(target).catch(() => {})
+  router.replace(loginHref).catch(() => {})
   setTimeout(() => {
     if (router.currentRoute.value.path !== '/login') {
-      window.location.replace(target)
+      window.location.replace(loginHref)
     }
     redirecting = false
   }, 1000)
