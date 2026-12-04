@@ -51,11 +51,11 @@ public class EntityNormalizer {
      * 标 {@code required=false}：单测无此 bean 时退回出厂默认范围（与旧行为一致）。
      */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.tcm.ehr.common.config.QcRuleStore ruleStore;
+    private com.tcm.ehr.common.entity.NormalizationScope ruleStore;
 
-    /** 无 {@link #ruleStore}（单测直接 new）时的后备归一范围，见 QcRuleSet.DEFAULT_NORMALIZATION_TYPES */
+    /** 无 {@link #ruleStore}（单测直接 new）时的后备归一范围，见 EntityTypes.DEFAULT_NORMALIZATION_TYPES */
     private static final java.util.Set<String> FALLBACK_NORM_SCOPE =
-            java.util.Set.copyOf(com.tcm.ehr.common.config.QcRuleSet.DEFAULT_NORMALIZATION_TYPES);
+            java.util.Set.copyOf(com.tcm.ehr.common.entity.EntityTypes.DEFAULT_NORMALIZATION_TYPES);
 
     /** 本组织参与归一的类型集合；无 store 时退回出厂默认（9 类，含病因） */
     private java.util.Set<String> normScope(String orgId) {

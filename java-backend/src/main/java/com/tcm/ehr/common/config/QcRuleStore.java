@@ -4,6 +4,7 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import com.tcm.ehr.common.entity.NormalizationScope;
 import com.tcm.ehr.domain.po.QcRule;
 import com.tcm.ehr.mapper.QcRuleMapper;
 import tools.jackson.databind.ObjectMapper;
@@ -28,7 +29,7 @@ import java.util.concurrent.TimeUnit;
  */
 @Slf4j
 @Component
-public class QcRuleStore {
+public class QcRuleStore implements NormalizationScope {
 
     private final ObjectMapper mapper;
     /** 组织级规则（每组织一行；无记录回退内置默认） */
@@ -94,6 +95,7 @@ public class QcRuleStore {
     }
 
     /** 取某个组织参与「术语归一」的类型集合（normalization.elementTypes）。 */
+    @Override
     public java.util.Set<String> normalizationTypes(String orgId) {
         QcRuleSet r = getFor(orgId);
         QcRuleSet.Normalization n = r == null ? null : r.getNormalization();
@@ -104,6 +106,7 @@ public class QcRuleStore {
     }
 
     /** 取某类术语「归一用哪一层词典」（normalization.dictScopes）。 */
+    @Override
     public String dictScope(String orgId, String type) {
         QcRuleSet r = getFor(orgId);
         QcRuleSet.Normalization n = r == null ? null : r.getNormalization();

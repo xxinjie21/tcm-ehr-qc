@@ -73,9 +73,12 @@ public class QcRuleSet {
      *
      * {@link #defaultNormalization} 与 QcRuleStore 回填、EntityNormalizer 的
      * 后备范围共用这一份，避免三处各写一张清单造成漂移。
+     *
+     * <p>定义本身后来搬到了 {@link EntityTypes#DEFAULT_NORMALIZATION_TYPES}（最底层 entity 包），
+     * 因为术语归一层要用它却不该反向依赖质控规则。此处保留同名别名，取值一字未改，
+     * 现有 7 处引用不必改动。</p>
      */
-    public static final List<String> DEFAULT_NORMALIZATION_TYPES = List.of(
-            "disease", "pattern", "symptom", "herb", "formula", "tongue", "pulse", "cause");
+    public static final List<String> DEFAULT_NORMALIZATION_TYPES = EntityTypes.DEFAULT_NORMALIZATION_TYPES;
 
     private Completeness completeness = new Completeness();
     private List<FormatRule> format = new ArrayList<>();

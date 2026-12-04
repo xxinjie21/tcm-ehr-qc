@@ -28,6 +28,18 @@ import java.util.Set;
  */
 public final class EntityTypes {
 
+    /**
+     * 默认参与词形归一的实体类型（出厂并集），顺序即词控展示顺序。
+     *
+     * <p>原本住在 {@code QcRuleSet} —— 那属于「质控规则」的类，但这份清单同时被
+     * 术语归一层（{@code EntityNormalizer}）与打分侧引用，放在质控里会让解析层反向依赖质控，
+     * 包依赖成环。挪到本目录后两边都朝下取用，语义也更贴：它描述的就是「有哪些实体类型」。</p>
+     *
+     * <p>取值一字未改：8 类，含病因（病因默认只归一、不计分，见类注释）。</p>
+     */
+    public static final List<String> DEFAULT_NORMALIZATION_TYPES = List.of(
+            "disease", "pattern", "symptom", "herb", "formula", "tongue", "pulse", "cause");
+
     /** /。 */
     public record EntityType(String key, String label, String structuredKey, boolean dict,
                              String fileName, List<String> fallback, int order) {

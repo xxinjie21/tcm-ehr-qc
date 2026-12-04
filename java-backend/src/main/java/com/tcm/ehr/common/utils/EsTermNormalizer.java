@@ -68,7 +68,7 @@ public class EsTermNormalizer {
      * {@code effective}（出厂并集），行为与配置化之前完全一致。</p>
      */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.tcm.ehr.common.config.QcRuleStore ruleStore;
+    private com.tcm.ehr.common.entity.NormalizationScope ruleStore;
 
     /** 本次归一该用哪一层词典：组织规则集里该类型配了 base/org 就照办，其余回 effective。 */
     private String dictScope(String type, String orgId) {
