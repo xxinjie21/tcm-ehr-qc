@@ -1,24 +1,27 @@
 package com.tcm.ehr.service.impl;
 
-import com.tcm.ehr.common.exception.ApiCode;
-import com.tcm.ehr.common.cache.StatsCacheInvalidator;
-import com.tcm.ehr.common.exception.BusinessException;
-import com.tcm.ehr.common.exception.ForbiddenException;
+import com.tcm.ehr.common.api.Result;
+
+
+import com.tcm.ehr.common.api.ApiCode;
+import com.tcm.ehr.common.infra.StatsCacheInvalidator;
+import com.tcm.ehr.common.api.BusinessException;
+import com.tcm.ehr.common.api.ForbiddenException;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
-import com.tcm.ehr.common.config.QcRuleSet;
-import com.tcm.ehr.common.config.QcRuleStore;
-import com.tcm.ehr.common.utils.DistLock;
-import com.tcm.ehr.common.utils.OperationLogger;
-import com.tcm.ehr.common.utils.RecordFilter;
-import com.tcm.ehr.common.utils.RecordKeyset;
-import com.tcm.ehr.common.utils.RequestUtils;
+import com.tcm.ehr.common.qc.QcRuleSet;
+import com.tcm.ehr.common.qc.QcRuleStore;
+import com.tcm.ehr.common.concurrency.DistLock;
+import com.tcm.ehr.common.infra.OperationLogger;
+import com.tcm.ehr.common.infra.RecordFilter;
+import com.tcm.ehr.common.infra.RecordKeyset;
+import com.tcm.ehr.common.web.RequestUtils;
 import com.tcm.ehr.domain.dto.FiltersDTO;
 import com.tcm.ehr.domain.dto.QcBatchDTO;
 import com.tcm.ehr.domain.po.QcTask;
 import com.tcm.ehr.domain.po.Record;
-import com.tcm.ehr.common.exception.ResourceNotFoundException;
+import com.tcm.ehr.common.api.ResourceNotFoundException;
 import com.tcm.ehr.domain.vo.QcBatchResultVO;
 import com.tcm.ehr.domain.vo.QcTaskVO;
 import com.tcm.ehr.domain.vo.QcTasksVO;
@@ -87,7 +90,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
     private static final int LIST_LIMIT = 50;
 
     /** 提交互斥锁名：跨实例只允许一个「查重 + 入队」同时进行 */
-    private static final String SUBMIT_LOCK = com.tcm.ehr.common.utils.RedisKeys.PREFIX + "qc_batch:submit";
+    private static final String SUBMIT_LOCK = com.tcm.ehr.common.infra.RedisKeys.PREFIX + "qc_batch:submit";
 
     private final QcTaskMapper taskMapper;
     private final RecordMapper recordMapper;
@@ -712,7 +715,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
 
     /** 失败原因转「人话」：常见环境类异常给可读结论，其余回落到异常原文。 */
     private static String reasonOf(Exception e) {
-        if (e instanceof com.tcm.ehr.common.exception.TermIndexUnavailableException) {
+        if (e instanceof com.tcm.ehr.common.api.TermIndexUnavailableException) {
             return "术语索引不可用（ES），归一无法完成，请稍后重试";
         }
         String m = e.getMessage();

@@ -1,7 +1,9 @@
 package com.tcm.ehr.service.impl;
 
+import com.tcm.ehr.common.infra.RecordFilter;
+
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.tcm.ehr.common.utils.EntityNormalizer;
+import com.tcm.ehr.common.nlp.EntityNormalizer;
 import com.tcm.ehr.domain.dto.FiltersDTO;
 import com.tcm.ehr.domain.po.ReviewTask;
 import com.tcm.ehr.domain.vo.ReviewStatsVO;

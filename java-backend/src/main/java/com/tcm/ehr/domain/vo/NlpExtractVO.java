@@ -1,5 +1,9 @@
 package com.tcm.ehr.domain.vo;
 
+import com.tcm.ehr.common.nlp.EntityNormalizer;
+
+import com.tcm.ehr.common.entity.NormLevel;
+
 import lombok.Data;
 
 import java.util.ArrayList;

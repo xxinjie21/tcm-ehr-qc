@@ -1,5 +1,10 @@
 package com.tcm.ehr.common.exception;
 
+import com.tcm.ehr.common.api.ResourceNotFoundException;
+import com.tcm.ehr.common.api.ApiCode;
+import com.tcm.ehr.common.api.BusinessException;
+
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -30,8 +35,8 @@ class ApiCodeUsageTest {
 
     /** 允许出现数字码的文件：常量表自身，与「异常类自己的默认码」 */
     private static final List<String> ALLOWED = List.of(
-            "common/exception/ApiCode.java",
-            "common/exception/ResourceNotFoundException.java");
+            "common/api/ApiCode.java",
+            "common/api/ResourceNotFoundException.java");
 
     private static final Pattern HARDCODED = Pattern.compile(
             "(?:BusinessException|ResourceNotFoundException)\\(\\s*\\d"

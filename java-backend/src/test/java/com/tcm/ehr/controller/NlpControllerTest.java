@@ -1,16 +1,22 @@
 package com.tcm.ehr.controller;
 
-import com.tcm.ehr.common.domain.Result;
-import com.tcm.ehr.common.exception.BusinessException;
-import com.tcm.ehr.common.utils.EntityNormalizer;
-import com.tcm.ehr.common.utils.EsTermNormalizer;
-import com.tcm.ehr.common.utils.NlpAsyncTasks;
-import com.tcm.ehr.common.utils.OperationLogger;
-import com.tcm.ehr.common.utils.PythonNlpClient;
+import com.tcm.ehr.common.entity.NormLevel;
+
+import com.tcm.ehr.common.web.GlobalExceptionHandler;
+
+
+import com.tcm.ehr.common.api.Result;
+import com.tcm.ehr.common.api.BusinessException;
+import com.tcm.ehr.common.nlp.EntityNormalizer;
+import com.tcm.ehr.common.nlp.EsTermNormalizer;
+import com.tcm.ehr.common.concurrency.NlpAsyncTasks;
+import com.tcm.ehr.common.infra.OperationLogger;
+import com.tcm.ehr.common.nlp.PythonNlpClient;
 import com.tcm.ehr.domain.dto.NlpExtractDTO;
 import com.tcm.ehr.domain.vo.NlpExtractVO;
 import com.tcm.ehr.domain.vo.NlpHealthVO;
 import com.tcm.ehr.service.INlpBatchService;
+import com.tcm.ehr.service.impl.NlpExtractServiceImpl;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
@@ -52,8 +58,12 @@ class NlpControllerTest {
     /** 构造 controller；termNormalizer 传 null 表示该用例不关心归一行为 */
     private NlpController controller(PythonNlpClient client, EsTermNormalizer termNormalizer) {
         EsTermNormalizer normalizer = termNormalizer == null ? mock(EsTermNormalizer.class) : termNormalizer;
+        // 抽取流程已下沉到 service：用真实实现 + 替身 NLP 客户端，跑的是真实降级与归一规则
+        EntityNormalizer entityNormalizer =
+                new EntityNormalizer(normalizer, new tools.jackson.databind.ObjectMapper());
+        NlpExtractServiceImpl extractService = new NlpExtractServiceImpl(client, entityNormalizer);
         // 批量解析依赖（批K 起构造器新增）：本测试不碰批量接口，用替身占位
-        return new NlpController(client, new EntityNormalizer(normalizer, new tools.jackson.databind.ObjectMapper()),
+        return new NlpController(client, extractService,
                 mock(INlpBatchService.class), mock(OperationLogger.class), new NlpAsyncTasks(executor()));
     }
 

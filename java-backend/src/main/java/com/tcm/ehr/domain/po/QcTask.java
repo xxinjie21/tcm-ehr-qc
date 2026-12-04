@@ -1,5 +1,10 @@
 package com.tcm.ehr.domain.po;
 
+import com.tcm.ehr.common.infra.RecordFilter;
+
+import com.tcm.ehr.common.web.RequestUtils;
+
+
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 import lombok.EqualsAndHashCode;

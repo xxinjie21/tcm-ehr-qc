@@ -1,5 +1,10 @@
 package com.tcm.ehr.service;
 
+import com.tcm.ehr.common.concurrency.DistLock;
+
+import com.tcm.ehr.common.api.ConcurrentOperationException;
+
+
 import com.tcm.ehr.domain.po.TermEntry;
 import com.tcm.ehr.domain.vo.ImportResultVO;
 import com.tcm.ehr.service.IDictionaryTermStore;
@@ -44,14 +49,14 @@ class DictionaryImportTest {
     private IDictionaryFileService fileService;
     private IEsTermIndexService esIndex;
     private IDictionaryTermStore termStore;
-    private com.tcm.ehr.common.utils.DistLock distLock;
+    private com.tcm.ehr.common.concurrency.DistLock distLock;
     private DictionaryServiceImpl service;
 
     /**
      * 锁桩：{@code true}=能拿到锁（直接执行临界区），{@code false}=拿不到（提交路径必须拒绝）。
      * Lock 自身行为由 {@code DistLockTest} 负责，这里只要一个能进/不能进临界区的 DistLock。
      */
-    private static com.tcm.ehr.common.utils.DistLock lockStub(boolean locked) {
+    private static com.tcm.ehr.common.concurrency.DistLock lockStub(boolean locked) {
         org.redisson.api.RedissonClient client = Mockito.mock(org.redisson.api.RedissonClient.class);
         org.redisson.api.RLock lock = Mockito.mock(org.redisson.api.RLock.class);
         Mockito.when(client.getLock(Mockito.anyString())).thenReturn(lock);
@@ -62,7 +67,7 @@ class DictionaryImportTest {
             throw new IllegalStateException(e);
         }
         Mockito.when(lock.isHeldByCurrentThread()).thenReturn(true);
-        return new com.tcm.ehr.common.utils.DistLock(client);
+        return new com.tcm.ehr.common.concurrency.DistLock(client);
     }
 
     @BeforeEach
@@ -302,7 +307,7 @@ class DictionaryImportTest {
         DictionaryServiceImpl locked = new DictionaryServiceImpl(esIndex,
                 lockStub(false), termStore, new ObjectMapper());
 
-        assertThrows(com.tcm.ehr.common.exception.ConcurrentOperationException.class,
+        assertThrows(com.tcm.ehr.common.api.ConcurrentOperationException.class,
                 () -> locked.importDictionary(TYPE, json("d.json", "[{\"standardTerm\":\"喉痹\"}]")));
 
         // 库内容退回导入前（previous 为空列表），ES 一次都不能碰，也不得记已同步

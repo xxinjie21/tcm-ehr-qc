@@ -1,5 +1,9 @@
 package com.tcm.ehr.common.utils;
 
+import com.tcm.ehr.common.qc.QcScorer;
+
+import com.tcm.ehr.common.infra.RecordUtil;
+
 import com.tcm.ehr.domain.po.Record;
 import org.junit.jupiter.api.Test;
 

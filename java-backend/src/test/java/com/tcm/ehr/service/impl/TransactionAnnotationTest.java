@@ -1,6 +1,10 @@
 package com.tcm.ehr.service.impl;
 
-import com.tcm.ehr.common.config.QcRuleSet;
+import com.tcm.ehr.common.nlp.EntityNormalizer;
+
+import com.tcm.ehr.common.concurrency.DistLock;
+
+import com.tcm.ehr.common.qc.QcRuleSet;
 import com.tcm.ehr.domain.dto.DeleteRecordsDTO;
 import com.tcm.ehr.domain.dto.FiltersDTO;
 import com.tcm.ehr.domain.dto.ReviewDTO;
@@ -93,5 +97,31 @@ class TransactionAnnotationTest {
     void qcProcessOneIsTransactionalAndPublic() throws NoSuchMethodException {
         assertTransactional(QcServiceImpl.class, "processOne",
                 Record.class, QcBatchResultVO.class, java.util.Set.class, QcRuleSet.class);
+    }
+
+    /**
+     * 词典回滚：归档「回滚前快照」与整层覆盖必须同生共死。
+     *
+     * <p>不加事务时覆盖失败会留下孤儿版本 —— 归档已提交、覆盖没发生，
+     * 历史列表里多出一条没有后续动作的 v，而且用户看不出它是废的。</p>
+     */
+    @Test
+    void dictionaryRollbackIsTransactional() throws NoSuchMethodException {
+        assertTransactional(DictionaryWriteServiceImpl.class, "rollbackTo",
+                String.class, String.class, int.class);
+    }
+
+    /**
+     * 词典「从文件重置」刻意<b>不</b>带事务：语义是「能恢复几类算几类」。
+     *
+     * <p>方法级 {@code @Transactional} 会让第 5 类失败时把前 4 类已完成的覆盖一起回滚，
+     * 与「读不到的跳过、其它继续」的契约相反。逐类型的单元由实现里的
+     * {@code TransactionTemplate} 提供。</p>
+     */
+    @Test
+    void dictionaryFileResetIsNotTransactional() throws NoSuchMethodException {
+        assertTrue(!DictionaryWriteServiceImpl.class.getMethod("resetBaseFromFile", String.class)
+                        .isAnnotationPresent(Transactional.class),
+                "重置必须逐类型独立事务，方法级 @Transactional 会一类失败回滚全部");
     }
 }

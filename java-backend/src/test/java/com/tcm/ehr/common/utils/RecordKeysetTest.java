@@ -1,5 +1,7 @@
 package com.tcm.ehr.common.utils;
 
+import com.tcm.ehr.common.infra.RecordKeyset;
+
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.tcm.ehr.domain.po.Record;
 import org.junit.jupiter.api.DisplayName;

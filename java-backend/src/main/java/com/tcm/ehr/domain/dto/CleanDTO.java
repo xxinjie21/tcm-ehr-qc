@@ -1,5 +1,7 @@
 package com.tcm.ehr.domain.dto;
 
+import com.tcm.ehr.common.entity.NormLevel;
+
 import lombok.Data;
 
 import java.util.List;

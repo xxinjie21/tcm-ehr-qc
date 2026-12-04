@@ -1,6 +1,8 @@
 package com.tcm.ehr.service.impl;
 
-import com.tcm.ehr.common.utils.EsTermNormalizer;
+import com.tcm.ehr.common.entity.NormLevel;
+
+import com.tcm.ehr.common.nlp.EsTermNormalizer;
 import com.tcm.ehr.mapper.RecordMapper;
 import com.tcm.ehr.mapper.ReviewTaskMapper;
 import com.tcm.ehr.service.IDictionaryTermStore;

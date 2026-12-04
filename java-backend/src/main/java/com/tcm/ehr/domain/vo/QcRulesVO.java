@@ -1,6 +1,6 @@
 package com.tcm.ehr.domain.vo;
 
-import com.tcm.ehr.common.config.QcRuleSet;
+import com.tcm.ehr.common.qc.QcRuleSet;
 import lombok.Data;
 
 import java.util.ArrayList;

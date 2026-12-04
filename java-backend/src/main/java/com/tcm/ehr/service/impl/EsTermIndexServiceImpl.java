@@ -1,6 +1,10 @@
 package com.tcm.ehr.service.impl;
 
-import com.tcm.ehr.common.utils.RecordUtil;
+import com.tcm.ehr.common.qc.QcRuleStore;
+
+import com.tcm.ehr.common.infra.StatsCache;
+
+import com.tcm.ehr.common.infra.RecordUtil;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.tcm.ehr.domain.po.TermEntry;

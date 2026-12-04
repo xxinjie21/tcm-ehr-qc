@@ -1,5 +1,7 @@
 package com.tcm.ehr.domain.dto;
 
+import com.tcm.ehr.common.infra.RecordFilter;
+
 import jakarta.validation.constraints.Max;
 import lombok.Data;
 

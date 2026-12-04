@@ -1,7 +1,7 @@
 package com.tcm.ehr.service.impl;
 
-import com.tcm.ehr.common.config.QcRuleSet;
-import com.tcm.ehr.common.config.QcRuleStore;
+import com.tcm.ehr.common.qc.QcRuleSet;
+import com.tcm.ehr.common.qc.QcRuleStore;
 import com.tcm.ehr.domain.po.Record;
 import com.tcm.ehr.domain.vo.QcBatchResultVO;
 import com.tcm.ehr.mapper.RecordMapper;
@@ -39,7 +39,7 @@ class QcReviewDeadlineTest {
         RecordMapper recordMapper = mock(RecordMapper.class);
         ReviewTaskMapper reviewTaskMapper = mock(ReviewTaskMapper.class);
         QcServiceImpl svc = new QcServiceImpl(reviewTaskMapper, new ObjectMapper(),
-                mock(QcRuleStore.class), mock(com.tcm.ehr.common.cache.StatsCache.class));
+                mock(QcRuleStore.class), mock(com.tcm.ehr.common.infra.StatsCache.class));
         // QcServiceImpl 继承 ServiceImpl<Record>，写库走 baseMapper
         ReflectionTestUtils.setField(svc, "baseMapper", recordMapper);
 

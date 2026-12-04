@@ -1,11 +1,16 @@
 package com.tcm.ehr.controller;
 
-import com.tcm.ehr.common.exception.GlobalExceptionHandler;
-import com.tcm.ehr.common.utils.OperationLogger;
+import com.tcm.ehr.common.api.Result;
+
+
+import com.tcm.ehr.common.web.GlobalExceptionHandler;
+import com.tcm.ehr.common.infra.OperationLogger;
 import com.tcm.ehr.service.IDictArchiveService;
 import com.tcm.ehr.service.IDictionaryFileService;
 import com.tcm.ehr.service.IDictionaryLintService;
 import com.tcm.ehr.service.IDictionaryService;
+import com.tcm.ehr.service.IDictionaryWriteService;
+import com.tcm.ehr.service.impl.DictionaryWriteServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -28,7 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *
  * <p>控制器原先有 41 处手拼 {@code ResponseEntity.badRequest().body(Result.error(...))}，
  * 错误码与 HTTP 状态的对应关系散在每个 return 里。收口后一律抛
- * {@link com.tcm.ehr.common.exception.BusinessException}，由 {@link GlobalExceptionHandler}
+ * {@link com.tcm.ehr.common.api.BusinessException}，由 {@link GlobalExceptionHandler}
  * 出货。本类钉住的是「收口前后对外可见的东西没变」：</p>
  *
  * <ul>
@@ -51,8 +56,12 @@ class DictionaryControllerErrorExitTest {
         IDictionaryFileService fileService = Mockito.mock(IDictionaryFileService.class);
         OperationLogger operationLogger = Mockito.mock(OperationLogger.class);
 
+        // 写入编排已下沉到 service：这里用真实编排实现 + 替身数据层，
+        // 保证「空词表 / 版本冲突」仍然是真实业务规则抛出来的，而不是替身写死的
+        IDictionaryWriteService writeService = new DictionaryWriteServiceImpl(
+                dictionaryService, archiveService, fileService, operationLogger);
         DictionaryController controller = new DictionaryController(
-                dictionaryService, archiveService, lintService, fileService, operationLogger);
+                dictionaryService, archiveService, lintService, writeService, operationLogger);
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();

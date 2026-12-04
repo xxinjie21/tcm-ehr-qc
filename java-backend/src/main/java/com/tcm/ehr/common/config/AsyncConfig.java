@@ -1,5 +1,7 @@
 package com.tcm.ehr.common.config;
 
+import com.tcm.ehr.common.infra.StatsCache;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

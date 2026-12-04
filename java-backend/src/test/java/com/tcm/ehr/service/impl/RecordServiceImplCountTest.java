@@ -1,5 +1,7 @@
 package com.tcm.ehr.service.impl;
 
+import com.tcm.ehr.common.infra.RecordFilter;
+
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.tcm.ehr.domain.dto.SearchDTO;

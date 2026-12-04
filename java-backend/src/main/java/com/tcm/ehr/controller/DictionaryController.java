@@ -1,22 +1,22 @@
 package com.tcm.ehr.controller;
 
-import com.tcm.ehr.common.exception.ApiCode;
-import com.tcm.ehr.common.annotation.RequireRole;
-import com.tcm.ehr.common.config.EntityTypes;
-import com.tcm.ehr.common.domain.Result;
-import com.tcm.ehr.common.exception.BusinessException;
-import com.tcm.ehr.common.exception.ForbiddenException;
-import com.tcm.ehr.common.utils.OperationLogger;
-import com.tcm.ehr.common.utils.PageSizeGuard;
-import com.tcm.ehr.common.utils.RequestUtils;
+import com.tcm.ehr.common.api.ApiCode;
+import com.tcm.ehr.common.auth.RequireRole;
+import com.tcm.ehr.common.entity.EntityTypes;
+import com.tcm.ehr.common.api.Result;
+import com.tcm.ehr.common.api.BusinessException;
+import com.tcm.ehr.common.api.ForbiddenException;
+import com.tcm.ehr.common.infra.OperationLogger;
+import com.tcm.ehr.common.infra.PageSizeGuard;
+import com.tcm.ehr.common.web.RequestUtils;
 import com.tcm.ehr.domain.po.DictArchiveVersion;
 import com.tcm.ehr.domain.po.TermEntry;
 import com.tcm.ehr.domain.vo.ImportResultVO;
 import com.tcm.ehr.service.IDictArchiveService;
 import com.tcm.ehr.service.IDictionaryService;
 import com.tcm.ehr.service.IDictionaryTermStore;
+import com.tcm.ehr.service.IDictionaryWriteService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -34,34 +34,34 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-        /**
-         * 术语词典：查询、单条维护、批量导入、归档与回滚。
-         *
-         * <p>写词典只有两条路：① 组长/管理员在「词典维护」页单条增删改；② 批量导入同一门槛。
-         * 提案/合并/审核那套已整体删除，组员只读。</p>
-         *
-         * <p>历史版本由归档体系提供：每次写入后留一份快照，正式快照 5 份、
-         * 单条编辑与草稿迁移各 10 份（按来源分组限额，见 DictArchiveServiceImpl.pruneSnapshots）。</p>
-         *
-         * <pre>
-         * 前端页面：术语词典 /dictionary、词典批量导入 /dictionary/import
-         * 数据表：dictionary_terms、dictionary_versions、dict_archive_version、dict_archive_term
-         * 接口一览（方法 / 请求 / 路径）：
-         *   terms                         GET    /api/dictionary/terms
-         *   exportTerms                   GET    /api/dictionary/terms/export
-         *   createTerm                    POST   /api/dictionary/terms
-         *   updateTerm                    PUT    /api/dictionary/terms/{standardTerm}
-         *   deleteTerm                    DELETE /api/dictionary/terms/{standardTerm}
-         *   batchTerms                    POST   /api/dictionary/terms/batch
-         *   parse                         POST   /api/dictionary/parse
-         *   importDict                    POST   /api/dictionary/import
-         *   archives                      GET    /api/dictionary/archives
-         *   rollbackTo                    POST   /api/dictionary/archives/{versionNo}/rollback
-         *   archiveDraft                  POST   /api/dictionary/archives/from-draft
-         *   reindex                       POST   /api/dictionary/reindex
-         *   resetBaseFromFile             POST   /api/dictionary/reset-from-file
-         * </pre>
-         */
+/**
+ * 术语词典：查询、单条维护、批量导入、归档与回滚。
+ *
+ * <p>写词典只有两条路：① 组长/管理员在「词典维护」页单条增删改；② 批量导入同一门槛。
+ * 提案/合并/审核那套已整体删除，组员只读。</p>
+ *
+ * <p>历史版本由归档体系提供：每次写入后留一份快照，正式快照 5 份、
+ * 单条编辑与草稿迁移各 10 份（按来源分组限额，见 DictArchiveServiceImpl.pruneSnapshots）。</p>
+ *
+ * <pre>
+ * 前端页面：术语词典 /dictionary、词典批量导入 /dictionary/import
+ * 数据表：dictionary_terms、dictionary_versions、dict_archive_version、dict_archive_term
+ * 接口一览（方法 / 请求 / 路径）：
+ *   terms                         GET    /api/dictionary/terms
+ *   exportTerms                   GET    /api/dictionary/terms/export
+ *   createTerm                    POST   /api/dictionary/terms
+ *   updateTerm                    PUT    /api/dictionary/terms/{standardTerm}
+ *   deleteTerm                    DELETE /api/dictionary/terms/{standardTerm}
+ *   batchTerms                    POST   /api/dictionary/terms/batch
+ *   parse                         POST   /api/dictionary/parse
+ *   importDict                    POST   /api/dictionary/import
+ *   archives                      GET    /api/dictionary/archives
+ *   rollbackTo                    POST   /api/dictionary/archives/{versionNo}/rollback
+ *   archiveDraft                  POST   /api/dictionary/archives/from-draft
+ *   reindex                       POST   /api/dictionary/reindex
+ *   resetBaseFromFile             POST   /api/dictionary/reset-from-file
+ * </pre>
+ */
 @RestController
 @RequestMapping("/api/dictionary")
 @RequiredArgsConstructor
@@ -70,8 +70,8 @@ public class DictionaryController {
     private final IDictionaryService dictionaryService;
     private final IDictArchiveService archiveService;
     private final com.tcm.ehr.service.IDictionaryLintService lintService;
-    /** 词典 JSON 文件读取：只给「从文件重置系统词典」用（启动播种在 DataInitializationListener） */
-    private final com.tcm.ehr.service.IDictionaryFileService fileService;
+    /** 写入编排：版本校验、冲突校验、批内自检、写后归档都在这一层 */
+    private final IDictionaryWriteService writeService;
     private final OperationLogger operationLogger;
 
     /** 检查类型是不是五类受管词典之一，不是就报错 */
@@ -112,27 +112,6 @@ public class DictionaryController {
             throw new ForbiddenException("组内词典仅本组组长可维护");
         }
         return org;
-    }
-
-    /**
-     * 乐观锁校验。返回 null 表示通过，否则返回该直接回给前端的响应。
-     *
-     * 版本号是**整层**的（不是词条级）：两个组长同时改不同的词也会有一个被拒，
-     * 这是刻意选择 —— 两层整快照替换交错会悄悄丢改动。文案必须是"刷新后重试"。
-     */
-    /** 核对版本号：别人刚改过就报冲突，免得把别人的改动覆盖掉 */
-    private String versionGuard(String type, String org, String expected) {
-        String current = dictionaryService.currentVersion(org, type);
-        if (current == null) {
-            return null;
-        }
-        if (expected == null || expected.isBlank()) {
-            return "缺少 expectedVersion（先取最新版本再提交）";
-        }
-        if (!expected.trim().equals(current)) {
-            return "词典已被他人修改，请刷新后重试";
-        }
-        return null;
     }
 
     // ================================================================ 查询
@@ -198,18 +177,7 @@ public class DictionaryController {
         String type = str(body, "type");
         requireKnownType(type);
         String org = requireDictWrite(str(body, "layer"), str(body, "orgId"));
-        TermEntry entry = toEntry(body);
-        if (entry.getStandardTerm() == null || entry.getStandardTerm().isBlank()) {
-            throw new BusinessException(ApiCode.INVALID_ARGUMENT, "标准词不能为空");
-        }
-        String verMsg = versionGuard(type, org, str(body, "expectedVersion"));
-        if (verMsg != null) {
-            throw new BusinessException(ApiCode.OPTIMISTIC_LOCK_CONFLICT, verMsg, HttpStatus.CONFLICT);
-        }
-        requireNoConflict(dictionaryService.findConflict(type, org, entry, null));
-        String version = dictionaryService.createTerm(type, org, entry);
-        return Result.ok(afterWrite("新增词条", type, org, version,
-                "新增 " + entry.getStandardTerm()));
+        return Result.ok(writeService.createTerm(type, org, toEntry(body), str(body, "expectedVersion")));
     }
 
     /** 修改词条：标准词和别名都能改 */
@@ -220,20 +188,8 @@ public class DictionaryController {
         String type = str(body, "type");
         requireKnownType(type);
         String org = requireDictWrite(str(body, "layer"), str(body, "orgId"));
-        TermEntry entry = toEntry(body);
-        if (entry.getStandardTerm() == null || entry.getStandardTerm().isBlank()) {
-            entry.setStandardTerm(oldTerm);
-        }
-        String verMsg = versionGuard(type, org, str(body, "expectedVersion"));
-        if (verMsg != null) {
-            throw new BusinessException(ApiCode.OPTIMISTIC_LOCK_CONFLICT, verMsg, HttpStatus.CONFLICT);
-        }
-        requireNoConflict(dictionaryService.findConflict(type, org, entry, oldTerm));
-        String version = dictionaryService.updateTerm(type, org, oldTerm, entry);
-        String detail = oldTerm.equals(entry.getStandardTerm())
-                ? "改别名 " + oldTerm
-                : "改名 " + oldTerm + " → " + entry.getStandardTerm();
-        return Result.ok(afterWrite("修改词条", type, org, version, detail));
+        return Result.ok(writeService.updateTerm(type, org, oldTerm, toEntry(body),
+                str(body, "expectedVersion")));
     }
 
     /** 删除一个词条。要带版本号，防止把别人刚改的内容删掉 */
@@ -246,13 +202,7 @@ public class DictionaryController {
             @RequestParam("expectedVersion") String expectedVersion) throws IOException {
         requireKnownType(type);
         String org = requireDictWrite(layer, orgId);
-        String verMsg = versionGuard(type, org, expectedVersion);
-        if (verMsg != null) {
-            throw new BusinessException(ApiCode.OPTIMISTIC_LOCK_CONFLICT, verMsg, HttpStatus.CONFLICT);
-        }
-        String version = dictionaryService.deleteTerm(type, org, standardTerm);
-        return Result.ok(afterWrite("删除词条", type, org, version,
-                "删除 " + standardTerm));
+        return Result.ok(writeService.deleteTerm(type, org, standardTerm, expectedVersion));
     }
 
     /** 一次提交多条词条，新增和修改都走这里 */
@@ -265,90 +215,8 @@ public class DictionaryController {
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> rows = body.get("entries") instanceof List<?> l
                 ? (List<Map<String, Object>>) l : List.of();
-        List<TermEntry> entries = toTerms(rows);
-        if (entries.isEmpty()) {
-            throw new BusinessException(ApiCode.INVALID_ARGUMENT, "词表为空：至少保留 1 条");
-        }
-        // 1. 批内自检：标准词重复、同一别名挂到两个标准词 —— 存进去才发现就得再改一遍
-        String badRows = batchSelfCheck(entries);
-        if (badRows != null) {
-            throw new BusinessException(ApiCode.INVALID_ARGUMENT, badRows);
-        }
-        String verMsg = versionGuard(type, org, str(body, "expectedVersion"));
-        if (verMsg != null) {
-            throw new BusinessException(ApiCode.OPTIMISTIC_LOCK_CONFLICT, verMsg, HttpStatus.CONFLICT);
-        }
-        // 2. 整层覆盖 + 重建（来源记 null = 正式快照，限额 5 份）
-        String version = dictionaryService.applyTerms(type, org, entries);
-        return Result.ok(afterWrite("批量保存词表", type, org, version,
-                "整层保存 " + entries.size() + " 条", null));
-    }
-
-    /** 批量提交前先自己查一遍：有没有两条用了同一个标准词，或同一个别名挂在了两个词条上 */
-    private static String batchSelfCheck(List<TermEntry> entries) {
-        Map<String, String> stdSeen = new LinkedHashMap<>();
-        Map<String, String> aliasOwner = new LinkedHashMap<>();
-        for (TermEntry e : entries) {
-            String std = e.getStandardTerm();
-            if (std == null || std.isBlank()) {
-                return "存在标准词为空的词条";
-            }
-            if (stdSeen.putIfAbsent(std, std) != null) {
-                return "标准词「" + std + "」在本份词表里重复";
-            }
-            if (e.getAliases() != null) {
-                for (String a : e.getAliases()) {
-                    if (a == null || a.isBlank() || a.equals(std)) {
-                        continue;
-                    }
-                    String prev = aliasOwner.putIfAbsent(a, std);
-                    if (prev != null && !prev.equals(std)) {
-                        return "别名「" + a + "」同时挂在「" + prev + "」和「" + std + "」";
-                    }
-                }
-            }
-        }
-        return null;
-    }
-
-    /** 改完词典后存一份备份，并返回新的版本号 */
-    private Map<String, Object> afterWrite(String action, String type, String org,
-                                           String version, String detail) {
-        return afterWrite(action, type, org, version, detail, "EDIT");
-    }
-
-    /** 按指定来源存一份备份，并返回新的版本号 */
-    private Map<String, Object> afterWrite(String action, String type, String org,
-                                           String version, String detail, String source) {
-        IDictArchiveService.ArchiveOutcome outcome = archiveService.archiveQuietly(org, type,
-                dictionaryService.currentTerms(org, type), source,
-                RequestUtils.currentUsername(), action);
-        operationLogger.logOnObject(action, type, detail + "；归档 "
-                        + (outcome.versionNo() == null ? "失败" : "v" + outcome.versionNo()),
-                "dictionary", detail);
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("version", version);
-        out.put("indexedVersion", version);
-        out.put("archiveVersion", outcome.versionNo());
-        out.put("archiveWarning", outcome.warning());
-        out.put("orgId", org);
-        return out;
-    }
-
-    /** 有冲突就停下报错，不往下写 */
-    private static void requireNoConflict(String conflict) {
-        if (conflict == null) {
-            return;
-        }
-        String[] parts = conflict.split("\\|", 2);
-        int code = 4092;
-        try {
-            code = Integer.parseInt(parts[0]);
-        } catch (NumberFormatException ignored) {
-            // 格式异常按冲突处理，别把用户带进 500
-        }
-        String msg = parts.length > 1 ? parts[1] : "词条冲突";
-        throw new BusinessException(code, msg, HttpStatus.CONFLICT);
+        return Result.ok(writeService.batchTerms(type, org, toTerms(rows),
+                str(body, "expectedVersion")));
     }
 
     // ================================================================ 批量导入
@@ -388,23 +256,7 @@ public class DictionaryController {
             throw new BusinessException(ApiCode.INVALID_ARGUMENT, "target 只能为 base 或 org");
         }
         String org = requireDictWrite(base ? "base" : "org", orgId);
-        String current = dictionaryService.currentVersion(org, type);
-        if (expectedVersion != null && !expectedVersion.isBlank()
-                && current != null && !expectedVersion.trim().equals(current)) {
-            throw new BusinessException(ApiCode.OPTIMISTIC_LOCK_CONFLICT, "词典已被他人修改，请刷新后重试", HttpStatus.CONFLICT);
-        }
-        ImportResultVO vo = dictionaryService.importDictionary(type, file, org);
-        // 1. ⚠️ 到这里导入**已经提交**。归档与审计只是随后的记账动作，失败不能把整个请求变成 500
-        // —— 那会让用户以为导入没成，而实际已经生效（重试还会再合并一次）。
-        IDictArchiveService.ArchiveOutcome outcome = archiveService.archiveQuietly(org, type,
-                dictionaryService.currentTerms(org, type), null,
-                RequestUtils.currentUsername(), "管理员直写导入");
-        vo.setArchiveVersion(outcome.versionNo());
-        vo.setArchiveWarning(outcome.warning());
-        operationLogger.log("词典导入", type + (base ? "(基础层)" : ""),
-                "成功" + vo.getImported() + "条，失败" + vo.getFailed() + "条，归档 "
-                        + (outcome.versionNo() == null ? "失败" : "v" + outcome.versionNo()));
-        return Result.ok(vo);
+        return Result.ok(writeService.importDict(type, base, org, file, expectedVersion));
     }
 
     // ================================================================ 归档版本
@@ -431,28 +283,10 @@ public class DictionaryController {
             @RequestParam(value = "orgId", required = false) String orgId) throws IOException {
         requireKnownType(type);
         String org = requireDictWrite(layer, orgId);
-        // 空列表 = 这个版本归档时词典就是空的（合法，回滚它等于清空本层）；
-        // null = 版本不存在，或快照已被限额清理 —— 两者必须分开报
-        List<TermEntry> snapshot = archiveService.readSnapshot(org, type, versionNo);
-        if (snapshot == null) {
-            throw new BusinessException(ApiCode.INVALID_ARGUMENT, "该归档版本不存在，或其快照已被限额清理");
-        }
-        // 1. 先归档"回滚前"的状态，回滚才不会让历史断档
-        Integer preNo = archiveService.archive(org, type,
-                dictionaryService.currentTerms(org, type), "PRE-ROLLBACK",
-                RequestUtils.currentUsername(), "回滚前快照（目标 v" + versionNo + "）");
-        // 2. 整层覆盖 + 重建 ES（回滚是整份快照，走重建而不是单条增量）
-        String version = dictionaryService.applyTerms(type, org, snapshot);
-        operationLogger.log("归档回滚", type + " v" + versionNo,
-                "回滚前已归档为 v" + preNo + "，当前版本 " + version
-                        + (snapshot.isEmpty() ? "（该版本是空词典，本层被清空）" : ""));
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("version", version);
-        out.put("preRollbackArchive", preNo);
-        out.put("count", snapshot.size());
-        out.put("emptySnapshot", snapshot.isEmpty());
+        // 归档 + 覆盖 + 记账在后端服务里是一个事务（见 DictionaryWriteServiceImpl.rollbackTo）
+        Map<String, Object> out = writeService.rollbackTo(type, org, versionNo);
         return Result.ok(
-                snapshot.isEmpty()
+                Boolean.TRUE.equals(out.get("emptySnapshot"))
                         ? "已回滚到 v" + versionNo + "（该版本是空词典，本层已清空）"
                         : "已回滚到 v" + versionNo,
                 out);
@@ -506,46 +340,8 @@ public class DictionaryController {
     @PostMapping("/reset-from-file")
     public Result<Map<String, Object>> resetBaseFromFile(
             @RequestParam(value = "type", required = false) String type) throws IOException {
-        if (type != null && !type.isBlank() && !EntityTypes.dictKeys().contains(type)) {
-            throw new BusinessException(ApiCode.INVALID_ARGUMENT, "术语类型非法");
-        }
-        List<String> types = (type == null || type.isBlank())
-                ? new ArrayList<>(EntityTypes.dictKeys()) : List.of(type);
-        List<Map<String, Object>> done = new ArrayList<>();
-        List<Map<String, Object>> skipped = new ArrayList<>();
-        String operator = RequestUtils.currentUsername();
-        for (String t : types) {
-            List<TermEntry> fromFile;
-            try {
-                fromFile = fileService.read(t);
-            } catch (Exception e) {
-                skipped.add(Map.of("type", t, "reason", "读取词典文件失败：" + e.getMessage()));
-                continue;
-            }
-            if (fromFile == null || fromFile.isEmpty()) {
-                skipped.add(Map.of("type", t, "reason", "词典文件为空，已跳过（不会清空系统词典）"));
-                continue;
-            }
-            // 1. 先把「重置前」的系统词典归档，重置才可回滚
-            List<TermEntry> before = dictionaryService.currentTerms("", t);
-            Integer preNo = archiveService.archive("", t, before, "FILE-RESET", operator,
-                    "从词典文件重置前的快照（" + before.size() + " 条）");
-            // 2. 整层覆盖 + 重建 ES
-            String version = dictionaryService.applyTerms(t, "", fromFile);
-            operationLogger.log("词典文件重置", t + "(基础层)",
-                    "重置前已归档 v" + preNo + "，" + before.size() + " → " + fromFile.size() + " 条");
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("type", t);
-            row.put("before", before.size());
-            row.put("after", fromFile.size());
-            row.put("archiveVersion", preNo);
-            row.put("version", version);
-            done.add(row);
-        }
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("reset", done);
-        out.put("skipped", skipped);
-        return Result.ok(out);
+        // 逐类型的「归档 + 覆盖 + 记账」在后端服务里，每类一个独立事务
+        return Result.ok(writeService.resetBaseFromFile(type));
     }
 
     // ================================================================ 内部

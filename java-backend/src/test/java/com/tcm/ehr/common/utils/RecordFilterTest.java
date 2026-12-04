@@ -1,5 +1,10 @@
 package com.tcm.ehr.common.utils;
 
+import com.tcm.ehr.common.infra.RecordFilter;
+
+import com.tcm.ehr.common.web.RequestUtils;
+
+
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.tcm.ehr.domain.dto.SearchDTO;
 import com.tcm.ehr.domain.po.Record;

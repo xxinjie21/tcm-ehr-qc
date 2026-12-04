@@ -1,7 +1,7 @@
 package com.tcm.ehr.service.impl;
 
-import com.tcm.ehr.common.cache.StatsCache;
-import com.tcm.ehr.common.cache.StatsCacheInvalidator;
+import com.tcm.ehr.common.infra.StatsCache;
+import com.tcm.ehr.common.infra.StatsCacheInvalidator;
 import com.tcm.ehr.service.IStandardizationReportService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;

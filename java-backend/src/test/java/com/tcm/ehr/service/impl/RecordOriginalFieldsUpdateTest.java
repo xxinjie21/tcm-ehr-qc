@@ -1,7 +1,7 @@
 package com.tcm.ehr.service.impl;
 
-import com.tcm.ehr.common.exception.ForbiddenException;
-import com.tcm.ehr.common.utils.RequestUtils;
+import com.tcm.ehr.common.api.ForbiddenException;
+import com.tcm.ehr.common.web.RequestUtils;
 import com.tcm.ehr.domain.po.Record;
 import com.tcm.ehr.mapper.RecordMapper;
 import com.tcm.ehr.service.IDictionaryTermStore;

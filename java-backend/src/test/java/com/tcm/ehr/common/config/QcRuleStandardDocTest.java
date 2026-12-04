@@ -1,5 +1,7 @@
 package com.tcm.ehr.common.config;
 
+import com.tcm.ehr.common.qc.QcRuleSet;
+
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;

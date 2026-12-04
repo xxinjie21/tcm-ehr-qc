@@ -1,7 +1,9 @@
 package com.tcm.ehr.service.impl;
 
+import com.tcm.ehr.common.infra.RecordKeyset;
+
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.tcm.ehr.common.utils.EsTermNormalizer;
+import com.tcm.ehr.common.nlp.EsTermNormalizer;
 import com.tcm.ehr.domain.dto.ExportDTO;
 import com.tcm.ehr.domain.po.Record;
 import com.tcm.ehr.mapper.RecordMapper;

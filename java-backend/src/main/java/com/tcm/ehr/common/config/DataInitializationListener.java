@@ -1,9 +1,11 @@
 package com.tcm.ehr.common.config;
 
-import com.tcm.ehr.common.exception.ConcurrentOperationException;
-import com.tcm.ehr.common.exception.ServiceNotReadyException;
+import com.tcm.ehr.common.concurrency.DistLock;
+
+import com.tcm.ehr.common.api.ConcurrentOperationException;
+import com.tcm.ehr.common.api.ServiceNotReadyException;
 import com.tcm.ehr.service.IDictionaryFileService;
-import com.tcm.ehr.common.config.EntityTypes;
+import com.tcm.ehr.common.entity.EntityTypes;
 import com.tcm.ehr.service.IDictionaryTermStore;
 import com.tcm.ehr.service.IEsTermIndexService;
 import com.tcm.ehr.domain.po.DictionaryVersion;
@@ -58,7 +60,7 @@ public class DataInitializationListener implements ApplicationRunner {
     private final com.tcm.ehr.service.IDictionaryTermStore termStore;
     /** 词典词条的持久化通道：与全仓一致只走 MyBatis-Plus（不再用 JdbcTemplate 另开一条） */
     private final com.tcm.ehr.mapper.DictionaryTermMapper termMapper;
-    private final com.tcm.ehr.common.utils.DistLock distLock;
+    private final com.tcm.ehr.common.concurrency.DistLock distLock;
     private final RestHighLevelClient esClient;
 
     /** 启动后依次做四件事：探 Redis、探 ES、打印数据源、把词典 JSON 重建进 ES 索引。 */
@@ -177,7 +179,7 @@ public class DataInitializationListener implements ApplicationRunner {
         String[] version = new String[1];
         try {
             distLock.runLocked(
-                    com.tcm.ehr.common.utils.DistLock.dictRebuildLock(type, IDictionaryTermStore.BASE_ORG),
+                    com.tcm.ehr.common.concurrency.DistLock.dictRebuildLock(type, IDictionaryTermStore.BASE_ORG),
                     () -> {
                         if (termStore.read(IDictionaryTermStore.BASE_ORG, type).isEmpty()) {
                             version[0] = termStore.replace(IDictionaryTermStore.BASE_ORG, type, fromFile);
@@ -224,7 +226,7 @@ public class DataInitializationListener implements ApplicationRunner {
         // 这里按「类型+组织」加 Redisson 分布式锁（DistLock）；拿不到锁就让本次跳过（下一实例或下次
         // 启动会补上）—— 启动期抢不到锁不是错误，不该让启动失败。
         try {
-            distLock.runLocked(com.tcm.ehr.common.utils.DistLock.dictRebuildLock(type, orgId),
+            distLock.runLocked(com.tcm.ehr.common.concurrency.DistLock.dictRebuildLock(type, orgId),
                     () -> {
                         try {
                             esTermIndexService.rebuild(type, orgId, entries, version);

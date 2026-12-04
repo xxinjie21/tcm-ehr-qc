@@ -1,10 +1,10 @@
 package com.tcm.ehr.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.tcm.ehr.common.utils.RequestUtils;
-import com.tcm.ehr.common.utils.RecordFilter;
-import com.tcm.ehr.common.utils.RecordKeyset;
-import com.tcm.ehr.common.utils.TextUtil;
+import com.tcm.ehr.common.web.RequestUtils;
+import com.tcm.ehr.common.infra.RecordFilter;
+import com.tcm.ehr.common.infra.RecordKeyset;
+import com.tcm.ehr.common.infra.TextUtil;
 import com.tcm.ehr.domain.dto.DeleteRecordsDTO;
 import com.tcm.ehr.domain.dto.FiltersDTO;
 import com.tcm.ehr.domain.po.Record;

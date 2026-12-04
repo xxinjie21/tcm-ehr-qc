@@ -1,17 +1,22 @@
 package com.tcm.ehr.service.impl;
 
+import com.tcm.ehr.common.infra.StatsCache;
+
+import com.tcm.ehr.common.api.Result;
+
+
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
-import com.tcm.ehr.common.config.QcRuleSet;
-import com.tcm.ehr.common.config.QcRuleStore;
-import com.tcm.ehr.common.utils.LogicChecker;
-import com.tcm.ehr.common.utils.QcScorer;
-import com.tcm.ehr.common.utils.RecordFilter;
-import com.tcm.ehr.common.utils.RecordKeyset;
-import com.tcm.ehr.common.utils.RecordUtil;
-import com.tcm.ehr.common.utils.RequestUtils;
+import com.tcm.ehr.common.qc.QcRuleSet;
+import com.tcm.ehr.common.qc.QcRuleStore;
+import com.tcm.ehr.common.qc.LogicChecker;
+import com.tcm.ehr.common.qc.QcScorer;
+import com.tcm.ehr.common.infra.RecordFilter;
+import com.tcm.ehr.common.infra.RecordKeyset;
+import com.tcm.ehr.common.infra.RecordUtil;
+import com.tcm.ehr.common.web.RequestUtils;
 import com.tcm.ehr.domain.dto.QcScoreDTO;
 import com.tcm.ehr.domain.dto.FiltersDTO;
 import com.tcm.ehr.domain.po.Record;
@@ -62,7 +67,7 @@ public class QcServiceImpl extends ServiceImpl<RecordMapper, Record> implements 
     private final ObjectMapper objectMapper;
     private final QcRuleStore ruleStore;
     /** 扣分统计缓存（性能审查：进质控页即全库扫描，导入后未重算时退化到 4.9s） */
-    private final com.tcm.ehr.common.cache.StatsCache statsCache;
+    private final com.tcm.ehr.common.infra.StatsCache statsCache;
 
     /** 扣分统计缓存基准 TTL：60 ± 10s（数据仅质控重算 / 导入后变化） */
     private static final java.time.Duration DEDUCTION_TTL = java.time.Duration.ofSeconds(60);
@@ -193,12 +198,12 @@ public class QcServiceImpl extends ServiceImpl<RecordMapper, Record> implements 
         // 1. 规则本体与加载告警直接来自 store，保证前端看到的和评分用的是同一份
         QcRulesVO vo = new QcRulesVO(ruleStore.getFor(RequestUtils.currentOrgId()), ruleStore.warnings());
         // 2. 自然语言描述与字段目录同源生成，规则一改文案跟着改
-        vo.setDescriptions(com.tcm.ehr.common.config.QcRuleDescriber.describe(ruleStore.getFor(RequestUtils.currentOrgId())));
-        vo.setCatalogElements(com.tcm.ehr.common.config.QcRuleDescriber.catalogElements());
-        vo.setCatalogFormats(com.tcm.ehr.common.config.QcRuleDescriber.catalogFormats());
+        vo.setDescriptions(com.tcm.ehr.common.qc.QcRuleDescriber.describe(ruleStore.getFor(RequestUtils.currentOrgId())));
+        vo.setCatalogElements(com.tcm.ehr.common.qc.QcRuleDescriber.catalogElements());
+        vo.setCatalogFormats(com.tcm.ehr.common.qc.QcRuleDescriber.catalogFormats());
         // 3. 一致性那行的摘要由规则数据拼装下发 —— 前端写死过一次「（证候 → 中药 / 舌象 / 脉象）」，
         // 而规则里没有舌象/脉象，改规则也不改文案
-        vo.setConsistencySummary(com.tcm.ehr.common.config.QcRuleDescriber.consistencySummary(ruleStore.getFor(RequestUtils.currentOrgId())));
+        vo.setConsistencySummary(com.tcm.ehr.common.qc.QcRuleDescriber.consistencySummary(ruleStore.getFor(RequestUtils.currentOrgId())));
         return vo;
     }
 
@@ -403,6 +408,6 @@ public class QcServiceImpl extends ServiceImpl<RecordMapper, Record> implements 
         // QcScorer 各写一份 17 / 19 个 case 的 switch，取值与 trim 逐字相同，
         // 差别只在本类少了 department、doctorId 两个 case —— 规则引用这两个字段时
         // 这里会悄悄返回 null，看上去像"病历没填"。合并后两侧约定一致。
-        return com.tcm.ehr.common.utils.RecordUtil.column(r, field);
+        return com.tcm.ehr.common.infra.RecordUtil.column(r, field);
     }
 }

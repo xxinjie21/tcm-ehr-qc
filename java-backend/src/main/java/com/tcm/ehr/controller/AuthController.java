@@ -1,6 +1,6 @@
 package com.tcm.ehr.controller;
 
-import com.tcm.ehr.common.domain.Result;
+import com.tcm.ehr.common.api.Result;
 import com.tcm.ehr.domain.dto.LoginDTO;
 import com.tcm.ehr.domain.dto.RegisterDTO;
 import com.tcm.ehr.domain.vo.LoginVO;
@@ -59,7 +59,7 @@ public class AuthController {
     /** 退出登录：把这个用户在其它设备上的令牌一起作废 */
     @PostMapping("/logout")
     public Result<Void> logout() {
-        authService.logout(com.tcm.ehr.common.utils.RequestUtils.currentUserId());
+        authService.logout(com.tcm.ehr.common.web.RequestUtils.currentUserId());
         return Result.ok("已退出登录", null);
     }
 }

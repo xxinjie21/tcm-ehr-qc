@@ -1,11 +1,16 @@
 package com.tcm.ehr.service.impl;
 
+import com.tcm.ehr.common.qc.QcScorer;
+import com.tcm.ehr.common.qc.QcRuleSet;
+
+import com.tcm.ehr.common.entity.NormLevel;
+
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.tcm.ehr.common.cache.StatsCache;
-import com.tcm.ehr.common.config.EntityTypes;
-import com.tcm.ehr.common.utils.RecordFilter;
-import com.tcm.ehr.common.utils.RegexCache;
-import com.tcm.ehr.common.utils.RequestUtils;
+import com.tcm.ehr.common.infra.StatsCache;
+import com.tcm.ehr.common.entity.EntityTypes;
+import com.tcm.ehr.common.infra.RecordFilter;
+import com.tcm.ehr.common.infra.RegexCache;
+import com.tcm.ehr.common.web.RequestUtils;
 import com.tcm.ehr.domain.dto.FiltersDTO;
 import com.tcm.ehr.domain.po.Record;
 import com.tcm.ehr.domain.po.TermEntry;
@@ -778,8 +783,8 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
                     // 4. G3：命中的实体不进「词表缺口」，但 L2（包含）/ L3（模糊）是推断出来的，
                     // 单列到 inferred 供人工确认 / 登记别名；L1 精确命中无需确认。
                     int level = (levelObj instanceof Number n) ? n.intValue() : 0;
-                    if (level == com.tcm.ehr.common.utils.EsTermNormalizer.LEVEL_CONTAIN
-                            || level == com.tcm.ehr.common.utils.EsTermNormalizer.LEVEL_FUZZY) {
+                    if (level == com.tcm.ehr.common.nlp.EsTermNormalizer.LEVEL_CONTAIN
+                            || level == com.tcm.ehr.common.nlp.EsTermNormalizer.LEVEL_FUZZY) {
                         String c = str(m.get("content"));
                         if (c.isEmpty()) {
                             c = str(m.get("sourceText"));

@@ -1,15 +1,19 @@
 package com.tcm.ehr.service.impl;
 
+import com.tcm.ehr.common.qc.QcRuleStore;
+
+import com.tcm.ehr.common.entity.NormLevel;
+
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
-import com.tcm.ehr.common.config.AiFeature;
-import com.tcm.ehr.common.utils.TextUtil;
-import com.tcm.ehr.common.utils.LlmClient;
-import com.tcm.ehr.common.utils.QcScorer;
-import com.tcm.ehr.common.utils.RecordFilter;
-import com.tcm.ehr.common.utils.RequestUtils;
-import com.tcm.ehr.common.utils.EsTermNormalizer;
+import com.tcm.ehr.common.llm.AiFeature;
+import com.tcm.ehr.common.infra.TextUtil;
+import com.tcm.ehr.common.llm.LlmClient;
+import com.tcm.ehr.common.qc.QcScorer;
+import com.tcm.ehr.common.infra.RecordFilter;
+import com.tcm.ehr.common.web.RequestUtils;
+import com.tcm.ehr.common.nlp.EsTermNormalizer;
 import com.tcm.ehr.domain.dto.AiQueryDTO;
 import com.tcm.ehr.domain.po.Record;
 import com.tcm.ehr.domain.po.TermEntry;
@@ -47,7 +51,7 @@ public class AiServiceImpl implements IAiService {
     private final RecordMapper baseMapper;
     private final LlmClient llmClient;
     private final ObjectMapper objectMapper;
-    private final com.tcm.ehr.common.config.QcRuleStore qcRuleStore;
+    private final com.tcm.ehr.common.qc.QcRuleStore qcRuleStore;
     /** 词表读取（术语补词建议的召回来源）；与词典页、归一链路同一份 effective 视图 */
     private final IDictionaryTermStore termStore;
 

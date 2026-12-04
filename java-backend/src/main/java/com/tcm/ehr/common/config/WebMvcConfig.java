@@ -1,8 +1,8 @@
 package com.tcm.ehr.common.config;
 
-import com.tcm.ehr.common.interceptors.OrgRoleInterceptor;
-import com.tcm.ehr.common.interceptors.JwtInterceptor;
-import com.tcm.ehr.common.interceptors.RoleInterceptor;
+import com.tcm.ehr.common.auth.OrgRoleInterceptor;
+import com.tcm.ehr.common.auth.JwtInterceptor;
+import com.tcm.ehr.common.auth.RoleInterceptor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;

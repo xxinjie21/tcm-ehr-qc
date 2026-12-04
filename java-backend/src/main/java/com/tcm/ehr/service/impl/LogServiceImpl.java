@@ -1,10 +1,13 @@
 package com.tcm.ehr.service.impl;
 
+import com.tcm.ehr.common.api.Result;
+
+
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.tcm.ehr.domain.po.OrganizationMember;
 import com.tcm.ehr.domain.po.OperationLog;
-import com.tcm.ehr.common.utils.RequestUtils;
+import com.tcm.ehr.common.web.RequestUtils;
 import com.tcm.ehr.mapper.OrgMapper;
 import com.tcm.ehr.mapper.OperationLogMapper;
 import com.tcm.ehr.service.ILogService;

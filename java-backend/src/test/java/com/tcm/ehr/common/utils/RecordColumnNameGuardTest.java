@@ -1,5 +1,7 @@
 package com.tcm.ehr.common.utils;
 
+import com.tcm.ehr.common.infra.RecordFilter;
+
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;

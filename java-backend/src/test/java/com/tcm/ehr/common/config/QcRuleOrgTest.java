@@ -1,5 +1,8 @@
 package com.tcm.ehr.common.config;
 
+import com.tcm.ehr.common.qc.QcRuleSet;
+import com.tcm.ehr.common.qc.QcRuleStore;
+
 import com.tcm.ehr.domain.po.QcRule;
 import com.tcm.ehr.mapper.QcRuleMapper;
 import org.junit.jupiter.api.BeforeEach;

@@ -1,5 +1,7 @@
 package com.tcm.ehr.domain.vo;
 
+import com.tcm.ehr.common.auth.JwtInterceptor;
+
 import lombok.Data;
 
 import java.util.List;
