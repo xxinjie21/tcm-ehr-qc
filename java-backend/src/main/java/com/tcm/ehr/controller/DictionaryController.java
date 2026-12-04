@@ -2,7 +2,7 @@ package com.tcm.ehr.controller;
 
 import com.tcm.ehr.common.exception.ApiCode;
 import com.tcm.ehr.common.annotation.RequireRole;
-import com.tcm.ehr.common.config.EntityTypes;
+import com.tcm.ehr.common.entity.EntityTypes;
 import com.tcm.ehr.common.domain.Result;
 import com.tcm.ehr.common.exception.BusinessException;
 import com.tcm.ehr.common.exception.ForbiddenException;

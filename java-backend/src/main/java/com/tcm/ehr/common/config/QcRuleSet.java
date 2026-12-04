@@ -1,5 +1,7 @@
 package com.tcm.ehr.common.config;
 
+import com.tcm.ehr.common.entity.EntityTypes;
+
 import lombok.Data;
 
 import java.util.ArrayList;

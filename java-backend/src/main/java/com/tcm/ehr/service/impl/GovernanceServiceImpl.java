@@ -83,7 +83,7 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
     @Override
     public EsTermNormalizer.NormalizeResult normalize(String type, String term) {
         // 1. 只收有独立词典的类型：没词典的类型归一了也没有权威结果可依
-        if (!com.tcm.ehr.common.config.EntityTypes.dictKeys().contains(type)) {
+        if (!com.tcm.ehr.common.entity.EntityTypes.dictKeys().contains(type)) {
             throw new IllegalArgumentException("type 必须为有独立词典的类型");
         }
         return termNormalizer.normalize(type, RequestUtils.currentOrgId(), term);

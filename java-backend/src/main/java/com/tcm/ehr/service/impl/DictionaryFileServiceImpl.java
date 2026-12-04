@@ -37,7 +37,7 @@ public class DictionaryFileServiceImpl implements IDictionaryFileService {
 
     /** 词典类型 → JSON 文件名（文件名由 EntityTypes 统一登记）。 */
     public String fileNameOf(String type) {
-        String name = com.tcm.ehr.common.config.EntityTypes.fileNameOf(type);
+        String name = com.tcm.ehr.common.entity.EntityTypes.fileNameOf(type);
         if (name == null) {
             throw new IllegalArgumentException("未知词典类型: " + type);
         }

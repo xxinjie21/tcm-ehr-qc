@@ -3,7 +3,7 @@ package com.tcm.ehr.common.config;
 import com.tcm.ehr.common.exception.ConcurrentOperationException;
 import com.tcm.ehr.common.exception.ServiceNotReadyException;
 import com.tcm.ehr.service.IDictionaryFileService;
-import com.tcm.ehr.common.config.EntityTypes;
+import com.tcm.ehr.common.entity.EntityTypes;
 import com.tcm.ehr.service.IDictionaryTermStore;
 import com.tcm.ehr.service.IEsTermIndexService;
 import com.tcm.ehr.domain.po.DictionaryVersion;

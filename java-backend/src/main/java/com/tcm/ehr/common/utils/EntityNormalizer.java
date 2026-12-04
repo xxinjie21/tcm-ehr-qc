@@ -87,7 +87,7 @@ public class EntityNormalizer {
 
     /** 附录A 字段名 → 词典类型（唯一映射，解析链路与清洗链路共用，避免两处约定漂移）。 */
     public static String dictionaryType(String fieldKey) {
-        var t = com.tcm.ehr.common.config.EntityTypes.dictTypeByStructuredKey(fieldKey);
+        var t = com.tcm.ehr.common.entity.EntityTypes.dictTypeByStructuredKey(fieldKey);
         return t == null ? null : t.key();
     }
 
@@ -415,8 +415,8 @@ public class EntityNormalizer {
             }
         }
         byStructuredKey.forEach((structuredKey, raws) -> {
-            com.tcm.ehr.common.config.EntityTypes.EntityType t =
-                    com.tcm.ehr.common.config.EntityTypes.dictTypeByStructuredKey(structuredKey);
+            com.tcm.ehr.common.entity.EntityTypes.EntityType t =
+                    com.tcm.ehr.common.entity.EntityTypes.dictTypeByStructuredKey(structuredKey);
             // 2. 只预热本组织归一范围内的类型：范围外的类型不会走归一，预热是白问一次 ES
             if (t != null && scope.contains(t.key())) {
                 termNormalizer.prefetch(t.key(), orgId, new java.util.ArrayList<>(raws));

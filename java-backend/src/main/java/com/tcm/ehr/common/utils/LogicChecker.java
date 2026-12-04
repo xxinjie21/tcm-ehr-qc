@@ -1,6 +1,6 @@
 package com.tcm.ehr.common.utils;
 
-import com.tcm.ehr.common.config.EntityTypes;
+import com.tcm.ehr.common.entity.EntityTypes;
 import com.tcm.ehr.common.config.QcRuleSet;
 
 import java.util.ArrayList;

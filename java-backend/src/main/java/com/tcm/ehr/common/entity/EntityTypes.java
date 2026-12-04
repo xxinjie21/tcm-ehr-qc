@@ -1,4 +1,4 @@
-package com.tcm.ehr.common.config;
+package com.tcm.ehr.common.entity;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;

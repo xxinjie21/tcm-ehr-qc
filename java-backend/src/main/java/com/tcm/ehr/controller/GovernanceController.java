@@ -66,7 +66,7 @@ public class GovernanceController {
             throw new com.tcm.ehr.common.exception.BusinessException(ApiCode.BAD_REQUEST, "请输入术语");
         }
         // 2. 类型必须是词典类之一（与词表单一来源一致）
-        if (dto.type() == null || !com.tcm.ehr.common.config.EntityTypes.dictKeys().contains(dto.type())) {
+        if (dto.type() == null || !com.tcm.ehr.common.entity.EntityTypes.dictKeys().contains(dto.type())) {
             throw new com.tcm.ehr.common.exception.BusinessException(ApiCode.INVALID_ARGUMENT, "术语类型非法");
         }
         // 3. 归一（未命中时 standardTerm 原样返回、level 为 0）
