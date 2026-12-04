@@ -2,7 +2,7 @@ package com.tcm.ehr.common.domain;
 
 import lombok.Data;
 
-        /** 统一响应包装：接口一律返回 code / msg / data（文件流下载接口除外）。 */
+/** 统一响应包装：接口一律返回 code / msg / data（文件流下载接口除外）。 */
 @Data
 public class Result<T> {
 

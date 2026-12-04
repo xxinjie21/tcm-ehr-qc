@@ -5,11 +5,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-        /**
-         * 质控规则 → 自然语言描述。
-         *
-         * 标准面板与规则配置弹窗都消费这里的句子，避免前端各写一套措辞。
-         */
+/**
+ * 质控规则 → 自然语言描述。
+ *
+ * 标准面板与规则配置弹窗都消费这里的句子，避免前端各写一套措辞。
+ */
 public final class QcRuleDescriber {
 
     private QcRuleDescriber() {

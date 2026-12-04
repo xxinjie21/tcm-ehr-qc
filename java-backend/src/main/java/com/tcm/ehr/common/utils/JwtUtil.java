@@ -14,20 +14,20 @@ import java.time.Duration;
 import java.util.Date;
 import java.util.concurrent.ThreadLocalRandom;
 
-        /**
-         * JWT 令牌工具：登录时签发，请求校验时解析出用户身份与角色。
-         *
-         * 令牌失效机制：JWT 本身无状态、签发后 24h 内一直有效，
-         * 改密码或退出登录都不会让已发出去的令牌立刻作废。这里给每个用户维护一个
-         * 令牌版本号（{@code tcm:ehr:auth:ver:{userId}}，存 Redis）：签发时把当前版本写进
-         * 令牌的 ver claim，请求时比对——版本对不上即视为失效。
-         *
-         * 用版本号而不是「黑名单存 jti」：黑名单只增不减、Redis 内存无界；版本号
-         * 每个用户只有一个整数，退出登录 / 改密码时 INCR 一次就作废该用户全部旧令牌。
-         *
-         * 可用性取舍（与 JwtInterceptor 对组织解析同一约定）：Redis 不可用时
-         * 校验退回简单处理为「只看签名与有效期」，不抛异常——一次 Redis 抖动不该把全站打成 500。
-         */
+/**
+ * JWT 令牌工具：登录时签发，请求校验时解析出用户身份与角色。
+ *
+ * 令牌失效机制：JWT 本身无状态、签发后 24h 内一直有效，
+ * 改密码或退出登录都不会让已发出去的令牌立刻作废。这里给每个用户维护一个
+ * 令牌版本号（{@code tcm:ehr:auth:ver:{userId}}，存 Redis）：签发时把当前版本写进
+ * 令牌的 ver claim，请求时比对——版本对不上即视为失效。
+ *
+ * 用版本号而不是「黑名单存 jti」：黑名单只增不减、Redis 内存无界；版本号
+ * 每个用户只有一个整数，退出登录 / 改密码时 INCR 一次就作废该用户全部旧令牌。
+ *
+ * 可用性取舍（与 JwtInterceptor 对组织解析同一约定）：Redis 不可用时
+ * 校验退回简单处理为「只看签名与有效期」，不抛异常——一次 Redis 抖动不该把全站打成 500。
+ */
 @Component
 public class JwtUtil {
 

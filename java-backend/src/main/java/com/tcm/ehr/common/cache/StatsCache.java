@@ -23,7 +23,7 @@ import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
- * 统计结果的短期缓存：把算得慢的统计结果放 Redis 里一小会儿，避免每来一个请求就扫一遍全库。
+ * 统计缓存：结果放 Redis 一小会儿（60s 抖动），避免每个请求扫全库。
  *
  * 三个入口：
  * 1. wordFreq：只缓存 /stats/all 的词频分布，按数据域分片，命中率最高。

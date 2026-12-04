@@ -22,21 +22,21 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 
-        /**
-         * Excel 流式读的第二档：保留单元格的「类型 + 原始值」，而不是只给格式化文本。
-         *
-         * 为什么必须有这一档：DataFormatter 会把大数写成科学计数法。实测证据：
-         * 病历导入「接诊时间」列的真实来源是 14 位紧凑数字串（{@code 20221224090613}，类型数值、
-         * 格式 General），格式化后变成 {@code 2.02212E+13}，过不了 normalizeDateTime，
-         * 接诊时间会整列悄悄变 null（列表接诊时间列 / 就诊月份趋势 / 日期范围筛选 / 去重哈希
-         * 一起退化 —— 的事故形态）。
-         *
-         * 做法：自己走 sheet XML 的事件流（不再经过 XSSFSheetXMLHandler）——
-         * 从 {@code <c>} 取 r（列引用）与 s（样式索引），从 {@code <v>} 取原始值，
-         * 共享字符串按索引回表解析；样式索引回表判断是否日期格式。于是每个单元格同时给出
-         * 「原始值」与「能不能当日期用」，调用方按列语义自己决定怎么取，与既有 POI 全量读的
-         * cellText / parseDateTime 约定一致。
-         */
+/**
+ * Excel 流式读的第二档：保留单元格的「类型 + 原始值」，而不是只给格式化文本。
+ *
+ * 为什么必须有这一档：DataFormatter 会把大数写成科学计数法。实测证据：
+ * 病历导入「接诊时间」列的真实来源是 14 位紧凑数字串（{@code 20221224090613}，类型数值、
+ * 格式 General），格式化后变成 {@code 2.02212E+13}，过不了 normalizeDateTime，
+ * 接诊时间会整列悄悄变 null（列表接诊时间列 / 就诊月份趋势 / 日期范围筛选 / 去重哈希
+ * 一起退化 —— 的事故形态）。
+ *
+ * 做法：自己走 sheet XML 的事件流（不再经过 XSSFSheetXMLHandler）——
+ * 从 {@code <c>} 取 r（列引用）与 s（样式索引），从 {@code <v>} 取原始值，
+ * 共享字符串按索引回表解析；样式索引回表判断是否日期格式。于是每个单元格同时给出
+ * 「原始值」与「能不能当日期用」，调用方按列语义自己决定怎么取，与既有 POI 全量读的
+ * cellText / parseDateTime 约定一致。
+ */
 public final class ExcelRawStreamReader {
 
     private ExcelRawStreamReader() {

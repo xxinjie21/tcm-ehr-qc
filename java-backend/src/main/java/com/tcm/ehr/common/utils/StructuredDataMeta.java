@@ -8,16 +8,16 @@ import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-        /**
-         * 结构化数据写入数据库前的元信息打点。
-         *
-         * 在 structured_data JSON 顶层写入保留键 _meta，记录该份结构化数据
-         * 依据哪一版术语词典产生，供前端展示"参照词典版本 xxx"（可追溯）。
-         *
-         * 为什么安全：所有下游消费者（StatsServiceImpl / QcScorer）都按
-         * 指定 key 取实体（如 {@code data.get("patternList")}），不遍历全 key，故 _meta
-         * 不会被当成实体或词频统计进去；前端 StructuredDataCard 也按固定分区渲染。
-         */
+/**
+ * 结构化数据写入数据库前的元信息打点。
+ *
+ * 在 structured_data JSON 顶层写入保留键 _meta，记录该份结构化数据
+ * 依据哪一版术语词典产生，供前端展示"参照词典版本 xxx"（可追溯）。
+ *
+ * 为什么安全：所有下游消费者（StatsServiceImpl / QcScorer）都按
+ * 指定 key 取实体（如 {@code data.get("patternList")}），不遍历全 key，故 _meta
+ * 不会被当成实体或词频统计进去；前端 StructuredDataCard 也按固定分区渲染。
+ */
 public final class StructuredDataMeta {
 
     /** 保留键 */

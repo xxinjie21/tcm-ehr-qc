@@ -10,31 +10,31 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
-        /**
-         * 异步执行的线程池：统一交给 Spring 框架（{@link ThreadPoolTaskExecutor}），
-         * 不再各处手写 Executors.newFixedThreadPool / {@code new ThreadPoolExecutor}。
-         *
-         * - aiAsyncExecutor / nlpAsyncExecutor：AI、NLP 单条长响应的异步任务池。
-         *       4 线程 + 有界队列 100、满载即拒（AbortPolicy）—— 让「池满」变成前端可见的 503
-         *       而不是悄悄排队，且 150s 后前端已放弃时任务不会还堆在无界队列里。
-         * - qcBatchExecutor / nlpBatchExecutor：批量任务的「认领任务」常驻 worker 池。
-         * - nlpRecordExecutor：NLP 单个任务内并行处理病历的池（与认领池分开，否则占着线程等
-         *       页内结果会死锁）。
-         *
-         * 所有池都用守护线程：进程退出不被非守护线程吊住。批量池的大小与属性取值一致，
-         * 认领 worker 数 = qc.batch.concurrency / nlp.batch.concurrency。
-         *
-         * 关停策略：刻意不等在跑任务（不设 setWaitForTasksToCompleteOnShutdown /
-         * setAwaitTerminationSeconds，两者默认 false）。在跑的可能是 150s 级的长响应，
-         * 等它跑完会让关停迟迟不返回；宁可丢弃（前端会收到连接中断，可重试）也不阻塞关停。
-         * 这是取舍、不是遗漏 —— 见《common组件审查报告》。
-         *
-         * 线程命名与守护位交给 Spring 原生：不再自写
-         * ThreadFactory + AtomicInteger。{@link ThreadPoolTaskExecutor} 未显式设
-         * ThreadFactory 时以自身为工厂，而它继承 CustomizableThreadFactory →
-         * CustomizableThreadCreator，故 setThreadNamePrefix / setDaemon
-         * 直接生效，线程名仍是 {@code <prefix><序号>}（序号从 1 起），与原先逐字一致。
-         */
+/**
+ * 异步执行的线程池：统一交给 Spring 框架（{@link ThreadPoolTaskExecutor}），
+ * 不再各处手写 Executors.newFixedThreadPool / {@code new ThreadPoolExecutor}。
+ *
+ * - aiAsyncExecutor / nlpAsyncExecutor：AI、NLP 单条长响应的异步任务池。
+ *       4 线程 + 有界队列 100、满载即拒（AbortPolicy）—— 让「池满」变成前端可见的 503
+ *       而不是悄悄排队，且 150s 后前端已放弃时任务不会还堆在无界队列里。
+ * - qcBatchExecutor / nlpBatchExecutor：批量任务的「认领任务」常驻 worker 池。
+ * - nlpRecordExecutor：NLP 单个任务内并行处理病历的池（与认领池分开，否则占着线程等
+ *       页内结果会死锁）。
+ *
+ * 所有池都用守护线程：进程退出不被非守护线程吊住。批量池的大小与属性取值一致，
+ * 认领 worker 数 = qc.batch.concurrency / nlp.batch.concurrency。
+ *
+ * 关停策略：刻意不等在跑任务（不设 setWaitForTasksToCompleteOnShutdown /
+ * setAwaitTerminationSeconds，两者默认 false）。在跑的可能是 150s 级的长响应，
+ * 等它跑完会让关停迟迟不返回；宁可丢弃（前端会收到连接中断，可重试）也不阻塞关停。
+ * 这是取舍、不是遗漏 —— 见《common组件审查报告》。
+ *
+ * 线程命名与守护位交给 Spring 原生：不再自写
+ * ThreadFactory + AtomicInteger。{@link ThreadPoolTaskExecutor} 未显式设
+ * ThreadFactory 时以自身为工厂，而它继承 CustomizableThreadFactory →
+ * CustomizableThreadCreator，故 setThreadNamePrefix / setDaemon
+ * 直接生效，线程名仍是 {@code <prefix><序号>}（序号从 1 起），与原先逐字一致。
+ */
 @Configuration
 public class AsyncConfig {
 

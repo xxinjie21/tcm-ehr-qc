@@ -1,17 +1,17 @@
 package com.tcm.ehr.common.utils;
 
-        /**
-         * 文本小工具（阶段3 P3.2 去重统一）。
-         *
-         * {@link #stripCodeFence} 原在 AiServiceImpl 与 DictionaryServiceImpl
-         * 各有一份逐字相同的实现 —— 两份代码漂移后，剥错一边就会让整条链路悄悄解析失败。
-         * 统一统一到此处，两处调用点共用。
-         *
-         * 2026-10 新增标点整理 {@link #normalizePunctuation} / {@link #stripPunctuationBoundary}：
-         * 导出的病历文本与术语归一共用同一套标点约定 —— 原文里有「。。」「，，」这类重复标点、
-         * 半角标点或标点旁的游离空格时，统一整理后再使用。该约定只作用于导出与归一，
-         * 不改动库里的病历原文。
-         */
+/**
+ * 文本小工具（阶段3 P3.2 去重统一）。
+ *
+ * {@link #stripCodeFence} 原在 AiServiceImpl 与 DictionaryServiceImpl
+ * 各有一份逐字相同的实现 —— 两份代码漂移后，剥错一边就会让整条链路悄悄解析失败。
+ * 统一统一到此处，两处调用点共用。
+ *
+ * 2026-10 新增标点整理 {@link #normalizePunctuation} / {@link #stripPunctuationBoundary}：
+ * 导出的病历文本与术语归一共用同一套标点约定 —— 原文里有「。。」「，，」这类重复标点、
+ * 半角标点或标点旁的游离空格时，统一整理后再使用。该约定只作用于导出与归一，
+ * 不改动库里的病历原文。
+ */
 public final class TextUtil {
 
     private TextUtil() {

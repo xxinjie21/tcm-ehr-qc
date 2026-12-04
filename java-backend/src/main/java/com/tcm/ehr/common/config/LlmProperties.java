@@ -4,17 +4,17 @@ import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
-        /**
-         * LLM 增强配置（前缀 llm）。
-         *
-         * 与 nlp.enabled 同一约定：默认关闭。关闭时
-         * {@link com.tcm.ehr.common.utils.LlmClient} 不做任何模型组装，主流程全部走规则/模板后备，
-         * 并且不需要任何 api-key 即可正常启动。
-         *
-         * 对应 application.yml 的 llm 段。注意 Spring AI 的模型自动组装
-         * （{@code spring.ai.model.*}）已被统一置为 none，模型由 LlmClient 按本配置自行构造，
-         * 以避免「未配 api-key 就被自动组装急切校验凭据、导致整个上下文启动失败」。
-         */
+/**
+ * LLM 增强配置（前缀 llm）。
+ *
+ * 与 nlp.enabled 同一约定：默认关闭。关闭时
+ * {@link com.tcm.ehr.common.utils.LlmClient} 不做任何模型组装，主流程全部走规则/模板后备，
+ * 并且不需要任何 api-key 即可正常启动。
+ *
+ * 对应 application.yml 的 llm 段。注意 Spring AI 的模型自动组装
+ * （{@code spring.ai.model.*}）已被统一置为 none，模型由 LlmClient 按本配置自行构造，
+ * 以避免「未配 api-key 就被自动组装急切校验凭据、导致整个上下文启动失败」。
+ */
 @Data
 @Component
 @ConfigurationProperties(prefix = "llm")

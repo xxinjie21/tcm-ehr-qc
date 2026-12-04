@@ -6,22 +6,22 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 import java.time.Duration;
 import java.util.List;
 
-        /**
-         * 「多条命令必须原子完成」的 Redis Lua 脚本工具。
-         *
-         * 为什么必须原子：INCR 与 EXPIRE 是两条独立命令，中间断掉
-         * （客户端超时、连接被回收、进程被杀）就会留下一个永不过期的计数 key。
-         * 登录失败计数正是这个形状 —— 一旦永久累积，该账号会被无限期锁死，
-         * 只能人工清 key，而表面上完全看不出发生过什么。
-         *
-         * 脚本在 Redis 端单线程执行，两条命令之间不可能插入别的命令，
-         * 因此「自增成功但过期没设上」这个中间态不存在。同理，脚本里的读-改-写也不会
-         * 与其它客户端的命令交错。
-         *
-         * 本类当前只有两个使用者：登录失败计数（{@link #incrWithTtlOnFirst}）与
-         * JWT 令牌版本号（{@link #incrWithTtl}）。接口限流已改用 Redisson RRateLimiter
-         * （见 docs/开发指南.md 第十一章），不再经由本类。
-         */
+/**
+ * 「多条命令必须原子完成」的 Redis Lua 脚本工具。
+ *
+ * 为什么必须原子：INCR 与 EXPIRE 是两条独立命令，中间断掉
+ * （客户端超时、连接被回收、进程被杀）就会留下一个永不过期的计数 key。
+ * 登录失败计数正是这个形状 —— 一旦永久累积，该账号会被无限期锁死，
+ * 只能人工清 key，而表面上完全看不出发生过什么。
+ *
+ * 脚本在 Redis 端单线程执行，两条命令之间不可能插入别的命令，
+ * 因此「自增成功但过期没设上」这个中间态不存在。同理，脚本里的读-改-写也不会
+ * 与其它客户端的命令交错。
+ *
+ * 本类当前只有两个使用者：登录失败计数（{@link #incrWithTtlOnFirst}）与
+ * JWT 令牌版本号（{@link #incrWithTtl}）。接口限流已改用 Redisson RRateLimiter
+ * （见 docs/开发指南.md 第十一章），不再经由本类。
+ */
 public final class RedisLua {
 
     /**

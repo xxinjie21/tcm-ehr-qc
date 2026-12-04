@@ -26,12 +26,12 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-        /**
-         * 全局异常出口：把各类异常统一转成 {@link Result} 错误体。
-         *
-         * 状态码与业务错误码的分工：HTTP 状态表达"哪一类失败"，code 表达"具体原因"，
-         * 前端据此提示用户；缺省都回 500 会把客户端错误说成系统故障，所以参数类异常一律落 400。
-         */
+/**
+ * 异常出口：各类异常统一转成 Result 错误体，技术细节不外泄。
+ *
+ * 状态码与业务错误码的分工：HTTP 状态表达"哪一类失败"，code 表达"具体原因"，
+ * 前端据此提示用户；缺省都回 500 会把客户端错误说成系统故障，所以参数类异常一律落 400。
+ */
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {

@@ -2,12 +2,12 @@ package com.tcm.ehr.common.utils;
 
 import com.tcm.ehr.domain.po.Record;
 
-        /**
-         * 病历公共工具。
-         *
-         * 原始文本去重哈希约定由数据清洗（GovernanceServiceImpl）与病历导入
-         * （RecordServiceImpl）共用，避免两处各写一份导致去重标准漂移。
-         */
+/**
+ * 病历公共工具。
+ *
+ * 原始文本去重哈希约定由数据清洗（GovernanceServiceImpl）与病历导入
+ * （RecordServiceImpl）共用，避免两处各写一份导致去重标准漂移。
+ */
 public final class RecordUtil {
 
     private RecordUtil() {

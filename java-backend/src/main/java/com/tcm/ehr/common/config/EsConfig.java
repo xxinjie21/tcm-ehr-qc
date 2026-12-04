@@ -8,7 +8,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-        /** Elasticsearch 客户端配置：术语归一的词典索引检索走这条连接。 */
+/** Elasticsearch 客户端配置：术语归一的词典索引检索走这条连接。 */
 @Configuration
 public class EsConfig {
 

@@ -3,24 +3,24 @@ package com.tcm.ehr.common.utils;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 
-        /**
-         * 当前请求上下文工具（鉴权与操作日志共用）：
-         * JwtInterceptor 校验通过后把 currentUserId / currentUsername / currentRole /
-         * currentOrgId / currentOrgRole 写入 request 属性，本类统一读取，
-         * 替代各 Controller 各自复制的 operator 方法。
-         * 无请求上下文（如定时任务、单元测试）时统一返回 "unknown"，不抛异常。
-         *
-         * 规则调整后已删除 {@code currentIp}（不记操作 IP），随之删掉只为它服务的
-         * {@code currentRequest} 与两个 servlet import。
-         *
-         * 组信息刻意不进 JWT（阶段2）：移人 / 转让组长 / 停用组必须立即生效，
-         * 放进有效期 24h 的 token 里意味着最长要等一天才生效。故 JwtInterceptor
-         * 每请求查一次 organization_members（走 {@code INDEX(user_id,is_primary)}）。
-         *
-         * ⚠️ 后台线程会拿到 "unknown" 而不是 null：这些访问器读的是线程绑定的
-         * RequestContextHolder。异步任务（批量重算 / 批量解析）必须在提交线程
-         * 捕获所需值再传给 worker，见 qc_task.role 快照。
-         */
+/**
+ * 请求身份：统一读当前用户 / 组织 / 角色，供鉴权与操作日志共用。
+ * JwtInterceptor 校验通过后把 currentUserId / currentUsername / currentRole /
+ * currentOrgId / currentOrgRole 写入 request 属性，本类统一读取，
+ * 替代各 Controller 各自复制的 operator 方法。
+ * 无请求上下文（如定时任务、单元测试）时统一返回 "unknown"，不抛异常。
+ *
+ * 规则调整后已删除 {@code currentIp}（不记操作 IP），随之删掉只为它服务的
+ * {@code currentRequest} 与两个 servlet import。
+ *
+ * 组信息刻意不进 JWT（阶段2）：移人 / 转让组长 / 停用组必须立即生效，
+ * 放进有效期 24h 的 token 里意味着最长要等一天才生效。故 JwtInterceptor
+ * 每请求查一次 organization_members（走 {@code INDEX(user_id,is_primary)}）。
+ *
+ * ⚠️ 后台线程会拿到 "unknown" 而不是 null：这些访问器读的是线程绑定的
+ * RequestContextHolder。异步任务（批量重算 / 批量解析）必须在提交线程
+ * 捕获所需值再传给 worker，见 qc_task.role 快照。
+ */
 public final class RequestUtils {
 
     /** JwtInterceptor 写入的 request 属性名 */

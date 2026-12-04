@@ -1,12 +1,12 @@
 package com.tcm.ehr.common.config;
 
-        /**
-         * LLM 生效配置的一份快照。
-         *
-         * 与 {@link LlmProperties}（application.yml 基线）区分：本记录表示当前实际生效的参数，
-         * 可能来自配置文件，也可能来自运行时覆盖（topbar「导入 LLM」弹窗）。覆盖只改内存、不写回
-         * application.yml，因此重启后回到配置文件基线。
-         */
+/**
+ * LLM 生效配置的一份快照。
+ *
+ * 与 {@link LlmProperties}（application.yml 基线）区分：本记录表示当前实际生效的参数，
+ * 可能来自配置文件，也可能来自运行时覆盖（topbar「导入 LLM」弹窗）。覆盖只改内存、不写回
+ * application.yml，因此重启后回到配置文件基线。
+ */
 public record LlmConfig(boolean enabled, String provider, String baseUrl, String apiKey,
                         String model, Double temperature, int timeout,
                         boolean interpretEnabled, boolean reviewEnabled, boolean termSuggestEnabled) {

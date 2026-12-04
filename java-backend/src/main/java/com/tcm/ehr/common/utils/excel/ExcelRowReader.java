@@ -9,13 +9,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-        /**
-         * 「一行怎么取值」的抽象。
-         *
-         * POI 全量读与 SAX 流式读共用同一套 21 列映射。抽它的理由（原样搬来）：
-         * 两条路径的取值约定必须一致（字符串 trim、数值整数不带 .0、日期按类型或文本解析）。
-         * 若各写一份映射，迟早出现「xlsx 导入少一列、xls 正常」这类只在某种格式下复现的问题。
-         */
+/**
+ * 「一行怎么取值」的抽象。
+ *
+ * POI 全量读与 SAX 流式读共用同一套 21 列映射。抽它的理由（原样搬来）：
+ * 两条路径的取值约定必须一致（字符串 trim、数值整数不带 .0、日期按类型或文本解析）。
+ * 若各写一份映射，迟早出现「xlsx 导入少一列、xls 正常」这类只在某种格式下复现的问题。
+ */
 public final class ExcelRowReader {
 
     private ExcelRowReader() {

@@ -7,16 +7,16 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-        /**
-         * Redisson 客户端组装。
-         *
-         * 用 redisson 核心库而不是 starter：starter 的 spring-data 适配器只到 Boot 3.4，
-         * 本项目是 Boot 4，硬套等于把 Redis 客户端能力与 Spring Data 版本耦合起来；
-         * 这里只需要「一个能拿分布式锁的 RedissonClient」，手工组装反而更小更稳。
-         *
-         * 参数一律沿用 {@code spring.data.redis.*}（与已有的 StringRedisTemplate / Lettuce
-         * 同一份配置），不在 yml 里再开一段 Redisson 专属配置 —— 两份地址配置会漂移。
-         */
+/**
+ * Redisson 客户端组装。
+ *
+ * 用 redisson 核心库而不是 starter：starter 的 spring-data 适配器只到 Boot 3.4，
+ * 本项目是 Boot 4，硬套等于把 Redis 客户端能力与 Spring Data 版本耦合起来；
+ * 这里只需要「一个能拿分布式锁的 RedissonClient」，手工组装反而更小更稳。
+ *
+ * 参数一律沿用 {@code spring.data.redis.*}（与已有的 StringRedisTemplate / Lettuce
+ * 同一份配置），不在 yml 里再开一段 Redisson 专属配置 —— 两份地址配置会漂移。
+ */
 @Configuration
 public class RedissonConfig {
 

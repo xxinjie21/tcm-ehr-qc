@@ -5,16 +5,16 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 
-        /**
-         * 摘要工具：MessageDigest → 小写十六进制串。
-         *
-         * {@link RecordUtil#md5Hex}（病历去重哈希）与 ReviewTaskUtil.fingerprint
-         * （复核读时指纹）原各写一份「取 MessageDigest → digest → HexFormat → NoSuchAlgorithmException
-         * 后备」，统一到此处一处实现。
-         *
-         * 刻意不用 Spring 的 DigestUtils 统一：它只有 MD5 系列、没有 SHA-256
-         * （javap 实证），覆盖不了复核指纹那一路。
-         */
+/**
+ * 摘要工具：MessageDigest → 小写十六进制串。
+ *
+ * {@link RecordUtil#md5Hex}（病历去重哈希）与 ReviewTaskUtil.fingerprint
+ * （复核读时指纹）原各写一份「取 MessageDigest → digest → HexFormat → NoSuchAlgorithmException
+ * 后备」，统一到此处一处实现。
+ *
+ * 刻意不用 Spring 的 DigestUtils 统一：它只有 MD5 系列、没有 SHA-256
+ * （javap 实证），覆盖不了复核指纹那一路。
+ */
 public final class DigestUtil {
 
     private DigestUtil() {

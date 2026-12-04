@@ -17,28 +17,28 @@ import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Map;
 
-        /**
-         * Python NLP服务HTTP客户端封装（单实例）。
-         *
-         * 调用 {@code POST {nlp.service-url}/api/nlp/extract} 并映射为 {@link NlpExtractVO}；
-         * 服务未启动 / 调用异常 / {@code nlp.enabled=false} 时返回 {@code null}，
-         * 由调用方退回简单处理为空 9 类（{@code modelAvailable=false}），不阻塞主流程。
-         *
-         * HTTP 走 Spring {@link RestClient}（见 docs/开发指南.md 第十一章）：原实现直接用
-         * java.net.http 手拼 HttpRequest/HttpResponse，属重复实现通用能力。
-         * 传输层仍是 JDK 客户端（{@link JdkClientHttpRequestFactory}），这是 Spring Boot 在没有
-         * httpclient5 时的默认选择，不是自研。
-         *
-         * 三条必须保留的行为：① HTTP/1.1 —— uvicorn 不认 h2c upgrade，
-         * 用默认协议会先试 HTTP/2 再退回，白等一轮；② 两种超时 —— 抽取 30s、
-         * 健康探测 2s，故建两个 RestClient（JDK 请求工厂的读超时是工厂级的，不能按请求改）；
-         * ③ 绝不抛异常 —— 一律退回简单处理为 {@code null} / 探测失败，NLP 挂掉不能让主流程报错。
-         *
-         * 本机单实例即可：torch 推理是 CPU 密集型，同一台机器多起实例只是把同样的核拆着用、
-         * 吞吐不增反而内存翻倍，也没有跨机故障转移可言。并发靠
-         * nlp.batch.concurrency（批量侧线程池）与 Python 侧的
-         * NLP_INFER_CONCURRENCY 承担，不需要在此轮询分发。
-         */
+/**
+ * Python NLP服务HTTP客户端封装（单实例）。
+ *
+ * 调用 {@code POST {nlp.service-url}/api/nlp/extract} 并映射为 {@link NlpExtractVO}；
+ * 服务未启动 / 调用异常 / {@code nlp.enabled=false} 时返回 {@code null}，
+ * 由调用方退回简单处理为空 9 类（{@code modelAvailable=false}），不阻塞主流程。
+ *
+ * HTTP 走 Spring {@link RestClient}（见 docs/开发指南.md 第十一章）：原实现直接用
+ * java.net.http 手拼 HttpRequest/HttpResponse，属重复实现通用能力。
+ * 传输层仍是 JDK 客户端（{@link JdkClientHttpRequestFactory}），这是 Spring Boot 在没有
+ * httpclient5 时的默认选择，不是自研。
+ *
+ * 三条必须保留的行为：① HTTP/1.1 —— uvicorn 不认 h2c upgrade，
+ * 用默认协议会先试 HTTP/2 再退回，白等一轮；② 两种超时 —— 抽取 30s、
+ * 健康探测 2s，故建两个 RestClient（JDK 请求工厂的读超时是工厂级的，不能按请求改）；
+ * ③ 绝不抛异常 —— 一律退回简单处理为 {@code null} / 探测失败，NLP 挂掉不能让主流程报错。
+ *
+ * 本机单实例即可：torch 推理是 CPU 密集型，同一台机器多起实例只是把同样的核拆着用、
+ * 吞吐不增反而内存翻倍，也没有跨机故障转移可言。并发靠
+ * nlp.batch.concurrency（批量侧线程池）与 Python 侧的
+ * NLP_INFER_CONCURRENCY 承担，不需要在此轮询分发。
+ */
 @Slf4j
 @Component
 public class PythonNlpClient {

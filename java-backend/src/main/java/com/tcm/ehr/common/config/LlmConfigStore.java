@@ -13,20 +13,20 @@ import tools.jackson.databind.ObjectMapper;
 import java.nio.file.Paths;
 import java.util.Map;
 
-        /**
-         * LLM 配置存储：系统基线 + 每人一份私有配置。
-         *
-         * 基线：启动时以 {@link LlmProperties}（application.yml 的 llm 段）为准，
-         * 再用可选的 {@code classpath:llm-config.json}（若打包了）覆盖非密钥字段 —— 只读，不回写。
-         *
-         * 私有配置：user_llm_config 每人一行，密钥经
-         * {@link LlmSecretCipher} 以 AES-256-GCM 加密写入数据库；用户没配则回落到基线。
-         *
-         * ⚠️ 保存个人配置绝不回写全局文件：那等于把一个人的密钥变成所有人的默认值。
-         *
-         * 版本机制：{@link #versionFor(String)} 供 LlmClient 判断是否需要重建客户端，
-         * 版本变化即丢弃已组装的 ChatClient，实现「保存即生效、无需重启」。
-         */
+/**
+ * 模型配置：系统基线 + 每人一份私有配置，保存即生效。
+ *
+ * 基线：启动时以 {@link LlmProperties}（application.yml 的 llm 段）为准，
+ * 再用可选的 {@code classpath:llm-config.json}（若打包了）覆盖非密钥字段 —— 只读，不回写。
+ *
+ * 私有配置：user_llm_config 每人一行，密钥经
+ * {@link LlmSecretCipher} 以 AES-256-GCM 加密写入数据库；用户没配则回落到基线。
+ *
+ * ⚠️ 保存个人配置绝不回写全局文件：那等于把一个人的密钥变成所有人的默认值。
+ *
+ * 版本机制：{@link #versionFor(String)} 供 LlmClient 判断是否需要重建客户端，
+ * 版本变化即丢弃已组装的 ChatClient，实现「保存即生效、无需重启」。
+ */
 @Slf4j
 @Component
 public class LlmConfigStore {

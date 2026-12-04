@@ -14,22 +14,22 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 import tools.jackson.databind.ObjectMapper;
 
-        /**
-         * 全局 JWT 鉴权。
-         *
-         * 拦截 /api/**，放行 /api/auth/login；校验通过后把当前操作人与当前组写入 request 属性
-         * （供角色校验、数据域过滤与操作日志使用）。
-         *
-         * 组为什么不放进 JWT：移出成员 / 转让组长 / 停用组必须立即生效，
-         * 而 token 有效期是 24h。所以 {@code userId/username/role} 走 claim，
-         * {@code orgId/groupRole} 每请求查 organization_members
-         * （走 {@code INDEX(user_id,is_primary)}，本项目规模下开销可忽略）。
-         *
-         * 代价与可用性耦合（必须知道）：本类从「纯解析 JWT、不碰 DB」变成每请求查库。
-         * DB 不可用时不能抛异常 —— 那会让一次数据库抖动把全站打成 500（含登录与只读接口）。
-         * 故 {@link IOrgService#resolvePrimaryOrg} 在 DB 故障时退回简单处理为「无组」，
-         * 由 RecordFilter 的 fail-closed 兜住：用户看到空态，而不是报错，更不是越权。
-         */
+/**
+ * 登录鉴权：每个请求校验 token，失败直接回 401 并写统一错误体。
+ *
+ * 拦截 /api/**，放行 /api/auth/login；校验通过后把当前操作人与当前组写入 request 属性
+ * （供角色校验、数据域过滤与操作日志使用）。
+ *
+ * 组为什么不放进 JWT：移出成员 / 转让组长 / 停用组必须立即生效，
+ * 而 token 有效期是 24h。所以 {@code userId/username/role} 走 claim，
+ * {@code orgId/groupRole} 每请求查 organization_members
+ * （走 {@code INDEX(user_id,is_primary)}，本项目规模下开销可忽略）。
+ *
+ * 代价与可用性耦合（必须知道）：本类从「纯解析 JWT、不碰 DB」变成每请求查库。
+ * DB 不可用时不能抛异常 —— 那会让一次数据库抖动把全站打成 500（含登录与只读接口）。
+ * 故 {@link IOrgService#resolvePrimaryOrg} 在 DB 故障时退回简单处理为「无组」，
+ * 由 RecordFilter 的 fail-closed 兜住：用户看到空态，而不是报错，更不是越权。
+ */
 @Slf4j
 @Component
 @RequiredArgsConstructor

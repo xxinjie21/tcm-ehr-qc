@@ -4,12 +4,12 @@ import com.tcm.ehr.domain.po.Record;
 
 import java.util.List;
 
-        /**
-         * NLP 抽取输入文本拼装。
-         *
-         * 参与抽取的是 12 个叙述/诊断字段，顺序固定、以「。」分隔；与前端的字段分组约定一致
-         * （NlpExtract.vue 的 FIELD_GROUPS）。
-         */
+/**
+ * NLP 抽取输入文本拼装。
+ *
+ * 参与抽取的是 12 个叙述/诊断字段，顺序固定、以「。」分隔；与前端的字段分组约定一致
+ * （NlpExtract.vue 的 FIELD_GROUPS）。
+ */
 public final class NlpTextComposer {
 
     /**

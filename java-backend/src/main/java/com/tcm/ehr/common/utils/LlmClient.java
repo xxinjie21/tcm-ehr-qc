@@ -30,26 +30,26 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-        /**
-         * LLM 统一入口（Spring AI 2.0 承载）。
-         *
-         * 职责：供 ①病历解读 ②复核预检意见 ③术语补词 统一复用；
-         * 双通道 {@code provider=ollama}（本机，无需 api-key）/ {@code provider=openai}（OpenAI 及兼容三方网关，
-         * DeepSeek / 通义 / 智谱等改 {@code llm.base-url} 即可接入）。
-         * 判定地基仍是规则引擎——评分 / 分级 / 归一不依赖本类，本类只负责把规则结论叙述成人话。
-         *
-         * 三条硬约束（与《开发指南与待办》「二、开发规范 · 后端」一致）：
-         * <ol>
-         * - 不阻塞启动：ChatClient 懒构造，首次调用才组装；配置缺失或非法只退回简单处理，
-         * 绝不抛到启动期。Spring AI 的 {@code OpenAi*AutoConfiguration} 在缺 api-key 时会急切校验凭据、
-         * 让整个上下文启动失败，故 {@code spring.ai.model.*} 已统一置 none，模型改由本类自行构造。
-         * - 不泄漏底层异常：调用异常统一捕获 → 记 WARN → 返回 {@code null}，
-         * 由调用方回退规则/模板后备。唯一例外是 {@link #probe}——连通性探测的目的就是报出失败原因，
-         * 由调用方负责脱敏后再返回给用户。
-         * - 配置可变：生效参数来自 {@link LlmConfigStore} 而非直接读 application.yml，
-         * 存储的版本号变化时会丢弃旧 ChatClient 并按新参数重建，实现「保存即生效、无需重启」。
-         * </ol>
-         */
+/**
+ * 大模型调用：统一入口，通道可切换，探测失败不影响主流程。
+ *
+ * 职责：供 ①病历解读 ②复核预检意见 ③术语补词 统一复用；
+ * 双通道 {@code provider=ollama}（本机，无需 api-key）/ {@code provider=openai}（OpenAI 及兼容三方网关，
+ * DeepSeek / 通义 / 智谱等改 {@code llm.base-url} 即可接入）。
+ * 判定地基仍是规则引擎——评分 / 分级 / 归一不依赖本类，本类只负责把规则结论叙述成人话。
+ *
+ * 三条硬约束（与《开发指南与待办》「二、开发规范 · 后端」一致）：
+ * <ol>
+ * - 不阻塞启动：ChatClient 懒构造，首次调用才组装；配置缺失或非法只退回简单处理，
+ * 绝不抛到启动期。Spring AI 的 {@code OpenAi*AutoConfiguration} 在缺 api-key 时会急切校验凭据、
+ * 让整个上下文启动失败，故 {@code spring.ai.model.*} 已统一置 none，模型改由本类自行构造。
+ * - 不泄漏底层异常：调用异常统一捕获 → 记 WARN → 返回 {@code null}，
+ * 由调用方回退规则/模板后备。唯一例外是 {@link #probe}——连通性探测的目的就是报出失败原因，
+ * 由调用方负责脱敏后再返回给用户。
+ * - 配置可变：生效参数来自 {@link LlmConfigStore} 而非直接读 application.yml，
+ * 存储的版本号变化时会丢弃旧 ChatClient 并按新参数重建，实现「保存即生效、无需重启」。
+ * </ol>
+ */
 @Slf4j
 @Component
 @RequiredArgsConstructor

@@ -14,18 +14,18 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
-        /**
-         * 质控规则存储：每组织一行（qc_rules 表），无行的组织回退内置默认；
-         * 保存即生效，跨实例以 DB 为准。
-         *
-         * 后备语义：组织无行 / 组织行解析失败 → 用内置默认；字段缺失 → 用默认补；
-         * 单条非法 → 只影响该条；完整性要素为空 / 阈值非法 → 回默认并记录告警
-         * （不允许"空标准"导致人人满分）。
-         *
-         * 原先的 {@code qc-rules.json} 文件后备已删除 —— 该文件从来不存在
-         * （application.yml 也没有配置项），写路径 {@code update}/{@code reset}
-         * 无生产调用方，规则权威自 起就是 DB。
-         */
+/**
+ * 质控规则存储：每组织一行（qc_rules 表），无行的组织回退内置默认；
+ * 保存即生效，跨实例以 DB 为准。
+ *
+ * 后备语义：组织无行 / 组织行解析失败 → 用内置默认；字段缺失 → 用默认补；
+ * 单条非法 → 只影响该条；完整性要素为空 / 阈值非法 → 回默认并记录告警
+ * （不允许"空标准"导致人人满分）。
+ *
+ * 原先的 {@code qc-rules.json} 文件后备已删除 —— 该文件从来不存在
+ * （application.yml 也没有配置项），写路径 {@code update}/{@code reset}
+ * 无生产调用方，规则权威自 起就是 DB。
+ */
 @Slf4j
 @Component
 public class QcRuleStore {
