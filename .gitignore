@@ -50,8 +50,12 @@ python-nlp/model/
 
 # Node
 node_modules/
+frontend/node_modules.pnpm-broken/
 frontend/dist/
 .vite/
+
+# 多工作区拷贝（曾误提交整目录，内含 esbuild 可执行文件）
+worktree/
 
 # 运行日志（.log，含前端/后端运行日志）
 *.log
