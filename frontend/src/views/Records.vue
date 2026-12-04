@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <div class="records-page flow-fill-tabs">
     <!-- 三块能力改为标签页切换：原先「查表 / 批量导入 / 单条新增」纵向堆叠，
          用户到达表单本身就要滚动整屏；切换后每屏只面对一件事 -->
     <el-tabs v-model="activeTab" class="records-tabs">
@@ -7,7 +7,7 @@
       <el-tab-pane label="病历查询" name="query">
         <!-- 2026-12-02：卡头去掉 —— 页签已经写着「病历查询」，卡里再写一遍是重复占 49px。
              数据时间并入下方工具行，表格因此多出一行高度。 -->
-        <PanelCard>
+        <PanelCard class="records-list">
           <RangeFilter v-model="query" />
           <div class="actions">
             <!-- 2026-12-02：查询/重置改纯图标（圆形按钮 + 悬停 title），一行里省出约 90px -->
@@ -50,7 +50,7 @@
             loading-text="正在检索病历…"
             selectable
             :row-class-name="rowClass"
-            max-height="calc(100vh - 353px)"
+            height="100%"
             :action-width="190"
             @selection-change="onSelectionChange"
             @sort-change="onSortChange"
@@ -93,7 +93,7 @@
       <!-- ============ 病历批量导入 ============ -->
       <el-tab-pane label="病历批量导入" name="import" lazy>
         <!-- 卡头并入正文首行：页签已写着「病历批量导入」 -->
-        <PanelCard>
+        <PanelCard class="import-card" :class="{ 'has-preview': !!preview }">
           <div class="tip"><b class="pane-title">病历批量导入</b>支持 .xlsx / .xls，单文件 ≤50MB、单次 ≤20 个文件；按「登记号」等 21 字段解析入库，
             与数据清洗同一去重口径（21 字段完全一致视为重复，跳过并记录）。
           </div>
@@ -121,11 +121,56 @@
           </el-upload>
 
           <div class="actions">
+            <el-button :loading="previewing" :disabled="!fileList.length || importing" @click="handlePreview">
+              {{ previewing ? '解析中…' : '预览' }}
+            </el-button>
             <el-button type="primary" :loading="importing" :disabled="!fileList.length" @click="handleImport">
               {{ importing ? '导入中…' : '开始导入' }}
             </el-button>
             <el-button v-if="importing" :disabled="cancelled" @click="cancelImport">取消</el-button>
-            <el-button v-else :disabled="!fileList.length" @click="fileList = []">清空</el-button>
+            <el-button v-else :disabled="!fileList.length" @click="clearFiles">清空</el-button>
+          </div>
+
+          <!-- 导入前预演：只解析 + 查重，不写库；重复与失败行会被真导入跳过，提前摆出来 -->
+          <div v-if="preview" class="preview">
+            <div class="preview-hd">
+              <b>导入预览</b>
+              <span class="tip">只解析、未写入；入库时重复与解析失败的行会被跳过</span>
+            </div>
+            <div class="stats four">
+              <div class="stat-item"><div class="num">{{ preview.total }}</div><div class="lbl">有效数据行</div></div>
+              <div class="stat-item green"><div class="num">{{ preview.ok }}</div><div class="lbl">可入库</div></div>
+              <div class="stat-item"><div class="num">{{ preview.dup }}</div><div class="lbl">重复</div></div>
+              <div class="stat-item red"><div class="num">{{ preview.invalid }}</div><div class="lbl">解析失败</div></div>
+            </div>
+            <el-table
+              :data="preview.rows"
+              border
+              size="small"
+              height="calc(100vh - 542px)"
+              :row-class-name="previewRowClass"
+              empty-text="没有可预演的数据行"
+            >
+              <el-table-column prop="filename" label="文件" width="180" show-overflow-tooltip />
+              <el-table-column prop="registrationNo" label="登记号" width="130" show-overflow-tooltip />
+              <el-table-column prop="outpatientNo" label="门诊号" width="130" show-overflow-tooltip />
+              <el-table-column prop="gender" label="性别" width="72" />
+              <el-table-column prop="age" label="年龄" width="80" />
+              <el-table-column prop="visitTime" label="接诊时间" width="140" />
+              <el-table-column prop="department" label="开单科室" width="120" show-overflow-tooltip />
+              <el-table-column label="状态" width="96">
+                <template #default="{ row }">
+                  <span :class="['pv-status', row.status]">{{ PREVIEW_STATUS[row.status] || row.status }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column prop="reason" label="说明" min-width="220" show-overflow-tooltip />
+            </el-table>
+            <div class="pv-foot">
+              <span v-if="preview.truncated" class="tip">仅展示前 200 行（问题行优先），导入仍按全部 {{ preview.total }} 行执行</span>
+              <span v-if="preview.dup + preview.invalid > 0" class="tip">
+                将跳过重复 {{ preview.dup }} 条、解析失败 {{ preview.invalid }} 条，实际预计入库 {{ preview.ok }} 条
+              </span>
+            </div>
           </div>
 
           <!-- 逐文件进度：给出「第 n/N 个」与已入库统计，并说明不可关页面 -->
@@ -175,7 +220,7 @@
       <!-- ============ 单条新增病历 ============ -->
       <el-tab-pane label="单条新增病历" name="create" lazy>
         <!-- 卡头去掉：页签「单条新增病历」已经说明这是哪张表 -->
-        <PanelCard>
+        <PanelCard class="create-card">
           <!-- 控件尺寸由 el-form 的 size="large" 决定（40px / 14px）。
                多行字段高度由 v-autoheight 指令按内容自适应（不再用 Element autosize ——
                实测它在病历载入 / 手动输入时都不撑高，内容超出就出内部滚动条）。 -->
@@ -287,7 +332,8 @@ import PanelCard from '@/components/PanelCard.vue'
 import RangeFilter from '@/components/RangeFilter.vue'
 import RecordDetailDialog from '@/components/RecordDetailDialog.vue'
 import {
-  importRecords, createRecord, searchRecords, countRecords, getRawRecord, deleteRecords, deleteRecordsByFilter, importRows
+  importRecords, createRecord, searchRecords, countRecords, getRawRecord, deleteRecords, deleteRecordsByFilter, importRows,
+  previewRecords
 } from '@/api/records'
 import { fmtDateTime, fieldOf } from '@/utils/format'
 import { fieldsWithWide } from '@/utils/recordFields'
@@ -627,6 +673,39 @@ const importing = ref(false)
 const summary = ref(null)
 const resultBlock = ref(null)  // M19：导入结果块，导入后滚入视野
 const importFailed = ref(false)
+/**
+ * 导入预演（只读）：点「预览」时把文件解析 + 查重一遍，让用户先看到每行状态。
+ *
+ * 为什么不复用 summary：summary 是「已经导完」的回执（成功 / 失败两态），
+ * 而预演要表达的是「还没导，这些行分别会怎样」—— 多出「重复」这个只有查重才知道的态。
+ */
+const previewing = ref(false)
+const preview = ref(null)
+const PREVIEW_STATUS = { ok: '可入库', dup: '重复', invalid: '解析失败' }
+const previewRowClass = ({ row }) => `pv-row-${row.status}`
+
+// 预览请求：与导入同一入参（files 多文件），超时放宽（大文件解析要时间）
+const handlePreview = async () => {
+  if (!fileList.value.length) return
+  previewing.value = true
+  try {
+    const fd = new FormData()
+    fileList.value.forEach((f) => { if (f.raw) fd.append('files', f.raw) })
+    const res = await previewRecords(fd)
+    preview.value = res.data || null
+  } catch {
+    // 拦截器已提示；预演失败不留半截结果
+    preview.value = null
+  } finally {
+    previewing.value = false
+  }
+}
+
+// 清空文件时一并清掉预演结果，避免表格还停在上一次的文件上
+const clearFiles = () => {
+  fileList.value = []
+  preview.value = null
+}
 // 失败行编辑并重传：把带原始数据的失败行（可编辑）单独重传，免重传整份文件
 const retryVisible = ref(false)
 const retryRows = ref([])
@@ -717,7 +796,10 @@ const onFileChange = (file, list) => {
   // 4. 大小校验：超过单文件上限也剔除
   if (raw.size > MAX_FILE_MB * 1024 * 1024) {
     reject(`超过 ${MAX_FILE_MB}MB 上限`)
+    return
   }
+  // 5. 新增文件后旧的预演结果已不代表当前文件集合，直接作废（强制用户重新点预览）
+  preview.value = null
 }
 
 // 导入病历：逐文件串行上传 —— 后端导入是同步接口、拿不到中间 taskId，
@@ -770,8 +852,8 @@ const handleImport = async () => {
       ElMessage.warning('导入完成，但自动结构化解析未提交（抽取服务未开启或上游不可用）；'
         + '可在「批量解析」页手动提交')
     }
-    // 10. 清空文件列表并刷新查询列表
-    fileList.value = []
+    // 10. 清空文件列表（连带预演结果）并刷新查询列表
+    clearFiles()
     handleSearch()
   // 11. 失败则置失败态，提示「本次失败」而非沿用旧结果
   } catch {
@@ -940,6 +1022,96 @@ onMounted(async () => {
 .records-tabs :deep(.el-tabs__nav-wrap::after) {
   display: none;
 }
+/* 2026-12-04（用户：下面留空太多）：查询卡的表格原用 max-height: calc(100vh − 353px) 封顶，
+   卡片被 .flow-fill-tabs 拉到底后，卡内剩的 66px 全落在分页下方。改成表格吃满剩余高度、
+   分页贴卡底：.records-list（纵列）→ :deep(.panel-bd)（同列）→ el-table flex:1。
+   这条高度链之所以能成立，是因为 .flow-fill-tabs 给 .records-page 写死了
+   height: calc(100vh − 130px)（见 theme.css），父高确定，100% 才解析得到。 */
+.records-list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.records-list :deep(.panel-bd) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.records-list :deep(.panel-bd > .el-table) {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+/* 2026-12-04（用户：单条新增病历也有这个问题）：表单只到 860，卡片被撑到 967，
+   底部 100px 空白。表单列改成弹性列 + space-between：五个分区与按钮行把余量均分，
+   按钮行贴到卡底，既不留大白，也不把某一块单独拉高。 */
+.create-card {
+  display: flex;
+  flex-direction: column;
+}
+/* 2026-12-04（用户：这个页面也有留空问题）：导入页只有「说明 + 拖拽区 + 按钮」三块，
+   卡片撑到页底后下方空 630px。把拖拽区做成弹性块：它吃掉剩余高度，虚线框随卡片长高，
+   导入中出现的进度条 / 结果表接在它下面（内容多了 panel-bd 自己滚，卡片不长高）。 */
+.import-card {
+  display: flex;
+  flex-direction: column;
+}
+.import-card :deep(.panel-bd) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+.import-card :deep(.uploader) {
+  flex: 1 1 auto;
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+}
+.import-card :deep(.uploader .el-upload) {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.import-card :deep(.uploader .el-upload-dragger) {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* 2026-12-04（预演）：有预演结果时拖拽已经完成，它不该继续吃掉半屏 ——
+   压成一条提示条，把剩余高度全部让给明细表，否则表格被挤到卡外、只能卡内滚动看。 */
+.import-card.has-preview :deep(.uploader) {
+  flex: 0 0 auto;
+  min-height: 0;
+}
+.import-card.has-preview :deep(.uploader .el-upload) {
+  flex: 0 0 auto;
+}
+.import-card.has-preview :deep(.uploader .el-upload-dragger) {
+  height: auto;
+  padding: var(--sp-2) 0;
+}
+.import-card.has-preview :deep(.up-sub) {
+  display: none;
+}
+/* 预演态下顶部的长说明已完成使命，让位给明细表（说明只讲格式与去重口径，看过一次就够） */
+.import-card.has-preview :deep(.panel-bd > .tip:first-child) {
+  display: none;
+}
+.create-card :deep(.panel-bd) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.create-card .compact-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  justify-content: space-between;
+}
 .tip { line-height: 1.7; margin-bottom: var(--sp-3); }
 /* 卡头去掉后，列表名并入正文首行（与页签同名，只作位置锚点） */
 .pane-title { color: var(--ink); margin-right: var(--sp-2); }
@@ -1047,6 +1219,35 @@ onMounted(async () => {
 .stat-item .lbl { font-size: var(--fs-xs); color: var(--text-sub-strong); margin-top: var(--sp-1); }
 .stat-item.green .num { color: var(--ink-mid); }
 .stat-item.red .num { color: var(--danger); }
+/* 导入预览：四列统计（有效 / 可入库 / 重复 / 失败），与导入结果卡同一套卡面，不另造视觉 */
+.stats.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.preview {
+  margin-top: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.preview-hd { display: flex; align-items: baseline; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+.preview-hd b { font-size: var(--fs-base); color: var(--ink); }
+.preview-hd .tip { font-size: var(--fs-xs); color: var(--text-sub-strong); }
+.pv-foot { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); margin-top: var(--sp-2); }
+.pv-foot .tip { font-size: var(--fs-xs); color: var(--text-sub-strong); }
+.pv-status {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  color: var(--text-sub-strong);
+}
+.pv-status.ok { color: var(--ink-mid); }
+.pv-status.invalid { color: var(--danger); border-color: rgba(160, 67, 53, 0.35); }
+/* 重复行整行灰掉、失败行底色标红：表格一屏里先看见「哪些会被跳过」 */
+.preview :deep(.pv-row-dup) td { color: var(--text-sub-strong); }
+.preview :deep(.pv-row-invalid) td { background: rgba(160, 67, 53, 0.06); }
 /* 多列栅格：3 列时 21 字段压到约 11 行，常规屏幕一屏可填完。
    wide（长文本）占 2 列而非整行 —— 否则每行拉满宽度、纵向白白多出数行；
    进一步只把主诉 / 自诉 / 现病史 / 草药 4 项定为 wide（原先 11 项），

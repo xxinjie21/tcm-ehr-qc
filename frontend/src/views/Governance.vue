@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <div class="gov-page">
     <!-- 顶部合并条（审查报告 V7）：原「清洗状态行」独占一行、右侧 60% 是空白，
          紧随其后的「当前范围」条又是整行。两块合成一条 —— 左边三个统计数字，
          右边范围选择 + 当前范围文案，右侧留白由控件吃掉，不再裸露。
@@ -42,7 +42,7 @@
     <!-- 数据清洗与术语归一（流程图）
          2026-12-02：原「总述」是一条浅底整宽说明条，独占一行。并入卡头同一行（弱化字号），
          卡头以下直接就是流程图，省一行高度 -->
-    <PanelCard>
+    <PanelCard class="clean-card">
       <template #header>
         <span>数据清洗与术语自动归一</span>
         <span class="hd-tip">
@@ -115,14 +115,14 @@
           <!-- 归一开关：默认执行（保持原行为）。归一是五步里最耗时的一步，关掉可显著提速 -->
           <span class="ca-opt">
             <el-checkbox v-model="clean.doNormalize" :disabled="clean.loading" size="small">
-              执行术语归一<span class="ca-opt-hint">{{ clean.doNormalize ? '把原文统一为标准词（较慢）' : '只做去重、清理、隔离（快）' }}</span>
+              执行术语归一<span class="ca-opt-hint">{{ clean.doNormalize ? '将原文统一为标准词（较慢）' : '只做去重、清理、隔离（快）' }}</span>
             </el-checkbox>
           </span>
           <!-- 范围开关（2026-10-21）：清洗是数分钟级重活，通常只有新增/新解析的病历需要清洗；
                默认不勾（保持「全范围清洗」的原行为），勾上则只处理 governed=0 的病历。 -->
           <span class="ca-opt">
             <el-checkbox v-model="clean.onlyUncleaned" :disabled="clean.loading" size="small">
-              只清洗未清洗的<span class="ca-opt-hint">{{ clean.onlyUncleaned ? '跳过已清洗过的病历（快）' : '范围内全部重跑（慢）' }}</span>
+              仅清洗未清洗过的病历<span class="ca-opt-hint">{{ clean.onlyUncleaned ? '跳过已清洗的病历（快）' : '范围内全部重跑（慢）' }}</span>
             </el-checkbox>
           </span>
         </div>
@@ -210,7 +210,7 @@
     </PanelCard>
 
     <!-- 标准数据集导出（中下部） -->
-    <PanelCard title="标准数据集导出">
+    <PanelCard title="标准数据集导出" class="export-card">
       <div class="export-row">
         <!-- 2026-12-03（用户：删除导出 json 格式的功能）：CSV / JSON 两档分段控件整组拿掉 ——
              只剩一档时不叫选择，格式恒为 CSV（脚本侧 EXPORT_FORMAT）。 -->
@@ -222,7 +222,7 @@
           <RangeFilter v-model="filters" :show-grade="false" />
         </div>
         <el-button @click="handlePreview" :loading="preview.loading">
-          <AppIcon name="search" />预览数据集
+          <AppIcon name="search" />{{ preview.result ? '收起预览' : '预览数据集' }}
         </el-button>
         <el-button type="primary" :loading="exporting" @click="handleExport">
           <AppIcon name="download" />导出下载
@@ -263,7 +263,11 @@
         </div>
       </div>
 
-      <div v-if="preview.result" class="preview-box">
+      <!-- 2026-12-04（用户：不能收起、没有展开动效）：预览块改走全站 ⑤ collapse-slide ——
+           外壳 grid 容器推 0fr↔1fr，内层裁剪；原来 v-if 直接出现，既不淡入也不推高度。 -->
+      <transition name="collapse-slide">
+        <div v-if="preview.result" class="preview-wrap">
+          <div class="preview-box">
         <div class="preview-hd">
           <span>预览：共 {{ preview.result.total }} 条合格病历（样本前10条，点击行查看完整详情与标准化差异）</span>
           <!-- 21 列全出会横向滚很长，改为默认只显示关键列，其余按需勾选-->
@@ -312,7 +316,9 @@
             <EmptyState text="筛选范围内没有质控合格的病历" />
           </template>
         </el-table>
-      </div>
+          </div>
+        </div>
+      </transition>
     </PanelCard>
 
     <!-- 单条完整详情改弹窗：排版与病历数据页的「病历详情」共用同一组件 -->
@@ -343,16 +349,16 @@ const STEPS = [
   { title: '去重', desc: '重复病历只标记，不删除',
     detail: '按登记号等 21 个字段完全一致判定为重复；重复病历只打标记、不删除，后续统计仍以去重后的口径计算。',
     where: '清洗结果「去重」项' },
-  { title: '字段清理', desc: '只去多余空格，不改内容',
+  { title: '字段清理', desc: '仅去除多余空格，不改动内容',
     detail: '只规整字段内多余空格与全半角差异，不填充医生未书写的内容，也不改写已有文字。',
     where: '清洗结果「字段清理」项' },
-  { title: '空值规整', desc: '仅有空格等空白字符的字段记一次规整',
+  { title: '空值规整', desc: '仅含空格的字段计一次规整',
     detail: '一个字段若只含空格、换行等空白字符，统一记为空并计数，避免「看起来有值、实际无内容」。',
     where: '清洗结果「空值规整」项' },
   { title: '脏数据隔离', desc: '无法修复的病历标记为无效',
     detail: '缺关键字段且无法修复的病历标记为无效并隔离归档，不参与合格率等统计；隔离不等于删除。',
     where: '清洗结果「隔离归档」项' },
-  { title: '术语归一', desc: '把「咽喉痛」这类写法统一成标准术语',
+  { title: '术语归一', desc: '将「咽喉痛」等写法统一为标准术语',
     detail: '按最新词典把主诉、诊断等术语统一为标准写法；被人工修改过的病历按「人工成果优先」跳过归一。',
     where: '清洗结果「术语归一命中」与三级命中分布' }
 ]
@@ -526,7 +532,9 @@ const pollCleanOnce = async () => {
         clean.percent = d.status === 'COMPLETED' ? 100 : clean.percent
         clean.result = {
           total: d.total, deduped: d.deduped, repaired: d.repaired,
-          isolated: d.isolated, normalized: d.normalized, manualSkipped: 0
+          // 2026-12-04：补 cleared —— 任务表原先没这一列，导致「空值规整」一格永远空白
+          cleared: d.cleared, isolated: d.isolated,
+          normalized: d.normalized, manualSkipped: 0
         }
         if (d.status === 'COMPLETED') {
           ElMessage.success('清洗完成：归一命中 ' + (d.normalized || 0) + ' 处')
@@ -651,7 +659,10 @@ const buildPayload = () => ({
  * 主键 / 编号这类定宽列保持 width，避免压缩后对不齐。
  */
 const PREVIEW_COLS = [
-  { prop: 'registrationNo', label: '登记号', width: 150 },
+  // 2026-12-04（用户：登记号字段要显示完整）：库里登记号是定长 16 位数字
+  // （9384045810088744），13px 下要 178px 才装得下，原 150px 只差一两像素就被
+  // show-overflow-tooltip 切成省略号。给到 200，留一点字号/字体回退的余量。
+  { prop: 'registrationNo', label: '登记号', width: 200 },
   { prop: 'gender', label: '性别', width: 60 },
   { prop: 'age', label: '年龄', width: 60 },
   { prop: 'westernDiagnosis', label: '西医诊断', width: 150 },
@@ -704,8 +715,14 @@ const openDetail = (row) => {
 }
 
 // 预览数据集：按当前范围取质控合格病历（后端只回前 10 条样本）；
-// 范围内无合格病历时 total 为 0，额外提示用户，而不是只丢一张空表出来
+// 范围内无合格病历时 total 为 0，额外提示用户，而不是只丢一张空表出来。
+// 2026-12-04（用户：预览数据集还是不能点击收起）：同一个按钮兼收起 ——
+// 已有结果时点击只清空结果（走 ⑤ collapse-slide 收起），不再重复请求。
 const handlePreview = async () => {
+  if (preview.result) {
+    preview.result = null
+    return
+  }
   // 1. 置加载态
   preview.loading = true
   try {
@@ -1177,10 +1194,17 @@ onMounted(() => {
   color: var(--text-sub);
 }
 
-/* 28.14：不确定进度条与失败报告 */
+/* 28.14：不确定进度条与失败报告
+   2026-12-04（用户：进度条不动态）：Element Plus 的 indeterminate 只把 inner 用
+   keyframes 从 left:-100% 扫到 100%，宽度仍取 percentage —— percent=0 时宽度也是 0，
+   扫了个空。这里给不确定态一条可见宽度（34%），扫动才看得见；
+   有真实进度时不干预，宽度交回 percentage 的过渡。 */
 .clean-progress {
   margin: var(--sp-3) auto 0;
   max-width: 420px;
+}
+.clean-progress :deep(.el-progress-bar__inner--indeterminate) {
+  width: 34% !important;
 }
 .clean-error {
   margin-top: var(--sp-3);
@@ -1393,5 +1417,200 @@ label {
     row-gap: 2px;
   }
 }
+
+/* ===== 2026-12-04 视觉整理（ui-ux-pro-max · visual-system：数字卡 + 编号栏步骤 + 同排操作） =====
+   只动观感与节奏，不动清洗/导出逻辑、按钮尺寸语义与折叠交互。 */
+
+/* 1. 顶部四个数从「一行细字」变成 4 枚同规格 mini 卡：数字 20/600 等宽数字，
+      标签 11px 字距拉开。一屏里最先被读到的是数字，先给它一个可比较的形状。 */
+.gs {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 5px 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.gs b {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -.02em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.gs-scope {
+  font-size: 11px;
+  letter-spacing: .06em;
+  color: var(--text-sub);
+}
+.gs-group { gap: 6px; }
+
+/* 2. 五步：细边框圆角卡 + 等宽编号 01–05（2026-12-04 三次，用户：「不如我之前做的好看」——
+      通高竖线 + 顶部刻度线把一条流程切成五片带横线的格子，比卡形更碎；回到卡形，
+      内容在卡内居中，编号、标题、说明三行左边界对齐）。 */
+.step-card {
+  align-items: center;
+  text-align: center;
+  padding: 14px;
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-md);
+}
+.step-card::before { content: none; }
+.step-card.active { box-shadow: 0 0 0 1px var(--ochre) inset; }
+.step-num {
+  width: auto;
+  height: auto;
+  margin: 0 auto 8px;
+  border-radius: 0;
+  background: none;
+  color: var(--text-sub);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: .12em;
+}
+/* 1→01：两位编号占位一致，五栏的标题左边界不会随编号宽度错开 */
+.step-num::before { content: "0"; }
+.step-title {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+  line-height: 1.35;
+}
+.step-desc {
+  text-align: center;
+  color: var(--text-sub-strong);
+  line-height: 1.65;
+}
+/* 流程栏里不画箭头：栏与栏的竖线已经说明顺序（visual-system：竖线切栏比箭头稳，窄屏不错位） */
+.step-arrow { display: none; }
+
+/* 3. 清洗操作：主按钮与两个归一开关收进同一行，并做成卡底的浅底操作带
+      （与导出区同一条「带状控件」语言）。原来竖排居中，按钮悬在步骤下方、与复选框错位。 */
+.clean-actions {
+  flex-direction: row;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+  padding: var(--sp-3) var(--sp-3);
+  background: var(--surface-sub);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+}
+.clean-actions .ca-opts { width: auto; }
+.clean-actions .ca-state { margin-left: auto; }
+
+/* 4. 导出区：三件控件放进一条浅底带里，与上方「导出历史」的虚线上沿分开两层 */
+.export-row {
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--surface-sub);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+}
+
+/* 5. 页面与「日志审计」同高（theme.css .page-fill 的 130px 推算）：min-height 一屏，
+      等于所有页面的页面长度一致；内容按原样从顶部排、卡片按内容高，不拉伸、
+      不居中、不留空态区、不开卡内滚动 —— 就是原版那个观感。
+      2026-12-04 第五次试过「两卡 flex 撑满一屏」，卡内被拉出 211 / 285px 的缝，
+      观感更差，已回滚（用户：改错了，算了不改了回滚）。 */
+.gov-page {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: calc(100vh - 130px);
+}
+.gov-page > .scope-bar { margin-bottom: 0; }
+.gov-page > .panel { margin-bottom: 0; }
+.gov-page .flow-wrapper {
+  gap: var(--sp-2);
+  align-items: stretch;
+}
+.gov-page .flow-step { gap: 0; align-items: stretch; flex: 1 1 0; min-width: 0; }
+.gov-page .step-card {
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  height: auto;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-md);
+}
+.gov-page .step-card::before { content: none; }
+.gov-page .flow-step:first-child .step-card { border-left: 1px solid var(--line-soft); }
+.gov-page .step-title { margin-top: var(--sp-2); }
+.gov-page .clean-actions {
+  margin-top: var(--sp-3);
+  margin-bottom: 0;
+}
+/* 导出卡：最后一行「最近导出」收起时贴卡底（2026-12-04 用户：怎么留了一行空白）。
+   卡内底部内边距从 16 收到 6，历史区的上内边距从 6 收到 4 —— 收起态不再多出一条空行；
+   展开态那 0fr↔1fr 的高度仍从这条线往下长。 */
+.gov-page > .panel.export-card :deep(.panel-bd) {
+  padding-bottom: 4px;
+}
+.gov-page .export-history {
+  margin-top: 6px;
+  padding-top: 2px;
+}
+.gov-page .export-history {
+  /* margin-top 交给上一条的 auto（贴卡底），这里只留虚线上方那 2px */
+  padding-top: 2px;
+}
+
+/* 预览块外壳：grid 容器交给 ⑤ collapse-slide 推 0fr↔1fr，内层 .preview-box 裁剪。
+   外边距落在外壳、并在起止帧清掉（与 .step-detail 同一套 --cs-mb 处理）。 */
+.preview-wrap {
+  --cs-mb: var(--sp-4);
+  display: grid;
+  margin-top: var(--sp-4);
+}
+.preview-wrap.collapse-slide-enter-from,
+.preview-wrap.collapse-slide-leave-to { margin-top: 0; }
+.preview-box { overflow: hidden; min-height: 0; }
+
+/* 6. 动效：栏回到内容高后可以重新抬起（2px，220ms）；统计 mini 卡只换描边与底色，
+      不动尺寸（尺寸一变旁边三个数字就抖）。 */
+.step-card {
+  transition: transform var(--t-move) var(--ease-out),
+    background-color var(--t-tap) var(--ease-out),
+    border-color var(--t-tap) var(--ease-out),
+    box-shadow var(--t-move) var(--ease-out);
+}
+.step-card:hover {
+  background: var(--surface-sub);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-pop);
+}
+.step-card:active { background: var(--line-soft); }
+
+.step-card:focus-visible {
+  outline: 2px solid rgba(47, 70, 57, 0.45);
+  outline-offset: -2px;
+}
+.step-num { transition: color var(--t-tap) var(--ease-out); }
+.step-card:hover .step-num { color: var(--ink-mid); }
+/* 统计 mini 卡：hover 只加深描边，不改尺寸（不改尺寸就不会让旁边三个数字抖） */
+.gs {
+  transition: border-color var(--t-tap) var(--ease-out),
+    background-color var(--t-tap) var(--ease-out);
+}
+.gs:hover {
+  border-color: rgba(43, 61, 50, 0.34);
+  background: var(--surface-sub);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .step-card,
+  .step-num,
+  .gs { transition: none; }
+  .step-card:hover,
+  .step-card:active { transform: none; }
+}
+
 </style>
 

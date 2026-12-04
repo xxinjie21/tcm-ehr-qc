@@ -482,6 +482,32 @@ body {
 :root:root .el-button.is-circle > .app-icon {
   margin-right: 0;
 }
+/* 2026-12-04（用户：所有查询按钮的加载动画都不好看，动画没在按钮中央）：
+   loading 时 Element Plus 把 spinner 以 <i class="el-icon is-loading"> 插在原图标**前面**，
+   两者按 flex 并排 —— 32px 的圆里实测 spinner 在 −11px、原搜索图标在 +10.5px，
+   谁都不在圆心。这里让 spinner 独占圆心、原图标让位：
+   · 居中用 inset:0 + margin:auto，**不用 transform** —— 那条 transform 归 rotating 关键帧，
+     写了就把转圈压掉；
+   · 原图标只做透明度归零、保留占位，按钮宽度不变，点下去不会左右抖一下。 */
+:root:root .el-button.is-circle.is-loading {
+  position: relative;
+}
+:root:root .el-button.is-circle.is-loading > .el-icon.is-loading {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+}
+/* 圆里 spinner 与旁边那枚 16px 的搜索图标同尺寸，别比图标大一圈 */
+:root:root .el-button.is-circle.is-loading > .el-icon.is-loading svg {
+  width: 16px;
+  height: 16px;
+}
+:root:root .el-button.is-circle.is-loading > .el-icon.is-loading ~ * {
+  opacity: 0;
+}
 :root:root .el-button--small > .app-icon {
   margin-right: 4px;
 }
@@ -950,11 +976,68 @@ body {
   flex-direction: column;
   /* 这里**不能**用 100%：main 与页面根节点之间还有一层 Transition 包裹的无类名 div
      （height:auto），百分比 min-height 解析到它身上 = 解析不到（实测 50% 不生效）。
-     改用视口推算：100vh − 顶栏 52 − main 上下内边距 16+84 − 面包屑 ≈34。 */
-  min-height: calc(100vh - 186px);
+     改用视口推算。2026-12-04 校正：原来减 186 是旧版顶栏/内边距留下的数字，实测页面
+     （组织管理 / 我的组织 / 日志审计）底部离内容区下沿还差 73px，看着「整体偏上」。
+     现在按实测拆开——顶栏 52 + main 上内边距 14 + 面包屑 21.44 + 面包屑下间距 10
+     + main 下内边距 16 ≈ 113.44。再留 16（--sp-4）底部呼吸位，故减 130：
+     贴近内容区下沿但不贴死，也不会顶出滚动条。 */
+  min-height: calc(100vh - 130px);
 }
 .page-fill > :first-child {
   flex: 1;
+}
+
+/* 整页撑满时，卡片默认的 10px 下边距会在底部多留一条缝，与其它页对齐差 10px */
+.page-fill.page-fill > .panel {
+  margin-bottom: 0;
+}
+
+/* 单主面板页对齐同一条下沿（2026-12-04 用户：日志审计那个长度不错，相似的都用它）。
+   与 .page-fill 同一套 130px 推算，区别只在拉伸对象：
+   · .flow-fill        —— 页面里只有一个 section.panel（人工复核）；
+   · .flow-fill-tabs   —— 面板装在 el-tabs 里（病历数据 / 术语词典），高度得穿过
+                          .el-tabs → .el-tabs__content → .el-tab-pane 三层才落到面板上。 */
+.flow-fill {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - 130px);
+}
+.flow-fill.flow-fill > .panel {
+  flex: 1;
+  /* PanelCard 默认 10px 下边距在这类整页里会白白多出一条缝，与其它页下沿对不齐；
+     选择器写两遍是为了压过 PanelCard.vue 那条同权重的 .panel[data-v-*] */
+  margin-bottom: 0;
+}
+.flow-fill-tabs {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - 130px);
+}
+.flow-fill-tabs > .el-tabs {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  /* 术语词典的 .el-tabs 自带 4px 下边距，留着会让面板底比其它页高 4px（实测 21 vs 17） */
+  margin-bottom: 0;
+}
+.flow-fill-tabs > .el-tabs > .el-tabs__content {
+  flex: 1;
+  min-height: 0;
+}
+.flow-fill-tabs > .el-tabs .el-tab-pane,
+.flow-fill-tabs > .el-tabs .el-tab-pane > .panel {
+  height: 100%;
+  margin-bottom: 0;
+}
+/* 病历数据：它的 tabs 头部是隐藏的（页签在顶部导航里），高度可以整块写死，
+   百分比链才有「确定的父高」可解析；其它页签页保持 flex，不套这条。 */
+.flow-fill-tabs.records-page > .el-tabs,
+.flow-fill-tabs.records-page > .el-tabs > .el-tabs__content {
+  height: calc(100vh - 130px);
+}
+.flow-fill-tabs.records-page > .el-tabs > .el-tabs__content {
+  flex: none;
 }
 
 /* ===== EP small 档字号：写死的 12px 收口到 --fs-xs（审查报告 F1/F8 残留）=====
@@ -1505,6 +1588,10 @@ aside::-webkit-scrollbar,
    这里用一条 CSS 兜住全部：元素从 display:none 回到 display:block 时，
    CSS 动画会重新开始播放，于是每次换页签都会重放一次淡入。
    只淡入、不位移：页签之间内容高度差异大，位移会让容器高度跳变。
+   2026-12-04（用户三次：术语词典 / 结构化解析 / 组织管理的「页面切换动效没有了」）：
+   根因不在这一条 —— 切页签只改 query.tab，MainLayout 的 playRouteIn 只在路径变时编号，
+   于是内容块根本不动（详见 MainLayout 的 watch 与 reveal.js 的兜底块）。
+   这条只负责「页内 el-tabs 自带的一层淡入」，位移交给 .rv-in，避免同一件事做两遍。
    ⚠️ 不写 fill-mode：万一浏览器不重放动画，元素也会停在自身正常样式（opacity:1），
    不会出现「内容永久不可见」的兜底失败。 */
 .el-tabs__content > .el-tab-pane {

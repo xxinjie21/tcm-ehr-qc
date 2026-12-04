@@ -15,6 +15,7 @@
 --   V8 idx_records_org_agg          V9 clean_task 表
 --   V10 dict_archive_version.archived_count（区分「空词典快照」与「快照已被清理」）
 --   V11 records.reviewed（是否经过人工复核：复核提交 / 不通过置 1，自动判定不置位）
+--   V12 clean_task.cleared（空值规整数：异步任务的统计结果补上「空值规整」这一格）
 --
 -- 【数据范围】建表 + 演示种子：4 个账号、默认组织与 4 个成员、词典归档 4 版
 --   （基础层 1 版 1,303 条病名快照 + 演示组 0/3/6 条三版）。
@@ -269,6 +270,7 @@ CREATE TABLE IF NOT EXISTS clean_task (
   skip_normalize tinyint NOT NULL DEFAULT '0' COMMENT '1=跳过术语归一；0=执行归一（默认）',
   deduped int NOT NULL DEFAULT '0' COMMENT '去重标记数',
   repaired int NOT NULL DEFAULT '0' COMMENT '字段清理数',
+  cleared int NOT NULL DEFAULT '0' COMMENT '空值规整数',
   isolated int NOT NULL DEFAULT '0' COMMENT '脏数据隔离数',
   normalized int NOT NULL DEFAULT '0' COMMENT '术语归一实体数',
   create_time datetime DEFAULT CURRENT_TIMESTAMP,

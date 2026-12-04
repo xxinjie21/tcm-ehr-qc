@@ -24,6 +24,7 @@ import com.tcm.ehr.domain.dto.SearchDTO;
 import com.tcm.ehr.domain.po.Record;
 import com.tcm.ehr.domain.vo.CreateRecordVO;
 import com.tcm.ehr.domain.vo.DeleteRecordsVO;
+import com.tcm.ehr.domain.vo.ImportPreviewVO;
 import com.tcm.ehr.domain.vo.ImportSummaryVO;
 import com.tcm.ehr.domain.vo.ImportTaskVO;
 import com.tcm.ehr.domain.vo.RawRecordVO;
@@ -238,6 +239,123 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
             existingHash.add(RecordUtil.textHash(r));
         }
         return existingHash;
+    }
+
+    /**
+     * 预演明细最多回多少行。
+     *
+     * <p>取 200 而不是全量：预演的用途是「让用户看出这批数据有没有问题」，
+     * 不是给一个可滚动的全本查看器。4 万行的 JSON 回浏览器既慢又没人看，
+     * 真要逐行核对有「病历查询」页。</p>
+     */
+    private static final int PREVIEW_LIMIT = 200;
+
+    /** 预演表里的接诊时间只要分钟精度，秒没有信息量 */
+    private static final DateTimeFormatter PREVIEW_TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+
+    /**
+     * 导入预演（只读）。
+     *
+     * <p>与 {@link #importRecords} 的差别只有一处：算出每一行是「可入库 / 重复 / 失败」之后就返回，
+     * 不建实体 ID、不写库、不提交 NLP。解析与查重调用的是同一批方法，所以预演结论对真导入有效。</p>
+     */
+    @Override
+    public ImportPreviewVO previewImport(MultipartFile[] files) {
+        // 1. 入参校验与真实导入同口径，避免「预览能过、导入报错」
+        if (files == null || files.length == 0) {
+            throw new IllegalArgumentException("请上传至少一个文件");
+        }
+        if (files.length > MAX_FILES) {
+            throw new IllegalArgumentException("单次最多上传 " + MAX_FILES + " 个文件");
+        }
+
+        // 2. 只跑到解析：行级失败（门诊号为空 / 接诊时间解析不出）照样进 summary 的失败明细
+        ImportSummaryVO summary = new ImportSummaryVO();
+        List<Object[]> parsedRows = new ArrayList<>();
+        Set<String> batchRegNos = new HashSet<>();
+        for (MultipartFile file : files) {
+            ExcelSheetImporter.importFile(file, summary, parsedRows, batchRegNos);
+        }
+
+        // 3. 查重：库内哈希按登记号预筛 + 本批内哈希，与导入时的 dedupeAndCollect 同一套判定
+        Set<String> existingHash = existingHashFor(batchRegNos);
+        List<ImportPreviewVO.Row> dupRows = new ArrayList<>();
+        List<ImportPreviewVO.Row> okRows = new ArrayList<>();
+        Set<String> seenHash = new HashSet<>();
+        for (Object[] item : parsedRows) {
+            Record r = (Record) item[0];
+            String hash = RecordUtil.textHash(r);
+            ImportPreviewVO.Row row = toPreviewRow((String) item[1], r);
+            if (existingHash.contains(hash)) {
+                row.setStatus("dup");
+                row.setReason("库内已有 21 字段完全一致的病历");
+                dupRows.add(row);
+            } else if (!seenHash.add(hash)) {
+                row.setStatus("dup");
+                row.setReason("本批内重复（同一份表里出现两次）");
+                dupRows.add(row);
+            } else {
+                row.setStatus("ok");
+                okRows.add(row);
+            }
+        }
+
+        // 4. 失败行独立成组：文件级失败（空 / 缺列）没有行数据，也照样列出来让用户看见
+        List<ImportPreviewVO.Row> invalidRows = new ArrayList<>();
+        for (ImportSummaryVO.Failure failure : summary.getFailures()) {
+            invalidRows.add(toPreviewRow(failure));
+        }
+
+        // 5. 计数与明细：问题行放前面，正常行补齐到上限
+        ImportPreviewVO vo = new ImportPreviewVO();
+        vo.setFiles(files.length);
+        vo.setTotal(summary.getTotal());
+        vo.setOk(okRows.size());
+        vo.setDup(dupRows.size());
+        vo.setInvalid(summary.getFailed());
+        List<ImportPreviewVO.Row> rows = new ArrayList<>();
+        rows.addAll(invalidRows);
+        rows.addAll(dupRows);
+        rows.addAll(okRows);
+        vo.setTruncated(rows.size() > PREVIEW_LIMIT);
+        vo.setRows(new ArrayList<>(rows.subList(0, Math.min(rows.size(), PREVIEW_LIMIT))));
+        return vo;
+    }
+
+    /** 解析成功的一行 → 预演明细 */
+    private ImportPreviewVO.Row toPreviewRow(String filename, Record r) {
+        ImportPreviewVO.Row row = new ImportPreviewVO.Row();
+        row.setFilename(filename);
+        row.setRegistrationNo(r.getRegistrationNo());
+        row.setOutpatientNo(r.getOutpatientNo());
+        row.setGender(r.getGender());
+        row.setAge(r.getAge());
+        row.setDepartment(r.getDepartment());
+        row.setVisitTime(r.getVisitTime() == null ? null : r.getVisitTime().format(PREVIEW_TIME_FMT));
+        return row;
+    }
+
+    /**
+     * 失败明细 → 预演明细。
+     *
+     * <p>失败行带的是「字段标识 → 文本」原始值（{@code ExcelSheetImporter#dumpRow}），
+     * 这里按同一组标识取前几列，缺的字段留 null 而不是补空串 —— 用户要能一眼看出「这行缺了什么」。</p>
+     */
+    private ImportPreviewVO.Row toPreviewRow(ImportSummaryVO.Failure failure) {
+        ImportPreviewVO.Row row = new ImportPreviewVO.Row();
+        row.setFilename(failure.getFilename());
+        row.setStatus("invalid");
+        row.setReason(failure.getReason());
+        Map<String, String> raw = failure.getRow();
+        if (raw != null) {
+            row.setRegistrationNo(raw.get("registrationNo"));
+            row.setOutpatientNo(raw.get("outpatientNo"));
+            row.setGender(raw.get("gender"));
+            row.setAge(raw.get("age"));
+            row.setDepartment(raw.get("department"));
+            row.setVisitTime(raw.get("visitTime"));
+        }
+        return row;
     }
 
     /**

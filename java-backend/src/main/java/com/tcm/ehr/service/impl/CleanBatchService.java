@@ -226,6 +226,7 @@ public class CleanBatchService implements ICleanBatchService {
         t.setFailed(0);
         t.setDeduped(0);
         t.setRepaired(0);
+        t.setCleared(0);
         t.setIsolated(0);
         t.setNormalized(0);
         t.setSkipNormalize(skipNormalize ? 1 : 0);
@@ -370,6 +371,7 @@ public class CleanBatchService implements ICleanBatchService {
                 upd.setTotal(done);
                 upd.setDeduped(result.getDeduped());
                 upd.setRepaired(result.getRepaired());
+                upd.setCleared(result.getCleared());
                 upd.setIsolated(result.getIsolated());
                 upd.setNormalized(result.getNormalized());
             }
@@ -479,6 +481,7 @@ public class CleanBatchService implements ICleanBatchService {
         vo.setSkipNormalize(t.getSkipNormalize() != null && t.getSkipNormalize() == 1);
         vo.setDeduped(t.getDeduped());
         vo.setRepaired(t.getRepaired());
+        vo.setCleared(t.getCleared());
         vo.setIsolated(t.getIsolated());
         vo.setNormalized(t.getNormalized());
         vo.setCreateTime(t.getCreateTime());

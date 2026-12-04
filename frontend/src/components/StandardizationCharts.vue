@@ -24,9 +24,10 @@
       </button>
     </template>
     <!-- 2026-12-03（用户：所有能展开收起的组件都要有动效）：v-show 的硬切换成
-         本站 ⑤ .collapse（高度 0fr↔1fr + 淡入）。图表高度由容器决定，
-         所以在动画跑完（transitionend）再 resize 一次，否则会按动画起点的高度把图画扁。 -->
-    <div class="collapse" :class="{ 'is-open': !collapsed, 'is-instant': instant }" @transitionend="onBodyShown">
+         本站 ⑤ .collapse（高度 0fr↔1fr + 淡入）。
+         2026-12-04（用户：展开卡顿）：图表在收起态就由空闲预热画好（.sc-chart 高度固定
+         320px，不随裁剪盒变），展开只剩纯 CSS 揭示，动画里没有任何 init/resize/重绘。 -->
+    <div class="collapse" :class="{ 'is-open': !collapsed, 'is-instant': instant }">
       <div class="sc-bd">
     <div class="sc-grid">
       <div class="sc-cell">
@@ -128,12 +129,19 @@ const resetCollapsed = () => {
 }
 const toggle = () => {
   collapsed.value = !collapsed.value
-  if (!collapsed.value) nextTick(handleResize)
+  if (collapsed.value) return
+  // 正常情况空闲预热已经把两张图画好了，展开只剩一段高度动效；
+  // 若用户点得比预热还快，这一帧补画一次（容器尺寸已是终值，不会画扁）。
+  nextTick(() => {
+    if (!covChart || !topChart) renderAll()
+  })
 }
-// ⑤ 高度动效跑完时的高度才是最终高度：这里补一次 resize，
-// 且只认「改成展开那次」—— 收起对应的 transitionend 直接忽略。
-const onBodyShown = (e) => {
-  if (!collapsed.value && e.propertyName === 'grid-template-rows') handleResize()
+// 高度动效跑完**不重画**：图表高度是 CSS 固定 320px，裁剪盒改行高不会改画布尺寸，
+// 动画尾巴上再 resize() 等于让两块 canvas 各全量重绘一次（4x 降速实测 79ms 长任务，
+// 正好落在收到位的那一刻，读作「收尾卡一下」）。真正需要重算的场景只有窗口尺寸变化。
+const syncSize = () => {
+  if (covChart) covChart.resize({ animation: { duration: 0 } })
+  if (topChart) topChart.resize({ animation: { duration: 0 } })
 }
 
 // ---- 共享图表基线（P0-2）----
@@ -223,6 +231,9 @@ const renderCov = () => {
   }
   const rows = covBars.value
   covChart.setOption({
+    // 2026-12-04（用户：展开卡顿）：关掉默认 1000ms 的柱身生长。
+    // 高度动效已经在演「内容长出来」，再叠一层 bar 补间就变成「点完还在慢慢长」。
+    animation: false,
     // 两图 tooltip 结构对齐（P1-3）：词 / 值 两段 + marker + 13px（与看板模块同号）
     tooltip: {
       trigger: 'axis',
@@ -287,6 +298,7 @@ const renderTop = () => {
   }
   const rows = topBars.value
   topChart.setOption({
+    animation: false,
     // 与图一同一套浮层基线（P1-3）：结构、字号、投影全部同源
     tooltip: {
       trigger: 'axis',
@@ -333,23 +345,40 @@ const renderTop = () => {
 
 const renderAll = () => {
   if (props.loading || props.error) return // 加载 / 失败态不画图，避免把旧数据画在骨架上
-  if (collapsed.value) return // 收起时容器宽高为 0，画了也是错的；展开时由 toggle 触发重绘
+  // 收起时也画：画布尺寸来自 .sc-chart 自己的固定高度（不随裁剪盒变化），
+  // 提前画好，展开就只剩一段纯 CSS 的高度动效 —— 见 toggle 与 scheduleIdleRender。
   renderCov()
   renderTop()
 }
 
+// 收起态预热：首屏渲染完再在空闲时画两张图，避免和指标卡/趋势图抢首帧。
+let idleHandle = null
+const cancelIdle = () => {
+  if (idleHandle == null) return
+  if (window.cancelIdleCallback) window.cancelIdleCallback(idleHandle)
+  else clearTimeout(idleHandle)
+  idleHandle = null
+}
+const scheduleIdleRender = () => {
+  cancelIdle()
+  if (window.requestIdleCallback) {
+    idleHandle = window.requestIdleCallback(() => { idleHandle = null; renderAll() }, { timeout: 600 })
+  } else {
+    idleHandle = setTimeout(() => { idleHandle = null; renderAll() }, 120)
+  }
+}
+
 const handleResize = () => {
-  if (covChart) covChart.resize()
-  if (topChart) topChart.resize()
-  // 窄视口断点会改图表高度（P2-7），条厚按行高比例重算
+  // 窗口尺寸变化才需要重算条厚（rowBarWidth 依赖容器高度）
+  syncSize()
   renderAll()
 }
 
-// 数据是异步到的：先 nextTick 等 v-if 的容器挂上再画
+// 数据是异步到的：先 nextTick 等 v-if 的容器挂上再画；收起态走空闲预热，别抢首帧
 watch(() => [props.coverage, props.unmatched, props.loading, props.error],
-  () => nextTick(renderAll), { deep: true })
+  () => nextTick(() => (collapsed.value ? scheduleIdleRender() : renderAll())), { deep: true })
 onMounted(() => {
-  nextTick(renderAll)
+  nextTick(scheduleIdleRender)
   window.addEventListener('resize', handleResize)
 })
 // KeepAlive 复原时重画两张图（容器被移出又插回 DOM）；数据未变，用现有 props 重绘即可。
@@ -360,6 +389,7 @@ onActivated(() => {
   nextTick(renderAll)
 })
 onBeforeUnmount(() => {
+  cancelIdle()
   window.removeEventListener('resize', handleResize)
   if (covChart) covChart.dispose()
   if (topChart) topChart.dispose()
@@ -412,7 +442,9 @@ onBeforeUnmount(() => {
 }
 .sc-hd { font-size: var(--fs-base); font-weight: 600; color: var(--ink); }
 .sc-sub { margin-left: var(--sp-2); font-size: var(--fs-xs); color: var(--text-sub-strong); font-weight: 400; }
-.sc-chart { width: 100%; height: 320px; margin-top: var(--sp-2); }
+/* 高度固定 + 不参与 flex 收缩：收起时裁剪盒是 0 高，若允许收缩，画布会被压成 0，
+   空闲预热就白画了。flex 0 0 auto 保证收起态也拿得到 320px 的真实画布尺寸。 */
+.sc-chart { width: 100%; height: 320px; flex: 0 0 auto; margin-top: var(--sp-2); }
 /* P0-6：加载态与图表同高同框，数据到达后不产生布局跳动 */
 .sc-skel {
   width: 100%;

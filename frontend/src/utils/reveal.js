@@ -103,6 +103,11 @@ export function staggerReveal(container, { step = STEP_MS, maxDelay = MAX_DELAY_
     striped.push(b)
   }
   const finalBlocks = striped.slice(0, MAX_BLOCKS)
+  // 兜底（2026-12-04 用户：组织管理的页面切换动效没有了）：整页只有一个 el-table 时，
+  // unwrap 会一路钻到 .fill-table，而它的子元素全被 SKIP_INNER 过滤掉 —— 一个块都收不到，
+  // 于是切页时这条页什么也不演，就是硬切。这里退一步：没有块就给最内层壳自己挂一次，
+  // 页面至少有一次「4px 上浮 + 淡入」的出现感（表格内部仍不拆，行不会逐条动）。
+  if (!finalBlocks.length) finalBlocks.push(root)
 
   // 先复位，保证缓存页切回来也能重播
   window.clearTimeout(container.__rvTimer) // 上一次的收尾定时器不能打到新一轮上

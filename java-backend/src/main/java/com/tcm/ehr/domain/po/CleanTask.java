@@ -33,6 +33,10 @@ public class CleanTask extends AbstractBatchTask {
     private Integer deduped;
     /** 字段清理数 */
     private Integer repaired;
+    /** 空值规整数（只含空白的字段统一记为空的次数）。
+     *  2026-12-04 补：此前任务表只存 deduped/repaired/isolated/normalized，
+     *  同步接口的 {@code CleanResultVO.cleared} 没有落库，前端轮询结果里这一格永远空白。 */
+    private Integer cleared;
     /** 脏数据隔离数 */
     private Integer isolated;
     /** 术语归一实体数（skipNormalize=1 时为 0） */

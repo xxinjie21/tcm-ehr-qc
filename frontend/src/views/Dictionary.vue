@@ -2,9 +2,9 @@
   <!-- 词典管理页：按术语类型（疾病 / 证候 / 症状 / 中药 / 方剂 / 舌象 / 脉象 / 病因）查看与维护。
        页签：词典查询（组内 / 系统默认两档，组员只读）/ 归档版本（组长可回滚）。
        2026-11-18 精简方案：提案域整体下线 —— 组员只读，组长与管理员在本页
-       单条增删改（含 AI 补词建议），批量写入走页头「批量导入」；原「词典维护」
+       单条增删改（含 AI 补词建议），批量写入走侧栏「批量导入」页；原「词典维护」
        中间页已融合进本页与导入页，每次写入都会留一份归档快照。 -->
-  <div class="dict-page">
+  <div class="dict-page flow-fill-tabs">
     <!-- 页头：一句话交代两个页签各自管什么，避免新用户对着名词猜。
          页签划分依据是「谁能改」：词典查询=浏览 + 单条维护；归档版本=历史与回滚。 -->
     <div class="dict-guide">
@@ -27,13 +27,8 @@
           </el-radio-button>
         </el-radio-group>
       </div>
-      <!-- 批量导入：文件解析预检 + 合并/整层替换都在那一页（2026-11-18 融合：
-           原「词典维护」中间页已撤 —— 查看/单条增删改/导出/归档回滚本页都有，
-           它只剩批量导入一个独有入口，没必要多一层跳转）。组员没有写权限，不显示。 -->
-      <el-button v-if="canWrite" class="dg-action" size="small" plain
-        @click="$router.push({ path: '/dictionary/import', query: { type: typeKey } })">
-        <AppIcon name="upload" :size="14" />批量导入
-      </el-button>
+      <!-- 批量导入：2026-12-04 起是侧栏独立页面（与「词典查询 / 归档版本」同级），
+           本页不再放入口，避免同一功能两个按钮。 -->
       <!-- 恢复出厂（2026-12-02）：管理员用仓库里的 dictionaries/*.json 整层覆盖系统词典。
            走接口而不是让管理员改文件 —— 覆盖前会先归档当前系统词典，否则重置完就回不去了。 -->
       <el-button v-if="userStore.isAdmin" class="dg-action" size="small" plain
@@ -159,7 +154,7 @@
         @size-change="handleSizeChange"
       />
       <!-- 单条新增与 AI 补词建议不在这里做（2026-11-18 用户口径）：
-           新增词条 / AI 判「挂别名还是新建」统一走页头「批量导入」——
+           新增词条 / AI 判「挂别名还是新建」统一走侧栏「批量导入」——
            那一页能粘贴一条、也能整份导入，AI 建议面板也在那里，不必两处各留一套。
            本页只保留围绕已有词条的「编辑 / 删除」。 -->
     </PanelCard>
@@ -902,7 +897,7 @@ const loadTerms = async (resetPage = true) => {
         && !autoFellBack[typeKey.value]) {
       autoFellBack[typeKey.value] = true
       scopeByType[typeKey.value] = 'base'
-      ElMessage.info('本组还没有该类词条，已先显示系统默认（要补词请用页头「批量导入」）')
+      ElMessage.info('本组还没有该类词条，已先显示系统默认（补词请到侧栏「批量导入」）')
     }
   } catch {
     // 原来只有 try/finally：接口挂了列表还停在上一次的结果，用户会把旧数据当最新
@@ -931,7 +926,7 @@ const emptyText = computed(() => {
   }
   if (viewScope.value === 'org') {
     return canWrite.value
-      ? '组内词典为空：点页头「批量导入」新增词条（可粘贴一条，也可整份导入）'
+      ? '组内词典为空：在侧栏「批量导入」新增词条（可粘贴一条，也可整份导入）'
       : '组内词典为空：本组还没有自己的词条。需要补词请反馈给组长或管理员'
   }
   if (viewScope.value === 'base') {
@@ -1252,7 +1247,9 @@ onMounted(async () => {
    → panel-bd(纵列弹性) → .fill-table(flex:1) → el-table height="100%"。
    链上任一环高度不定，百分比就退化为 auto、表格缩回内容高、卡底又空一块。 */
 .dict-page {
-  height: calc(100vh - 186px);
+  /* 2026-12-04：与全站 page-fill / flow-fill 统一到 130px（旧 186 是过期常数，
+     会让卡底比日志审计等页高出一截） */
+  height: calc(100vh - 130px);
   display: flex;
   flex-direction: column;
 }
@@ -1261,6 +1258,8 @@ onMounted(async () => {
   min-height: 0;
   display: flex;
   flex-direction: column;
+  /* 4px 默认下边距会让面板底比其它页高 4px，这里抹平 */
+  margin-bottom: 0;
 }
 .dict-tabs :deep(.el-tabs__content) {
   /* EP 默认是 overflow:hidden 的 block：子 tab-pane 按内容 1027 高时会被剪裁成看不见的下半截
@@ -1284,6 +1283,9 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
 }
+/* 2026-12-04（用户：术语词典下的页面切换动效没有了）：解法上移到 theme.css 的
+   .el-tabs__content > .el-tab-pane（纯淡入 → 8px 上浮 + 淡入），全站页签共用一条，
+   本页不再单独覆盖 —— 两处各写一层会叠成 400ms 双淡入。 */
 .q-card :deep(.panel-bd),
 .arch-card :deep(.panel-bd) {
   flex: 1 1 auto;
@@ -1338,7 +1340,8 @@ onMounted(async () => {
    2026-12-02（侧栏改文件树）：「词典查询 / 归档版本」两个页签标题已收到左侧树下面，
    页内页签栏不再画 —— 省 40px，也避免同一件事两个入口。 */
 .dict-tabs {
-  margin-bottom: var(--sp-1);
+  /* 页签栏已隐藏，这条 4px 只会让卡底比其它页高 4px（实测 21 vs 17），整页撑满后归零 */
+  margin-bottom: 0;
 }
 .dict-tabs :deep(.el-tabs__header) {
   display: none;

@@ -190,7 +190,7 @@
                           class="nav-sub"
                           :class="{ 'is-active': isActive(child) }"
                           :aria-current="isActive(child) ? 'page' : undefined"
-                        >{{ child.title }}</router-link>
+                        >{{ child.label || child.title }}</router-link>
                       </div>
                     </div>
                   </div>
@@ -324,10 +324,15 @@ const playRouteIn = () => {
 
 watch(
   () => [route.path, route.query.tab],
-  (to) => {
+  (to, from) => {
     const pathChanged = to[0] !== lastPath
     lastPath = to[0]
-    if (pathChanged) playRouteIn()
+    // 2026-12-04（用户：术语词典 / 结构化解析的页面切换动效没了）：这两处的「换页」只是
+    // query.tab 变（词典查询 ↔ 归档版本、单条解析 ↔ 批量解析），路径没变 —— 旧逻辑只在
+    // pathChanged 时编号，于是切页签等于硬切。只认 tab，不认其它 query：筛选条件用
+    // router.replace 写 URL，若按「query 变就演」处理，改一次筛选就整页淡一遍。
+    const tabChanged = (to[1] || '') !== ((from && from[1]) || '')
+    if (pathChanged || tabChanged) playRouteIn()
     if (mainRef.value) mainRef.value.scrollTop = scrollPos.get(to[0]) ?? 0
     // 抽屉里点了菜单就收起来，别让遮罩一直压在内容上
     closeDrawer()
@@ -396,7 +401,10 @@ const ALL_MENUS = [
   { group: '系统配置', title: '术语词典', path: '/dictionary', children: [
     { title: '词典查询', path: '/dictionary', tab: 'baseline', view: true },
     { title: '归档版本', path: '/dictionary', tab: 'archives', view: true },
-    { group: '系统配置', title: '术语批量导入', path: '/dictionary/import' }
+    // 2026-12-04（用户：批量导入也写成和归档版本同级的页面）：侧栏与「词典查询 / 归档版本」
+    // 同一缩进，标签收短成「批量导入」（父项已写「术语词典」）；权限仍按后端菜单的
+    // 「术语批量导入」判定，label 只影响显示，title 继续给面包屑对齐 route.meta.title。
+    { title: '术语批量导入', label: '批量导入', path: '/dictionary/import' }
   ] },
   { group: '系统配置', title: '日志审计', path: '/audit-log' },
   { group: '系统配置', title: '组织管理', path: '/orgs' },
@@ -492,7 +500,11 @@ const isActive = (node) => {
  */
 const menuGroups = computed(() => {
   const allowed = userStore.menus || []
-  const titles = (list) => (Array.isArray(list) ? list : []).map((m) => (typeof m === 'string' ? m : m?.title))
+  // 2026-12-04：后端 menus 是树，子项标题（如「术语批量导入」）过去没进 allowSet，
+  // 于是真实路由子项被自己的权限判定过滤掉 —— 侧栏里只剩两个页内视图。
+  const titles = (list) => (Array.isArray(list) ? list.flatMap((m) => (typeof m === 'string'
+    ? [m]
+    : [m?.title, ...titles(m?.children)])) : []).filter(Boolean)
   const allowSet = new Set(titles(allowed))
   return GROUP_ORDER
     .map((title) => ({
@@ -525,7 +537,10 @@ const breadcrumb = computed(() => {
   const isChild = ALL_MENUS.some((m) => (m.children || []).some((c) => c.title === title))
   if (isChild) {
     const parent = ALL_MENUS.find((m) => (m.children || []).some((c) => c.title === title))
-    return [hit.group, parent.title, title]
+    const child = parent.children.find((c) => c.title === title)
+    // group 只挂在顶层模块上（子项没有），这里回到顶层取分组，否则面包屑第一段是空的
+    const top = ALL_MENUS.find((m) => m.title === parent.title)
+    return [top?.group, parent.title, child.label || title].filter(Boolean)
   }
   return [hit.group, title]
 })

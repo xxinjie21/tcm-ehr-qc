@@ -1,5 +1,5 @@
 <template>
-  <div class="review-page">
+  <div class="review-page flow-fill" :class="{ 'is-fill': !activeTaskId }">
     <!-- 范围查询：科室 / 就诊时间 / 导入时间，与病历数据、质控等页同一套 RangeFilter。
          默认「不限」：复核任务是跨导入日期的积压队列，预收窄会把历史积压藏起来。
          范围对统计卡与任务列表同时生效 —— 卡片是「点进去看到的队列」的入口，
@@ -47,7 +47,7 @@
     <!-- 原「全部病历」页签已删：复核页只留任务队列；要浏览全部病历请用「病历数据」页。
          范围查询在页首（RangeFilter），对统计卡与本列表同时生效。 -->
     <!-- 2026-12-02：卡头并入工具行 —— 整页只有这一张列表卡，标题再占 49px 只是在吃表格高度 -->
-    <PanelCard>
+    <PanelCard class="rv-list">
       <div class="rv-bar">
         <span class="rv-title">待复核任务列表</span>
         <FreshnessTag :time="loadedAt" reason="数据为本次页面读取时刻；解析/质控更新后请刷新" />
@@ -57,11 +57,16 @@
         <span class="tip">超时仅视觉提醒、不自动流转；点击「进入复核」在下方展开对照</span>
       </div>
 
+      <!-- 2026-12-04（用户：下面留空太多）：表格原先用 max-height: calc(100vh - 471px) 钉死，
+           卡片被 flow-fill 拉到底后，卡内多出的 80 多 px 全落在分页下方，看着像「卡片没做完」。
+           改成让表格吃满卡内剩余高度（.fill-table flex:1 + el-table height:100%），
+           分页贴在卡底 —— 空白落进表格区，翻页条不再悬在半空。 -->
+      <div class="fill-table">
       <el-table
         :data="rows"
         border
         size="small"
-        max-height="calc(100vh - 471px)"
+        :height="activeTaskId ? 'calc(100vh - 471px)' : '100%'"
         :row-class-name="rowClass"
         highlight-current-row
       >
@@ -113,6 +118,7 @@
           </EmptyState>
         </template>
       </el-table>
+      </div>
 
       <!-- P5.2：关联病历已删的任务会被跳过，条数与总数对不上时给出解释 -->
       <div v-if="skippedMissing > 0" class="skip-hint">
@@ -371,10 +377,36 @@ onMounted(() => {
 .review-page {
   display: flex;
   flex-direction: column;
-  /* 与 theme.css 的 .page-fill 同口径：页面根与 main 之间隔着 Transition 包裹的
-     无类名 div（height:auto），100% 解析不到，改用视口推算（顶栏 52 + main 内边距
-     16/84 + 面包屑 ≈34）。 */
-  min-height: calc(100vh - 186px);
+  /* 与 theme.css 的 .page-fill/.flow-fill 同口径：页面根与 main 之间隔着 Transition 包裹的
+     无类名 div（height:auto），100% 解析不到，改用视口推算。
+     2026-12-04：旧稿减 186 是过期常数，实测底部比内容区下沿少了 73px，统一改成 130
+     （顶栏 52 + main 上下内边距 14/16 + 面包屑 21.44 + 间距 10 ≈ 113.44，再留 16 呼吸位）。 */
+  min-height: calc(100vh - 130px);
+}
+/* 2026-12-04（用户：下面留空太多）：列表卡撑到页底后，表格得跟着长——
+   否则 12 行的表停在 calc(100vh−471px)，剩下的高度全堆在分页下方。
+   链：.rv-list（flex 列）→ :deep(.panel-bd)（同列）→ .fill-table flex:1 → el-table height:100%。
+   链上任一环高度不定，百分比就退化为 auto、表格缩回内容高，这里逐环补 min-height:0。 */
+.rv-list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+/* 只有列表时把页根定成确定高度：el-table 的 height:100% 需要父级每层都是「确定高度」，
+   min-height 撑出来的高度不算 —— 实测会让表格按内容长到 20 行、卡片被顶出视口 300 多 px。
+   展开复核详情（activeTaskId 有值）时退回 min-height：详情区在列表下方，需要按内容往下长。 */
+.review-page.is-fill {
+  height: calc(100vh - 130px);
+}
+.rv-list :deep(.panel-bd) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.fill-table {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 /* 2026-12-02 用户：这条筛选必须一行。原来「重置 + 一句范围说明」被挤到第二行，
    说明文案移入「查询」按钮 title（信息不丢），日期区间与科室按本页收窄，条内禁换行 */

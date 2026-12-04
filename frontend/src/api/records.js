@@ -12,6 +12,14 @@ export function createRecord(data) {
   return request.post('/records', data)
 }
 
+// 导入预演：只解析 + 查重、不写库。入参与超时口径同 importRecords（大文件解析要时间）
+export function previewRecords(formData) {
+  return request.post('/records/import/preview', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 300000
+  })
+}
+
 // 仅重传失败行：把（可能已编辑的）失败行按导入同一套口径重新入库
 export function importRows(rows) {
   return request.post('/records/import-rows', rows, { timeout: 120000 })

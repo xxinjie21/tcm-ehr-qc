@@ -32,6 +32,17 @@ public interface IRecordService extends IService<Record> {
     ImportTaskVO importRecords(MultipartFile[] files, boolean autoExtract);
 
     /**
+     * 导入预演：把文件解析、查重一遍但**不落库**，让用户先看到每一行的状态。
+     *
+     * 解析与去重完全复用 {@link #importRecords} 的口径（同一个 ExcelSheetImporter、
+     * 同一套 21 字段文本哈希），因此预演里显示「重复」的行，真导入时一定会被跳过。
+     *
+     * @param files .xlsx / .xls 文件，单次 ≤20 个、单文件 ≤50MB
+     * @return 有效 / 重复 / 失败三项计数与前若干行明细（问题行优先）
+     */
+    com.tcm.ehr.domain.vo.ImportPreviewVO previewImport(MultipartFile[] files);
+
+    /**
      * 仅重传失败行：把前端（可能已编辑）回传的字段键值表当作病历重新入库。
      *
      * 复用导入同一套映射 / 去重 / 批量插入口径，便于用户修正后重传失败的那几条，

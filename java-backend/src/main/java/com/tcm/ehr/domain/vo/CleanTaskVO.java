@@ -19,6 +19,8 @@ public class CleanTaskVO {
     private Boolean skipNormalize;
     private Integer deduped;
     private Integer repaired;
+    /** 空值规整数（2026-12-04 补：此前没落库，前端那一格永远空白） */
+    private Integer cleared;
     private Integer isolated;
     private Integer normalized;
     private LocalDateTime createTime;

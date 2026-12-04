@@ -4,9 +4,9 @@
          页面不能连一条出路都没有，否则用户卡死在这；全部角色都需要。
          L6（审查报告）：原先复用 rh-link（那是给提示条用的 13px 文字链），
          挂在页头主入口上显得突兀；改用与页内其余操作一致的 el-button。 -->
-    <div class="import-top">
-      <el-button size="small" @click="goDictionary"><AppIcon name="arrow-left" :size="14" />{{ backLabel }}</el-button>
-    </div>
+    <!-- 2026-12-04（用户）：顶部「返回术语词典」按钮去掉 —— 侧栏已有独立入口，
+         页面顶部这条只为「没有出路」兜底，现在出路在侧栏，留着重了。
+         导入成功 / 失败区的返回按钮仍然保留（那两处是流程结束时的下一步）。 -->
     <!-- 2026-12-02：组员进本页时整页按钮都是灰的（后端也会 403），但界面上没有一句话说清为什么。
          不加这条，读起来就是「功能坏了」「为什么点不动」。 -->
     <div v-if="!userStore.canWriteOrgDict && !userStore.canWriteBaseDict" class="readonly-bar">
@@ -59,7 +59,7 @@
         <div class="step-no">1</div>
         <div class="step-body">
           <div class="step-t">选术语类型</div>
-          <div class="step-d">导入到该类型的词典，与词典页当前类型对应。</div>
+          <div class="step-d">导入内容归入所选类型的词典，与词典页的类型切换一致。</div>
           <el-select v-model="type" style="width: 160px" size="small" aria-label="术语类型">
             <el-option v-for="t in TYPES" :key="t.value" :label="t.label" :value="t.value" />
           </el-select>
@@ -126,7 +126,7 @@
             </div>
 
             <!-- 逐条填写：左框只收标准词、右框只收别名，列头写明各自是什么 -->
-            <div v-if="entryMode === 'rows'" class="rows-editor">
+            <div v-if="entryMode === 'rows'" class="rows-editor swap-in">
               <div class="row-line row-head">
                 <span>标准词<span class="req">*</span></span>
                 <span>别名（可选，多个用「、」分隔）</span>
@@ -147,22 +147,34 @@
               </div>
               <div class="row-foot">
                 <el-button size="small" @click="addRow">+ 添加一行</el-button>
-                <span class="tip">标准词必填，别名可留空；填完自动预览</span>
+                <!-- 两个录入方式给同一个入口（2026-12-04 用户：两个模式都要能用 AI 建议）：
+                     入参各取自己那份词条，不靠 computed 猜来源 -->
+                <el-button
+                  size="small"
+                  type="primary"
+                  plain
+                  :loading="suggestLoading"
+                  :disabled="!manualTerms.length"
+                  @click="askSuggest(manualTerms)"
+                >AI 建议怎么补</el-button>
+                <span class="tip">标准词必填，别名可留空；填写后自动预览</span>
                 <span v-if="manualTerms.length" class="paste-ok">已识别 {{ manualTerms.length }} 条</span>
               </div>
             </div>
 
-            <div v-else class="paste-block">
+            <div v-else class="paste-block swap-in">
               <div class="paste-d">
-                每行一条，标准词与别名之间用 Tab 分隔（Excel 复制即 Tab）；也可粘「A、B、C」这种一串标准词。<b>粘完自动预览。</b>
+                每行一条，标准词与别名之间用 Tab 分隔（Excel 复制即 Tab）；也可粘贴「A、B、C」这类连续的标准词。<b>粘贴后自动预览。</b>
               </div>
               <!-- 初始一行（2026-11-17 用户指令：像对话式输入框一样一行起步、随内容自适应）；
                    粘贴多行后由 v-autoheight 撑开，不再一上来就占 4 行空白 -->
               <el-input
+                ref="pasteTextRef"
                 v-model="pastedText"
                 type="textarea"
                 v-autoheight
                 :rows="1"
+                @keydown.tab="onPasteTab"
                 placeholder="神疲乏力&#10;食少纳呆&#10;恶风&#9;平时也怕风"
               />
               <div class="paste-foot">
@@ -185,10 +197,10 @@
                   @click="pastedText = ''"
                 >清空</el-button>
                 <span v-if="!pastedText.trim()" class="tip">
-                  粘进来自动识别，AI 建议基于此处内容
+                  粘贴内容会自动识别，AI 建议基于此处内容生成
                 </span>
                 <span v-if="pastedText.trim() && !parsedPasted.length" class="paste-warn">
-                  没解析出词条，请检查格式
+                  未解析出词条，请检查格式
                 </span>
                 <span v-if="pastedText.trim() && parsedPasted.length" class="paste-ok">
                   已识别 {{ parsedPasted.length }} 条{{ isPastedFile ? '，预览见下方第 3 步' : '' }}
@@ -202,14 +214,14 @@
             </div>
             <!-- M3①（审查报告）：AI 不可用的前置提示 —— 先告诉用户会拿到什么，
                  而不是让他点完、等一次往返、再发现是张需要手工逐条填的空表。 -->
-            <div v-if="llmAvailable === false && entryMode === 'paste'" class="ai-off">
+            <div v-if="llmAvailable === false" class="ai-off">
               没有可用模型（右上角「导入 LLM」填 API Key）。现在点「AI 建议怎么补」只返回词表里字面相近的候选，需人工判断。
             </div>
           </div>
 
           <!-- AI 建议结果：只出候选，必须逐条确认后才生成词条。
                不直接落库是刻意的 —— 归一链路不消费 LLM 判定，判定地基仍是规则与人工。 -->
-          <div v-if="suggestions.length" class="ai-suggest">
+          <div v-if="suggestions.length" class="ai-suggest swap-in">
             <div class="as-head">
               <span class="as-title">AI 补词建议（{{ suggestions.length }} 条）</span>
               <span class="tip">{{ suggestNote }}</span>
@@ -257,7 +269,9 @@
                 采用结果（{{ confirmable.length }} 条）
               </el-button>
               <el-button size="small" @click="suggestions = []">关闭</el-button>
-              <span class="tip">采用后会填回上方粘贴框，核对无误再导入</span>
+              <span class="tip">
+                {{ entryMode === 'rows' ? '采用后会填回上方「逐条填写」，核对无误再导入' : '采用后会填回上方粘贴框，核对无误再导入' }}
+              </span>
             </div>
           </div>
         </div>
@@ -305,7 +319,7 @@
                而「直接生效到小组基线」这条覆盖型路径更是永远看不到 —— 偏偏它最需要先看体检。
                与结果区那份体检是同一段结构：两处互斥（这里 !result、那里 result），
                刻意不抽组件 —— 两处的上下文文案不同，且本项目单文件页面惯例外置组件成本更高。 -->
-          <div v-if="!result && lintIssues.length" class="lint">
+          <div v-if="!result && lintIssues.length" class="lint swap-in">
             <div class="lint-hd">
               词表体检：{{ lintErrors }} 项需要修改，{{ lintWarnings }} 项建议确认
             </div>
@@ -362,16 +376,16 @@
             >{{ submitLabel }}</el-button>
             <!-- H5：粘贴内容变了就必须重新生成，不能拿着旧文件往下导 -->
             <span v-if="pastedStale" class="prev-stale">粘贴内容刚改过，正在重新解析…</span>
-            <span v-else-if="!importFile" class="tip">{{ hasEntryInput ? '正在解析，稍等即可导入' : '先上传文件，或在上方逐条填写 / 粘贴词条' }}</span>
+            <span v-else-if="!importFile" class="tip">{{ hasEntryInput ? '正在解析，稍后即可导入' : '请先上传文件，或在上方逐条填写 / 粘贴词条' }}</span>
             <!-- H2：导入失败要在页内可见、可重试，不能只靠一闪而过的 toast -->
-            <div v-if="submitError" class="import-err" role="alert">
+            <div v-if="submitError" class="import-err swap-in" role="alert">
               <b>导入失败：</b>{{ submitError }}
             </div>
           </div>
         </div>
       </div>
 
-<div v-if="result" class="import-result">
+<div v-if="result" class="import-result swap-in">
           <StatCard label="文件解析" :value="result.parsed" />
           <StatCard v-if="result.failed > 0" label="解析失败" :value="result.failed" tone="red" />
           <StatCard v-if="result.added != null" label="本地新增" :value="result.added" />
@@ -449,7 +463,7 @@
 
 <script setup>
 // 批量导入词典（2026-11-18：本机个人词典已下线，只剩写组内/基础层两条路）。
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, genFileId } from 'element-plus'
 import PanelCard from '@/components/PanelCard.vue'
@@ -540,7 +554,7 @@ const modeTip = computed(() => {
   if (canDirect.value && mode.value === 'replace') {
     return '以文件为准整份替换：文件里没有的词条会被删除（确认框会报净删除条数），替换前自动归档可回滚。'
   }
-  return '并入目标层：同标准词合并别名，不删除已有词条，立即生效。'
+  return '写入所选层：同一标准词合并别名，已有词条不会删除，确认后立即生效。'
 })
 
 const submitLabel = computed(() =>
@@ -637,6 +651,29 @@ const onFileExceed = (files) => {
 // 与文件导入共用同一条链路：把粘贴内容包装成 JSON File，后续的 dry-run 预览、
 // 词表体检、直写基线 / 并入本地、重跑引导全部复用，不另写一套。
 const pastedText = ref('')
+const pasteTextRef = ref(null)
+
+/**
+ * 粘贴框内 Tab = 写一个制表符（2026-12-04 用户：Tab 会被浏览器拿去切焦点，分隔符根本打不进去）。
+ *
+ * 为什么必须拦：textarea 里 Tab 不是字符输入，浏览器默认行为是移动焦点；
+ * 提示里又要求「标准词 Tab 别名」，于是手敲的用户永远敲不出合法格式，只能去 Excel 里绕。
+ * 这里拦下默认行为，按光标/选区插入 \t，再交给 v-model 走同一套 700ms 自动预览。
+ * Shift+Tab 不拦：那是通用的「回上一个控件」，抢了反而出不去。
+ */
+const onPasteTab = (e) => {
+  if (e.shiftKey || e.isComposing) return
+  const el = e.target
+  if (!el || typeof el.selectionStart !== 'number') return
+  e.preventDefault()
+  const start = el.selectionStart
+  const end = el.selectionEnd
+  pastedText.value = el.value.slice(0, start) + '\t' + el.value.slice(end)
+  nextTick(() => {
+    const t = pasteTextRef.value?.textarea || el
+    if (t && t.setSelectionRange) t.setSelectionRange(start + 1, start + 1)
+  })
+}
 
 /**
  * 解析粘贴的文本为词条数组。
@@ -838,8 +875,9 @@ const confirmable = computed(() =>
 const SUGGEST_BATCH_SIZE = 50
 
 /**
- * AI 建议的入参由**调用方显式给出**：
+ * AI 建议的入参由**调用方显式给出**（2026-12-04 起两个手动录入方式都接了按钮）：
  *   · 上传区的「开启 AI 建议」→ 该文件解析出的词条（importTerms）
+ *   · 逐条填写的「AI 建议怎么补」→ 左侧那几张标准词表（manualTerms）
  *   · 粘贴行的「AI 建议怎么补」→ 粘贴框当前的词条（parsedPasted）
  * 两条路径各有各的入口，不再靠一个「自动挑来源」的 computed 去猜 ——
  * 猜错会让用户对着上传的文件拿到一份基于粘贴框的建议。
@@ -872,7 +910,7 @@ const askSuggest = async (source) => {
     // 把「当前类型可能不对」这件事说出来：粘贴来源可能跨类，需确认
     const typeHint = type.value === 'symptom'
       ? ''
-      : `当前类型是「${typeLabel(type.value)}」，请确认粘贴的词条属于该类，避免混类。`
+      : `当前类型是「${typeLabel(type.value)}」，请确认录入的词条属于该类，避免混类。`
     suggestNote.value = llmAvailable
       ? `AI 建议仅供参考，标「AI 生成」的条目未经权威词表校验。${typeHint}`
       : `AI 不可用，以下是词表中字面相近的候选，需人工判断。${typeHint}`
@@ -892,9 +930,9 @@ const onUploadSuggestToggle = (on) => {
   askSuggest(importTerms.value)
 }
 
-/** 把确认过的建议填回粘贴框，并**立即生成待导入文件**（H3 / 4.3.2）：
+/** 把确认过的建议回填到当前录入方式，并**立即生成待导入文件**（H3 / 4.3.2）：
  *  原来只回填粘贴框、预览还是旧的「N 条」——屏幕上写 A、实际导入 B 的错位根因；
- *  现在采纳即调 usePastedText()，预览 / 待导入文件 / 导入内容三者同时同步，且省一次点击。
+ *  现在采纳即调 applyTerms()，预览 / 待导入文件 / 导入内容三者同时同步，且省一次点击。
  *
  *  **按标准词归并**：同一个标准词常被多行命中（一行判「新建」、其余判「挂别名」），
  *  逐行输出会写出「柴胡」和「柴胡\t柴胡」两行 —— 待导入文件里同一个标准词出现两次，
@@ -910,17 +948,27 @@ const applySuggestions = () => {
     if (s.action === 'alias') bag.add(String(s.original || '').trim())
     for (const a of s.aliases || []) bag.add(String(a || '').trim())
   }
-  const lines = []
-  for (const [std, bag] of byStd) {
-    const aliases = [...bag].filter((a) => a && a !== std)
-    lines.push(aliases.length ? `${std}\t${aliases.join('、')}` : std)
+  if (!byStd.size) return
+  const terms = [...byStd].map(([standardTerm, bag]) => ({
+    standardTerm,
+    aliases: [...bag].filter((a) => a && a !== standardTerm)
+  }))
+  // 回填到**当前正在用的那个入口**（2026-12-04）：逐条填写回填两列表格，
+  // 批量粘贴回填文本框；否则在逐条填写里点「采用」，改动会落在看不见的粘贴框里。
+  if (entryMode.value === 'rows') {
+    manualRows.value = terms.map((t) => ({
+      std: t.standardTerm,
+      alias: t.aliases.join('、')
+    }))
+  } else {
+    pastedText.value = terms
+      .map((t) => (t.aliases.length ? `${t.standardTerm}\t${t.aliases.join('、')}` : t.standardTerm))
+      .join('\n')
   }
-  if (!lines.length) return
-  pastedText.value = lines.join('\n')
-  // 让下一次模板渲染把 enable 状态算对后立即生成文件；computed 同步重算，可直接调
-  usePastedText()
+  // 采纳即生成待导入文件：预览 / 待导入文件 / 导入内容三者同时同步，且省一次点击
+  applyTerms(terms)
   suggestions.value = []
-  ElMessage.success(`已采纳 ${lines.length} 条并生成待导入文件，确认后点下方面板导入`)
+  ElMessage.success(`已采纳 ${terms.length} 条并生成待导入文件，确认后点下方面板导入`)
 }
 
 const handleSubmit = async () => {
@@ -1372,6 +1420,11 @@ const handleSubmit = async () => {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(320px, 420px);
   gap: 0 var(--sp-3);
+  /* 2026-12-04（用户：日志审计那个长度不错，相似的都用它）：整页撑到与其它列表页
+     同一条下沿；grid 单行 auto，多出来的高度按默认 align-content 分给行，两栏一起长高。
+     2026-12-04 三次（用户：「不如我之前做的好看」）：回到 min-height —— 高度只保证一屏，
+     卡片按各自内容高，不把余量塞进任何卡片内部。 */
+  min-height: calc(100vh - 130px);
   /* 等高对称：行内两栏默认 stretch，矮栏（格式示例）被拉到与左栏同高。
      此前写 align-items:start 让矮栏缩回内容高，卡底与左栏之间留一条不对称空白。 */
 }
@@ -1387,15 +1440,16 @@ const handleSubmit = async () => {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  overflow: auto;
+  /* 2026-12-04 三次（用户：不要用多余滑动条滚动）：去掉卡内 overflow:auto ——
+     卡片高度由内容决定，内容不装就用页面滚动，不再在卡里造一条细滚动条。 */
+  overflow: visible;
+  /* 2026-12-04（用户：下面留空太多）：左列三步只到 831，卡片被等高拉到 951，
+     底部空 120px。三步之间把余量均分（space-between），步骤间隔自然变宽，
+     而不是在最后一步下面堆一块白。内容超高时本条自动失效，照旧在卡内滚动。 */
+  justify-content: flex-start;
 }
 .dict-import > .rerun-hint {
   grid-column: 1 / -1;
-}
-/* M2：常驻返回入口的呼吸位，别贴在面板上 */
-.import-top {
-  grid-column: 1 / -1;
-  margin-bottom: var(--sp-2);
 }
 /* 只读提示条：跨两列，语气是「告诉你规则」而不是「报错」 */
 .readonly-bar {
@@ -1550,4 +1604,172 @@ const handleSubmit = async () => {
   gap: var(--sp-3);
   flex-wrap: wrap;
 }
+
+/* ===== 2026-12-04 视觉整理（ui-ux-pro-max · visual-system：编辑式规格表 + 编号栏步骤） =====
+   只做观感与节奏，不改任何流程、控件尺寸语义与交互；覆盖层放最后，靠同特异性后置生效。 */
+
+/* 1. 三步流程改「编号栏」：左侧 26px 等宽编号 + 一列细竖线把三步串起来。
+      原先是深色圆点，五个圆点和虚线混在一起，扫读时找不到「从哪开始」。 */
+.step {
+  position: relative;
+  gap: var(--sp-3);
+}
+.step-no {
+  flex: 0 0 26px;
+  height: 26px;
+  line-height: 24px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink-mid);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .06em;
+}
+/* 1→01：两位数编号宽度一致，三步的竖线才不会随数字宽度左右偏 */
+.step-no::before { content: "0"; }
+/* 连接线对齐编号块中线（26px / 2 ≈ 13px），从编号下方 30px 起，到本步骤底 */
+.step::after {
+  content: "";
+  position: absolute;
+  left: 13px;
+  top: 32px;
+  /* 连到下一步编号上方：跨过 14px 的步骤间隙，三步读起来是一条流程线而不是三段断点 */
+  bottom: calc(-1 * var(--sp-4));
+  width: 1px;
+  background: rgba(43, 61, 50, 0.22);
+}
+.step:last-of-type::after { display: none; }
+.step-t {
+  font-size: var(--fs-base);
+  letter-spacing: -.01em;
+  margin-bottom: 4px;
+}
+.step-d { margin-bottom: var(--sp-3); }
+
+/* 2. 拖拽区：从 190px 的「大白框」收到内容高度，虚线只包住一行提示；上传后由文件列表接管 */
+.dict-import :deep(.el-upload-dragger) {
+  padding: var(--sp-4) var(--sp-3);
+  background: var(--surface-sub);
+  border-color: var(--line-strong, var(--line));
+}
+.dict-import :deep(.el-upload-dragger:hover) { border-color: var(--ink-mid); }
+.upload-tip { font-size: var(--fs-base); color: var(--ink); }
+
+/* 3. 手动录入行：列头当表头（12px + 字距），行与行之间靠 1px 线，不再靠空隙 */
+.row-head {
+  font-size: 11px;
+  letter-spacing: .06em;
+  color: var(--text-sub);
+  text-transform: none;
+}
+.row-foot { margin-top: var(--sp-2); }
+
+/* 4. 两栏与「日志审计」同高（.page-fill 的 130px 推算）
+   2026-12-04 第四次（用户：「批量导入的页面长度还是和日志审计不一致」）：
+   前面让两栏按内容高（align-items: start）时，卡底只到 805 / 579，下面是
+   一条 174px 的整片空白 —— 页面看着比审计页短一截。现在改成等高：
+   两栏一起被拉到 min-height 的一屏，余量交给**有内容的两处**吸收，
+   而不是在卡里堆一块白 ——
+     · 左栏：三步之间由 .panel-bd 的 space-between 匀开（步骤间隔变宽）；
+     · 右栏：JSON 示例的代码区吃满卡内剩余高度（max-height 放开）。
+   卡内仍不设 overflow，页面不出第二条滚动条。 */
+.dict-import { align-items: stretch; }
+.dict-import :deep(.panel-bd) { justify-content: space-between; }
+.step:last-of-type { margin-top: 0; }
+.sample {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+}
+.json-sec {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--sp-3);
+}
+.json-sec .code {
+  flex: 1 1 auto;
+  min-height: 120px;
+  max-height: none;
+  overflow: auto;
+}
+/* 规格表按「编辑式」处理：表头 11px 大写分量、行高 32、只留横向 1px 线 */
+.sample-tb th,
+.sample-tb td { height: 32px; }
+.sample-tb th {
+  font-size: 11px;
+  letter-spacing: .08em;
+  color: var(--text-sub);
+  background: var(--surface-sub);
+}
+
+/* 7. 右栏：JSON 面板吃完卡内余量（见上方第 4 条）—— 不再限高 420px，
+      代码区随卡高变长，超出仍在其内部滚动，页面不额外出滚动条。
+      注意层级：.json-sec 在 .sample 里面，所以两者都要放开 flex，
+      否则 .sample 只按内容高（404），代码区照样缩在上半截。 */
+.sample {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 6. 编辑式细节（visual-system §三-1）：规格表标签小写字号 + 大写字距、值用正文色；
+      JSON 示例按「代码块」立起来 —— 等宽字、浅底、左侧 3px 刻度线，
+      上方的虚线分层一起，让右卡从上到下是「表 → 代码」两层，不是一块空白。 */
+.step-t { font-size: 16px; line-height: 1.35; }
+.step { border-bottom: 1px solid var(--line-soft); }
+.json-sec .code {
+  font-family: ui-monospace, SFMono-Regular, Consolas, "Courier New", monospace;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--ink);
+  background: var(--surface-sub);
+  border: 1px solid var(--line-soft);
+  border-left: 3px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-4);
+}
+/* 确认区：与清洗导出页的「浅底操作带」同一套语言 —— 两页在同一族里 */
+.confirm-area {
+  background: var(--surface-sub);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  padding: var(--sp-3);
+  margin-top: var(--sp-3);
+}
+
+/* 5. 动效：拖拽区只换描边与底色（160ms，不动尺寸）；组件切换 / 结果展开统一走
+      「4px 上浮 + 淡入 200ms」（2026-12-04 用户：批量导入的组件切换与展开没有动效）。
+      覆盖 theme.css 的 swap-in 140ms —— 本页块件多、140ms 读不出来。 */
+.dict-import .swap-in {
+  animation: dv-prev-in 200ms var(--ease-out) both;
+}
+.dict-import :deep(.el-upload-dragger) {
+  transition: border-color var(--t-tap) var(--ease-out),
+    background-color var(--t-tap) var(--ease-out);
+}
+@keyframes dv-prev-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.prev-head,
+.prev-table { animation: dv-prev-in 200ms var(--ease-out) both; }
+@media (prefers-reduced-motion: reduce) {
+  .dict-import :deep(.el-upload-dragger) { transition: none; }
+  .prev-head,
+  .prev-table,
+  .dict-import .swap-in { animation: none; }
+}
+/* 矮屏（≈768 高的窗口）把三步与代码块的上下节奏各收 4px：
+   这套「贴页底」的拉伸只在有富余高度时成立，矮屏要先把内容压进页框 */
+@media (max-height: 1000px) {
+  .step { padding-bottom: var(--sp-3); margin-bottom: var(--sp-3); }
+  .json-sec .code { padding: var(--sp-2) var(--sp-3); }
+  .confirm-area { padding: var(--sp-2); margin-top: var(--sp-2); }
+}
+
 </style>

@@ -229,7 +229,7 @@
                   @click="save"
                 ><AppIcon name="upload" :size="15" />写回结构化数据</el-button>
                 <!-- 禁用时说明原因，而不是让用户猜-->
-                <span v-if="!recordId" class="tip">先在上方列表点选一份病历才能保存</span>
+                <span v-if="!recordId" class="tip">请先在上方列表选择一份病历，再保存</span>
                 <span v-else-if="!result" class="tip">先执行抽取才能保存</span>
                 <span v-else-if="resultEmpty" class="tip">
                   本次没有抽到任何要素，写回会把原有结构化数据清空，已禁用
@@ -335,7 +335,7 @@
                 <div v-else key="empty" class="sd-branch empty-center">
                   <EmptyState text="尚未抽取">
                     <div class="empty-hint">
-                      先在左侧「选择病历」点一条载入原文，切到「结构化抽取」后点<b>执行抽取</b>；
+                      先在左侧「选择病历」中选择一份载入原文，切到「结构化抽取」后点<b>执行抽取</b>；
                       识别出的要素会在这里按疾病 / 症状 / 证候等 9 类展示，并可逐项归一。
                     </div>
                   </EmptyState>
@@ -1591,6 +1591,37 @@ onBeforeUnmount(() => {
   padding: 0 var(--sp-1);
 }
 :deep(.row-active) td { background: var(--ink-light) !important; }
+
+/* 2026-12-04（用户：结构化解析的下沿与日志审计差一截）：两栏卡底原为 935，日志审计是 967，
+   差 32px。全站基线是 min-height: calc(100vh − 130px)（见 theme.css .page-fill）；
+   本页没有单一主面板（左右两卡并列），不能套 .flow-fill，所以直接把根节点拉到同一高度，
+   再让 .split-picker 吃掉剩余空间、两列 stretch 到同一行高 —— 卡底随之下移到内容区下沿 −17px。
+   只在并排档（>1200px）stretch：单列堆叠时两卡上下排，没有齐底边这回事。 */
+.nlp-page {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - 130px);
+}
+.nlp-page > .split {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+@media (min-width: 1201px) {
+  .nlp-page > .split.split-picker {
+    align-items: stretch;
+  }
+  .nlp-page > .split.split-picker > .pane {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .nlp-page > .split.split-picker > .pane > .panel {
+    flex: 1 1 auto;
+    min-height: 0;
+    /* PanelCard 默认 10px 下边距会让卡底比其它页高 10px */
+    margin-bottom: 0;
+  }
+}
 
 /* V8：原先这里有一条 `@media (max-width: 1560px) { .form-grid { 2 列 } }` ——
    基础栅格已改为 2 列（见上方 .form-grid），该断点与基础样式重复，故删除；

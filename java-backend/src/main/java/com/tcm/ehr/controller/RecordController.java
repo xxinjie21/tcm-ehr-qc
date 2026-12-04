@@ -12,6 +12,7 @@ import com.tcm.ehr.domain.dto.FiltersDTO;
 import com.tcm.ehr.domain.dto.SearchDTO;
 import com.tcm.ehr.domain.vo.CreateRecordVO;
 import com.tcm.ehr.domain.vo.DeleteRecordsVO;
+import com.tcm.ehr.domain.vo.ImportPreviewVO;
 import com.tcm.ehr.domain.vo.ImportTaskVO;
 import com.tcm.ehr.domain.vo.RawRecordVO;
 import com.tcm.ehr.domain.vo.SearchVO;
@@ -60,6 +61,19 @@ public class RecordController {
                 "成功" + vo.getSummary().getSuccess() + "条，失败" + vo.getSummary().getFailed() + "条"
                         + (vo.getAutoExtractTaskId() == null ? "" : "，已提交后台解析"));
         return Result.ok(vo);
+    }
+
+    /**
+     * 导入预演：解析 + 查重，**不写库**。
+     *
+     * 【权限：登录即可】与导入同一入参（files，单次 ≤20 个、单文件 ≤50MB），
+     * 供前端在真正导入前把每行状态（可入库 / 重复 / 解析失败）摆给用户看。
+     *
+     * @return 有效 / 重复 / 失败计数与前若干行明细（问题行优先）
+     */
+    @PostMapping("/import/preview")
+    public Result<ImportPreviewVO> previewImport(@RequestParam("files") MultipartFile[] files) {
+        return Result.ok(recordService.previewImport(files));
     }
 
     /**

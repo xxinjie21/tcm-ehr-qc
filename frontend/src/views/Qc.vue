@@ -476,7 +476,8 @@ const sampleNote = computed(() => {
   const tot = Number(s.rangeTotal || 0)
   if (!tot || tot <= s.scanned) return '，即本范围全部'
   const pct = Math.max(0.1, Math.round((s.scanned / tot) * 1000) / 10)
-  return `，占本范围 ${pct}%（共 ${num(tot)} 份）`
+  // 中文顿号串联，避免出现「（扫描 N 份，占本范围 X%（共 M 份））」这种括号套括号
+  return `，占本范围 ${pct}%，全范围共 ${num(tot)} 份`
 })
 
 // ===== 并排两栏的等高 =====
