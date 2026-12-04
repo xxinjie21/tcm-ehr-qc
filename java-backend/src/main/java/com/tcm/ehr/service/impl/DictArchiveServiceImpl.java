@@ -28,21 +28,21 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * 基线归档（批次 17）。
- *
- * 每次「基线被改动」后（提案合并通过、或管理员直写导入）都存一份合并后的快照，
- * 供历史查看与回滚。
- *
- * 限额口径：每 {@code (org_id, type)} 最多保留最近 5 份快照；
- * 超限时只删最老的 dict_archive_term，dict_archive_version 元信息
- * 永久保留 —— 版本号连续性与「某次合并由谁做的」是审计链，删不得。
- * 被清理过快照的版本仍会出现在列表里（{@code snapshotPresent=false}），
- * 但不能再用于回滚。
- *
- * {@code org_id = ''} 是基础层，与各组织层独立计数：
- * 全局基础词库和各组织自有词库的归档历史互不干扰。
- */
+        /**
+         * 基线归档。
+         *
+         * 每次「基线被改动」后（提案合并通过、或管理员直写导入）都存一份合并后的快照，
+         * 供历史查看与回滚。
+         *
+         * 限额约定：每 {@code (org_id, type)} 最多保留最近 5 份快照；
+         * 超限时只删最老的 dict_archive_term，dict_archive_version 元信息
+         * 永久保留 —— 版本号连续性与「某次合并由谁做的」是审计链，删不得。
+         * 被清理过快照的版本仍会出现在列表里（{@code snapshotPresent=false}），
+         * 但不能再用于回滚。
+         *
+         * {@code org_id = ''} 是基础层，与各组织层独立计数：
+         * 全局基础词库和各组织自有词库的归档历史互不干扰。
+         */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -56,29 +56,31 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
     private final ObjectMapper objectMapper;
 
     /**
-     * 当前层词条（用于判断「这一版就是现在用的」）。可选装配：单测直接 {@code new} 时为 null，
+     * 当前层词条（用于判断「这一版就是现在用的」）。可选组装：单测直接 {@code new} 时为 null，
      * 列表退化为不带「当前」标记与差异列，其余行为不变。
      */
     private IDictionaryTermStore termStore;
 
+    /** 注入词条存储 */
     @Autowired(required = false)
     public void setTermStore(IDictionaryTermStore termStore) {
         this.termStore = termStore;
     }
 
     /**
-     * 批写通道（P2-8）。可选装配：单测直接 {@code new} 时为 {@code null} → 退化为逐条写，
+     * 批写通道。可选组装：单测直接 {@code new} 时为 {@code null} → 退化为逐条写，
      * 语义与改造前一致，不改既有测试的构造调用。
      */
     private SqlSessionFactory sqlSessionFactory;
 
+    /** 注入 SqlSessionFactory，批量写快照用 */
     @Autowired(required = false)
     public void setSqlSessionFactory(SqlSessionFactory sqlSessionFactory) {
         this.sqlSessionFactory = sqlSessionFactory;
     }
 
     /**
-     * 事务管理器（可选装配：单测直接 new 时为 null，退化成无显式事务）。
+     * 事务管理器（可选组装：单测直接 new 时为 null，退化成无显式事务）。
      *
      * <p>为什么要显式事务：{@link #archive} 上的 {@code @Transactional} 在
      * {@link #archiveQuietly} 里是同一个 bean 的 {@code this} 调用，Spring 不代理，
@@ -87,29 +89,18 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
      */
     private PlatformTransactionManager txManager;
 
+    /** 注入事务管理器 */
     @Autowired(required = false)
     public void setTxManager(PlatformTransactionManager txManager) {
         this.txManager = txManager;
     }
 
-    /**
-     * 生成一份归档版本：写入元信息 + 当前基线全量快照，并按 5 份限额清理最老的快照。
-     *
-     * 必须在基线写入完成之后调用：快照取的是「改动之后」的基线。
-     *
-     * @param orgId      组织；{@code ""} = 基础层
-     * @param type       术语类型
-     * @param entries    合并后的基线全量词条
-     * @param proposalId 来源提案；管理员直写为 null
-     * @param operator   合并人（审核通过的组长 / 直写的管理员）
-     * @param comment    备注
-     * @return 新建的归档版本号
-     */
+    /** 生成一份归档版本：写入元信息 + 当前基线全量快照，并按 5 份限额清理最老的快照。 */
     @Transactional(rollbackFor = Exception.class)
     public Integer archive(String orgId, String type, List<TermEntry> entries,
                            String proposalId, String operator, String comment) {
         // 1. 空词典也要能归档：调用方可能拿到 null（该组织该类目一条词都没有的历史状态），
-        // 若直接 entries.size()/for-each 就是空指针 —— 导入成功却报系统异常的另一种成因。
+        // 若直接 entries.size/for-each 就是空指针 —— 导入成功却报系统异常的另一种成因。
         if (entries == null) {
             entries = List.of();
         }
@@ -139,7 +130,7 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
             t.setAliases(writeJson(e.getAliases()));
             batch.add(t);
         }
-        // 2. P2-8：整份快照攒批插入，不再逐条 insert（疾病类上千条 = 上千次往返）
+        // 2. 整份快照攒批插入，不再逐条 insert（疾病类上千条 = 上千次往返）
         BatchInsert.insert(sqlSessionFactory, DictArchiveTermMapper.class, termMapper, batch);
 
         pruneSnapshots(org, type);
@@ -148,6 +139,7 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
         return nextNo;
     }
 
+    /** 归档一次快照，失败只记日志不阻断主流程 */
     @Override
     public ArchiveOutcome archiveQuietly(String orgId, String type, List<TermEntry> entries,
                                          String proposalId, String operator, String comment) {
@@ -157,7 +149,7 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
                 no = archive(orgId, type, entries, proposalId, operator, comment);
             } else {
                 // 显式事务包住「元信息 + 快照 + 裁剪」三件事，避免半截版本；
-                // 不能用 this.archive() 上的 @Transactional —— 同类调用不走代理，注解不生效
+                // 不能用 this.archive 上的 @Transactional —— 同类调用不走代理，注解不生效
                 no = new TransactionTemplate(txManager)
                         .execute(status -> archive(orgId, type, entries, proposalId, operator, comment));
             }
@@ -170,20 +162,14 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
         }
     }
 
-    /**
-     * 归档列表（版本倒序），含「快照是否还在」与词条数。
-     *
-     * @param orgId 组织；{@code ""} = 基础层
-     * @param type  术语类型
-     * @return 版本列表（不含已清理快照的内容，但元信息齐全）
-     */
+    /** 归档列表（版本倒序），含「快照是否还在」与词条数。 */
     public List<DictArchiveVersion> list(String orgId, String type) {
         String org = norm(orgId);
         List<DictArchiveVersion> rows = versionMapper.selectList(
                 new QueryWrapper<DictArchiveVersion>()
                         .eq("org_id", org).eq("type", type)
                         .orderByDesc("version_no"));
-        // 1. P2-7：快照条数一次 GROUP BY 取回，不再在循环里逐条 selectCount
+        // 1. 快照条数一次 GROUP BY 取回，不再在循环里逐条 selectCount
         // （本方法对版本数没有上界，逐条查是「版本数」次往返）
         Map<String, Integer> countByVersion = snapshotCounts(
                 rows.stream().map(DictArchiveVersion::getId).toList());
@@ -203,11 +189,11 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
             }
         }
         // 3. 「当前」= 快照内容与该层此刻完全一致；差异 = 回滚到它会「新增 / 删除」多少条。
-        //    内容比较按「标准词 + 排序后的别名」做集合比，与顺序无关；
-        //    快照被清理的版本两者都算不出来，留 null 让前端显示「—」。
+        // 内容比较按「标准词 + 排序后的别名」做集合比，与顺序无关；
+        // 快照被清理的版本两者都算不出来，留 null 让前端显示「—」。
         Set<String> currentKeys = termStore == null ? null : termKeys(termStore.read(org, type));
         // 同一层里可能有多版内容完全相同（同一份词典连续存两次、或「回滚前快照」恰好等于当前）。
-        // 2026-12-02：只在**最新**的那一版上标「当前」，否则演示时一屏出现两个「当前」，
+        // 只在**最新**的那一版上标「当前」，否则演示时一屏出现两个「当前」，
         // 反而分不清哪个是此刻生效的那份；其余同内容的版本靠「相对当前 = 与当前一致」说明。
         boolean currentMarked = false;
         for (DictArchiveVersion v : rows) {
@@ -244,6 +230,7 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
         return (standardTerm == null ? "" : standardTerm) + "|" + String.join("\u0001", sorted);
     }
 
+    /** 词条列表转「标准词+别名」键集合 */
     private static Set<String> termKeys(List<TermEntry> entries) {
         Set<String> out = new HashSet<>(entries.size() * 2);
         for (TermEntry e : entries) {
@@ -252,6 +239,7 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
         return out;
     }
 
+    /** 两个键集合的差集大小 */
     private static int diffCount(Set<String> a, Set<String> b) {
         int n = 0;
         for (String s : a) {
@@ -262,13 +250,7 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
         return n;
     }
 
-    /**
-     * 多个归档版本的快照行数（P2-7）：一次 {@code GROUP BY version_id} 取回，替代循环内
-     * 逐条 selectCount。
-     *
-     * 结果里没有的版本 = 快照 0 行（已被 5 份限额清理），调用方按 0 处理，
-     * 与逐条查时「{@code snapshotPresent=false}」一致。
-     */
+    /** 多个归档版本的快照行数：一次 {@code GROUP BY version_id} 取回，替代循环内。 */
     private Map<String, Integer> snapshotCounts(List<String> versionIds) {
         if (versionIds.isEmpty()) {
             return Map.of();
@@ -288,23 +270,7 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
         return out;
     }
 
-    /**
-     * 读某归档版本的快照词条。
-     *
-     * <p>三种结果必须分开（2026-12-02）：
-     * <ul>
-     *   <li>版本不存在 → {@code null}</li>
-     *   <li>版本存在、但快照已被限额清理（归档时有词、现在 0 行）→ {@code null}</li>
-     *   <li>版本存在、归档时本来就是空词典（0 行且 archivedCount=0）→ <b>空列表</b>，
-     *       调用方应照常回滚 —— 这正是「新建组第一次导入前」的常态，
-     *       原来把它一并当 null，等于永远撤不回空词典。</li>
-     * </ul>
-     *
-     * @param orgId     组织
-     * @param type      术语类型
-     * @param versionNo 版本号
-     * @return 快照词条（可能为空列表）；不存在或已清理返回 null
-     */
+    /** 读某归档版本的快照词条。 */
     public List<TermEntry> readSnapshot(String orgId, String type, int versionNo) {
         String org = norm(orgId);
         DictArchiveVersion v = findVersion(org, type, versionNo);
@@ -335,11 +301,7 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
                 .last("LIMIT 1"));
     }
 
-    /**
-     * 最新一条归档版本（页头「版本 vN」用）：只取元信息，不读快照、不算差异，
-     * 因此可以挂在每次词条查询上（比 {@link #list} 轻得多 —— 后者要顺带算
-     * 快照是否还在、与当前内容差几条）。
-     */
+    /** 最新一条归档版本，页头「版本 vN」用：只取元信息，不读快照、不算差异 */
     @Override
     public DictArchiveVersion latest(String orgId, String type) {
         return versionMapper.selectOne(new QueryWrapper<DictArchiveVersion>()
@@ -347,17 +309,7 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
                 .orderByDesc("version_no").last("LIMIT 1"));
     }
 
-    /**
-     * 下一个版本号 = MAX(version_no) + 1；该 {@code (org_id, type)} 还没有归档时为 1。
-     *
-     * 聚合列必须别名成 version_no：结果集列名要能与实体属性对上
-     * （下划线转驼峰只认 version_no → versionNo）。换成对不上的别名，
-     * 映射后 {@code getVersionNo()} 恒为 null，每次归档都算出 1 ——
-     * 第二次同类型归档必然撞 {@code uk_org_type_no (org_id, type, version_no)}。
-     *
-     * 该组没有记录时 MySQL 仍返回一行 {@code MAX = NULL}，映射出来是 null 元素，
-     * 所以「列表为空」与「元素为 null」都要判。
-     */
+    /** 下一个版本号 = MAX(version_no) + 1；该 {@code (org_id, type)} 还没有归档时为 1。 */
     private int nextVersionNo(String org, String type) {
         List<DictArchiveVersion> rows = versionMapper.selectList(
                 new QueryWrapper<DictArchiveVersion>()
@@ -372,17 +324,7 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
     /** 单条编辑 / 草稿迁移的快照限额（与正式快照分开计，见 pruneSnapshots） */
     private static final int MAX_EDIT_SNAPSHOT_VERSIONS = 10;
 
-    /**
-     * 按来源分组限额清理最老的快照；元信息一律保留。
-     *
-     * 为什么要分桶（2026-11-18 精简方案）：改造后组长可以单条改词，改一次就留一份快照。
-     * 若仍按"总共 5 份"清，几个人改七八次就会把**最近一次正式导入前的快照**挤掉，
-     * 而回滚真正需要回的是导入那一版。
-     *
-     * 桶口径：正式类（导入 / 旧提案合并 / 回滚前快照）5 份，单条编辑 10 份，草稿迁移 10 份。
-     * 做法：把窗口外的版本 id 查出来，只删它们的 dict_archive_term。
-     * 刻意不删 dict_archive_version —— 删了版本号就会断档，审计链失效。
-     */
+    /** 按来源分组限额清理最老的快照；元信息一律保留。 */
     private void pruneSnapshots(String org, String type) {
         List<DictArchiveVersion> all = versionMapper.selectList(
                 new QueryWrapper<DictArchiveVersion>()
@@ -428,6 +370,7 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
         return "FORMAL";
     }
 
+    /** 按动作类型取快照保留上限 */
     private static int limitOf(String key) {
         return switch (key) {
             case "EDIT", "DRAFT-MIGRATE" -> MAX_EDIT_SNAPSHOT_VERSIONS;
@@ -435,14 +378,17 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
         };
     }
 
+    /** orgId 空值归一为空串，即基础层 */
     private String norm(String orgId) {
         return orgId == null ? "" : orgId;
     }
 
+    /** 生成快照主键 */
     private String newId() {
         return java.util.UUID.randomUUID().toString();
     }
 
+    /** 字符串列表转 JSON */
     private String writeJson(List<String> list) {
         try {
             return objectMapper.writeValueAsString(list == null ? List.of() : list);
@@ -451,6 +397,7 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
         }
     }
 
+    /** JSON 转字符串列表 */
     private List<String> readJson(String json) {
         if (json == null || json.isBlank()) {
             return new ArrayList<>();

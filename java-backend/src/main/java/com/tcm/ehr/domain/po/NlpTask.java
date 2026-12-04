@@ -4,12 +4,15 @@ import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
-/**
- * NLP 批量解析任务。对应 nlp_task 表。
- *
- * 进度与失败清单落库，故服务重启后仍可查询；重启时把未完成任务标为 INTERRUPTED（K-c）。
- * 字段见 {@link AbstractBatchTask}。
- */
+        /**
+         * NLP 批量解析任务。对应 nlp_task 表。
+         *
+         * 进度与失败清单写入数据库，故服务重启后仍可查询；重启时把未完成任务标为 INTERRUPTED（K-c）。
+         * 字段见 {@link AbstractBatchTask}。
+         *
+         * 对应表：nlp_task（批量解析任务表（范围、模式、进度、失败明细））
+         * 对应页面：结构化解析 /nlp-extract
+         */
 @Data
 @EqualsAndHashCode(callSuper = true)
 @TableName("nlp_task")
@@ -21,7 +24,7 @@ public class NlpTask extends AbstractBatchTask {
     /**
      * 仅归一：不调 Python，读已有 structured_data、对原始实体重跑 ES 归一。
      *
-     * 用于「补词典后让新词生效」——抽取过一次的实体（含 sourceText 原文）已落库，
+     * 用于「补词典后让新词生效」——抽取过一次的实体（含 sourceText 原文）已写入数据库，
      * 归一化只依赖 ES 词典，无须重跑 NER，省掉整段实体抽取时间。
      */
     public static final String MODE_NORMALIZE_ONLY = "NORMALIZE_ONLY";

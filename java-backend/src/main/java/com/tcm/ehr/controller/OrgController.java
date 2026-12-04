@@ -21,29 +21,42 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/**
- * 课题组（阶段2 R5）。
- *
- * 权限分三层：
- * - 我的组：登录即可（无组也能看自己是待分配池还是审批中）；
- * - 管理 / 审批：仅管理员（{@link RequireRole}）；
- * - 成员名单：本组成员均可查看（只读），路径 orgId 必须等于当前组；
- * - 成员管理（拉人 / 移除 / 转让）：组长 + 路径 orgId 必须等于当前组
- *       （{@link RequireOrgRole("owner")}，拦截器二次兜底）。
- *
- * 错误码统一走既有约定：参数/状态非法 → 400；资源不存在 → 404（1006）；
- * 越权 → 403（由拦截器与 ForbiddenException 出口）。
- */
+        /**
+         * 课题组（阶段2 R5）。
+         *
+         * 权限分三层：
+         * - 我的组：登录即可（无组也能看自己是待分配池还是审批中）；
+         * - 管理 / 审批：仅管理员（{@link RequireRole}）；
+         * - 成员名单：本组成员均可查看（只读），路径 orgId 必须等于当前组；
+         * - 成员管理（拉人 / 移除 / 转让）：组长 + 路径 orgId 必须等于当前组
+         *       （{@link RequireOrgRole("owner")}，拦截器二次后备）。
+         *
+         * 错误码统一走既有约定：参数/状态非法 → 400；资源不存在 → 404（1006）；
+         * 越权 → 403（由拦截器与 ForbiddenException 出口）。
+         *
+         * <pre>
+         * 前端页面：我的课题组 /my-org、组织管理 /orgs
+         * 数据表：organizations、organization_members、users
+         * 接口一览（方法 / 请求 / 路径）：
+         *   myOrgs                        GET    /api/orgs/mine
+         *   switchOrg                     POST   /api/orgs/{id}/switch
+         *   createOrg                     POST   /api/orgs
+         *   archive                       POST   /api/orgs/{id}/archive
+         *   reassignOwner                 POST   /api/orgs/{id}/reassign-owner
+         *   searchUsers                   GET    /api/orgs/users
+         *   memberCandidates              GET    /api/orgs/{id}/member-candidates
+         * </pre>
+         */
 @RestController
 @RequiredArgsConstructor
 public class OrgController {
 
     private final IOrgService orgService;
 
-    // 28.2：组织 / 权限三条写路径此前完全没有审计日志（全后端 6 个写入方不含它们）
+    // 1.1. 组织 / 权限三条写路径此前完全没有审计日志（全后端 6 个写入方不含它们）
     private final OperationLogger operationLogger;
 
-    /** 我的组织（所有者 / 成员 / 未加入组织，统一入口） */
+    /** 当前在哪个组织、我在里面是什么角色 */
     @GetMapping({"/api/my-org", "/api/my-group"})
     public Result<OrgVOs.MyOrgVO> myOrg() {
         return Result.ok(orgService.myOrg());
@@ -51,23 +64,13 @@ public class OrgController {
 
     // ----------------------------------------------------------- 多组织（登录即可）
 
-    /**
-     * 当前用户所属的所有 active 组织（含「是否当前组织」标记）。
-     *
-     * 供右上角「切换组织」下拉使用。只列 active 组织。
-     */
+    /** 我加入了哪些组织 */
     @GetMapping("/api/orgs/mine")
     public Result<List<OrgVOs.MyOrgItem>> myOrgs() {
         return Result.ok(orgService.myOrgs());
     }
 
-    /**
-     * 切换到指定组织（多组织）。
-     *
-     * 【权限：登录即可，服务层校验「是该成员 且 组织 active」】
-     * 注意：不能加 {@code @RequireOrgRole} —— 切换前 currentOrg 仍是旧组织，
-     * 加了会被「路径机构 != 当前机构」拦掉，永远切不过去。
-     */
+    /** 切换当前组织 */
     @PostMapping("/api/orgs/{id}/switch")
     public Result<Void> switchOrg(@PathVariable String id) {
         orgService.switchOrg(id);
@@ -76,6 +79,7 @@ public class OrgController {
 
     // ----------------------------------------------------------- 管理员
 
+    /** 看所有组织，可以按状态筛 */
     @RequireRole(roles = {"管理员"})
     @GetMapping({"/api/orgs", "/api/groups"})
     public Result<List<OrgVOs.OrgInfo>> listOrgs(
@@ -83,26 +87,13 @@ public class OrgController {
         return Result.ok(orgService.listOrgs(status));
     }
 
-    /**
-     * 自助创建组织（批次 6）。
-     *
-     * 【权限：登录即可】创建者自动成为 owner。只挂新路径：这是新增能力，
-     * 旧路径下本来不存在「自助创建」，给两个名字只会让人以为旧路径也能调。
-     */
+    /** 新建组织，建的人就是这个组织的负责人 */
     @PostMapping("/api/orgs")
     public Result<OrgVOs.OrgInfo> createOrg(@Valid @RequestBody OrgDTOs.CreateOrgRequest body) {
         return Result.ok("已创建，你是该组织所有者", orgService.createOrg(body, RequestUtils.currentUserId()));
     }
 
-    /**
-     * 修改组织基本信息（名称/用途等）。
-     *
-     * 【权限：仅管理员】只改展示信息，不影响成员与所有权。
-     *
-     * @param id   组织 ID
-     * @param body 待更新的字段
-     * @return 固定成功
-     */
+    /** 改组织名称和说明 */
     @RequireRole(roles = {"管理员"})
     @PutMapping({"/api/orgs/{id}", "/api/groups/{id}"})
     public Result<Void> updateOrg(@PathVariable String id, @Valid @RequestBody OrgDTOs.UpdateGroupRequest body) {
@@ -110,11 +101,7 @@ public class OrgController {
         return Result.ok("已更新", null);
     }
 
-    /**
-     * 归档组织。
-     *
-     * 【权限：仅管理员】前提是成员数为 0；归档不是删除，历史数据保留。
-     */
+    /** 归档组织：以后不再使用，但数据留着 */
     @RequireRole(roles = {"管理员"})
     @PostMapping("/api/orgs/{id}/archive")
     public Result<Void> archive(@PathVariable String id, @Valid @RequestBody OrgDTOs.ArchiveOrgRequest body) {
@@ -122,11 +109,7 @@ public class OrgController {
         return Result.ok("已归档", null);
     }
 
-    /**
-     * 改派所有者（仅管理员）：owner 账号丢失时的兜底。
-     *
-     * 【权限：仅管理员】没有它，唯一能让组织脱离「无人可管」的方式是等原 owner 回来。
-     */
+    /** 把组织换个负责人 */
     @RequireRole(roles = {"管理员"})
     @PostMapping("/api/orgs/{id}/reassign-owner")
     public Result<Void> reassignOwner(@PathVariable String id,
@@ -135,24 +118,13 @@ public class OrgController {
         return Result.ok("已改派所有者", null);
     }
 
-    /**
-     * 按用户名搜索可拉入的成员（登录即可）。
-     *
-     * 【权限：登录即可】关键词至少 2 字符、最多回 20 条，且只返回 id 与 username。
-     */
+    /** 按关键词找人，用于添加成员 */
     @GetMapping("/api/orgs/users")
     public Result<List<OrgVOs.UserBriefVO>> searchUsers(@RequestParam String keyword) {
         return Result.ok(orgService.searchUsers(keyword));
     }
 
-    /**
-     * 停用组织。
-     *
-     * 【权限：仅管理员】停用后成员登录会被拒绝，但数据保留、可再启用。
-     *
-     * @param id 组织 ID
-     * @return 固定成功
-     */
+    /** 停用组织：成员暂时不能用了 */
     @RequireRole(roles = {"管理员"})
     @PostMapping({"/api/orgs/{id}/stop", "/api/groups/{id}/stop"})
     public Result<Void> stop(@PathVariable String id) {
@@ -160,14 +132,7 @@ public class OrgController {
         return Result.ok("已停用", null);
     }
 
-    /**
-     * 恢复已停用的组织。
-     *
-     * 【权限：仅管理员】与 stop 互逆；对未停用的组织调用无副作用。
-     *
-     * @param id 组织 ID
-     * @return 固定成功
-     */
+    /** 恢复被停用的组织 */
     @RequireRole(roles = {"管理员"})
     @PostMapping({"/api/orgs/{id}/activate", "/api/groups/{id}/activate"})
     public Result<Void> activate(@PathVariable String id) {
@@ -177,38 +142,21 @@ public class OrgController {
 
     // ----------------------------------------------------------- 所有者（本组织）
 
+    /** 列出组织成员 */
     @RequireOrgRole(value = {"owner", "member"}, pathVar = "id")
     @GetMapping({"/api/orgs/{id}/members", "/api/groups/{id}/members"})
     public Result<List<OrgVOs.MemberInfo>> members(@PathVariable String id) {
         return Result.ok(orgService.members(id));
     }
 
-    /**
-     * 成员名单（仅管理员）——「改派所有者」选人用。
-     *
-     * <p>上面的成员接口要求「本组织 owner/member」，而管理员通常不在被治理的组织里，
-     * 于是改派弹窗永远读到 403、候选人恒为空，界面显示「除所有者外没有其他成员」，
-     * 管理员兜底能力实际不可用（2026-12-03 实操发现）。这里单开一条只读接口，
-     * 权限按系统角色「管理员」判，不走组内角色。</p>
-     *
-     * @param id 组织 ID
-     * @return 成员列表（含组内角色）
-     */
+    /** 列出还能加进组织的用户 */
     @RequireRole(roles = {"管理员"})
     @GetMapping("/api/orgs/{id}/member-candidates")
     public Result<List<OrgVOs.MemberInfo>> memberCandidates(@PathVariable String id) {
         return Result.ok(orgService.membersForAdmin(id));
     }
 
-    /**
-     * 把用户加入本组织。
-     *
-     * 【权限：所有者（本组织）】只接受已存在的用户；重复加入无副作用。
-     *
-     * @param id   组织 ID
-     * @param body 待加入的用户 ID
-     * @return 固定成功
-     */
+    /** 把某个人加成组织成员 */
     @RequireOrgRole(value = "owner", pathVar = "id")
     @PostMapping({"/api/orgs/{id}/members", "/api/groups/{id}/members"})
     public Result<Void> addMember(@PathVariable String id, @Valid @RequestBody OrgDTOs.AddMemberRequest body) {
@@ -216,15 +164,7 @@ public class OrgController {
         return Result.ok("已加入", null);
     }
 
-    /**
-     * 把成员移出本组织。
-     *
-     * 【权限：所有者（本组织）】移除会写审计日志；对不存在的成员调用无副作用。
-     *
-     * @param id     组织 ID
-     * @param userId 待移除的用户 ID
-     * @return 固定成功
-     */
+    /** 把某个人移出组织 */
     @RequireOrgRole(value = "owner", pathVar = "id")
     @DeleteMapping({"/api/orgs/{id}/members/{userId}", "/api/groups/{id}/members/{userId}"})
     public Result<Void> removeMember(@PathVariable String id, @PathVariable String userId) {
@@ -233,16 +173,7 @@ public class OrgController {
         return Result.ok("已移除", null);
     }
 
-    /**
-     * 把所有者身份转让给指定成员。
-     *
-     * 【权限：所有者（本组织）】转让后原 owner 降为普通成员；新 owner 必须已是本组织成员。
-     *
-     * @param id     组织 ID
-     * @param userId 当前操作用户 ID（路径参数，仅用于路由）
-     * @param body   新所有者用户 ID
-     * @return 固定成功
-     */
+    /** 把负责人身份转给别人 */
     @RequireOrgRole(value = "owner", pathVar = "id")
     @PutMapping({"/api/orgs/{id}/members/{userId}/transfer-owner", "/api/groups/{id}/members/{userId}/transfer-owner"})
     public Result<Void> transferOwner(@PathVariable String id, @PathVariable String userId,
@@ -252,14 +183,7 @@ public class OrgController {
         return Result.ok("所有者已转让", null);
     }
 
-    /**
-     * 退出本组织。
-     *
-     * 【权限：所有者（本组织）】所有者退出前须先转让所有权，否则组织会陷入无人可管。
-     *
-     * @param id 组织 ID
-     * @return 固定成功
-     */
+    /** 自己退出组织 */
     @RequireOrgRole(value = "owner", pathVar = "id")
     @PostMapping({"/api/orgs/{id}/leave", "/api/groups/{id}/leave"})
     public Result<Void> leave(@PathVariable String id) {

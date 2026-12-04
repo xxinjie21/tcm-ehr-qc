@@ -33,21 +33,21 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * ES术语索引服务实现：term_{type} 索引的构建与检索（组织级）
- *
- *
- * 组织级隔离：同一 term_{type} 内全部组织的词条共存，用 org_id
- *
- * 字段区分（""=基础层）。检索时按 org_id IN ('', currentOrg) 过滤，
- * 保证 A 组织的词条不会命中到 B 组织的归一结果，同时保证基础层词典全组织可用。
- *
- *
- * 文档 _id 改为 MD5(orgId|standardTerm)：否则同名标准词（不同组织）
- *
- * 会互相覆盖。重建某组织时改用 delete_by_query 删除该组织的文档，而不是删整索引
- * —— 那样会把其它组织刚灌好的词条也一并删掉。
- */
+        /**
+         * ES术语索引服务实现：term_{type} 索引的构建与检索（组织级）
+         *
+         *
+         * 组织级隔离：同一 term_{type} 内全部组织的词条共存，用 org_id
+         *
+         * 字段区分（""=基础层）。检索时按 org_id IN ('', currentOrg) 过滤，
+         * 保证 A 组织的词条不会命中到 B 组织的归一结果，同时保证基础层词典全组织可用。
+         *
+         *
+         * 文档 _id 改为 MD5(orgId|standardTerm)：否则同名标准词（不同组织）
+         *
+         * 会互相覆盖。重建某组织时改用 delete_by_query 删除该组织的文档，而不是删整索引
+         * —— 那样会把其它组织刚灌好的词条也一并删掉。
+         */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -59,7 +59,7 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
     private final ObjectMapper objectMapper;
 
     /**
-     * 召回结果缓存（批次 12 · 12b 的「同批 LRU」）。
+     * 召回结果缓存。
      *
      * 键 = {@code type|org|input}。同一次解析里同一个术语会被反复归一（一个症状会出现在很多份
      * 病历里），每次都发一次 ES 往返；缓存后重复术语只查一次。
@@ -68,7 +68,7 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
      * —— 否则重建后仍命中旧结果，表现就是「改了词表却看不到变化」的脏读，正是 12g 要避免的那一类。
      * 上限固定（LRU 逐出），避免长跑进程里无界增长。
      *
-     * 为什么用 Caffeine 的显式读写（{@code asMap().get} → 查 ES → {@code put}）而不是
+     * 为什么用 Caffeine 的显式读写（{@code asMap.get} → 查 ES → {@code put}）而不是
      * {@code cache.get(key, loader)}：后者把 loader 放在自身锁里执行，而本类的装载是一次 ES
      * 网络往返，放进锁里会把并发检索全部串行化（性能回退）。所以保留两段式：锁内只读 →
      * 未命中在**锁外**查 ES → 锁内只写。代价是并发同键可能各查一次（有意的取舍）。
@@ -87,16 +87,19 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
         RECALL_CACHE.invalidateAll();
     }
 
+    /** 由词典类型拼索引名 */
     @Override
     public String indexName(String type) {
         return INDEX_PREFIX + type;
     }
 
+    /** 判断索引是否存在 */
     @Override
     public boolean exists(String type) throws IOException {
         return client.indices().exists(new GetIndexRequest(indexName(type)), RequestOptions.DEFAULT);
     }
 
+    /** 读取索引上记录的词典版本 */
     @Override
     public String indexedVersion(String type, String orgId) throws IOException {
         String index = indexName(type);
@@ -116,6 +119,7 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
         return null;
     }
 
+    /** 全量重建某类词典的索引 */
     @Override
     public void rebuild(String type, String orgId, List<TermEntry> entries, String version) throws IOException {
         String index = indexName(type);
@@ -127,13 +131,13 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
         clearRecallCache();
 
         // 2. ⚠️ 不能只判「索引存在」就复用：从旧版本升级时，索引是旧代码建的 ——
-        //    它的 mapping 里没有 org_id（或 org_id 被动态映射成了 text）。
-        //    复用会导致两个后果，且都不报错：
-        //      1) delete_by_query(org_id) 删不掉任何东西（旧文档没这个字段）；
-        //      2) bulk 写入的 org_id 被 ES 动态映射成 text（分词），于是空串
-        //         ——也就是基础层的 org_id=""—— 根本不在倒排索引里，
-        //         termsQuery("org_id","") 永远查不到 → 全库归一「未收录」。
-        //    所以这里必须校验 mapping；不兼容就整索引重建（顺带清掉旧文档）。
+        // 它的 mapping 里没有 org_id（或 org_id 被动态映射成了 text）。
+        // 复用会导致两个后果，且都不报错：
+        // 1) delete_by_query(org_id) 删不掉任何东西（旧文档没这个字段）；
+        // 2) bulk 写入的 org_id 被 ES 动态映射成 text（分词），于是空串
+        // ——也就是基础层的 org_id=""—— 根本不在倒排索引里，
+        // termsQuery("org_id","") 永远查不到 → 全库归一「未收录」。
+        // 所以这里必须校验 mapping；不兼容就整索引重建（顺带清掉旧文档）。
         boolean recreate = !exists(type) || !hasCompatibleMapping(type);
         if (!exists(type)) {
             log.info("[ES] 索引 {} 不存在，创建", index);
@@ -175,12 +179,7 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
         log.info("[ES] 索引 {} 重建完成，组织(org_id='{}')，术语数: {}", index, org, entries.size());
     }
 
-    /**
-     * 词条 → 文档源。重建与单条增量共用这一处，字段白名单只有一份。
-     *
-     * 2026-11-18 从 rebuild 里抽出来：单条写入若另写一份 doc，加字段时必然漏改一边，
-     * 表现是「重建后能命中、单条改完命不中」这种只在特定路径复现的问题。
-     */
+    /** 词条 → 文档源。重建与单条增量共用这一处，字段白名单只有一份。 */
     private Map<String, Object> toDoc(String org, TermEntry e) {
         Map<String, Object> doc = new LinkedHashMap<>();
         doc.put("standard_term", e.getStandardTerm());
@@ -189,6 +188,7 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
         return doc;
     }
 
+    /** 写入或更新单条词条索引 */
     @Override
     public void upsertTerm(String type, String orgId, TermEntry entry) throws IOException {
         String index = indexName(type);
@@ -207,6 +207,7 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
         log.info("[ES] {} 单条写入完成，org(org_id='{}')，词条: {}", index, org, entry.getStandardTerm());
     }
 
+    /** 删除单条词条索引 */
     @Override
     public void deleteTerm(String type, String orgId, String standardTerm) throws IOException {
         String index = indexName(type);
@@ -217,7 +218,7 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
                     hashId(org, standardTerm)), RequestOptions.DEFAULT);
         } catch (IOException e) {
             // 1. 文档本来就不在（库已删、索引落后）：404 按成功处理，别为了"删一个不存在的文档"
-            //    触发上游的全量补偿重建；其余 IO 错误照旧抛出去让调用方回退
+            // 触发上游的全量补偿重建；其余 IO 错误照旧抛出去让调用方回退
             String msg = String.valueOf(e.getMessage());
             if (msg.contains("404") || msg.contains("not_found")) {
                 log.warn("[ES] {} 单条删除时文档不存在（视为已删），org(org_id='{}')，词条: {}",
@@ -229,6 +230,7 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
         log.info("[ES] {} 单条删除完成，org(org_id='{}')，词条: {}", index, org, standardTerm);
     }
 
+    /** 按输入召回候选词条 */
     @Override
     public List<TermEntry> search(String type, String orgId, String input, int maxCandidates,
                                   String scope) throws IOException {
@@ -236,9 +238,9 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
             return List.of();
         }
         String org = normalizeOrg(orgId);
-        // 0. 取词层归一：只认 base / org，其余回 effective（与 QcRuleStore.dictScope 同口径）
+        // 1. 取词层归一：只认 base / org，其余回 effective（与 QcRuleStore.dictScope 同约定）
         String layer = normalizeLayer(scope);
-        // 1. 同批 LRU（批次 12 · 12b）：同术语重复归一不再打 ES。命中即返回，缓存里存的是
+        // 2. 同批 LRU：同术语重复归一不再打 ES。命中即返回，缓存里存的是
         // List.copyOf 的不可变副本 —— 否则调用方改了返回列表就把缓存内容也改了。
         // 缓存键必须带 layer：同一术语在不同取词层下候选集完全不同，混用会把别的层的结果返回。
         String cacheKey = type + "|" + org + "|" + layer + "|" + input;
@@ -246,7 +248,7 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
         if (cached != null) {
             return cached;
         }
-        // 2. _source 白名单必须与写入侧（bulk 的 doc.put）逐字段对齐
+        // 3. _source 白名单必须与写入侧（bulk 的 doc.put）逐字段对齐
         SearchSourceBuilder source = new SearchSourceBuilder()
                 .size(maxCandidates)
                 .query(recallQuery(org, input, layer))
@@ -264,6 +266,7 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
         return immutable;
     }
 
+    /** 批量召回，返回输入到候选的映射 */
     @Override
     public java.util.Map<String, List<TermEntry>> searchBatch(String type, String orgId, List<String> inputs,
                                                               int maxCandidates, String scope) throws IOException {
@@ -316,26 +319,13 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
         return out;
     }
 
+    /** 索引 mapping 是否与当前结构兼容 */
     @Override
     public boolean schemaCompatible(String type) throws IOException {
         return exists(type) && hasCompatibleMapping(type);
     }
 
-    /**
-     * 索引的 mapping 是否与当前代码兼容。
-     *
-     *
-     * 判据只有一条：org_id 必须是 keyword。基础层的 org_id 是空串，
-     *
-     * 而空串在 text（分词）字段里不进倒排索引，termsQuery 查不到
-     * —— 表现就是全库归一「未收录」。从旧版本升级时，索引是旧代码建的（没有 org_id），
-     * 写入时被 ES 动态映射成 text，正好踩中这一条。
-     *
-     *
-     * 读不到 mapping 时按不兼容处理：宁可重建（幂等，只是多花一次灌数据），
-     *
-     * 也不要把一个查不出东西的索引留着继续用。
-     */
+    /** 索引的 mapping 是否与当前代码兼容。 */
     private boolean hasCompatibleMapping(String type) {
         try {
             GetMappingsResponse response = client.indices()
@@ -372,13 +362,12 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
         return isKeyword(props.get("org_id"));
     }
 
-    /**
-     * mapping 源里某个字段是否为 keyword。
-     */
+    /** mapping 源里某个字段是否为 keyword。 */
     private static boolean isKeyword(Object field) {
         return field instanceof Map<?, ?> f && "keyword".equals(String.valueOf(f.get("type")));
     }
 
+    /** 构造索引字段映射 */
     private Map<String, Object> mappingProperties() {
         Map<String, Object> properties = new LinkedHashMap<>();
         Map<String, Object> standardTerm = new LinkedHashMap<>();
@@ -396,13 +385,7 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
         return properties;
     }
 
-    /**
-     * 召回查询，按取词层过滤 {@code org_id}。
-     *
-     * <p>{@code effective} = 基础层 ∪ 本组（出厂口径，同标准词两处都在时由判定层按并集裁决）；
-     * {@code base} 只查 {@code org_id=''}；{@code org} 只查本组那一份。
-     * 后两档是「归一使用哪层词典」的收窄口径，由组织规则集 normalization.dictScopes 决定。</p>
-     */
+    /** 召回查询，按取词层过滤 {@code org_id}。 */
     private QueryBuilder recallQuery(String orgId, String input, String layer) {
         String org = normalizeOrg(orgId);
         // 1. base 只查基础层；org 只查本组；其余（effective）两层并查
@@ -439,6 +422,7 @@ private TermEntry toEntry(Map<String, Object> src) {
           return entry;
       }
 
+    /** 对象转字符串列表 */
     private List<String> toStringList(Object value) {
         if (value instanceof List<?> raw) {
             List<String> list = new ArrayList<>(raw.size());
@@ -456,36 +440,31 @@ private TermEntry toEntry(Map<String, Object> src) {
         return s.isEmpty() ? new ArrayList<>() : new ArrayList<>(List.of(s.split("\\s+")));
     }
 
-    /**
-     * null 变空串，其余原样转字符串（不 trim）。
-     *
-     *
-     * ES 文档字段不接受 null：缺字段时给空串，而不是让 Jackson 写出 null。
-     *
-     * 与 AiServiceImpl.rawOrNull（保持 null）语义相反，与
-     * GovernanceServiceImpl.toTrimmedOrNull（空串归 null）也不同。
-     */
+    /** null 变空串，其余原样转字符串（不 trim）。 */
     private String nullToEmpty(Object value) {
         return value == null ? "" : String.valueOf(value);
     }
 
+    /** 由组织与标准词生成索引文档 ID */
     private String hashId(String orgId, String standardTerm) {
         String key = (orgId == null ? "" : orgId) + "|" + (standardTerm == null ? "" : standardTerm);
         try {
-            // 1. 摘要口径收敛到 RecordUtil.md5Hex（见 docs/开发指南.md 第十一章）。
+            // 1. 摘要约定统一到 RecordUtil.md5Hex（见 docs/开发指南.md 第十一章）。
             // 外层 try 仍必须留且必须接 RuntimeException：md5Hex 取不到 MD5 时抛的是
             // IllegalStateException（不是原来手写版的 NoSuchAlgorithmException），
-            // 这里要把它降级成 hashCode —— 与 StatsCache.keyOf 退空串是两套有意的取舍，不能统一。
+            // 这里要把它退回简单处理成 hashCode —— 与 StatsCache.keyOf 退空串是两套有意的取舍，不能统一。
             return RecordUtil.md5Hex(key);
         } catch (RuntimeException e) {
             return Integer.toHexString(key.hashCode());
         }
     }
 
+    /** orgId 归一为空串 */
     private String normalizeOrg(String orgId) {
         return orgId == null ? "" : orgId;
     }
 
+    /** JSON 字符串转义 */
     private String escapeJson(String s) {
         return s.replace("\\", "\\\\").replace("\"", "\\\"");
     }

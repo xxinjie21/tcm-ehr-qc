@@ -14,16 +14,16 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-/**
- * LLM 运行时配置实现。
- *
- * 参数合并口径：DTO 中为 null / 空串的字段一律沿用当前值，前端弹窗可以只提交改过的项。
- * 唯一的例外是 api-key —— 空串与「回传的掩码」都视为「不修改」，因为用户看不到明文，
- * 无法区分「没改」与「想清空」。
- *
- * 探测超时：前端 axios 超时为 30 秒，探测本身再收紧到 20 秒，
- * 避免用户配置了 60 秒超时后「测试连接」被前端先行中断、只看到一句网络异常。
- */
+        /**
+         * LLM 运行时配置实现。
+         *
+         * 参数合并约定：DTO 中为 null / 空串的字段一律沿用当前值，前端弹窗可以只提交改过的项。
+         * 唯一的例外是 api-key —— 空串与「回传的掩码」都视为「不修改」，因为用户看不到明文，
+         * 无法区分「没改」与「想清空」。
+         *
+         * 探测超时：前端 axios 超时为 30 秒，探测本身再收紧到 20 秒，
+         * 避免用户配置了 60 秒超时后「测试连接」被前端先行中断、只看到一句网络异常。
+         */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -35,34 +35,20 @@ public class LlmConfigServiceImpl implements ILlmConfigService {
     private final LlmConfigStore store;
     private final LlmClient llmClient;
 
-    /**
-     * 读取当前生效配置。常规读取只回掩码；明文仅通过 {@link #revealApiKey()} 按需回传当前用户自己。
-     *
-     * @return 配置视图对象，含 available（模型是否可用）
-     */
+    /** 读取当前生效配置。常规读取只回掩码；明文仅通过 {@link #revealApiKey} 按需回传当前用户自己。 */
     @Override
     public LlmConfigVO get() {
         return toVO(store.getFor(RequestUtils.currentUserId()));
     }
 
-    /**
-     * 查看当前用户自己的真实密钥：只在前端小眼睛点击时调用，不打印日志、不接收 userId。
-     *
-     * @return 当前用户生效的明文密钥；未配置返回空串
-     */
+    /** 查看当前用户自己的真实密钥：只在前端小眼睛点击时调用，不打印日志、不接收 userId。 */
     @Override
     public String revealApiKey() {
         String key = store.getFor(RequestUtils.currentUserId()).apiKey();
         return key == null ? "" : key;
     }
 
-    /**
-     * 保存配置：与当前值合并、校验后写入内存 Store，并触发 ChatClient 重建。
-     *
-     * @param dto 只提交改过的字段即可；apiKey 为空串或回传掩码表示不修改
-     * @return 保存后的配置（API Key 仍为掩码）
-     * @throws IllegalArgumentException 开启 openai 通道却没填 API Key，或参数超出取值范围
-     */
+    /** 保存配置：与当前值合并、校验后写入内存 Store，并触发 ChatClient 重建。 */
     @Override
     public LlmConfigVO update(LlmConfigDTO dto) {
         // 1. 与当前配置合并：只提交改过的字段，其余沿用当前值
@@ -71,24 +57,15 @@ public class LlmConfigServiceImpl implements ILlmConfigService {
         if (next.enabled() && LlmConfig.PROVIDER_OPENAI.equals(next.provider()) && TextUtil.isBlank(next.apiKey())) {
             throw new IllegalArgumentException("选择 openai 通道时必须填写 API Key");
         }
-        // 3. 写入当前用户那一行（密钥加密落库；触发 ChatClient 重建），回掩码视图
+        // 3. 写入当前用户那一行（密钥加密写入数据库；触发 ChatClient 重建），回掩码视图
         store.saveFor(RequestUtils.currentUserId(), next);
         return toVO(next);
     }
 
-    /**
-     * 连通性探测：用合并后的参数试调一次模型，不落盘、不改当前配置。
-     *
-     * 探测固定按「启用」执行 —— 用户点测试连接就是要验证这套参数能不能用；
-     * 超时收紧到 {@link #PROBE_TIMEOUT_MS}，避免前端 30 秒超时先行中断后只看到一句网络异常。
-     *
-     * @return 通道、模型名、往返耗时与截断到 200 字的模型回复
-     * @throws IllegalArgumentException openai 通道缺少 API Key
-     * @throws LlmProbeException 探测失败（消息已脱敏，映射为 HTTP 502 + code=1009）
-     */
+    /** 连通性探测：用合并后的参数试调一次模型，不写入数据库、不改当前配置。 */
     @Override
     public LlmTestVO test(LlmConfigDTO dto) {
-        // 1. 与当前配置合并（不落盘、不改当前配置）
+        // 1. 与当前配置合并（不写入数据库、不改当前配置）
         LlmConfig cfg = merge(dto, store.getFor(RequestUtils.currentUserId()));
         // 2. 参数校验：openai 通道必须填 API Key
         if (LlmConfig.PROVIDER_OPENAI.equals(cfg.provider()) && TextUtil.isBlank(cfg.apiKey())) {
@@ -98,7 +75,7 @@ public class LlmConfigServiceImpl implements ILlmConfigService {
         LlmConfig probeCfg = new LlmConfig(true, cfg.provider(), cfg.baseUrl(), cfg.apiKey(),
                 cfg.model(), cfg.temperature(), Math.min(cfg.timeout(), PROBE_TIMEOUT_MS));
 
-        // 3. 计时并试调一次模型，失败即脱敏后抛探测异常
+        // 4. 计时并试调一次模型，失败即脱敏后抛探测异常
         long start = System.currentTimeMillis();
         String reply;
         try {
@@ -109,7 +86,7 @@ public class LlmConfigServiceImpl implements ILlmConfigService {
             throw new LlmProbeException("连接失败：" + reason);
         }
 
-        // 4. 回填通道、模型名、耗时与截断到 200 字的回复
+        // 5. 回填通道、模型名、耗时与截断到 200 字的回复
         LlmTestVO vo = new LlmTestVO();
         vo.setProvider(probeCfg.provider());
         vo.setModel(TextUtil.isBlank(probeCfg.model()) ? "(通道默认)" : probeCfg.model());
@@ -169,6 +146,7 @@ public class LlmConfigServiceImpl implements ILlmConfigService {
         return v.equals(mask(existing)) ? existing : v;
     }
 
+    /** 配置实体转视图对象，密钥脱敏 */
     private LlmConfigVO toVO(LlmConfig cfg) {
         // 1. 逐字段搬运；密钥只回掩码与"是否已设置"，绝不回明文
         LlmConfigVO vo = new LlmConfigVO();
@@ -181,7 +159,7 @@ public class LlmConfigServiceImpl implements ILlmConfigService {
         vo.setTemperature(cfg.temperature());
         vo.setTimeout(cfg.timeout());
         // 2. 功能开关：回传原始值（不按总开关掩盖）——弹窗能把用户的选择原样带回，
-        //    总开关关着时前端自行置灰；是否真正生效由后端 featureEnabled 再判一次
+        // 总开关关着时前端自行置灰；是否真正生效由后端 featureEnabled 再判一次
         vo.setInterpretEnabled(cfg.interpretEnabled());
         vo.setReviewEnabled(cfg.reviewEnabled());
         vo.setTermSuggestEnabled(cfg.termSuggestEnabled());

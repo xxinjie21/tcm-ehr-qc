@@ -6,22 +6,22 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 import java.time.Duration;
 import java.util.List;
 
-/**
- * 「多条命令必须原子完成」的 Redis Lua 脚本工具（P2-21）。
- *
- * 为什么必须原子：INCR 与 EXPIRE 是两条独立命令，中间断掉
- * （客户端超时、连接被回收、进程被杀）就会留下一个永不过期的计数 key。
- * 登录失败计数正是这个形状 —— 一旦永久累积，该账号会被无限期锁死，
- * 只能人工清 key，而表面上完全看不出发生过什么。
- *
- * 脚本在 Redis 端单线程执行，两条命令之间不可能插入别的命令，
- * 因此「自增成功但过期没设上」这个中间态不存在。同理，脚本里的读-改-写也不会
- * 与其它客户端的命令交错。
- *
- * 本类当前只有两个使用者：登录失败计数（{@link #incrWithTtlOnFirst}）与
- * JWT 令牌版本号（{@link #incrWithTtl}）。接口限流已改用 Redisson RRateLimiter
- * （见 docs/开发指南.md 第十一章），不再经由本类。
- */
+        /**
+         * 「多条命令必须原子完成」的 Redis Lua 脚本工具。
+         *
+         * 为什么必须原子：INCR 与 EXPIRE 是两条独立命令，中间断掉
+         * （客户端超时、连接被回收、进程被杀）就会留下一个永不过期的计数 key。
+         * 登录失败计数正是这个形状 —— 一旦永久累积，该账号会被无限期锁死，
+         * 只能人工清 key，而表面上完全看不出发生过什么。
+         *
+         * 脚本在 Redis 端单线程执行，两条命令之间不可能插入别的命令，
+         * 因此「自增成功但过期没设上」这个中间态不存在。同理，脚本里的读-改-写也不会
+         * 与其它客户端的命令交错。
+         *
+         * 本类当前只有两个使用者：登录失败计数（{@link #incrWithTtlOnFirst}）与
+         * JWT 令牌版本号（{@link #incrWithTtl}）。接口限流已改用 Redisson RRateLimiter
+         * （见 docs/开发指南.md 第十一章），不再经由本类。
+         */
 public final class RedisLua {
 
     /**
@@ -58,31 +58,12 @@ public final class RedisLua {
     private RedisLua() {
     }
 
-    /**
-     * 原子地「自增 + 首次设置过期」。
-     *
-     * @param redis Redis 模板（脚本与参数都按字符串序列化）
-     * @param key   计数 key
-     * @param ttl   过期时长，仅在首次自增时生效
-     * @return 自增后的计数；Redis 未返回值时为 {@code null}
-     */
+    /** 原子地「自增 + 首次设置过期」。 */
     public static Long incrWithTtlOnFirst(StringRedisTemplate redis, String key, Duration ttl) {
         return redis.execute(INCR_WITH_TTL_SCRIPT, List.of(key), String.valueOf(ttl.toMillis()));
     }
 
-    /**
-     * 原子地「自增 + 重置过期」。
-     *
-     * 给每次都要刷新 TTL的计数器用（当前：JWT 令牌版本号）。
-     * 拆成 {@code increment()} + {@code expire()} 两条命令时，自增本身仍是原子的，
-     * 失败只可能是「EXPIRE 没发出去」—— 后果是 key 永不过期（泄漏一个 key），
-     * 不会是鉴权漏洞；但复用本类能让形状统一，也不需要调用方各自记这条取舍。
-     *
-     * @param redis Redis 模板（脚本与参数都按字符串序列化）
-     * @param key   计数 key
-     * @param ttl   过期时长，本次自增后立即生效
-     * @return 自增后的计数；Redis 未返回值时为 {@code null}
-     */
+    /** 原子地「自增 + 重置过期」。 */
     public static Long incrWithTtl(StringRedisTemplate redis, String key, Duration ttl) {
         return redis.execute(INCR_WITH_TTL_RESET_SCRIPT, List.of(key), String.valueOf(ttl.toMillis()));
     }

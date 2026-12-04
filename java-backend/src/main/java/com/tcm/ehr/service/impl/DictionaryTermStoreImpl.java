@@ -32,18 +32,18 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
-/**
- * 组织级词典存储：词条落 dictionary_terms，版本对账落 dictionary_versions，
- * 导入前存档落 dictionary_backups。
- *
- * 组织维度语义：orgId 为空串 {@code ""} = 基础层（全组织共享）。
- * 某组织没有自有词条时读到基础层，而不是读到空 —— 空会让归一把该组织的所有术语
- * 判成「词典里没有」，分数全塌。
- *
- * 为什么版本号入表：ES 的 _meta.version 是索引级的，分不清组织。
- * 灌完 ES 只更新 dictionary_versions.indexed_version，没灌成功就不动它 ——
- * 这样「DB 已改、ES 没跟上」在启动对账时能被真实地看见，而不是被一个索引级标记掩盖。
- */
+        /**
+         * 组织级词典存储：词条落 dictionary_terms，版本对账落 dictionary_versions，
+         * 导入前存档落 dictionary_backups。
+         *
+         * 组织维度语义：orgId 为空串 {@code ""} = 基础层（全组织共享）。
+         * 某组织没有自有词条时读到基础层，而不是读到空 —— 空会让归一把该组织的所有术语
+         * 判成「词典里没有」，分数全塌。
+         *
+         * 为什么版本号入表：ES 的 _meta.version 是索引级的，分不清组织。
+         * 灌完 ES 只更新 dictionary_versions.indexed_version，没灌成功就不动它 ——
+         * 这样「DB 已改、ES 没跟上」在启动对账时能被真实地看见，而不是被一个索引级标记掩盖。
+         */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -61,7 +61,7 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
             .maximumSize(64)
             .build();
     /**
-     * 召回索引缓存（P1-15 / S1）：键 {@code org|type|scope@版本}，
+     * 召回索引缓存（ / S1）：键 {@code org|type|scope@版本}，
      * 版本 = 「本组织内容哈希 + 基础层内容哈希」。
      *
      * 与 termsCache 同一套版本号，因此失效走的是同一条通道（写路径主动失效 +
@@ -74,18 +74,19 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
     private final ObjectMapper objectMapper;
 
     /**
-     * 批写通道（P2-8）。可选装配：单测直接 {@code new} 时为 {@code null} → 退化为逐条写，
+     * 批写通道。可选组装：单测直接 {@code new} 时为 {@code null} → 退化为逐条写，
      * 语义与改造前一致，不改既有测试的构造调用。
      */
     private SqlSessionFactory sqlSessionFactory;
 
+    /** 注入 SqlSessionFactory */
     @Autowired(required = false)
     public void setSqlSessionFactory(SqlSessionFactory sqlSessionFactory) {
         this.sqlSessionFactory = sqlSessionFactory;
     }
 
     /**
-     * 版本号缓存（批次 12 · 12a）：键 {@code org|type}，TTL 5 秒 + 写路径主动失效。
+     * 版本号缓存：键 {@code org|type}，TTL 5 秒 + 写路径主动失效。
      *
      * 为什么值得缓存：read 每次都要查一次 dictionary_versions 才知道词条缓存是否
      * 失效，而 readEffective 要读两层 ⇒ 一次读就是 2 次版本查询；NLP 归一按记录反复
@@ -107,13 +108,7 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
             .expireAfterWrite(VERSION_CACHE_TTL_MS, TimeUnit.MILLISECONDS)
             .build();
 
-    /**
-     * 读某组织生效的词条：有自有词条读自己的，否则回退基础层。
-     *
-     * @param orgId 组织号；空串/null 视为基础层
-     * @param type  术语类型
-     * @return 词条列表；两层都没有返回空列表（不是 null）
-     */
+    /** 读某组织生效的词条：有自有词条读自己的，否则回退基础层。 */
     public List<TermEntry> readEffective(String orgId, String type) {
         List<TermEntry> base = isBase(orgId) ? List.of() : read(BASE_ORG, type);
         List<TermEntry> own = read(orgId, type);
@@ -124,7 +119,7 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
             return base;
         }
         // 1. 基础层 + 本组织：同一标准词以本组织为准（组织层是叠加，不是替换）。
-        // 必须与 ES 侧的 org_id IN ('', 本组织) 同一口径 —— 原来「有自有层就不回落」
+        // 必须与 ES 侧的 org_id IN ('', 本组织) 同一约定 —— 原来「有自有层就不回落」
         // 会让词典页、报告与归一实际用到的不是同一份数据
         java.util.Map<String, TermEntry> merged = new java.util.LinkedHashMap<>();
         for (TermEntry e : base) {
@@ -141,16 +136,7 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
         return e.getStandardTerm() == null ? "" : e.getStandardTerm().trim();
     }
 
-    /**
-     * 一次读回某组织「基础层 ∪ 本组织」生效的全部词条，按 type 分组（消除报告/看板的 N+1）。
-     *
-     * 与逐类调用 {@link #readEffective} 同口径（本组织同标准词覆盖基础层）：用一条
-     * {@code org_id IN ('', ?)} 取回两层，再在内存里按 type 合并。整趟只发 1 条 SQL，
-     * 替代「8 类 × 2 层」最多 32 条（每条 read 都带一次版本查询 + 一次词条查询）。
-     *
-     * 刻意不走 termsCache：它按 (org,type) 分片缓存，缓存命中要逐个类型查版本号，
-     * 反而无法一趟取回。这里一次库查询的代价远低于逐类版本查询，且结果一次用完即弃。
-     */
+    /** 一次读回某组织「基础层 ∪ 本组织」生效的全部词条，按 type 分组（消除报告/看板的 N+1）。 */
     @Override
     public Map<String, List<TermEntry>> readEffectiveAll(String orgId) {
         String org = norm(orgId);
@@ -176,7 +162,7 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
             } else if (o.isEmpty()) {
                 out.put(type, new ArrayList<>(b));
             } else {
-                // 1. 与 readEffective 同一合并口径：基础层先入，本组织同标准词覆盖
+                // 1. 与 readEffective 同一合并约定：基础层先入，本组织同标准词覆盖
                 java.util.Map<String, TermEntry> merged = new java.util.LinkedHashMap<>();
                 for (TermEntry e : b) {
                     merged.put(termKey(e), e);
@@ -190,27 +176,13 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
         return out;
     }
 
-    /**
-     * 取召回索引（P1-15 / S1）：生效词条表 + 它的字符倒排表，一次装载、同源返回。
-     *
-     * 为什么缓存的是「合并后的生效词条」：{@link #readEffective} 每次都要把两层
-     * 合并一遍（O(D)），而召回索引本来就要遍历一遍全部词条 —— 合并与建表在同一次装载里做完，
-     * 之后按版本复用。
-     *
-     * 版本串取「本组织哈希 + 基础层哈希」两段：任一层内容变了版本必变，
-     * 不必区分「这次变的是哪一层」。基础层为空时对应的那段是空串，不影响判等。
-     */
+    /** 取召回索引（ / S1）：生效词条表 + 它的字符倒排表，一次装载、同源返回。 */
     @Override
     public RecallIndex recallIndex(String orgId, String type) {
         return recallIndex(orgId, type, SCOPE_EFFECTIVE);
     }
 
-    /**
-     * 按作用域取召回索引（P2-9：词典页搜索复用同一份倒排表）。
-     *
-     * 缓存键比 2 参版多一档作用域，版本号与失效通道完全共用 —— 任一层内容变了，
-     * 三个作用域的索引一起自然失效。
-     */
+    /** 按作用域取召回索引（：词典页搜索复用同一份倒排表）。 */
     @Override
     public RecallIndex recallIndex(String orgId, String type, String scope) {
         String org = norm(orgId);
@@ -219,7 +191,7 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
                 k -> buildRecallIndex(entriesOfScope(orgId, type, scope)));
     }
 
-    /** 作用域归一：只认 base / org，其余（含 null、空白、写错的值）一律按生效口径 */
+    /** 作用域归一：只认 base / org，其余（含 null、空白、写错的值）一律按生效约定 */
     private static String scopeKey(String scope) {
         String s = scope == null ? "" : scope.trim();
         if (SCOPE_BASE.equals(s) || SCOPE_ORG.equals(s)) {
@@ -228,7 +200,7 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
         return SCOPE_EFFECTIVE;
     }
 
-    /** 作用域 → 词条表；与 {@link #read} / {@link #readEffective} 同口径（两者都走缓存） */
+    /** 作用域 → 词条表；与 {@link #read} / {@link #readEffective} 同约定（两者都走缓存） */
     private List<TermEntry> entriesOfScope(String orgId, String type, String scope) {
         String key = scopeKey(scope);
         if (SCOPE_BASE.equals(key)) {
@@ -240,7 +212,7 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
         return readEffective(orgId, type);
     }
 
-    /** 某一层某类型的内容版本；没有版本行时给空串（与 {@link #read} 的口径一致） */
+    /** 某一层某类型的内容版本；没有版本行时给空串（与 {@link #read} 的约定一致） */
     private String layerVersion(String org, String type) {
         DictionaryVersion v = cachedVersion(org, type);
         return v == null || v.getVersion() == null ? "" : v.getVersion();
@@ -297,51 +269,34 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
         return new RecallIndex(List.copyOf(entries), owners, postings);
     }
 
-    /**
-     * 读某一层（不回落）的原始词条。
-     *
-     * @param orgId 组织号；空串 = 基础层
-     * @param type  术语类型
-     * @return 该层词条
-     */
+    /** 读某一层（不回落）的原始词条。 */
     public List<TermEntry> read(String orgId, String type) {
         String org = norm(orgId);
         // 1. 版本取 dictionary_versions.version —— 它是「内容哈希」，内容一变版本必变，
-        // 比时间戳可靠（不存在同秒撞版本的问题）；写入侧 replace 还会主动失效一次兜底。
+        // 比时间戳可靠（不存在同秒撞版本的问题）；写入侧 replace 还会主动失效一次后备。
         DictionaryVersion v = cachedVersion(org, type);
         String version = v == null || v.getVersion() == null ? "" : v.getVersion();
         return termsCache.get(org + "|" + type + "@" + version, k -> loadTerms(org, type));
     }
 
-    /**
-     * 取版本号，带 5 秒 TTL 的缓存（批次 12 · 12a）。
-     *
-     * 写路径会主动失效 ⇒ 本实例内的改动立即生效；跨实例最多迟 {@link #VERSION_CACHE_TTL_MS}。
-     * 「版本行不存在」（null）也会被缓存：那种行随后会被 upsertVersion 写入并失效缓存。
-     */
+    /** 取版本号，带 5 秒 TTL 的缓存。 */
     private DictionaryVersion cachedVersion(String org, String type) {
         String key = org + "|" + type;
         return versionCache.get(key, k -> Optional.ofNullable(findVersion(org, type))).orElse(null);
     }
 
-    /**
-     * 提交后让两层缓存失效（批次 26.8）。
-     *
-     * 在事务内提前失效，别的线程可能在词条行尚未提交时就按旧版本回填缓存，
-     * 之后一直读到旧内容；推迟到 afterCommit 才能保证「提交即可见」。
-     * 无活动事务时（单测直调 replace）立即失效。
-     */
+    /** 提交后让两层缓存失效。 */
     private void invalidateCachesAfterCommit(String org, String type) {
         Runnable invalidate = () -> {
             // 1. 主动失效：内容哈希相同（同一份内容重灌）时版本不变，但库里的行 ID 已经换了一批，
             // 缓存里那份 list 仍是可用的等价内容 —— 这里失效是为了让「重灌后立刻读」拿到新行。
             // 键现在带 @版本 后缀，故按前缀清掉该层该类型的全部版本条目。
             termsCache.asMap().keySet().removeIf(k -> k.startsWith(org + "|" + type + "@"));
-            // 2. 召回索引同源失效（P1-15）：它缓存的正是由 termsCache 那份词条建出来的倒排表，
+            // 2. 召回索引同源失效：它缓存的正是由 termsCache 那份词条建出来的倒排表，
             // 只失效词条不失效索引，会让「重灌后立刻召回」用着旧表去索引新词条。
             // 索引键还多一档作用域（org|type|scope@版本），前缀到 type 即可覆盖三个作用域。
             recallIndexCache.asMap().keySet().removeIf(k -> k.startsWith(org + "|" + type + "|"));
-            // 3. 版本缓存同样要失效（批次 12 · 12a）：否则重灌后紧接着的读会拿旧版本号
+            // 3. 版本缓存同样要失效：否则重灌后紧接着的读会拿旧版本号
             invalidateVersionCache(org, type);
         };
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
@@ -361,12 +316,7 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
         versionCache.invalidate(org + "|" + type);
     }
 
-    /**
-     * 真正查库装载某层词条。
-     *
-     * 单独抽出来是为了让 read 走缓存：标准化报告一次要读 8 类 × （基础层 + 本组织），
-     * 不缓存就是十几条 selectList，而词表内容在一次报告期间不会变。
-     */
+    /** 真正查库装载某层词条。 */
     private List<TermEntry> loadTerms(String org, String type) {
         List<DictionaryTerm> rows = termMapper.selectList(new QueryWrapper<DictionaryTerm>()
                 .eq("org_id", org)
@@ -378,17 +328,7 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
         return list;
     }
 
-    /**
-     * 覆盖写入某组织的整类词条，并更新内容版本。
-     *
-     * 写入与版本更新在同一事务：否则「词条换了、版本没换」会让启动对账
-     * 判定「已同步」而跳过重建，ES 里就永远停在这一版。
-     *
-     * @param orgId   组织号
-     * @param type    术语类型
-     * @param entries 全量词条
-     * @return 新的内容版本
-     */
+    /** 覆盖写入某组织的整类词条，并更新内容版本。 */
     @Transactional(rollbackFor = Exception.class)
     public String replace(String orgId, String type, List<TermEntry> entries) {
         String org = norm(orgId);
@@ -406,26 +346,21 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
             row.setAliases(writeJson(e.getAliases()));
             batch.add(row);
         }
-        // 2. P2-8：整层词条攒批插入，不再逐条 insert（疾病类上千条 = 上千次往返）。
+        // 2. 整层词条攒批插入，不再逐条 insert（疾病类上千条 = 上千次往返）。
         // 主键仍是上面显式生成的 UUID（IdType.INPUT），唯一键 uk_org_type_term 的冲突
         // 照常抛出、由本方法的 @Transactional 整体回滚 —— 与逐条写时同一原子性。
         BatchInsert.insert(sqlSessionFactory, DictionaryTermMapper.class, termMapper, batch);
-        // 2. 内容版本：按标准词排序后取哈希 —— 与插入顺序无关，避免「同一份内容
-        //    因导入顺序不同算出两个版本」而白白触发一次 ES 全量重建
+        // 3. 内容版本：按标准词排序后取哈希 —— 与插入顺序无关，避免「同一份内容
+        // 因导入顺序不同算出两个版本」而白白触发一次 ES 全量重建
         String version = contentVersion(entries);
         upsertVersion(org, type, version);
-        // 4. 失效推迟到提交后（批次 26.8）：在事务里提前失效，别的线程可能在词条行尚未提交时
+        // 4. 失效推迟到提交后：在事务里提前失效，别的线程可能在词条行尚未提交时
         // 就按旧版本回填缓存，随后一直读到旧内容；提交后再失效才能保证「提交即可见」。
         invalidateCachesAfterCommit(org, type);
         return version;
     }
 
-    /**
-     * 记录「已灌入 ES」的版本。
-     *
-     * 只在 ES 灌成功之后调用。灌失败绝不能调：调了就是「谎报已同步」，
-     * 启动对账会跳过重建，归一永远用旧索引。
-     */
+    /** 记录「已灌入 ES」的版本。 */
     public void markIndexed(String orgId, String type, String indexedVersion) {
         String org = norm(orgId);
         DictionaryVersion v = findVersion(org, type);
@@ -435,7 +370,7 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
             v.setType(type);
             v.setVersion(indexedVersion);
         } else {
-            // 1. 收敛修正：老分支只在 v != null 时写 indexed_version、不写 version，
+            // 1. 统一修正：老分支只在 v != null 时写 indexed_version、不写 version，
             // 一旦「哈希公式变更 + 强制重建」就会 version≠indexed 常驻、每次启动重建。
             // 这里让 version 一并追平 —— 重建内容就该是当前版本，写同值无副作用。
             v.setVersion(indexedVersion);
@@ -453,14 +388,7 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
                 .eq("type", type));
     }
 
-    /**
-     * 词典里出现过的全部组织号（含基础层空串），按字典序稳定输出。
-     *
-     * 给「重放全量索引」用：词条表与版本表都算来源 —— 只查词条表会漏掉「词条被清空、
-     * 但版本行还在（ES 里可能仍有残留）」的组织，而那恰恰是最需要重建的情形。
-     *
-     * @return 组织号列表（去重、稳定排序）
-     */
+    /** 词典里出现过的全部组织号（含基础层空串），按字典序稳定输出。 */
     public List<String> listOrgs() {
         java.util.TreeSet<String> set = new java.util.TreeSet<>();
         for (DictionaryTerm t : termMapper.selectList(
@@ -474,11 +402,7 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
         return new ArrayList<>(set);
     }
 
-    /**
-     * 该层是否「已同步到 ES」：有版本行且 indexedVersion 追上 version。
-     *
-     * 基础层改动会让所有组织的行都落后，故额外要求基础层也同步过。
-     */
+    /** 该层是否「已同步到 ES」：有版本行且 indexedVersion 追上 version。 */
     public boolean isSynced(String orgId, String type) {
         DictionaryVersion v = findVersion(orgId, type);
         if (v == null || v.getVersion() == null || v.getIndexedVersion() == null) {
@@ -499,12 +423,7 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
                 && base.getVersion().equals(base.getIndexedVersion());
     }
 
-                        /**
-     * 内容版本：标准词排序后取 SHA-256 前 32 位。
-     *
-     * 排序是必须的：不排序的话同一份词条换个导入顺序就换版本，
-     * 每次导入都触发一次全量 ES 重建。
-     */
+    /** 内容版本：标准词排序后取 SHA-256 前 32 位。 */
     public String contentVersion(List<TermEntry> entries) {
         // 1. 哈希输入必须覆盖「归一判定真正用到的字段」：只哈希标准词的话，
         // 只改别名不会换版本 —— 启动对账判「已同步」，归一继续用旧别名
@@ -530,26 +449,14 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
         }
     }
 
-    /**
-     * 该组织归一实际用到的词典状态摘要：5 类词典各自「本组织 → 基础层」的有效版本。
-     *
-     * 为什么不能用文件哈希（原 {@code currentVersion()}）：词典源在批次 8b 已从文件
-     * 改成这张表，文件哈希从此冻结不变 —— 库里 500 条记录的 dictVersion
-     * 全都是同一个值，既无法区分、也不代表真正用的那版词典。
-     *
-     * 实现上只读 dictionary_versions（每 (org,type) 一行），
-     * 是两次轻查询；不重读词条 —— 词条量大（pattern 类两千多条）时重读会拖慢批量解析。
-     *
-     * @param orgId 组织号；空串/null 视为基础层
-     * @return 5 类有效版本拼成的摘要串（未收录的类型跳过）
-     */
+    /** 该组织归一实际用到的词典状态摘要：5 类词典各自「本组织 → 基础层」的有效版本。 */
     public String effectiveDictVersion(String orgId) {
         String org = norm(orgId);
         Map<String, String> base = versionsOf(BASE_ORG);
         Map<String, String> own = org.isEmpty() ? Map.of() : versionsOf(org);
         StringBuilder sb = new StringBuilder();
         for (String type : EntityTypes.dictKeys()) {
-            // 1. 本组织没配这一类就回退基础层 —— 与 readEffective 的回落口径保持一致
+            // 1. 本组织没配这一类就回退基础层 —— 与 readEffective 的回落约定保持一致
             String v = own.getOrDefault(type, base.get(type));
             if (v != null && !v.isBlank()) {
                 sb.append(type).append(':').append(v, 0, Math.min(8, v.length())).append(';');
@@ -570,12 +477,7 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
         return out;
     }
 
-    /**
-     * 该组织归一实际覆盖的词典词条总数（5 类求和，按「本组织 → 基础层」取其一）。
-     *
-     * 用来把版本串翻译成「依据 N 条词条」——用户看到的是一个哈希时无从判断它代表什么，
-     * 看到「依据 3,589 条词条 · 采集于 2026-10-02」才知道用的是多大的词库。
-     */
+    /** 该组织归一实际覆盖的词典词条总数（5 类求和，按「本组织 → 基础层」取其一）。 */
     public int effectiveTermCount(String orgId) {
         String org = norm(orgId);
         Map<String, Integer> base = countsOf(BASE_ORG);
@@ -621,6 +523,7 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
         }
     }
 
+    /** 保存或更新词典版本记录 */
     private void saveVersion(DictionaryVersion v) {
         if (findVersion(v.getOrgId(), v.getType()) == null) {
             versionMapper.insert(v);
@@ -635,10 +538,11 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
                     .set("indexed_version", v.getIndexedVersion())
                     .set("indexed_at", v.getIndexedAt()));
         }
-        // 2. 版本行已变 ⇒ 版本缓存必须失效，否则写路径自己可能读到旧版本号（批次 12 · 12a）
+        // 2. 版本行已变 ⇒ 版本缓存必须失效，否则写路径自己可能读到旧版本号
         invalidateVersionCache(v.getOrgId(), v.getType());
     }
 
+    /** 数据库行转词条对象 */
     private TermEntry toEntry(DictionaryTerm r) {
         TermEntry e = new TermEntry();
         e.setStandardTerm(r.getStandardTerm());
@@ -646,6 +550,7 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
         return e;
     }
 
+    /** JSON 转别名列表 */
     private List<String> readAliases(String json) {
         if (json == null || json.isBlank()) {
             return new ArrayList<>();
@@ -660,6 +565,7 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
         }
     }
 
+    /** JSON 转快照词条列表 */
     private List<TermEntry> readSnapshot(String json) {
         try {
             List<TermEntry> list = objectMapper.readValue(json,
@@ -671,6 +577,7 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
         }
     }
 
+    /** 对象序列化为 JSON */
     private String writeJson(Object value) {
         try {
             return objectMapper.writeValueAsString(value);
@@ -684,6 +591,7 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
         return orgId == null ? BASE_ORG : orgId;
     }
 
+    /** 判断是否基础层，空 orgId 即基础层 */
     private boolean isBase(String orgId) {
         return norm(orgId).isEmpty();
     }

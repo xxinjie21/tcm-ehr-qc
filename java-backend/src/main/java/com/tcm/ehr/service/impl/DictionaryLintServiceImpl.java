@@ -14,25 +14,25 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-/**
- * 词表质量体检实现（批次 21）。
- *
- *
- * 检查项按「会不会悄悄出错」排序，不按「多不多」排序。真正咬人的是前三条：
- *
- *
- * <ol>
- *   - 同名重复：合并时同名会被折叠，看着导入成功、实际少一条。
- *       更麻烦的是播种路径会直接撞唯一键 uk_org_type_term 整批失败
- *       （2026-10-04 舌象词典就是这么没灌进去的，现象只是「报告里舌象 0 条」）。
- *   - 别名与标准词相同：归一时该词会自己命中自己，
- *       掩盖真正的匹配逻辑，也让「词表命中数」虚高。
- * </ol>
- *
- *
- * 其余几项是「大概率是整理时的疏忽」，只警告不拦。
- *
- */
+        /**
+         * 词表质量体检实现。
+         *
+         *
+         * 检查项按「会不会悄悄出错」排序，不按「多不多」排序。真正咬人的是前三条：
+         *
+         *
+         * <ol>
+         *   - 同名重复：合并时同名会被折叠，看着导入成功、实际少一条。
+         *       更麻烦的是播种路径会直接撞唯一键 uk_org_type_term 整批失败
+         * 。
+         *   - 别名与标准词相同：归一时该词会自己命中自己，
+         *       掩盖真正的匹配逻辑，也让「词表命中数」虚高。
+         * </ol>
+         *
+         *
+         * 其余几项是「大概率是整理时的疏忽」，只警告不拦。
+         *
+         */
 @Slf4j
 @Service
 public class DictionaryLintServiceImpl implements IDictionaryLintService {
@@ -50,7 +50,7 @@ public class DictionaryLintServiceImpl implements IDictionaryLintService {
      *
      *
      * 标记词只在词尾才算信号：单个标记词做子串匹配会误伤合法术语 ——
-     * 「发作」会把「发作期」判成原文短语（实测误报，提示词与被标记的词对不上）。
+     * 「发作」会把「发作期」判成原文短语。
      * 所以只有「反复发作 / 反复出现」这种整串出现，或标记词恰好落在词尾时才算命中。
      */
     private static final Pattern PHRASE_MARKERS =
@@ -61,6 +61,7 @@ public class DictionaryLintServiceImpl implements IDictionaryLintService {
     /** 报告里各类型各取几条高频问题 */
     private static final int TOP_N = 12;
 
+    /** 词典体检：重复、别名冲突、格式问题 */
     @Override
     public DictionaryLintVO lint(String type, List<TermEntry> entries) {
         DictionaryLintVO vo = new DictionaryLintVO();
@@ -85,6 +86,7 @@ public class DictionaryLintServiceImpl implements IDictionaryLintService {
         return vo;
     }
 
+    /** 体检的容错版，异常时返回空结果 */
     @Override
     public DictionaryLintVO lintSafely(String type, List<TermEntry> entries) {
         try {
@@ -99,15 +101,7 @@ public class DictionaryLintServiceImpl implements IDictionaryLintService {
 
     // ------------------------------------------------------------ 检查项
 
-    /**
-     * 同名重复：硬错误。
-     *
-     *
-     * 为什么算硬错误：合并逻辑按 standardTerm 建 LinkedHashMap，同名后一条会覆盖
-     *
-     * 前一条的 code/source（别名取并集），导入报「成功 N 条」但实际少了词 ——
-     * 账面与实存不符，之后没人会发现。
-     */
+    /** 同名重复：硬错误。 */
     private void lintDuplicateTerm(List<TermEntry> entries, DictionaryLintVO vo) {
         Map<String, Integer> seen = new LinkedHashMap<>();
         Map<String, List<String>> details = new LinkedHashMap<>();
@@ -137,15 +131,7 @@ public class DictionaryLintServiceImpl implements IDictionaryLintService {
         }
     }
 
-    /**
-     * 别名与标准词相同：警告。
-     *
-     *
-     * 归一时该词会自己命中自己（normLevel=1），掩盖真实匹配，也让词表命中数虚高。
-     *
-     * 现有导入的 normalize() 会自动丢掉这类别名，所以这主要是提醒「源文件里写了」，
-     * 而不是「库里一定有」。
-     */
+    /** 别名与标准词相同：警告。 */
     private void lintSelfAlias(List<TermEntry> entries, DictionaryLintVO vo) {
         List<String> bad = new ArrayList<>();
         for (TermEntry e : entries) {
@@ -167,16 +153,7 @@ public class DictionaryLintServiceImpl implements IDictionaryLintService {
         }
     }
 
-    /**
-     * 术语形态：含句读或过长过短时警告。
-     *
-     *
-     * 真实事故：早期那份症状词表里混进了「流清涕反复发作」「双下肢水肿」这类
-     *
-     * 从病历原文整段摘抄的短语，还有「腰部冷痛 → 别名 腰部冷疼痛」这种机械拼接 ——
-     * 都是把「抽取结果」当成「标准词表」了。这类词条能进来，但会让归一命中看起来正常，
-     * 实际是拿原文匹配自己。
-     */
+    /** 术语形态：含句读或过长过短时警告。 */
     private void lintTermShape(List<TermEntry> entries, DictionaryLintVO vo) {
         List<String> sentenceLike = new ArrayList<>();
         List<String> tooShort = new ArrayList<>();
@@ -254,11 +231,13 @@ public class DictionaryLintServiceImpl implements IDictionaryLintService {
                 advice, "warning", terms.size()));
     }
 
+    /** 构造一条体检问题，默认计数 1 */
     private DictionaryLintVO.Issue issue(String kind, String message, String terms,
                                         String advice, String level) {
         return issue(kind, message, terms, advice, level, 1);
     }
 
+    /** 构造一条体检问题，带出现次数 */
     private DictionaryLintVO.Issue issue(String kind, String message, String terms,
                                         String advice, String level, int count) {
         DictionaryLintVO.Issue i = new DictionaryLintVO.Issue();
@@ -271,10 +250,12 @@ public class DictionaryLintServiceImpl implements IDictionaryLintService {
         return i;
     }
 
+    /** 词条的别名描述串 */
     private String describe(TermEntry e) {
         return "别名" + (e.getAliases() == null ? "[]" : e.getAliases());
     }
 
+    /** 去空白，null 转空串 */
     private String trimmed(String s) {
         return s == null ? "" : s.trim();
     }

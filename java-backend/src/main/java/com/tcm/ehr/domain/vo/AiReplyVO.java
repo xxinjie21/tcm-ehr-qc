@@ -5,12 +5,12 @@ import lombok.Data;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * AI 结果（出参，对应 openapi AiReplyVO；interpret / chat / review 共享）。
- *
- * 规则出结论 + LLM 叙述；LLM 不可用时 answer 为模板/规则降级、summary 为 null，
- * 规则结论（completeness / coreMissing / normHits / keyHints）始终保留。
- */
+        /**
+         * AI 结果（出参，对应 openapi AiReplyVO；interpret / chat / review 共享）。
+         *
+         * 规则出结论 + LLM 叙述；LLM 不可用时 answer 为模板/规则退回简单处理、summary 为 null，
+         * 规则结论（completeness / coreMissing / normHits / keyHints）始终保留。
+         */
 @Data
 public class AiReplyVO {
 
@@ -29,14 +29,14 @@ public class AiReplyVO {
     /** 完整性分析（interpret）；chat 时为 null */
     private Completeness completeness;
 
-    /** 核心字段缺失清单（interpret）；**真缺失**口径：结构化结果与原始列都没有记录 */
+    /** 核心字段缺失清单（interpret）；**真缺失**约定：结构化结果与原始列都没有记录 */
     private List<String> coreMissing = new ArrayList<>();
 
     /**
      * 核心字段「漏抽」清单（interpret）：结构化结果里没有、但原始列有记录，可能未被抽取。
      *
      * {@link #coreMissing} 只覆盖真缺失，光看它会得出「核心字段齐全」——而质控侧的
-     * 「核心字段缺失」扣分是两档（真缺失 -12 / 漏抽 -6）。两者合起来才与质控同口径，
+     * 「核心字段缺失」扣分是两档（真缺失 -12 / 漏抽 -6）。两者合起来才与质控同约定，
      * 缺了本字段就会出现「同一份病历质控说缺、AI 说齐全」（审查报告 H1）。
      */
     private List<String> corePartial = new ArrayList<>();
@@ -84,7 +84,7 @@ public class AiReplyVO {
     /**
      * 单条补词建议（termsuggest）。
      *
-     * LLM 只出候选，落库必须由人工确认 —— 归一链路本身不消费本对象，
+     * LLM 只出候选，写入数据库必须由人工确认 —— 归一链路本身不消费本对象，
      * 与「判定地基仍是规则引擎」一致。
      */
     @Data
@@ -98,7 +98,7 @@ public class AiReplyVO {
          * - alias —— 原文是某个已有标准词的口语/异名，挂为其别名；
          * - {@code new} —— 原文本身是规范术语但词表漏收，新建标准词；
          * - ignore —— 抽取碎片或体征错放，不该进词表；
-         * - unknown —— LLM 不可用时的兜底，需人工判断。
+         * - unknown —— LLM 不可用时的后备，需人工判断。
          */
         private String action;
 

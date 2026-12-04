@@ -15,11 +15,11 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.util.Map;
 
-/**
- * 病历数据服务：导入、新增、查看、修改、删除、多条件查询。
- *
- * 修改接口可写 21 个原始字段与 structuredData；改动原文会留操作日志并重算去重哈希。
- */
+        /**
+         * 病历数据服务：导入、新增、查看、修改、删除、多条件查询。
+         *
+         * 修改接口可写 21 个原始字段与 structuredData；改动原文会留操作日志并重算去重哈希。
+         */
 public interface IRecordService extends IService<Record> {
 
     /**
@@ -32,9 +32,9 @@ public interface IRecordService extends IService<Record> {
     ImportTaskVO importRecords(MultipartFile[] files, boolean autoExtract);
 
     /**
-     * 导入预演：把文件解析、查重一遍但**不落库**，让用户先看到每一行的状态。
+     * 导入预演：把文件解析、查重一遍但**不写入数据库**，让用户先看到每一行的状态。
      *
-     * 解析与去重完全复用 {@link #importRecords} 的口径（同一个 ExcelSheetImporter、
+     * 解析与去重完全复用 {@link #importRecords} 的约定（同一个 ExcelSheetImporter、
      * 同一套 21 字段文本哈希），因此预演里显示「重复」的行，真导入时一定会被跳过。
      *
      * @param files .xlsx / .xls 文件，单次 ≤20 个、单文件 ≤50MB
@@ -45,7 +45,7 @@ public interface IRecordService extends IService<Record> {
     /**
      * 仅重传失败行：把前端（可能已编辑）回传的字段键值表当作病历重新入库。
      *
-     * 复用导入同一套映射 / 去重 / 批量插入口径，便于用户修正后重传失败的那几条，
+     * 复用导入同一套映射 / 去重 / 批量插入约定，便于用户修正后重传失败的那几条，
      * 而不必重传整份文件。
      *
      * @param rows 每行的「字段名 → 文本」表（字段名与前端失败明细的 row 一致）
@@ -104,9 +104,9 @@ public interface IRecordService extends IService<Record> {
     SearchVO searchRecords(SearchDTO dto);
 
     /**
-     * 只统计筛选范围内的病历总数（与 {@link #searchRecords} 同一 wrapper 数据域口径），
+     * 只统计筛选范围内的病历总数（与 {@link #searchRecords} 同一 wrapper 数据域约定），
      * 供「只要 total」的调用替换 {@code pageSize=1} —— 后者同样会附带一次全表排序
-     * （性能审查 P1-5，4 万行下 filesort 是全列表查询的主要成本）。
+     * （性能审查 ，4 万行下 filesort 是全列表查询的主要成本）。
      *
      * @param dto 检索请求（仅消费筛选条件，page / pageSize 忽略）
      * @return 命中总数

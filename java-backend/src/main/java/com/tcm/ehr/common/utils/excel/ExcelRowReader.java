@@ -9,13 +9,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * 「一行怎么取值」的抽象（批次 13 · 13.3 的第四个抽取对象）。
- *
- * POI 全量读与 SAX 流式读共用同一套 21 列映射。抽它的理由（原样搬来）：
- * 两条路径的取值口径必须一致（字符串 trim、数值整数不带 .0、日期按类型或文本解析）。
- * 若各写一份映射，迟早出现「xlsx 导入少一列、xls 正常」这类只在某种格式下复现的问题。
- */
+        /**
+         * 「一行怎么取值」的抽象。
+         *
+         * POI 全量读与 SAX 流式读共用同一套 21 列映射。抽它的理由（原样搬来）：
+         * 两条路径的取值约定必须一致（字符串 trim、数值整数不带 .0、日期按类型或文本解析）。
+         * 若各写一份映射，迟早出现「xlsx 导入少一列、xls 正常」这类只在某种格式下复现的问题。
+         */
 public final class ExcelRowReader {
 
     private ExcelRowReader() {
@@ -23,10 +23,10 @@ public final class ExcelRowReader {
 
     /** 一行怎么取值：按列号取文本 / 取接诊时间 */
     public interface RowAccess {
-        /** 按列号取文本（与 {@link ExcelCellParser#cellText} 同口径） */
+        /** 按列号取文本（与 {@link ExcelCellParser#cellText} 同约定） */
         String text(int col);
 
-        /** 按列号取接诊时间（与 {@link ExcelCellParser#parseDateTime} 同口径） */
+        /** 按列号取接诊时间（与 {@link ExcelCellParser#parseDateTime} 同约定） */
         LocalDateTime dateTime(int col);
     }
 
@@ -47,7 +47,7 @@ public final class ExcelRowReader {
 
     /** 流式行适配器：RawCell 同时带原始值与「是不是日期」，日期列因此不会退化成文本 */
     public static RowAccess of(List<ExcelRawStreamReader.RawCell> cells) {
-        // P2-6：列号 → 单元格 一次遍历建成。原先每次取值都线性扫一遍 cells，
+        // 1. 列号 → 单元格 一次遍历建成。原先每次取值都线性扫一遍 cells，
         // 一行 21 列、每列最多取两次（text + dateTime）≈ 二十多次线性扫描/行 ——
         // 4 万行就是近百万次扫描。列号可任意（空列会被跳过），故按 Map 存而不是按数组下标。
         // putIfAbsent 保持「同列号取先出现的那一个」，与原先 find 的语义一致。
@@ -68,7 +68,7 @@ public final class ExcelRowReader {
                 if (c == null) {
                     return null;
                 }
-                // 与 parseDateTime 同口径：真日期型直接取值；其余按文本归一后解析
+                // 与 parseDateTime 同约定：真日期型直接取值；其余按文本归一后解析
                 if (c.dateFormatted()) {
                     return ExcelRawStreamReader.localDateTime(c);
                 }

@@ -4,10 +4,10 @@ import lombok.Data;
 
 import java.util.List;
 
-/**
- * 数据范围过滤条件：科室 / 时间区间 / 证候 / 分级。
- * 不设条件 = 全部病历。
- */
+        /**
+         * 数据范围过滤条件：科室 / 时间区间 / 证候 / 分级。
+         * 不设条件 = 全部病历。
+         */
 @Data
 public class FiltersDTO {
 

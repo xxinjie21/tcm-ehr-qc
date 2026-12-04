@@ -12,18 +12,18 @@ import com.tcm.ehr.domain.vo.ScoreResultVO;
 
 import java.util.Set;
 
-/**
- * 质控服务：单条评分，以及评分规则的维护与扣分聚合。
- *
- * §七 L5：批量重算已从本接口移除（改为异步任务，见 IQcBatchService）。
- * 本接口保留 processOne 所需的单条处理能力，供 worker 复用。
- *
- * 评分口径由 {@link QcRuleSet} 决定，判定不经 LLM。
- */
+        /**
+         * 质控服务：单条评分，以及评分规则的维护与扣分聚合。
+         *
+         * 规则调整后：批量重算已从本接口移除（改为异步任务，见 IQcBatchService）。
+         * 本接口保留 processOne 所需的单条处理能力，供 worker 复用。
+         *
+         * 评分约定由 {@link QcRuleSet} 决定，判定不经 LLM。
+         */
 public interface IQcService extends IService<Record> {
 
     /**
-     * 单条评分（不落库）。
+     * 单条评分（不写入数据库）。
      *
      * @param dto recordId=病历ID；structuredData=可选，缺省读库
      * @return score=得分；grade=分级；deductions=扣分明细
@@ -51,7 +51,7 @@ public interface IQcService extends IService<Record> {
     /**
      * 保存规则并立即生效。
      *
-     * @param rules 规则集，落盘到 qc-rules.json
+     * @param rules 规则集，写入数据库到 qc-rules.json
      * @return 保存后的规则集
      */
     QcRulesVO updateRules(QcRuleSet rules);

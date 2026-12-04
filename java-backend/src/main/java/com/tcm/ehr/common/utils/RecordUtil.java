@@ -2,30 +2,18 @@ package com.tcm.ehr.common.utils;
 
 import com.tcm.ehr.domain.po.Record;
 
-/**
- * 病历公共工具。
- *
- * 原始文本去重哈希口径由数据清洗（GovernanceServiceImpl）与病历导入
- * （RecordServiceImpl）共用，避免两处各写一份导致去重标准漂移。
- */
+        /**
+         * 病历公共工具。
+         *
+         * 原始文本去重哈希约定由数据清洗（GovernanceServiceImpl）与病历导入
+         * （RecordServiceImpl）共用，避免两处各写一份导致去重标准漂移。
+         */
 public final class RecordUtil {
 
     private RecordUtil() {
     }
 
-    /**
-     * 按属性名取病历的列值（空白视作无值）。
-     *
-     * 为什么放这里：质控评分（QcScorer）与质控明细（QcServiceImpl）
-     * 各写了一份「属性名 → 列值」的 switch，映射同一个 Record，而两份**覆盖不同**：
-     * 明细那份没有 department/doctorId 两个 case。规则里引用这两个字段时，明细侧会
-     * 静默取到 null —— 看上去像"这条病历没填"，而不是"程序没认这个字段名"。
-     * 两份的取值与空白口径逐字相同，合并后只留一处。
-     *
-     * @param r     病历，可为 null
-     * @param field Record 属性名（由规则集配置），可为 null
-     * @return 去掉首尾空白后的列值；病历/字段名为 null、字段名未登记、或值全是空白时返回 null
-     */
+    /** 按属性名取病历的列值（空白视作无值）。 */
     public static String column(Record r, String field) {
         if (r == null || field == null) {
             return null;
@@ -48,7 +36,7 @@ public final class RecordUtil {
             case "prescription" -> r.getPrescription();
             case "followUp" -> r.getFollowUp();
             case "treatmentEffect" -> r.getTreatmentEffect();
-            // 1. 这两个 case 原先只有 QcScorer 那份有（本次收敛的由来）
+            // 1. 这两个 case 原先只有 QcScorer 那份有（本次统一的由来）
             case "department" -> r.getDepartment();
             case "doctorId" -> r.getDoctorId();
             default -> null;
@@ -57,22 +45,7 @@ public final class RecordUtil {
         return v == null || v.isBlank() ? null : v.trim();
     }
 
-    /**
-     * 原始文本哈希（21 字段固定顺序拼接 → MD5(UTF-8) 32 位十六进制），用于去重。
-     *
-     * 字段顺序（勿改，变更需回归去重，否则历史数据会被误判）：
-     * registrationNo → outpatientNo → gender → age → westernDiagnosis → tcmDiagnosis →
-     * presentIllness → chiefComplaint → selfReport → inspection → pulse → tongue →
-     * physicalExam → pattern → prescription → followUp → treatmentEffect → department →
-     * doctorId → visitCount → visitTime
-     *
-     * 原实现用 {@code String.hashCode()}（32 位 int，碰撞率高），改为 MD5(UTF-8)。
-     *
-     * 每个字段按「长度:值;」拼接（长度前缀）：原先用 {@code String.join("|", ...)}
-     * 无长度前缀，任一字段内含 {@code "|"} 都会让字段边界串扰 —— 两条内容不同的病历
-     * 可能拼出同一串、算出同一哈希，第二条被误判「重复病历」而导入失败。长度前缀让拼接
-     * 严格可逆，不同内容必得不同串。
-     */
+    /** 原始文本哈希（21 字段固定顺序拼接 → MD5(UTF-8) 32 位十六进制），用于去重。 */
     public static String textHash(Record r) {
         StringBuilder sb = new StringBuilder(256);
         appendField(sb, r.getRegistrationNo());
@@ -96,15 +69,15 @@ public final class RecordUtil {
         appendField(sb, r.getDoctorId());
         appendField(sb, r.getVisitCount() == null ? null : String.valueOf(r.getVisitCount()));
         // 1. 接诊时间先截到秒再参与哈希：visit_time 列是 DATETIME（无小数秒），
-        // 直接 toString() 会把亚秒带上，于是「入库前算的哈希」与「从库读回重算的哈希」
+        // 直接 toString 会把亚秒带上，于是「入库前算的哈希」与「从库读回重算的哈希」
         // 不相等 —— 去重预筛失效，还会撞唯一键
         appendField(sb, r.getVisitTime() == null ? null : r.getVisitTime().withNano(0).toString());
         return md5Hex(sb.toString());
     }
 
     /**
-     * 追加一个字段：{@code 长度:值;}。长度前缀保证拼接严格可逆 ——
-     * 值里含分隔符（{@code :} / {@code ;}）也不会造成字段边界串扰。
+     * 追加一个字段：{@code 长度:值;}。长度前缀保证拼接严格可逆 ——值里含分隔符（{@code :} / {@code ;}）
+     * 也不会造成字段边界串扰。
      */
     private static void appendField(StringBuilder sb, String s) {
         String v = nvl(s);
@@ -116,6 +89,7 @@ public final class RecordUtil {
         return DigestUtil.hex("MD5", s);
     }
 
+    /** null 转空串并去空白 */
     private static String nvl(String s) {
         return s == null ? "" : s.trim();
     }

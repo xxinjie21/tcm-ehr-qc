@@ -6,9 +6,7 @@ import lombok.EqualsAndHashCode;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * NLP 批量解析任务视图。公共字段见 {@link AbstractTaskVO}。
- */
+        /** NLP 批量解析任务视图。公共字段见 {@link AbstractTaskVO}。 */
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class NlpTaskVO extends AbstractTaskVO {

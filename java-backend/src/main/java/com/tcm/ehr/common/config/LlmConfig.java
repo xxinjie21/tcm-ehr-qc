@@ -1,12 +1,12 @@
 package com.tcm.ehr.common.config;
 
-/**
- * LLM 生效配置的一份快照。
- *
- * 与 {@link LlmProperties}（application.yml 基线）区分：本记录表示当前实际生效的参数，
- * 可能来自配置文件，也可能来自运行时覆盖（topbar「导入 LLM」弹窗）。覆盖只改内存、不写回
- * application.yml，因此重启后回到配置文件基线。
- */
+        /**
+         * LLM 生效配置的一份快照。
+         *
+         * 与 {@link LlmProperties}（application.yml 基线）区分：本记录表示当前实际生效的参数，
+         * 可能来自配置文件，也可能来自运行时覆盖（topbar「导入 LLM」弹窗）。覆盖只改内存、不写回
+         * application.yml，因此重启后回到配置文件基线。
+         */
 public record LlmConfig(boolean enabled, String provider, String baseUrl, String apiKey,
                         String model, Double temperature, int timeout,
                         boolean interpretEnabled, boolean reviewEnabled, boolean termSuggestEnabled) {
@@ -32,9 +32,7 @@ public record LlmConfig(boolean enabled, String provider, String baseUrl, String
                 p.isInterpretEnabled(), p.isReviewEnabled(), p.isTermSuggestEnabled());
     }
 
-    /**
-     * 某个 AI 功能是否用 LLM：总开关未开一律 false（局部开关不能越过总开关）。
-     */
+    /** 某个 AI 功能是否用 LLM：总开关未开一律 false（局部开关不能越过总开关）。 */
     public boolean featureEnabled(AiFeature feature) {
         if (!enabled) {
             return false;
@@ -46,11 +44,7 @@ public record LlmConfig(boolean enabled, String provider, String baseUrl, String
         };
     }
 
-    /**
-     * provider 归一化（去空白 + 小写）。
-     *
-     * @return 合法值 ollama / openai；其他返回 {@code null}
-     */
+    /** provider 归一化（去空白 + 小写）。 */
     public static String normalizeProvider(String provider) {
         // 1. 空值给 null（由调用方给默认值或报错）
         if (provider == null) {

@@ -6,26 +6,26 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Update;
 
-/**
- * 复核任务的数据访问。
- *
- * 幂等 upsert 依赖 review_tasks 的唯一键 uk_record_active（建在生成列 active_key 上），
- * 由数据库唯一索引直接仲裁并发写入，替代先查后写的 check-then-act 模式。
- *
- * ⚠️ 修改该唯一键或 active_key 的生成表达式会让 upsert 语义失效，
- * 并发下会重现「同一病历多条活跃任务」的重复问题。
- */
+        /**
+         * 复核任务的数据访问。
+         *
+         * 重复执行不会产生重复记录 依赖 review_tasks 的唯一键 uk_record_active（建在生成列 active_key 上），
+         * 由数据库唯一索引直接仲裁并发写入，替代先查后写的 check-then-act 模式。
+         *
+         * ⚠️ 修改该唯一键或 active_key 的生成表达式会让 upsert 语义失效，
+         * 并发下会重现「同一病历多条活跃任务」的重复问题。
+         */
 @Mapper
 public interface ReviewTaskMapper extends BaseMapper<ReviewTask> {
 
     /**
-     * 幂等 upsert：把该病历唯一一条未作废任务刷成「待复核 + 最新评分」。
+     * 重复执行不会产生重复记录：把该病历唯一一条未作废任务刷成「待复核 + 最新评分」。
      *
-     * 为什么必须是 SQL 语义：批次 4 给 review_tasks 加了唯一键
+     * 为什么必须是 SQL 语义： 给 review_tasks 加了唯一键
      * uk_record_active，它建在生成列 active_key 上 —— 只对「未作废」的行唯一
      * （作废行不参与，故同一病历可以留多条历史）。原先的
      * 「先 selectList 再 update/insert」是 check-then-act，两个并发线程都能查到空、
-     * 都去 insert，其中一个撞唯一键 → 从「静默重复」变成「整批 500」。
+     * 都去 insert，其中一个撞唯一键 → 从「悄悄重复」变成「整批 500」。
      * {@code INSERT ... ON DUPLICATE KEY UPDATE} 由唯一索引直接仲裁，不存在这个窗口。
      *
      * 「先作废历史、再插入新的」这条老路（作废而不是删除，保留复核轨迹）仍然需要，

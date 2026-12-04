@@ -2,9 +2,7 @@ package com.tcm.ehr.domain.vo;
 
 import lombok.Data;
 
-/**
- * 导入任务：创建任务后返回 taskId + 本轮摘要。
- */
+        /** 导入任务：创建任务后返回 taskId + 本轮摘要。 */
 @Data
 public class ImportTaskVO {
 

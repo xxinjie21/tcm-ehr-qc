@@ -17,28 +17,28 @@ import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Map;
 
-/**
- * Python NLP服务HTTP客户端封装（单实例）。
- *
- * 调用 {@code POST {nlp.service-url}/api/nlp/extract} 并映射为 {@link NlpExtractVO}；
- * 服务未启动 / 调用异常 / {@code nlp.enabled=false} 时返回 {@code null}，
- * 由调用方降级为空 9 类（{@code modelAvailable=false}），不阻塞主流程。
- *
- * HTTP 走 Spring {@link RestClient}（见 docs/开发指南.md 第十一章）：原实现直接用
- * java.net.http 手拼 HttpRequest/HttpResponse，属重复实现通用能力。
- * 传输层仍是 JDK 客户端（{@link JdkClientHttpRequestFactory}），这是 Spring Boot 在没有
- * httpclient5 时的默认选择，不是自研。
- *
- * 三条必须保留的行为：① HTTP/1.1 —— uvicorn 不认 h2c upgrade，
- * 用默认协议会先试 HTTP/2 再退回，白等一轮；② 两种超时 —— 抽取 30s、
- * 健康探测 2s，故建两个 RestClient（JDK 请求工厂的读超时是工厂级的，不能按请求改）；
- * ③ 绝不抛异常 —— 一律降级为 {@code null} / 探测失败，NLP 挂掉不能让主流程报错。
- *
- * 本机单实例即可：torch 推理是 CPU 密集型，同一台机器多起实例只是把同样的核拆着用、
- * 吞吐不增反而内存翻倍，也没有跨机故障转移可言。并发靠
- * nlp.batch.concurrency（批量侧线程池）与 Python 侧的
- * NLP_INFER_CONCURRENCY 承担，不需要在此轮询分发。
- */
+        /**
+         * Python NLP服务HTTP客户端封装（单实例）。
+         *
+         * 调用 {@code POST {nlp.service-url}/api/nlp/extract} 并映射为 {@link NlpExtractVO}；
+         * 服务未启动 / 调用异常 / {@code nlp.enabled=false} 时返回 {@code null}，
+         * 由调用方退回简单处理为空 9 类（{@code modelAvailable=false}），不阻塞主流程。
+         *
+         * HTTP 走 Spring {@link RestClient}（见 docs/开发指南.md 第十一章）：原实现直接用
+         * java.net.http 手拼 HttpRequest/HttpResponse，属重复实现通用能力。
+         * 传输层仍是 JDK 客户端（{@link JdkClientHttpRequestFactory}），这是 Spring Boot 在没有
+         * httpclient5 时的默认选择，不是自研。
+         *
+         * 三条必须保留的行为：① HTTP/1.1 —— uvicorn 不认 h2c upgrade，
+         * 用默认协议会先试 HTTP/2 再退回，白等一轮；② 两种超时 —— 抽取 30s、
+         * 健康探测 2s，故建两个 RestClient（JDK 请求工厂的读超时是工厂级的，不能按请求改）；
+         * ③ 绝不抛异常 —— 一律退回简单处理为 {@code null} / 探测失败，NLP 挂掉不能让主流程报错。
+         *
+         * 本机单实例即可：torch 推理是 CPU 密集型，同一台机器多起实例只是把同样的核拆着用、
+         * 吞吐不增反而内存翻倍，也没有跨机故障转移可言。并发靠
+         * nlp.batch.concurrency（批量侧线程池）与 Python 侧的
+         * NLP_INFER_CONCURRENCY 承担，不需要在此轮询分发。
+         */
 @Slf4j
 @Component
 public class PythonNlpClient {
@@ -81,13 +81,7 @@ public class PythonNlpClient {
         return enabled;
     }
 
-    /**
-     * 启动时说清「抽取服务未启用」这件事。
-     *
-     * nlp.enabled 是 {@code @Value} 静态配置，启动时即已知，所以只在这里
-     * 打一次，不必每个请求重复刷屏。级别用 warn 而非 debug：这是配置事实，生产把
-     * com.tcm.ehr 调回 info 后仍应可见 —— 诊断信息不该随日志级别一起消失。
-     */
+    /** 启动时说清「抽取服务未启用」这件事。 */
     @PostConstruct
     public void reportOnStartup() {
         String url = (serviceUrl == null || serviceUrl.isBlank()) ? "(未配置)" : serviceUrl.trim();
@@ -101,12 +95,7 @@ public class PythonNlpClient {
                 + "置 nlp.enabled: true 并启动 python-nlp（{}）后重试。", url);
     }
 
-    /**
-     * 调用 NLP实体抽取 POST /api/nlp/extract。
-     *
-     * @param text 原始病历文本
-     * @return 抽取结果；未启用 / 实例不可用 / 异常时返回 null（调用方降级）
-     */
+    /** 调用 NLP实体抽取 POST /api/nlp/extract。 */
     public NlpExtractVO extract(String text) {
         // 1. 未启用直接返回 null：省掉一次注定失败的 HTTP
         if (!enabled) {
@@ -135,7 +124,7 @@ public class PythonNlpClient {
             return mapper.readValue(response, NlpExtractVO.class);
         } catch (RestClientResponseException e) {
             int code = e.getStatusCode().value();
-            // 2. 4xx 是请求本身的问题（如文本超长 422），重试也没用 —— 立即降级
+            // 2. 4xx 是请求本身的问题（如文本超长 422），重试也没用 —— 立即退回简单处理
             if (code >= 400 && code < 500) {
                 log.warn("[NLP] 调用失败: HTTP {}（{}），请求本身有问题，降级为空 9 类", code, url);
             } else {
@@ -148,16 +137,7 @@ public class PythonNlpClient {
         }
     }
 
-    /**
-     * 探测抽取服务状态（GET {serviceUrl}/health）。
-     *
-     * 与 {@link #extract(String)} 的分工：那条路要等模型推理，失败只能回 null；
-     * 这条路只问「在不在、模型有没有加载」，超时短、不写业务日志、**绝不抛异常**，
-     * 页面加载时想调就调。判定口径与 extract 保持一致：开关没开 = 没启用，
-     * HTTP 不通或非 200 = 连不上，通了但 modelAvailable=false = 模型未加载。
-     *
-     * @return 探测结论；任何失败都落成「连不上」，不向上抛
-     */
+    /** 探测抽取服务状态（GET {serviceUrl}/health）。 */
     public NlpHealthVO probe() {
         NlpHealthVO health = new NlpHealthVO();
         health.setEnabled(enabled);
@@ -184,10 +164,7 @@ public class PythonNlpClient {
         return health;
     }
 
-    /**
-     * 探测实例；返回是否加载了模型（null 表示该实例不可达/非 200）。
-     * 绝不抛异常。
-     */
+    /** 探测实例；返回是否加载了模型（null 表示该实例不可达/非 200）。 */
     private Boolean probeOne(String url) {
         try {
             String response = probeClient.get()

@@ -53,18 +53,18 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
-/**
- * 病历数据服务实现：Excel 批量导入 + 单条新增。
- *
- * - 解析：POI {@link WorkbookFactory}（兼容 .xlsx / .xls）；表头中文名 → 21 字段；
- * - 去重：复用 {@link RecordUtil#textHash}（21 字段固定顺序 MD5），与数据清洗同口径；
- *     并写入 text_hash 列，DB 侧 uk_records_org_text_hash 兜底并发重复；
- * - 导入同步执行：接口返回即本轮完成，status 直接为「已完成」。
- *
- * 进度查询已删除：原「内存 Map 记 taskId + 查进度」的那套状态存储与
- * {@code GET /api/records/import/{taskId}/status} 端点已在 P5.11 移除（导入是同步的，
- * 内存进度表没有任何读取方）。进度由前端按文件逐个统计，不再向服务端要状态。
- */
+        /**
+         * 病历数据服务实现：Excel 批量导入 + 单条新增。
+         *
+         * - 解析：POI {@link WorkbookFactory}（兼容 .xlsx / .xls）；表头中文名 → 21 字段；
+         * - 去重：复用 {@link RecordUtil#textHash}（21 字段固定顺序 MD5），与数据清洗同约定；
+         *     并写入 text_hash 列，DB 侧 uk_records_org_text_hash 后备并发重复；
+         * - 导入同步执行：接口返回即本轮完成，status 直接为「已完成」。
+         *
+         * 进度查询已删除：原「内存 Map 记 taskId + 查进度」的那套状态存储与
+         * {@code GET /api/records/import/{taskId}/status} 端点已在 P5.11 移除（导入是同步的，
+         * 内存进度表没有任何读取方）。进度由前端按文件逐个统计，不再向服务端要状态。
+         */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -73,7 +73,7 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
     private final ObjectMapper objectMapper;
     private final com.tcm.ehr.service.INlpBatchService nlpBatchService;
     private final com.tcm.ehr.mapper.ReviewTaskMapper reviewTaskMapper;
-    /** 写回结构化数据时打词典版本戳（与解析链路同口径，保证可追溯） */
+    /** 写入结构化数据时记上词典版本号（与解析链路同约定，保证可追溯） */
     private final com.tcm.ehr.service.IDictionaryTermStore termStore;
 
     /** 原始 21 字段：修改接口允许改的就是这一组；其余键（orgId / score / grade …）提交即 400 */
@@ -90,7 +90,7 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
     /**
      * 年龄允许的写法：纯数字、纯「岁」、「岁+月」、「月」。
      *
-     * <p>库里两种写法并存——纯数字 500 条（新建/导入规整过的），
+     * <p>库里两种写法并存——纯数字 500 条（新建/导入整理过的），
      * 「32岁1月」这类 HIS 原文写法 3.3 万条。只认数字时，那 3.3 万条病历
      * 连改一个错字都保存不了（报「年龄需为 0~150 的数值」）。</p>
      */
@@ -114,25 +114,12 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
     };
 
-    /** 21 列表头中文名 → 字段标识 已随批次 13 · 13.3 搬到 {@link ExcelHeaderFields} */
+    /** 21 列表头中文名 → 字段标识 已随 · 13.3 搬到 {@link ExcelHeaderFields} */
 
     
     
 
-    /**
-     * Excel 批量导入病历（同步执行，返回即本轮完成）。
-     *
-     * 逐文件校验扩展名、大小（≤50MB）与必需列「登记号」「接诊时间」，逐行映射为 21 字段；
-     * 缺列、解析失败、门诊号为空的行计入失败明细，不影响其余行。去重先按登记号预取库内病历哈希、
-     * 再与本批内哈希比对（与数据清洗同口径的 21 字段文本哈希），命中的按重复记失败。落库走
-     * saveBatch 一次批量插入。导入是同步的，
-     * autoExtract 且有成功记录时，另行提交后台 NLP 批解析任务，导入本身不阻塞等待。
-     *
-     * @param files 上传的 Excel 文件数组（最多 20 个）
-     * @param autoExtract 是否在导入后自动提交结构化解析任务
-     * @return 任务 ID、导入摘要（总数 / 成功 / 失败明细）与自动解析任务 ID（未提交为 null）
-     * @throws IllegalArgumentException 未上传文件或文件数超过上限时抛出
-     */
+    /** Excel 批量导入病历（同步执行，返回即本轮完成）。 */
     @Override
     public ImportTaskVO importRecords(MultipartFile[] files, boolean autoExtract) {
         // 1. 入参校验：至少一个文件，且不超过单次上限
@@ -143,7 +130,7 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
             throw new IllegalArgumentException("单次最多上传 " + MAX_FILES + " 个文件");
         }
 
-        // 2. 任务 ID：仅作本次请求的回执标识（P5.11：导入是同步的，不再维护内存进度表）
+        // 2. 任务 ID：仅作本次请求的回执标识（导入是同步的，不再维护内存进度表）
         String taskId = UUID.randomUUID().toString();
 
         // 3. 初始化导入摘要与批内去重容器
@@ -156,18 +143,18 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
 
         List<Object[]> parsedRows = new ArrayList<>(); // [Record, filename]
 
-        // 4. 逐文件处理（P3.4：单文件解析抽到 parseFile）
+        // 5. 逐文件处理（单文件解析抽到 parseFile）
         for (MultipartFile file : files) {
             ExcelSheetImporter.importFile(file, summary, parsedRows, batchRegNos);
         }
 
-        // 5. 库内已存在哈希（按登记号预筛，避免全表扫描）
+        // 6. 库内已存在哈希（按登记号预筛，避免全表扫描）
         Set<String> existingHash = existingHashFor(batchRegNos);
 
-        // 6. 逐行去重并收进待插入列表（P3.4 拆出 dedupeAndCollect）
+        // 7. 逐行去重并收进待插入列表（拆出 dedupeAndCollect）
         dedupeAndCollect(parsedRows, existingHash, summary, toInsert);
 
-        // 7. 批量落库并回填成功数（P3.4 拆出 insertRecords）
+        // 8. 批量写入数据库并回填成功数（拆出 insertRecords）
         insertRecords(summary, toInsert);
 
         // 9. 导入后自动结构化解析（用户开关，默认关）：投后台批任务，导入本身不阻塞
@@ -182,21 +169,21 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
             }
         }
 
-        // 8. 回填任务状态、摘要与返回体
+        // 10. 回填任务状态、摘要与返回体
         ImportTaskVO vo = new ImportTaskVO();
         vo.setTaskId(taskId);
         vo.setSummary(summary);
         vo.setAutoExtractTaskId(autoTaskId);
         log.info("[病历导入] task={} 文件={} 行={} 成功={} 失败={}",
                 taskId, files.length, summary.getTotal(), summary.getSuccess(), summary.getFailed());
-        // 11. 导入写了 structured_data / pattern 等 → 统计词频已过期，主动失效（B1）
+        // 11. 导入写了 structured_data / pattern 等 → 统计词频已过期，主动失效
         if (summary.getSuccess() > 0) {
             StatsCacheInvalidator.invalidateStats();
         }
         return vo;
     }
 
-    /** 逐行去重（库内哈希 + 批内哈希双查）后收进待插入列表；重复记失败明细（P3.4 从 importRecords 抽出） */
+    /** 逐行去重（库内哈希 + 批内哈希双查）后收进待插入列表；重复记失败明细（从 importRecords 抽出） */
     private void dedupeAndCollect(List<Object[]> parsedRows, Set<String> existingHash,
                                   ImportSummaryVO summary, List<Record> toInsert) {
         Set<String> seenHash = new HashSet<>();
@@ -213,9 +200,9 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
             r.setId(UUID.randomUUID().toString());
             // 1. 新建病历入组织（否则是无组织病历，导入者导完自己也看不到）
             r.setOrgId(RequestUtils.currentOrgId());
-            // 2. 去重兜底：写 text_hash 让 DB 的 uk_records_org_text_hash 生效。
-            // 不写的话该列恒 NULL，唯一键形同虚设（批次 4 随 DDL 一起补的代码路径）
-            // P2-2：复用上面那次 textHash。两次调用之间只改了 id / orgId，而 textHash 的 21 个字段
+            // 2. 去重后备：写 text_hash 让 DB 的 uk_records_org_text_hash 生效。
+            // 不写的话该列恒 NULL，唯一键形同虚设
+            // 3. 复用上面那次 textHash。两次调用之间只改了 id / orgId，而 textHash 的 21 个字段
             // （登记号 … 医生ID、就诊次数、接诊时间）**不含 id 与 orgId**，故结果必然相同；
             // 导入 4 万行时这一处就省掉 4 万次 MD5。
             r.setTextHash(hash);
@@ -229,7 +216,7 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
         if (batchRegNos == null || batchRegNos.isEmpty()) {
             return existingHash;
         }
-        // 1. § 6.3 缺点 12：查重必须限定本组。否则组 A 已有登记号 X，组 B 导入同号会被判为重复，
+        // 1. 设计约束 12：查重必须限定本组。否则组 A 已有登记号 X，组 B 导入同号会被判为重复，
         // 两个组无法使用相同登记号。
         List<Record> existing = baseMapper.selectList(
                 new QueryWrapper<Record>()
@@ -253,15 +240,10 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
     /** 预演表里的接诊时间只要分钟精度，秒没有信息量 */
     private static final DateTimeFormatter PREVIEW_TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
-    /**
-     * 导入预演（只读）。
-     *
-     * <p>与 {@link #importRecords} 的差别只有一处：算出每一行是「可入库 / 重复 / 失败」之后就返回，
-     * 不建实体 ID、不写库、不提交 NLP。解析与查重调用的是同一批方法，所以预演结论对真导入有效。</p>
-     */
+    /** 导入预演（只读）。 */
     @Override
     public ImportPreviewVO previewImport(MultipartFile[] files) {
-        // 1. 入参校验与真实导入同口径，避免「预览能过、导入报错」
+        // 1. 入参校验与真实导入同约定，避免「预览能过、导入报错」
         if (files == null || files.length == 0) {
             throw new IllegalArgumentException("请上传至少一个文件");
         }
@@ -335,12 +317,7 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
         return row;
     }
 
-    /**
-     * 失败明细 → 预演明细。
-     *
-     * <p>失败行带的是「字段标识 → 文本」原始值（{@code ExcelSheetImporter#dumpRow}），
-     * 这里按同一组标识取前几列，缺的字段留 null 而不是补空串 —— 用户要能一眼看出「这行缺了什么」。</p>
-     */
+    /** 失败明细 → 预演明细。 */
     private ImportPreviewVO.Row toPreviewRow(ImportSummaryVO.Failure failure) {
         ImportPreviewVO.Row row = new ImportPreviewVO.Row();
         row.setFilename(failure.getFilename());
@@ -358,14 +335,7 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
         return row;
     }
 
-    /**
-     * 批量落库并回填成功数。
-     *
-     * 并发导入同一份文件时，上面的「先查后插」会双双通过，其中一个撞
-     * uk_records_org_text_hash —— 整批抛出去会让「已入库的前若干行」与回执对不上
-     * （用户看到失败，库里却已有数据）。这里退化为逐行插入：撞键的行计入失败明细，
-     * 其余行照常入库，成功数与库内实际新增一致。
-     */
+    /** 批量写入数据库并回填成功数。 */
     private void insertRecords(ImportSummaryVO summary, List<Record> toInsert) {
         if (toInsert.isEmpty()) {
             return;
@@ -390,12 +360,7 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
         }
     }
 
-    /**
-     * 仅重传失败行：把前端（可能已编辑）回传的字段键值表当病历重新入库，复用导入同一套去重 / 插入口径。
-     *
-     * 失败明细里的 row 就是回传载荷；用户改正后点「重传失败行」即走这里。
-     * 永久失败（如仍缺少门诊号 / 日期仍无法解析）会再次计入失败，不会静默丢。
-     */
+    /** 仅重传失败行：把前端（可能已编辑）回传的字段键值表当病历重新入库，复用导入同一套去重 / 插入约定。 */
     @Override
     public ImportSummaryVO importRows(List<Map<String, String>> rows) {
         if (rows == null || rows.isEmpty()) {
@@ -435,16 +400,7 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
         return summary;
     }
 
-    /**
-     * 单条新增病历。
-     *
-     * 仅做「登记号 / 门诊号非空」的必填校验，不做重复校验；主键由服务端生成 UUID，
-     * 21 个原始字段原样落库。
-     *
-     * @param dto 新增请求，登记号与门诊号必填
-     * @return 新病历 ID
-     * @throws IllegalArgumentException 登记号或门诊号为空时抛出
-     */
+    /** 单条新增病历。 */
     @Override
     public CreateRecordVO createRecord(CreateRecordDTO dto) {
         // 1. 必填校验：登记号
@@ -455,13 +411,13 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
         if (TextUtil.isBlank(dto.getOutpatientNo())) {
             throw new IllegalArgumentException("请填写门诊号");
         }
-        // 3. 组装病历实体：主键由服务端生成，21 个原始字段原样落库；入本组
+        // 3. 组装病历实体：主键由服务端生成，21 个原始字段原样写入数据库；入本组
         Record r = new Record();
         r.setId(UUID.randomUUID().toString());
         r.setOrgId(RequestUtils.currentOrgId());
         r.setRegistrationNo(dto.getRegistrationNo());
         r.setOutpatientNo(dto.getOutpatientNo());
-        // 空串归一成 null：DTO 放行空串只为「未填别报错」，落库仍按「没填」存，不写进一个空字符串
+        // 空串归一成 null：DTO 放行空串只为「未填别报错」，写入数据库仍按「没填」存，不写进一个空字符串
         r.setGender(TextUtil.isBlank(dto.getGender()) ? null : dto.getGender().trim());
         r.setAge(dto.getAge());
         r.setVisitCount(dto.getVisitCount());
@@ -481,32 +437,23 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
         r.setDepartment(dto.getDepartment());
         r.setDoctorId(dto.getDoctorId());
         r.setVisitTime(dto.getVisitTime());
-        // 3.1 初始状态：新入库的病历还没跑质控。写 pending 而不是留空 ——
-        //     status 的取值集是 pending/reviewing/completed/invalid，留空等于第四个「看不见」的值
+        // 4. 初始状态：新入库的病历还没跑质控。写 pending 而不是留空 ——
+        // status 的取值集是 pending/reviewing/completed/invalid，留空等于第四个「看不见」的值
         r.setStatus("pending");
-        // 4. 去重兜底：与导入同口径算 text_hash，让唯一键能拦住重复单条新增
+        // 5. 去重后备：与导入同约定算 text_hash，让唯一键能拦住重复单条新增
         r.setTextHash(RecordUtil.textHash(r));
-        // 5. 落库
+        // 6. 写入数据库
         baseMapper.insert(r);
 
-        // 5. 只回传新病历 ID
+        // 7. 只回传新病历 ID
         CreateRecordVO vo = new CreateRecordVO();
         vo.setId(r.getId());
-        // 8. 新增病历后统计词频过期 → 主动失效（B1）
+        // 8. 新增病历后统计词频过期 → 主动失效
         StatsCacheInvalidator.invalidateStats();
         return vo;
     }
 
-    /**
-     * 查询单条原始病历（含结构化数据与质控结果），只读。
-     *
-     * 先按组织数据域校验：不满足即拒绝而非返回空。
-     * 病历不存在时返回 null。
-     *
-     * @param recordId 病历 ID
-     * @return 原始病历视图；不存在时为 null
-     * @throws ForbiddenException 访问非本组织病历时抛出
-     */
+    /** 查询单条原始病历（含结构化数据与质控结果），只读。 */
     @Override
     public RawRecordVO getRawRecord(String recordId) {
         // 1. 按 id 取病历，不存在返回 null（由上层转 404）
@@ -514,12 +461,12 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
         if (r == null) {
             return null;
         }
-        // 2. § 6.3 缺点 4：查后校验组。无组 / 不属于当前组统一归“不存在”（404）：
+        // 2. 设计约束 4：查后校验组。无组 / 不属于当前组统一归“不存在”（404）：
         // 遏免“存在但看不到”被用作情报（可探测别组病历 ID）
         if (!RecordFilter.canAccess(r)) {
             return null;
         }
-        // 2. 组装视图：21 个原始字段 + 结构化数据 + 评分结果
+        // 3. 组装视图：21 个原始字段 + 结构化数据 + 评分结果
         RawRecordVO vo = new RawRecordVO();
         vo.setId(r.getId());
         vo.setRegistrationNo(r.getRegistrationNo());
@@ -547,24 +494,12 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
         vo.setScore(r.getScore());
         vo.setGrade(r.getGrade());
         vo.setStatus(r.getStatus());
-        // 4. 复核提交的乐观并发校验：读时算指纹，提交时比对（批次 25.15）
+        // 4. 复核提交的乐观并发校验：读时算指纹，提交时比对
         vo.setFingerprint(ReviewTaskUtil.fingerprint(r.getStructuredData(), r.getScore(), r.getGrade()));
         return vo;
     }
 
-    /**
-     * 更新病历：结构化数据，或 21 个原始字段里的任意几项（部分更新语义）。
-     *
-     * 请求体只认两类键：{@code structuredData} 与原始字段名（登记号 / 主诉 / 草药 …）。
-     * orgId、score、grade 这类派生或权限字段不在白名单里，提交即 400 —— 免得顺手改掉不该改的列。
-     *
-     * 原文按「提交了哪几列就 SET 哪几列」写库，并同步重算 text_hash（它参与去重唯一键）。
-     * 不做整行回写：解析 / 质控在后台并发跑，整行回写会把人家刚写好的结果盖成旧值。
-     *
-     * @param recordId 病历 ID
-     * @param body     structuredData 与（或）要改的原始字段
-     * @throws IllegalArgumentException 病历不存在、含不可写字段、校验不通过或改完与已有病历重复时抛出
-     */
+    /** 更新病历：结构化数据，或 21 个原始字段里的任意几项（部分更新语义）。 */
     @Transactional(rollbackFor = Exception.class)
     @Override
     public void updateRecord(String recordId, Map<String, Object> body) {
@@ -573,7 +508,7 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
         if (r == null) {
             throw new IllegalArgumentException("病历不存在");
         }
-        // 2. § 6.3 缺点 5：不能改别组病历。用 ForbiddenException 而不是 404：
+        // 2. 设计约束 5：不能改别组病历。用 ForbiddenException 而不是 404：
         // 这是写操作，攻击者看到的应是「不许」而不是「不存在」。
         if (!RecordFilter.canAccess(r)) {
             throw new ForbiddenException("无权修改该病历");
@@ -597,16 +532,16 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
             }
         }
         Object sd = body.get("structuredData");
-        // 3.5 人工修正优先（方案 A）：结构化数据一旦被人工复核改过，自动解析结果不得覆盖。
-        //     否则解析页点一次「写回结构化数据」，人工修正连同 manuallyEdited 标记一起被冲掉，
-        //     后面再「排除人工补过的数据算准确率」也就无从谈起。
+        // 4. 人工修正优先（方案 A）：结构化数据一旦被人工复核改过，自动解析结果不得覆盖。
+        // 否则解析页点一次「写回结构化数据」，人工修正连同 manuallyEdited 标记一起被冲掉，
+        // 后面再「排除人工补过的数据算准确率」也就无从谈起。
         if (sd != null && Boolean.TRUE.equals(r.getManuallyEdited())) {
             throw new IllegalArgumentException("该病历已被人工复核修正，自动解析结果不再覆盖；如需调整请走复核页");
         }
         if (sd == null && changed.isEmpty()) {
             throw new IllegalArgumentException("没有可保存的修改");
         }
-        // 4. 原文有改动：先把新值合并进实体（重算 text_hash 用），再只 SET 改动列
+        // 5. 原文有改动：先把新值合并进实体（重算 text_hash 用），再只 SET 改动列
         if (!changed.isEmpty()) {
             changed.forEach((k, v) -> setField(r, k, v));
             r.setTextHash(RecordUtil.textHash(r));
@@ -620,22 +555,15 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
                 throw new IllegalArgumentException("修改后与已有病历完全重复（21 个字段全一致），请核对");
             }
         }
-        // 5. 结构化数据：原逻辑不变（打词典版本戳 → 落库）
+        // 6. 结构化数据：原逻辑不变（记上词典版本号 → 写入数据库）
         if (sd != null) {
             writeStructuredData(recordId, sd);
         }
-        // 6. 统计词频过期：提交后再失效，避免并发读按旧数据回填（W2）
+        // 7. 统计词频过期：提交后再失效，避免并发读按旧数据回填
         DistLock.afterCommit(StatsCacheInvalidator::invalidateStats);
     }
 
-    /**
-     * 写结构化数据：序列化 → 打当前词典版本戳 → 落库。
-     *
-     * 这条路径是解析页的「写回结构化数据」：内容来自模型抽取 / 规则兜底，是模型产出，
-     * 不是人工修正 —— 打 manuallyEdited 会让「评估模型准确率时排除人工补过的数据」
-     * 这个唯一用途失真，而且清洗会按方案 A 永久跳过该病历。
-     * 人工修改标记只由复核路径（correctedData）写，见 ReviewServiceImpl。
-     */
+    /** 写结构化数据：序列化 → 打当前词典版本号 → 写入数据库。 */
     private void writeStructuredData(String recordId, Object sd) {
         String json;
         try {
@@ -658,7 +586,7 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
         };
     }
 
-    /** 把校验后的值合进实体内存副本：只用于重算 text_hash，落库走第 4 步的按列 SET */
+    /** 把校验后的值合进实体内存副本：只用于重算 text_hash，写入数据库走第 4 步的按列 SET */
     private static void setField(Record r, String key, Object v) {
         switch (key) {
             case "registrationNo" -> r.setRegistrationNo((String) v);
@@ -686,12 +614,7 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
         }
     }
 
-    /**
-     * 单个原文列的入参校验与规整。
-     *
-     * 空白一律存 null（与清洗同口径，避免「空串」和「没填」被当成两种状态）；
-     * 登记号 / 门诊号是业务主键，不允许清空。
-     */
+    /** 单个原文列的入参校验与整理。 */
     private static Object normalizeField(String key, Object raw) {
         if ("visitCount".equals(key)) {
             if (raw == null || String.valueOf(raw).isBlank()) {
@@ -734,6 +657,7 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
         return s;
     }
 
+    /** 参数转整数，非法时抛业务异常 */
     private static int parseInt(Object raw, String message) {
         try {
             return Integer.parseInt(String.valueOf(raw).trim());
@@ -771,17 +695,11 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
         return FIELD_LABELS.getOrDefault(key, key);
     }
 
-    /**
-     * 按 id 删除。
-     *
-     * 事务加在这个 public 方法上，不能加在 private 的 doDelete 上 ——
-     * 后者只被同类自调用，注解不经过代理、等于没加
-     * （fk_review_record 存在，先删 review_tasks 再删 records，中途失败会留下孤儿状态）。
-     */
+    /** 按 id 删除。 */
     @Transactional(rollbackFor = Exception.class)
     @Override
     public DeleteRecordsVO deleteRecords(DeleteRecordsDTO dto) {
-        // 1. 批次13 · 13.3：删除逻辑抽到 RecordDeleter（防误删守卫、数据域过滤、分块、外键顺序都在那边）。
+        // 1.  · 13.3：删除逻辑抽到 RecordDeleter（防误删守卫、数据域过滤、分块、外键顺序都在那边）。
         // 事务仍留在本方法上：加在被调用方或私有方法上不经过代理，等于没加。
         DeleteRecordsVO vo = deleter().deleteByIds(dto);
         if (vo.getDeletedCount() > 0) {
@@ -795,29 +713,19 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
         return vo;
     }
 
-    /**
-     * 取删除器。
-     *
-     * 用继承来的 baseMapper **字段**而不是 {@code getBaseMapper()}：后者在 mapper 为 null 时
-     * 自己就抛 MybatisPlusException，而那会让「防误删守卫先于任何 mapper 访问」这条设计失效
-     * （守卫用例期望 IllegalArgumentException，实测拿到的是 MybatisPlusException）。读字段不抛异常，
-     * 守卫得以在真正需要 mapper 之前先判并拒绝。
-     */
+    /** 取删除器。 */
     private RecordDeleter deleter() {
         return new RecordDeleter(baseMapper, reviewTaskMapper);
     }
 
     /**
-     * 按当前数据域筛出可访问的病历 id、分块删除、以及「是否有筛选条件」的判定，
-     * 都已随批次 13 · 13.3 一起搬到 {@link RecordDeleter}。
-     *
-     * 保留这两个入口在此类，是因为它们是 IRecordService 的接口方法，
-     * 而且事务必须加在这里的 public 方法上（见上）。
+     * 按当前数据域筛出可访问的病历 id、分块删除、以及「是否有筛选条件」的判定，都已随 · 13.3 一起搬到 {@li
+     * nk RecordDeleter}。
      */
     @Transactional(rollbackFor = Exception.class, timeout = 60)
     @Override
     public DeleteRecordsVO deleteByFilter(FiltersDTO filters) {
-        // 1. 性能审查 A4：整个游标分批删除在一个事务内（all-or-nothing）。timeout=60s 是防呆：
+        // 1. 性能审查 A4：整个游标（翻页位置）分批删除在一个事务内（all-or-nothing）。timeout=60s 是防呆：
         // 4 万条删除 + 连带 review_tasks 的单事务，长于 innodb_lock_wait_timeout(默认50s) 就先被
         // 锁等待坑掉；超时只保护「误操作长时间锁表」，不是对条数的限制。
         DeleteRecordsVO vo = deleter().deleteByFilter(filters);
@@ -829,16 +737,7 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
         return vo;
     }
 
-    /**
-     * 分页检索病历列表，只读。
-     *
-     * 分页参数非法时回退为第 1 页 / 每页 20 条；查询条件统一经 {@link RecordFilter} 组装
-     * （先数据域、后用户筛选取交集），不手写 where。列表项摘要取主诉，缺失时依次回退中医诊断、
-     * 西医诊断，超过 40 字截断。
-     *
-     * @param dto 检索请求（分页 + 筛选），可为 null
-     * @return 命中总数与当前页列表项
-     */
+    /** 分页检索病历列表，只读。 */
     @Override
     public SearchVO searchRecords(SearchDTO dto) {
         // 1. 分页参数非法时回退为第 1 页 / 每页 20 条
@@ -846,21 +745,21 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
         int size = dto != null && dto.getPageSize() != null && dto.getPageSize() > 0 ? dto.getPageSize() : 20;
         // 2. 数据域 → 用户筛选，取交集（统一走 RecordFilter，禁止手写 where）
         QueryWrapper<Record> wrapper = RecordFilter.build(RequestUtils.currentOrgId(), dto);
-        // 3. ⚠️ 列投影（性能审查 P1-2）：列表项只消费 id/grade/visitTime/gender/age/score/
-        //    summarize 三字段回退链（主诉→中医诊断→西医诊断）/manually_edited（人工标记列），
-        //    其余 21 个 TEXT 列 + 2 个 JSON 列不拉进堆（每行省 ~5KB）。
-        //    P1-2#2 落地后列表**彻底不再触碰 structured_data**：人工标记改读标量列
-        //    （manually_edited 是 STORED 生成列，与 _meta.manuallyEdited 同源）。
-        //    列名与 RecordFilter / Record 实体列一致，改动时同步维护 RecordColumnNameGuardTest 的列名守卫。
+        // 3. ⚠️ 列投影（性能审查 ）：列表项只消费 id/grade/visitTime/gender/age/score/
+        // summarize 三字段回退链（主诉→中医诊断→西医诊断）/manually_edited（人工标记列），
+        // 其余 21 个 TEXT 列 + 2 个 JSON 列不拉进堆（每行省 ~5KB）。
+        // #2 落地后列表**彻底不再触碰 structured_data** 人工标记改读标量列
+        // （manually_edited 是 STORED 生成列，与 _meta.manuallyEdited 同源）。
+        // 列名与 RecordFilter / Record 实体列一致，改动时同步维护 RecordColumnNameGuardTest 的列名守卫。
         wrapper.select("id", "grade", "visit_time", "gender", "age", "score",
                 "chief_complaint", "tcm_diagnosis", "western_diagnosis", "manually_edited", "reviewed");
-        // 2. 分页查询（条件已含数据域与用户筛选）
+        // 4. 分页查询（条件已含数据域与用户筛选）
         Page<Record> p = baseMapper.selectPage(new Page<>(page, size), wrapper);
-        // 3. 组装返回：总数与当前页列表项
+        // 5. 组装返回：总数与当前页列表项
         SearchVO vo = new SearchVO();
         vo.setTotal(p.getTotal());
         for (Record r : p.getRecords()) {
-            // 6. 人工标记读标量列（性能审查 P1-2#2）：列表不再为读这一个布尔值解析 ~3.7KB JSON
+            // 6. 人工标记读标量列（性能审查 #2）：列表不再为读这一个布尔值解析 ~3.7KB JSON
             boolean manual = Boolean.TRUE.equals(r.getManuallyEdited());
             SearchVO.Item item = new SearchVO.Item(r.getId(), summarize(r), r.getGrade(),
                     r.getVisitTime(), r.getGender(), r.getAge(), r.getScore(), manual);
@@ -871,12 +770,7 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
         return vo;
     }
 
-    /**
-     * 只统计筛选范围内的病历总数（与 {@link #searchRecords} 同一 wrapper 口径）。
-     *
-     * 性能审查 P1-5：原「只取 total」用 {@code pageSize=1} 走 SELECT —— 即便只回 1 行，
-     * 后端仍会对 4 万行做一次 filesort/读全表；改成 selectCount 后是纯 COUNT。
-     */
+    /** 只统计筛选范围内的病历总数（与 {@link #searchRecords} 同一 wrapper 约定）。 */
     @Override
     public long countMatched(SearchDTO dto) {
         // 1. 数据域 + 用户筛选，统一走 RecordFilter（与 searchRecords 完全相同，禁止手写 where）
@@ -886,6 +780,7 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
         return baseMapper.selectCount(wrapper);
     }
 
+    /** 生成病历摘要，主诉优先 */
     private String summarize(Record r) {
         // 1. 主诉优先，缺了依次回退中医诊断、西医诊断
         String s = r.getChiefComplaint();
@@ -907,7 +802,7 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
 
 
     /**
-     * 接诊时间解析、单元格取文本等「Excel 单元格 → 值」的逻辑，已随批次 13 · 13.3
+     * 接诊时间解析、单元格取文本等「Excel 单元格 → 值」的逻辑，已随 · 13.3
      * 搬到 {@link ExcelCellParser}（它不碰数据库、也不含业务规则，是内聚的一小块）。
      */
 

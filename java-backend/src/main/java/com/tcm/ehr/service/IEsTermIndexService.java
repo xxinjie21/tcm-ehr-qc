@@ -5,15 +5,15 @@ import com.tcm.ehr.domain.po.TermEntry;
 import java.io.IOException;
 import java.util.List;
 
-/**
- * ES 术语索引服务：构建 term_{type} 索引并检索候选。
- *
- * 索引与检索放在同一处，字段名与映射只有一份权威。
- *
- * 组织级：文档带 org_id（空串 {@code ""} = 基础层）。同一个
- * {@code (type, org_id)} 的词条写到同一索引内，用 org_id 过滤来避免跨组织串词。
- * 这是「ES 是归一唯一权威」的组织隔离闭环。
- */
+        /**
+         * ES 术语索引服务：构建 term_{type} 索引并检索候选。
+         *
+         * 索引与检索放在同一处，字段名与映射只有一份权威。
+         *
+         * 组织级：文档带 org_id（空串 {@code ""} = 基础层）。同一个
+         * {@code (type, org_id)} 的词条写到同一索引内，用 org_id 过滤来避免跨组织串词。
+         * 这是「ES 是归一唯一权威」的组织隔离闭环。
+         */
 public interface IEsTermIndexService {
 
     /**
@@ -40,7 +40,7 @@ public interface IEsTermIndexService {
      *
      * 为什么启动对账要用它：dictionary_versions 只记「内容版本对不对得上」，
      * 记不了「索引结构对不对」。旧版本升级后内容版本可能已标为同步，但索引结构是坏的 ——
-     * 只信版本号会跳过重建，坏索引就永远修不好（实测：全库归一「未收录」）。
+     * 只信版本号会跳过重建，坏索引就永远修不好。
      *
      * @param type 术语类型
      * @return 兼容返回 true；索引不存在或不兼容返回 false
@@ -61,7 +61,7 @@ public interface IEsTermIndexService {
      */
     void rebuild(String type, String orgId, List<TermEntry> entries, String version) throws IOException;
 
-    /** 向后兼容：默认重建基础层（仅用于尚未改完的调用点临时兜底，逐步淘汰） */
+    /** 向后兼容：默认重建基础层（仅用于尚未改完的调用点临时后备，逐步淘汰） */
     default void rebuild(String type, List<TermEntry> entries, String version) throws IOException {
         rebuild(type, "", entries, version);
     }
@@ -123,14 +123,14 @@ public interface IEsTermIndexService {
     List<TermEntry> search(String type, String orgId, String input, int maxCandidates,
                            String scope) throws IOException;
 
-    /** 默认口径（effective：基础层 ∪ 本组）—— 输入联想、下拉候选等既有调用走这条 */
+    /** 默认约定（effective：基础层 ∪ 本组）—— 输入联想、下拉候选等既有调用走这条 */
     default List<TermEntry> search(String type, String orgId, String input, int maxCandidates)
             throws IOException {
         return search(type, orgId, input, maxCandidates, "effective");
     }
 
     /**
-     * 批量召回（批次 12 · 12b）：一次 ES 往返查多个术语，取词层与 {@link #search} 同一口径。
+     * 批量召回：一次 ES 往返查多个术语，取词层与 {@link #search} 同一约定。
      *
      * 用 ES 的 _msearch 而不是手写 bool.should：msearch 的每个子查询与
      * {@link #search} 逐字相同、响应按提交顺序返回，因此结果与逐个查逐条一致是结构上成立的，
@@ -149,7 +149,7 @@ public interface IEsTermIndexService {
     java.util.Map<String, List<TermEntry>> searchBatch(String type, String orgId, List<String> inputs,
                                                        int maxCandidates, String scope) throws IOException;
 
-    /** 默认口径（effective） */
+    /** 默认约定（effective） */
     default java.util.Map<String, List<TermEntry>> searchBatch(String type, String orgId,
                                                                List<String> inputs, int maxCandidates)
             throws IOException {

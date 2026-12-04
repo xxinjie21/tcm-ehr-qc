@@ -2,9 +2,7 @@ package com.tcm.ehr.domain.vo;
 
 import lombok.Data;
 
-/**
- * LLM 连通性探测结果。
- */
+        /** LLM 连通性探测结果。 */
 @Data
 public class LlmTestVO {
 

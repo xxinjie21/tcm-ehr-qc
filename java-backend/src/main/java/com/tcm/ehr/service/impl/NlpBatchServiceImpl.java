@@ -60,27 +60,27 @@ import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 
-/**
- * NLP 批量解析任务服务实现。
- *
- * DB 轮询认领（批次 16.2）：任务落库为 QUEUED，固定 nlp.batch.concurrency
- * 个工作线程各自轮询 nlp_task 并用「{@code UPDATE ... WHERE status='QUEUED'}」
- * 的原子性认领（受影响行数为 1 才算拿到）。不引入消息中间件 —— DB 是任务状态的唯一权威，
- * 多实例下同一任务只会被一个实例跑；前端可提交后离开、轮询进度。
- *
- * 并发预算只有一份：nlp.batch.concurrency 既是「可同时跑几个任务」，
- * 也是「单个任务内并行处理几条病历」—— 两者共用同一个并行池（见 recordPool），
- * 所以同时跑几个任务，打给 Python 的请求总数都恒定。之所以必须有任务内并行：NLP 是这条链路
- * 唯一的吞吐瓶颈，而原先一个任务只用一个线程串行跑，单任务吞吐被钉死在「1 / 单条耗时」。
- *
- * - 取数走 {@link RecordFilter}（数据域 + 筛选）与分页循环，绝不一次载入全量；
- * - 每条：{@link NlpTextComposer} 拼文本 → 抽取 → {@link EntityNormalizer} 归一 →
- * 打词典版本 → 写 records.structured_data（与单条抽取口径一致）；
- * - 失败清单仅存前 {@value #MAX_FAILURES} 条，超出置 failure_truncated；
- * - 取消：QUEUED 直接置 CANCELLED；RUNNING 置取消位，工作线程在条/页边界退出；
- * - 重启（K-c）：RUNNING 标记 INTERRUPTED（无法续跑，可重跑）；
- * QUEUED 是持久待认领队列，重启后由任意实例认领续跑，不再清理。
- */
+        /**
+         * NLP 批量解析任务服务实现。
+         *
+         * DB 轮询认领：任务写入数据库为 QUEUED，固定 nlp.batch.concurrency
+         * 个工作线程各自轮询 nlp_task 并用「{@code UPDATE ... WHERE status='QUEUED'}」
+         * 的原子性认领（受影响行数为 1 才算拿到）。不引入消息中间件 —— DB 是任务状态的唯一权威，
+         * 多实例下同一任务只会被一个实例跑；前端可提交后离开、轮询进度。
+         *
+         * 并发预算只有一份：nlp.batch.concurrency 既是「可同时跑几个任务」，
+         * 也是「单个任务内并行处理几条病历」—— 两者共用同一个并行池（见 recordPool），
+         * 所以同时跑几个任务，打给 Python 的请求总数都恒定。之所以必须有任务内并行：NLP 是这条链路
+         * 唯一的吞吐瓶颈，而原先一个任务只用一个线程串行跑，单任务吞吐被钉死在「1 / 单条耗时」。
+         *
+         * - 取数走 {@link RecordFilter}（数据域 + 筛选）与分页循环，绝不一次载入全量；
+         * - 每条：{@link NlpTextComposer} 拼文本 → 抽取 → {@link EntityNormalizer} 归一 →
+         * 打词典版本 → 写 records.structured_data（与单条抽取约定一致）；
+         * - 失败清单仅存前 {@value #MAX_FAILURES} 条，超出置 failure_truncated；
+         * - 取消：QUEUED 直接置 CANCELLED；RUNNING 置取消位，工作线程在条/页边界退出；
+         * - 重启（K-c）：RUNNING 标记 INTERRUPTED（无法续跑，可重跑）；
+         * QUEUED 是持久待认领队列，重启后由任意实例认领续跑，不再清理。
+         */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -100,14 +100,14 @@ public class NlpBatchServiceImpl implements INlpBatchService {
 
     private final NlpTaskMapper taskMapper;
     private final RecordMapper recordMapper;
-    /** 批次 16 工作项 3：待处理病历明细（ID 集合落库，重启不丢） */
+    /**  工作项 3：待处理病历明细（ID 集合写入数据库，重启不丢） */
     private final NlpTaskItemMapper nlpTaskItemMapper;
     private final PythonNlpClient nlpClient;
     private final EntityNormalizer entityNormalizer;
     /** 词典状态（版本 / 词条数）：归一打点要用「真正生效的那版词典」，不是词典还在文件时代留下的冻结哈希 */
     private final com.tcm.ehr.service.IDictionaryTermStore termStore;
     private final ObjectMapper objectMapper;
-    /** 批次 26.2：提交互斥统一走 DistLock（事务感知释放） */
+    /** 提交互斥统一走 DistLock（事务感知释放） */
     private final DistLock distLock;
 
     /** 批解析并发：既是可同时运行的批任务数，也是单任务内并行处理病历的路数（见 init） */
@@ -118,16 +118,17 @@ public class NlpBatchServiceImpl implements INlpBatchService {
      * 已请求取消的任务 ID（仅本进程可见，不是跨实例的权威）。
      *
      * 跨实例权威是 nlp_task.cancel_requested 列，见 {@link #isCancelRequested(String)}；
-     * 该列由 cancel() 的运行中分支写入 —— 只置本集合的话，重启或换实例取消都无效。
+     * 该列由 cancel 的运行中分支写入 —— 只置本集合的话，重启或换实例取消都无效。
      */
     private final Set<String> cancelFlags = ConcurrentHashMap.newKeySet();
 
     /**
-     * 批写通道（P1-4）。可选装配：单测直接 {@code new} 时为 {@code null} → 退化为逐条写，
+     * 批写通道。可选组装：单测直接 {@code new} 时为 {@code null} → 退化为逐条写，
      * 语义与改造前一致，不改既有测试的构造调用。
      */
     private SqlSessionFactory sqlSessionFactory;
 
+    /** 注入 SqlSessionFactory */
     @Autowired(required = false)
     public void setSqlSessionFactory(SqlSessionFactory sqlSessionFactory) {
         this.sqlSessionFactory = sqlSessionFactory;
@@ -136,7 +137,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
     /** 批量回写的攒批大小：500 条一次 flush，4 万条由 4 万次往返降到 80 次 */
     private static final int WRITE_BATCH_SIZE = 500;
 
-    /** 一条待回写的 structured_data（P1-4）：先攒批，再统一 flush */
+    /** 一条待回写的 structured_data：先攒批，再统一 flush */
     private record StructuredWrite(String id, String json) {
     }
 
@@ -154,11 +155,11 @@ public class NlpBatchServiceImpl implements INlpBatchService {
      */
     private ExecutorService recordPool;
 
-    /** 认领任务的常驻 worker 池，由 Spring 装配（AsyncConfig.nlpBatchExecutor） */
+    /** 认领任务的常驻 worker 池，由 Spring 组装（AsyncConfig.nlpBatchExecutor） */
     @Autowired
     private ThreadPoolTaskExecutor nlpBatchExecutor;
 
-    /** 任务内并行处理病历的池，由 Spring 装配（AsyncConfig.nlpRecordExecutor） */
+    /** 任务内并行处理病历的池，由 Spring 组装（AsyncConfig.nlpRecordExecutor） */
     @Autowired
     private ThreadPoolTaskExecutor nlpRecordExecutor;
 
@@ -166,16 +167,16 @@ public class NlpBatchServiceImpl implements INlpBatchService {
 
     @PostConstruct
     void init() {
-        // 1. 重启兜底：上次 RUNNING 的任务无法续跑（本进程的执行栈已丢），标为已中断（可重跑）。
-        //    ⚠️ 批次 16.2 起**不再清理 QUEUED**：它现在是持久化的「待认领队列」，
-        //    留在库里由任意实例认领续跑；一刀切标中断会把正常排队的任务误杀。
-        //    已知残留：多实例滚动重启时，B 实例启动的这一步仍会把 A 实例**正在 RUNNING**
-        //    的任务标中断（对端 worker 收尾会覆写回自己的终态，属瞬态）。彻底解决需要
-        //    owner/heartbeat 列，超出本工作项范围。
-        //    ⚠️ 必须兜底：这一步直连 DB，而本方法由 @PostConstruct 触发，
-        //    异常会向上抛成 Bean 初始化失败 → 整个应用起不来。
-        //    与既有口径一致（ES / Redis 探活失败只告警不阻塞启动）：
-        //    查库失败只告警，任务留在原状态，下次提交/人工处理即可。
+        // 1. 重启后备：上次 RUNNING 的任务无法续跑（本进程的执行栈已丢），标为已中断（可重跑）。
+        // ⚠️  起**不再清理 QUEUED** 它现在是持久化的「待认领队列」，
+        // 留在库里由任意实例认领续跑；一刀切标中断会把正常排队的任务误杀。
+        // 已知残留：多实例滚动重启时，B 实例启动的这一步仍会把 A 实例**正在 RUNNING**
+        // 的任务标中断（对端 worker 收尾会覆写回自己的终态，属瞬态）。彻底解决需要
+        // owner/heartbeat 列，超出本工作项范围。
+        // ⚠️ 必须后备：这一步直连 DB，而本方法由 @PostConstruct 触发，
+        // 异常会向上抛成 Bean 初始化失败 → 整个应用起不来。
+        // 与既有约定一致（ES / Redis 探活失败只告警不阻塞启动）：
+        // 查库失败只告警，任务留在原状态，下次提交/人工处理即可。
         int n = 0;
         try {
             n = taskMapper.update(null, new UpdateWrapper<NlpTask>()
@@ -193,10 +194,10 @@ public class NlpBatchServiceImpl implements INlpBatchService {
         int threads = Math.max(1, concurrency);
         running = true;
         workers = nlpBatchExecutor.getThreadPoolExecutor();
-        // 2.1 任务内并行池（见 recordPool 字段注释）：让「一个任务」也能吃满 NLP 的吞吐上限，
-        //     而不是被单线程串行钉死在 1/单条耗时。两个池共享同一份并发预算。
+        // 3. 任务内并行池（见 recordPool 字段注释）：让「一个任务」也能吃满 NLP 的吞吐上限，
+        // 而不是被单线程串行钉死在 1/单条耗时。两个池共享同一份并发预算。
         recordPool = nlpRecordExecutor.getThreadPoolExecutor();
-        // 3. 每个线程跑同一个「认领任务」循环
+        // 4. 每个线程跑同一个「认领任务」循环
         for (int i = 0; i < threads; i++) {
             workers.submit(this::workerLoop);
         }
@@ -209,13 +210,13 @@ public class NlpBatchServiceImpl implements INlpBatchService {
         if (workers == null) {
             return;
         }
-        // 先停任务内并行池：worker 此刻可能正阻塞在 future.get() 上等它
+        // 先停任务内并行池：worker 此刻可能正阻塞在 future.get 上等它
         if (recordPool != null) {
             recordPool.shutdownNow();
         }
         workers.shutdownNow();
         // 先等 worker 收尾：它们的 finally 要写库落状态。不等就可能撞上容器销毁数据源，
-        // 写失败则任务留在 RUNNING —— 只能靠下次启动 init() 兜成「已中断」。
+        // 写失败则任务留在 RUNNING —— 只能靠下次启动 init 兜成「已中断」。
         try {
             if (!workers.awaitTermination(5, TimeUnit.SECONDS)) {
                 log.warn("[批解析] 停机：worker 未在 5s 内退出，任务状态可能未落库");
@@ -234,16 +235,17 @@ public class NlpBatchServiceImpl implements INlpBatchService {
                 Thread.currentThread().interrupt();
             }
         }
-        // 批次 16.2：停机**不再清理 QUEUED**。它们现在就是「待认领队列」，
+        // 5. 停机**不再清理 QUEUED**。它们现在就是「待认领队列」，
         // 留在库里由本实例下次启动或另一个实例认领续跑；一刀切标中断会让
         // 「提交完就重启 / 滚动发布」变成任务白提交。
         // （原先必须补标，是因为任务 ID 只活在内存队列里，进程一走就没人认领了。）
     }
 
+    /** 抽取 worker：取队首任务逐条抽取并回写进度 */
     private void workerLoop() {
-        // 1. 常驻轮询认领（批次 16.2）：DB 是任务状态的唯一权威。
-        //    多实例下靠 claimNextTask() 里「UPDATE ... WHERE status='QUEUED'」的原子性互斥，
-        //    同一个任务只会被一个实例 / 线程认领；running=false 也会在轮询间隔内被看到。
+        // 1. 常驻轮询认领：DB 是任务状态的唯一权威。
+        // 多实例下靠 claimNextTask 里「UPDATE ... WHERE status='QUEUED'」的原子性互斥，
+        // 同一个任务只会被一个实例 / 线程认领；running=false 也会在轮询间隔内被看到。
         while (running) {
             String id = null;
             try {
@@ -256,7 +258,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
                 sleepQuietly(POLL_INTERVAL_MS);
                 continue;
             }
-            // 2. 执行任务；兜底异常走标记失败，避免线程静默死掉
+            // 3. 执行任务；后备异常走标记失败，避免线程悄悄死掉
             try {
                 runTask(id);
             } catch (Exception e) {
@@ -267,7 +269,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
     }
 
     /**
-     * 从库里认领一个排队中的任务（批次 16.2 的核心）。
+     * 从库里认领一个排队中的任务。
      *
      * 「取候选」故意不加锁：几个 worker / 几个实例查到同一批是常态。
      * 真正的互斥发生在随后的条件更新上 ——
@@ -312,32 +314,20 @@ public class NlpBatchServiceImpl implements INlpBatchService {
 
     // ------------------------------------------------------------------ 对外接口
 
-    /**
-     * 按筛选范围提交批量解析任务，异步入队后立即返回。
-     *
-     * 先统计范围内病历数作为计划总数（{@code limit > 0} 时取较小值），筛选条件经严格序列化
-     * 落库 —— 序列化失败直接拒绝提交，避免任务静默退化成全库扫描。任务以 QUEUED 状态入库，
-     * 由工作线程轮询认领（批次 16.2）；返回的视图不含失败明细。
-     *
-     * @param dto 批量请求（filters + 可选 limit），可为 null
-     * @param createdBy 提交人
-     * @return 新任务的进度视图（无失败明细）
-     * @throws IllegalArgumentException 抽取服务未开启或筛选条件无法序列化时抛出
-     * @throws com.tcm.ehr.common.exception.ConcurrentOperationException 拿不到提交锁（另一提交正在进行）
-     */
+    /** 按筛选范围提交批量解析任务，异步入队后立即返回。 */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public NlpTaskVO submit(NlpBatchDTO dto, String createdBy) {
         // 1. 模式：默认完整解析；「仅归一」不依赖 NLP 服务
         final String mode = dto == null || dto.getMode() == null || dto.getMode().isBlank()
                 ? NlpTask.MODE_EXTRACT : dto.getMode().trim();
-        // 1.1 前置校验：完整解析必须开抽取（否则整批必然失败）；仅归一不调 NLP，跳过该校验
+        // 2. 前置校验：完整解析必须开抽取（否则整批必然失败）；仅归一不调 NLP，跳过该校验
         if (NlpTask.MODE_EXTRACT.equals(mode) && !nlpClient.isEnabled()) {
             throw new IllegalArgumentException("抽取服务未开启（nlp.enabled=false），无法执行批量解析");
         }
-        // 1.05 幂等（批次 5）：同一 request_key 的重放直接返回既有任务，不新建、不重跑。
-        //      必须放在下面那道「已有任务在排队/运行」防重**之前** —— 否则重试会撞上防重而报错，
-        //      而正确语义是「这就是我刚才那次提交，把它还给我」。
+        // 3. 重复执行不会产生重复记录：同一 request_key 的重放直接返回既有任务，不新建、不重跑。
+        // 必须放在下面那道「已有任务在排队/运行」防重**之前** —— 否则重试会撞上防重而报错，
+        // 而正确语义是「这就是我刚才那次提交，把它还给我」。
         String requestKey = dto == null ? null : dto.getRequestKey();
         if (requestKey != null && !requestKey.isBlank()) {
             requestKey = requestKey.trim();
@@ -352,14 +342,14 @@ public class NlpBatchServiceImpl implements INlpBatchService {
         final int limit = dto == null || dto.getLimit() == null ? 0 : dto.getLimit();
         final String orgId = RequestUtils.currentOrgId();
 
-        // 1.1 防重：「查有没有活跃任务」+「统计」+「插队」必须原子，否则并发双提交会双双入库
-        //     （多个任务同时跑，进度互相覆写，还一起压 Python 服务）。
-        //     ⚠️ 互斥必须跨实例：JVM 锁（synchronized/ReentrantLock）在多实例下静默失效 ——
-        //     不报错、只是不互斥。批次 16.1：DistLock 用 Redisson 锁；它在事务内把放锁
-        //     推迟到提交之后（否则并发的查重会读到未提交的空结果，防重形同虚设）。
+        // 4. 防重：「查有没有活跃任务」+「统计」+「插队」必须原子，否则并发双提交会双双入库
+        // （多个任务同时跑，进度互相覆写，还一起压 Python 服务）。
+        // ⚠️ 互斥必须跨实例：JVM 锁（synchronized/ReentrantLock）在多实例下悄悄失效 ——
+        // 不报错、只是不互斥。：DistLock 用 Redisson 锁；它在事务内把放锁
+        // 推迟到提交之后（否则并发的查重会读到未提交的空结果，防重形同虚设）。
         return distLock.runLocked(SUBMIT_LOCK, () -> {
-            // 5. 防重按组织隔离：A 组在排队不该挡住 B 组提交（与 QcBatchServiceImpl 同口径）。
-            // orgId 取的是当前提交人的组织快照，与下面 RecordFilter.build(orgId, …) 同一口径。
+            // 5. 防重按组织隔离：A 组在排队不该挡住 B 组提交（与 QcBatchServiceImpl 同约定）。
+            // orgId 取的是当前提交人的组织快照，与下面 RecordFilter.build(orgId, …) 同一约定。
             Long active = taskMapper.selectCount(new QueryWrapper<NlpTask>()
                     .eq("org_id", orgId)
                     .in("status", List.of(NlpTask.RUNNING, NlpTask.QUEUED)));
@@ -367,12 +357,12 @@ public class NlpBatchServiceImpl implements INlpBatchService {
                 throw new IllegalArgumentException("已有解析任务在排队或运行中，请等它结束或先取消");
             }
 
-            // 2. 统计计划条数：limit 大于 0 时以它封顶
+            // 6. 统计计划条数：limit 大于 0 时以它封顶
             QueryWrapper<Record> wrapper = RecordFilter.build(orgId, filters);
             long count = recordMapper.selectCount(wrapper);
             int total = limit > 0 ? (int) Math.min(count, limit) : (int) count;
 
-            // 3. 任务落库为排队态；筛选条件严格序列化，失败宁可拒绝也不让任务退化成全库扫描
+            // 7. 任务写入数据库为排队态；筛选条件严格序列化，失败宁可拒绝也不让任务退化成全库扫描
             NlpTask t = new NlpTask();
             t.setId(UUID.randomUUID().toString());
             t.setStatus(NlpTask.QUEUED);
@@ -382,7 +372,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
             t.setFailed(0);
             t.setFiltersJson(writeJsonStrict(objectMapper, filters));
             t.setCreatedBy(createdBy);
-            // 8. 提交线程捕获组快照，供 worker 重建 RecordFilter（§ 6.3 缺点 13）
+            // 8. 提交线程捕获组快照，供 worker 重建 RecordFilter
             t.setOrgId(orgId);
             t.setFailureList("[]");
             t.setFailureTruncated(false);
@@ -401,19 +391,15 @@ public class NlpBatchServiceImpl implements INlpBatchService {
                 throw dup;
             }
 
-            // 4. 落库后立即返回，由工作线程轮询认领、异步执行。
-            //    批次 16.2：不再有内存投递，故 26.2 那个「推迟到提交后投递」的时序问题
-            //    自然消失 —— 事务未提交时，别的实例与本实例的 worker 都查不到这行。
+            // 10. 写入数据库后立即返回，由工作线程轮询认领、异步执行。
+            // 11. 不再有内存投递，故 26.2 那个「推迟到提交后投递」的时序问题
+            // 自然消失 —— 事务未提交时，别的实例与本实例的 worker 都查不到这行。
             log.info("[批解析] 已提交任务 {}：计划 {} 条", t.getId(), total);
             return toVO(t, false);
         });
     }
 
-    /**
-     * 按 (组织, 幂等键) 查任务（批次 5）。
-     *
-     * orgId 为空时直接返回 null：早于组织标记的任务 org_id 为 NULL，不该被别的组织命中。
-     */
+    /** 按 (组织, 重复执行不会产生重复记录键) 查任务。 */
     private NlpTask findTaskByRequestKey(String orgId, String requestKey) {
         if (orgId == null || requestKey == null) {
             return null;
@@ -424,17 +410,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
                 .last("LIMIT 1"));
     }
 
-    /**
-     * 按病历 ID 集合提交批量解析任务（导入后自动解析走这里）。
-     *
-     * 任务以 QUEUED 状态入库，ID 集合仅保存在内存（重启后任务被标记为已中断，不会续跑）。
-     * ID 集合为空时直接返回 null，视为无需提交。
-     *
-     * @param ids 待解析病历 ID 列表
-     * @param createdBy 提交人
-     * @return 新任务的进度视图；ids 为空时为 null
-     * @throws IllegalArgumentException 抽取服务未开启时抛出
-     */
+    /** 按病历 ID 集合提交批量解析任务（导入后自动解析走这里）。 */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public NlpTaskVO submitIds(List<String> ids, String createdBy) {
@@ -446,7 +422,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
         if (!nlpClient.isEnabled()) {
             throw new IllegalArgumentException("抽取服务未开启（nlp.enabled=false），已跳过自动解析");
         }
-        // 3. 任务落库为排队态（不记筛选条件，范围由 ID 集合决定）
+        // 3. 任务写入数据库为排队态（不记筛选条件，范围由 ID 集合决定）
         NlpTask t = new NlpTask();
         t.setId(UUID.randomUUID().toString());
         t.setStatus(NlpTask.QUEUED);
@@ -455,13 +431,13 @@ public class NlpBatchServiceImpl implements INlpBatchService {
         t.setSuccess(0);
         t.setFailed(0);
         t.setCreatedBy(createdBy);
-        // 4. 组织标记必须在这里打上（B1 根因）：worker 的 runByIds 会再按 org_id 筛一遍
-        //    （fail-closed），不打的话 org_id 为 NULL，而「org_id = NULL」恒不成立 →
-        //    ids 变空集、跑 0 条、且因 running 仍为 true 落成 COMPLETED；列表/get/cancel
-        //    又都按 org 过滤，任务在界面上完全不出现。用户视角就是
-        //    「开关打开了、提示已提交，可一条都没解析、任务列表里也找不到」。
-        //    本方法全仓只有一个调用点（RecordServiceImpl 的导入后自动解析），且是请求线程，
-        //    所以这里取当前组织即可。
+        // 4. 组织标记必须在这里打上（根因）：worker 的 runByIds 会再按 org_id 筛一遍
+        // （fail-closed），不打的话 org_id 为 NULL，而「org_id = NULL」恒不成立 →
+        // ids 变空集、跑 0 条、且因 running 仍为 true 落成 COMPLETED；列表/get/cancel
+        // 又都按 org 过滤，任务在界面上完全不出现。用户视角就是
+        // 「开关打开了、提示已提交，可一条都没解析、任务列表里也找不到」。
+        // 本方法全仓只有一个调用点（RecordServiceImpl 的导入后自动解析），且是请求线程，
+        // 所以这里取当前组织即可。
         t.setOrgId(RequestUtils.currentOrgId());
         t.setFailureList("[]");
         t.setFailureTruncated(false);
@@ -469,7 +445,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
         taskMapper.insert(t);
 
         // 5. ID 集合只留在内存（重启后任务标中断、不会续跑），再入队
-        // 批次 16 #3：ID 集合落库 —— 原先只放内存，进程重启即丢，
+        // #3：ID 集合写入数据库 —— 原先只放内存，进程重启即丢，
         // 表现为「任务显示进行中、重启后再也不推进」。这里先把明细写下来；
         // 读取路径下一轮切到本表（此轮**只写不读**，行为与之前完全一致，便于分步验证）。
         // 与任务插入同一事务：否则会出现「任务在、ID 丢了」，那正是要修的形态。
@@ -486,12 +462,12 @@ public class NlpBatchServiceImpl implements INlpBatchService {
             item.setUpdateTime(now);
             items.add(item);
         }
-        // 6. P2-8：明细攒批插入，不再逐条 insert —— 一次 500 条的导入就是 500 行 = 500 次往返。
+        // 6. 明细攒批插入，不再逐条 insert —— 一次 500 条的导入就是 500 行 = 500 次往返。
         // 主键是 IdType.AUTO，由库生成；本链路只写不读回自增 id，故批写不影响主键语义。
         BatchInsert.insert(sqlSessionFactory, NlpTaskItemMapper.class, nlpTaskItemMapper, items);
-        // 7. 保留策略（批次 16 #3）：明细是「一行一条病历」，一次 500 条的导入就是 500 行 ——
+        // 7. 保留策略：明细是「一行一条病历」，一次 500 条的导入就是 500 行 ——
         // 不清理会只增不减。这里在提交路径顺带清掉 30 天前的明细（不引入调度器：
-        // 提交是低频写操作，够用；且按时间清理是幂等的）。任务主表 nlp_task 不动，
+        // 提交是低频写操作，够用；且按时间清理是重复执行不会产生重复记录的）。任务主表 nlp_task 不动，
         // 历史任务的进度与失败清单仍在，只是明细（用于重启续跑）过期后不再保留。
         try {
             java.time.LocalDateTime cutoff = java.time.LocalDateTime.now().withNano(0).minusDays(30);
@@ -504,18 +480,12 @@ public class NlpBatchServiceImpl implements INlpBatchService {
             // 8. 清理失败不能挡住提交
             log.warn("[批解析] 清理过期任务明细失败（不影响提交）: {}", e.getMessage());
         }
-        // 9. 批次 16.2：不再内存投递；任务已落库为 QUEUED，worker 轮询会认领它。
+        // 9. 不再内存投递；任务已写入数据库为 QUEUED，worker 轮询会认领它。
         log.info("[批解析] 已提交按ID任务 {}：计划 {} 条", t.getId(), ids.size());
         return toVO(t, false);
     }
 
-    /**
-     * 仅重试失败：读原任务的完整失败记录 ID，按同一模式重新提交一个只含这批 ID 的任务。
-     *
-     * 复用 {@link #submit}（因此沿用同一套幂等/防重/执行路径）；范围用 filters.ids
-     * 收窄到失败集合，数据域仍由 {@link RecordFilter} 兜住（不越权）。新任务同样会记录自己的
-     * 失败集合，可继续「重试的重试」。
-     */
+    /** 仅重试失败：读原任务的完整失败记录 ID，按同一模式重新提交一个只含这批 ID 的任务。 */
     @Override
     public NlpTaskVO retryFailed(String id, String createdBy) {
         NlpTask t = taskMapper.selectById(id);
@@ -553,16 +523,11 @@ public class NlpBatchServiceImpl implements INlpBatchService {
         }
     }
 
-    /**
-     * 查询任务详情（含失败明细），只读。
-     *
-     * @param id 任务 ID
-     * @return 任务进度视图（带失败明细）；任务不存在时为 null
-     */
+    /** 查询任务详情（含失败明细），只读。 */
     @Override
     public NlpTaskVO get(String id) {
         NlpTask t = taskMapper.selectById(id);
-        // 1. § 6.3 缺点 10：不能看别组任务进度。
+        // 1. 设计约束 10：不能看别组任务进度。
         // 不属于本组统一返回 null（按不存在处理）
         if (t != null && !satisfiesGroup(t)) {
             return null;
@@ -577,16 +542,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
         return toVO(t, terminal);
     }
 
-    /**
-     * 取消任务。
-     *
-     * 排队中的任务直接置为已取消并记完成时间；运行中的任务只置内存取消位，由工作线程在
-     * 条 / 页边界退出，状态待其收尾时落库。已到终态的任务不再变更。
-     *
-     * @param id 任务 ID
-     * @return 取消操作后的任务视图
-     * @throws IllegalArgumentException 任务不存在时抛出
-     */
+    /** 取消任务。 */
     @Override
     public NlpTaskVO cancel(String id) {
         // 1. 取任务，不存在直接报错
@@ -594,14 +550,14 @@ public class NlpBatchServiceImpl implements INlpBatchService {
         if (t == null) {
             throw new IllegalArgumentException("任务不存在");
         }
-        // 2. § 6.3 缺点 10：不能取消别组任务（写操作，该报 Forbidden）
+        // 2. 设计约束 10：不能取消别组任务（写操作，该报 Forbidden）
         if (!satisfiesGroup(t)) {
             throw new ForbiddenException("无权操作该任务");
         }
-        // 2. 排队中：还没被任何 worker 认领，用**带状态条件**的原子更新落终态。
-        //    批次 16.2：认领同样是「UPDATE ... WHERE id=? AND status='QUEUED'」，
-        //    这里若沿用无条件的 updateById，会和认领互相覆盖 —— 取消把任务改回 CANCELLED，
-        //    而 worker 已认领、会继续跑并在收尾时覆写终态，取消就静默丢了。
+        // 3. 排队中：还没被任何 worker 认领，用**带状态条件**的原子更新落终态。
+        // 4. 认领同样是「UPDATE ... WHERE id=? AND status='QUEUED'」，
+        // 这里若沿用无条件的 updateById，会和认领互相覆盖 —— 取消把任务改回 CANCELLED，
+        // 而 worker 已认领、会继续跑并在收尾时覆写终态，取消就悄悄丢了。
         boolean claimedByWorker = false;
         if (NlpTask.QUEUED.equals(t.getStatus())) {
             int cancelled = taskMapper.update(null, new UpdateWrapper<NlpTask>()
@@ -612,17 +568,17 @@ public class NlpBatchServiceImpl implements INlpBatchService {
             if (cancelled == 1) {
                 t.setStatus(NlpTask.CANCELLED);
                 t.setFinishedAt(LocalDateTime.now().withNano(0));
-                // 4. 内存取消位一并置：本实例 worker 可能刚认领成功、还没读到状态
+                // 5. 内存取消位一并置：本实例 worker 可能刚认领成功、还没读到状态
                 cancelFlags.add(id);
             } else {
-                // 5. 受影响行数为 0：已被认领（或已进终态）。重读一次再决定走哪个分支
+                // 6. 受影响行数为 0：已被认领（或已进终态）。重读一次再决定走哪个分支
                 t = taskMapper.selectById(id);
                 claimedByWorker = t != null && NlpTask.RUNNING.equals(t.getStatus());
             }
         }
-        // 3. 运行中（或刚被认领）：不能直接改状态（worker 还会覆写），取消位必须同时落内存与库。
-        //    只置内存的话，worker 的 isCancelRequested 永远读到 0，
-        //    跨实例与重启后的取消都会静默失效。
+        // 7. 运行中（或刚被认领）：不能直接改状态（worker 还会覆写），取消位必须同时落内存与库。
+        // 只置内存的话，worker 的 isCancelRequested 永远读到 0，
+        // 跨实例与重启后的取消都会悄悄失效。
         if (claimedByWorker || NlpTask.RUNNING.equals(t.getStatus())) {
             cancelFlags.add(id);
             taskMapper.update(null, new UpdateWrapper<NlpTask>()
@@ -633,17 +589,11 @@ public class NlpBatchServiceImpl implements INlpBatchService {
         return toVO(t, false);
     }
 
-    /**
-     * 列出最近任务（最多 {@value #LIST_LIMIT} 条，按创建时间倒序），只读。
-     *
-     * 返回项不含失败明细，需要明细请用 {@link #get(String)}。
-     *
-     * @return 任务列表 + 截断标记（多取一条精确判定，不靠 size == 上限猜）
-     */
+    /** 列出最近任务（最多 {@value #LIST_LIMIT} 条，按创建时间倒序），只读。 */
     @Override
     public NlpTasksVO list() {
         // 1. 按创建时间倒序取本组最近 N+1 条
-        //    § 6.3 缺点 9：不能看到别组的批量解析任务列表
+        // 设计约束 9：不能看到别组的批量解析任务列表
         List<NlpTask> tasks = taskMapper.selectList(new QueryWrapper<NlpTask>()
                 .eq("org_id", RequestUtils.currentOrgId())
                 .orderByDesc("create_time").last("LIMIT " + (LIST_LIMIT + 1)));
@@ -665,35 +615,35 @@ public class NlpBatchServiceImpl implements INlpBatchService {
 
     private void runTask(String id) {
         // 1. 取出任务；已取消或已不存在直接清理内存态了事。
-        //    取消位也必须在这里清：cancel 在「排队中取消成功」时 add 过一次，
-        //    而 finally 里的 remove 只在真正跑过时执行 —— 不清就每个被取消的任务
-        //    漏一个 UUID 条目在 cancelFlags 里（只增不减）。
+        // 取消位也必须在这里清：cancel 在「排队中取消成功」时 add 过一次，
+        // 而 finally 里的 remove 只在真正跑过时执行 —— 不清就每个被取消的任务
+        // 漏一个 UUID 条目在 cancelFlags 里（只增不减）。
         NlpTask t = taskMapper.selectById(id);
         if (t == null || NlpTask.CANCELLED.equals(t.getStatus())) {
             cancelFlags.remove(id);
             return;
         }
-        // 2. 批次 16 #3：ID 集合改为从明细表读 —— 内存那份在进程重启后是空的，
+        // 2.  #3：ID 集合改为从明细表读 —— 内存那份在进程重启后是空的，
         // 任务会永远停在「进行中」。读不到（本次部署前提交的旧任务，或历史数据）再回落到内存，
         // 这样切换本身不会让任何在跑的任务断掉。
         // ⚠️ 只有「按 ID 集合提交」的任务才有明细；**筛选型任务本来就没有明细**（也不该有）。
-        //    若无条件去读明细，筛选型任务会读回空集合 → 被下面的空集合守卫直接收尾，
-        //    表现为「任务 COMPLETED、0 处理 0 成功」——静默不干活（实测 15:41 那次）。
-        //    判据用「该任务有没有明细行」：有 → ID 型，读 PENDING 续跑；没有 → 返回 null 走筛选路径。
-        //    这与原实现的语义一致（内存里取不到 id 时为 null → runByFilter）。
+        // 若无条件去读明细，筛选型任务会读回空集合 → 被下面的空集合守卫直接收尾，
+        // 表现为「任务 COMPLETED、0 处理 0 成功」——悄悄不干活。
+        // 判据用「该任务有没有明细行」：有 → ID 型，读 PENDING 续跑；没有 → 返回 null 走筛选路径。
+        // 这与原实现的语义一致（内存里取不到 id 时为 null → runByFilter）。
         List<String> idSource = hasTaskItems(id) ? pendingIdsFor(id) : null;
 
-        // 2. 标记运行中并记录开始时间（此刻起进度才对外可见）
-        //    先清掉取消位再落库：t 是取任务时的快照，直接 updateById 会把
-        //    cancel_requested=0 写回，抹掉这一步之间刚到达的取消请求
+        // 3. 标记运行中并记录开始时间（此刻起进度才对外可见）
+        // 先清掉取消位再写入数据库：t 是取任务时的快照，直接 updateById 会把
+        // cancel_requested=0 写回，抹掉这一步之间刚到达的取消请求
         t.setCancelRequested(null);
         t.setStatus(NlpTask.RUNNING);
         t.setStartedAt(LocalDateTime.now().withNano(0));
         taskMapper.updateById(t);
 
-        // 3. 按取数来源分派：导入来的按 ID 集合，其余按筛选范围
+        // 4. 按取数来源分派：导入来的按 ID 集合，其余按筛选范围
         List<NlpTaskVO.Failure> failures = new ArrayList<>();
-        // 5. 需求3：完整失败记录 ID（不受 failure_list 500 条截断），供「仅重试失败」按完整集合重跑
+        // 5. 完整失败记录 ID（不受 failure_list 500 条截断），供「仅重试失败」按完整集合重跑
         List<String> failedIds = new ArrayList<>();
         boolean[] truncated = {false};
         int[] processed = {0};
@@ -703,7 +653,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
             cancelled = idSource != null
                     ? runByIds(id, idSource, t, failures, failedIds, truncated, processed)
                     : runByFilter(id, t, failures, failedIds, truncated, processed);
-            // 6. 批量解析改写 structured_data → 统计词频过期，主动失效（B1）
+            // 6. 批量解析改写 structured_data → 统计词频过期，主动失效
             if (!cancelled) {
                 StatsCacheInvalidator.invalidateStats();
             }
@@ -713,25 +663,25 @@ public class NlpBatchServiceImpl implements INlpBatchService {
             failed = true;
             log.error("[批解析] 任务 {} 执行异常，落 FAILED", id, e);
         } finally {
-            // 4. 无论正常跑完、取消还是异常，都要在这里落终态，否则任务会永远停在"运行中"
-            // P0-1（2026-10-05）：**不许静默报完成** —— 一条都没处理（done=0）却有个总数（total>0），
-            // 说明分流或明细读取出过问题（实测过一次：500 条筛选型任务 0 处理却 COMPLETED）。
+            // 8. 无论正常跑完、取消还是异常，都要在这里落终态，否则任务会永远停在"运行中"
+            // **不许悄悄报完成** —— 一条都没处理（done=0）却有个总数（total>0），
+            // 说明分流或明细读取出过问题。
             // 这种状态下「全部成功」是假的：界面上会显示完成，而数据是空的。
             // 这里判为 FAILED（现有状态里最接近真实的一个），并打明确日志；
-            // 完整的四态化（全部成功/部分失败/无待处理/已取消，含前端文案）仍留在 P0-1 后续。
+            // 完整的四态化（全部成功/部分失败/无待处理/已取消，含前端文案）仍留在  后续。
             boolean nothingDone = !failed && !cancelled && t.getDone() == 0 && t.getTotal() > 0;
             if (nothingDone) {
                 log.error("[批解析] 任务 {} 未处理任何记录（0/{}），判为异常终止："
                         + "请检查任务分流与明细读取，不要据此认为已完成", id, t.getTotal());
             }
-            // 9. P0-1/P0-2：终态选择抽成 terminalStatus（可同步测试的四态纯逻辑）
+            // 9. /：终态选择抽成 terminalStatus（可同步测试的四态纯逻辑）
             t.setStatus(terminalStatus(failed, nothingDone, running, cancelled, t.getDone(), t.getTotal()));
             t.setFinishedAt(LocalDateTime.now().withNano(0));
             t.setCurrentLabel(null);
-            // 10. 需求3：完整失败 ID 集合先落库，供「仅重试失败」取用（不受 500 条截断）
+            // 10. 完整失败 ID 集合先写入数据库，供「仅重试失败」取用（不受 500 条截断）
             t.setFailedIds(writeJson(failedIds));
             persistProgress(t, failures, truncated[0]);
-            // 11. 批次 16 #3：任务**真正跑完**时，把该任务剩下的待处理明细批量标为 DONE。
+            // 11.  #3：任务**真正跑完**时，把该任务剩下的待处理明细批量标为 DONE。
             // 否则重启后会把已处理过的再跑一遍（至少一次语义 → 重复抽取会覆盖同一份结构化数据）。
             // 取消 / 中断 / 失败时**刻意保持 PENDING** —— 那正是「重启后从断点继续」的依据。
             if (NlpTask.COMPLETED.equals(t.getStatus())) {
@@ -753,17 +703,17 @@ public class NlpBatchServiceImpl implements INlpBatchService {
     /**
      * 取该任务**尚未处理**的病历 ID（按提交顺序）。
      *
-     * 批次 16 #3 的核心：ID 集合落库后，重启也能从这里读回断点。
+     *  #3 的核心：ID 集合写入数据库后，重启也能从这里读回断点。
      * 两条性质缺一不可，且都被测试钉住：
      * ① 只读 PENDING —— 跑完的（DONE）不能再跑一遍，否则重复抽取会覆盖
      *    同一份结构化数据；
-     * ② 按 seq 排序 —— 进度游标按提交顺序推进，不能靠主键（批量插入下主键顺序
+     * ② 按 seq 排序 —— 进度游标（翻页位置）按提交顺序推进，不能靠主键（批量插入下主键顺序
      * 与提交顺序不保证一致）。
      */
     /**
      * 该任务是否**按 ID 集合提交**（＝有没有明细行）。
      *
-     * 这是任务分流的唯一判据，也是 2026-10-05 那次静默回归的所在：筛选型任务**本来就没有明细**，
+     * 这是任务分流的唯一判据，也是 那次悄悄回归的所在：筛选型任务**本来就没有明细**，
      * 若无条件去读明细会得到空集合，进而被判成「已处理完」而直接收尾（表现为 500 条任务
      * `COMPLETED · 已处理 0`）。抽出成独立方法是为了让它能被同步测试钉住 —— 线程里的流程难测，
      * 但「判据本身」好测，而会犯错的恰恰是判据。
@@ -784,11 +734,11 @@ public class NlpBatchServiceImpl implements INlpBatchService {
     }
 
     /**
-     * 终态选择（P0-1/P0-2，2026-10-05 抽出以便同步测试）。
+     * 终态选择（/， 抽出以便同步测试）。
      *
      * 四种终态互斥且都不许撒谎：
      * - 执行期抛异常 → FAILED
-     * - 一条都没处理（done=0 且 total&gt;0）→ INTERRUPTED：这是 2026-10-05 实测到的事故
+     * - 一条都没处理（done=0 且 total&gt;0）→ INTERRUPTED：这是 实测到的事故
      *       （500 条筛选型任务 0 处理却 COMPLETED，界面说完成、数据是空的，用户无法自查）
      * - 取消 → CANCELLED
      * - 其余按完成度判定（{@link #endStatus}）
@@ -810,20 +760,20 @@ public class NlpBatchServiceImpl implements INlpBatchService {
     /** 按筛选范围分页处理；返回是否被取消 */
     private boolean runByFilter(String id, NlpTask t, List<NlpTaskVO.Failure> failures,
                                 List<String> failedIds, boolean[] truncated, int[] processed) {
-        // 1. 还原落库时的筛选条件（条件是提交时冻结的，不随数据变化）；filtersJson 只反序列化一次
+        // 1. 还原写入数据库时的筛选条件（条件是提交时冻结的，不随数据变化）；filtersJson 只反序列化一次
         int limit = t.getTotal() == null ? 0 : t.getTotal();
         com.tcm.ehr.domain.dto.FiltersDTO frozenFilters = readFilters(t.getFiltersJson());
-        // 2. 批次 25.3：词典元数据一批只取一次（惰性，见 DictMeta）
+        // 2. 词典元数据一批只取一次（惰性，见 DictMeta）
         DictMeta dictMeta = new DictMeta(termStore, t.getOrgId());
-        // 2. 游标分页循环取数（P1-3 / AI-8）：keyset 锚定上一页末条 (visit_time, id) 而非 offset ——
-        //    offset 每页都要重排剩余全表（4 万条 200 页，累计扫描量约为实际行数的 20 倍）。
-        //    id 主键唯一 → (visit_time, id) 严格全序，不漏行不重复。
-        //    ⚠️ wrapper 每页重建：QueryWrapper.and() 原地追加，复用会逐页累积 WHERE。
+        // 3. 游标（翻页位置）分页循环取数（ / ）：keyset 锚定上一页末条 (visit_time, id) 而非 offset ——
+        // offset 每页都要重排剩余全表（4 万条 200 页，累计扫描量约为实际行数的 20 倍）。
+        // id 主键唯一 → (visit_time, id) 严格全序，不漏行不重复。
+        // ⚠️ wrapper 每页重建：QueryWrapper.and 原地追加，复用会逐页累积 WHERE。
         java.time.LocalDateTime cursorVt = null;
         String cursorId = null;
         boolean firstPage = true;
-        // 3. P1-4：回写走攒批（见 flushStructuredData）。任何出口都要刷掉尾批 ——
-        //    取消 / 中断 / 执行期异常时已算好的归一结果不能丢：重跑要重新调一次抽取服务。
+        // 4. 回写走攒批（见 flushStructuredData）。任何出口都要刷掉尾批 ——
+        // 取消 / 中断 / 执行期异常时已算好的归一结果不能丢：重跑要重新调一次抽取服务。
         List<StructuredWrite> pending = new ArrayList<>();
         try {
             while (true) {
@@ -839,9 +789,9 @@ public class NlpBatchServiceImpl implements INlpBatchService {
                 if (list.isEmpty()) {
                     break;
                 }
-                // 4. 并行处理本页（取消检查 / limit 截断都在 processPage 内按块完成）。
-                //    limit 是硬上限：total=0 的任务必须一条都不处理 —— 那是原来的语义，
-                //    「总数 0」不是「不限」，不能反过来跑全库。
+                // 5. 并行处理本页（取消检查 / limit 截断都在 processPage 内按块完成）。
+                // limit 是硬上限：total=0 的任务必须一条都不处理 —— 那是原来的语义，
+                // 「总数 0」不是「不限」，不能反过来跑全库。
                 PageOutcome outcome = processPage(id, list, t, dictMeta, failures, failedIds, truncated,
                         processed, pending, limit);
                 if (outcome == PageOutcome.CANCELED) {
@@ -853,11 +803,11 @@ public class NlpBatchServiceImpl implements INlpBatchService {
                 if (outcome != PageOutcome.CONTINUE) {
                     break;
                 }
-                // 5. 不满一页即到末尾
+                // 7. 不满一页即到末尾
                 if (list.size() < PAGE_SIZE) {
                     break;
                 }
-                // 6. 记下上一页末条作为下一页锚点（取末条、必含 id）
+                // 8. 记下上一页末条作为下一页锚点（取末条、必含 id）
                 Record last = list.get(list.size() - 1);
                 cursorVt = last.getVisitTime();
                 cursorId = last.getId();
@@ -871,24 +821,24 @@ public class NlpBatchServiceImpl implements INlpBatchService {
     /** 按记录ID集合分块处理（导入后自动解析用）；返回是否被取消 */
     private boolean runByIds(String id, List<String> ids, NlpTask t, List<NlpTaskVO.Failure> failures,
                              List<String> failedIds, boolean[] truncated, int[] processed) {
-        // 0. 组织为空 = 处理范围无法确定：直接抛，由 run() 的 catch 落 FAILED。
-        //    不能继续往下走 —— 下面那句是 eq("org_id", t.getOrgId())，org_id 为 NULL 时
-        //    恒不成立，筛出空集，任务会「跑完 0 条还落 COMPLETED」，看起来像成功。
-        //    历史（submitIds 未打组织标记时期）留下的 org_id IS NULL 任务重新执行时，
-        //    也必须显式失败，否则这个静默形态会一直藏着。
+        // 1. 组织为空 = 处理范围无法确定：直接抛，由 run 的 catch 落 FAILED。
+        // 不能继续往下走 —— 下面那句是 eq("org_id", t.getOrgId)，org_id 为 NULL 时
+        // 恒不成立，筛出空集，任务会「跑完 0 条还落 COMPLETED」，看起来像成功。
+        // 历史（submitIds 未打组织标记时期）留下的 org_id IS NULL 任务重新执行时，
+        // 也必须显式失败，否则这个悄悄形态会一直藏着。
         if (t.getOrgId() == null || t.getOrgId().isBlank()) {
             failures.add(new NlpTaskVO.Failure("(任务)", "任务缺少组织标记，无法确定处理范围，已中止"));
             throw new IllegalStateException("nlp_task 缺少 org_id，无法按机构筛选待处理病历");
         }
-        // 1. § 6.3 缺点 11：导入时的 id 集合是本组的，但 task 里只有
-        //    本组快照。为保险再筛一次：重新按 org_id 限定，
-        //    避免任何路径把别组 id 混进来。
-        // ⚠️ 空集合绝不能进 IN：MySQL 的 `IN ()` 是语法错误（实测报
-        //    `SELECT id FROM records WHERE (org_id = ? AND id IN ()) LIMIT 0`）。
-        //    走到这里说明该任务当前没有待处理项 —— 批次 16 #3 之后这一点变得**可达**：
-        //    worker 从 nlp_task_items 读 PENDING，若明细全部已标 DONE（重跑/重启后再取到同一任务），
-        //    读回来的就是空列表；而先前内存兜底取不到时返回 null、会走 runByFilter，于是从没暴露。
-        //    这里直接返回「未被取消」：由调用方按 done/total 落终态，任务优雅收尾而不是报错。
+        // 2. 设计约束 11：导入时的 id 集合是本组的，但 task 里只有
+        // 本组快照。为保险再筛一次：重新按 org_id 限定，
+        // 避免任何路径把别组 id 混进来。
+        // ⚠️ 空集合绝不能进 IN：MySQL 的 `IN ` 是语法错误（实测报
+        // `SELECT id FROM records WHERE (org_id = ? AND id IN ) LIMIT 0`）。
+        // 走到这里说明该任务当前没有待处理项 ——  #3 之后这一点变得**可达**
+        // worker 从 nlp_task_items 读 PENDING，若明细全部已标 DONE（重跑/重启后再取到同一任务），
+        // 读回来的就是空列表；而先前内存后备取不到时返回 null、会走 runByFilter，于是从没暴露。
+        // 这里直接返回「未被取消」：由调用方按 done/total 落终态，任务优雅收尾而不是报错。
         if (ids == null || ids.isEmpty()) {
             log.info("[批解析] 任务 {} 的明细均已完成，无需重跑（ID 型任务）", id);
             return false;
@@ -897,19 +847,19 @@ public class NlpBatchServiceImpl implements INlpBatchService {
                 .select("id").eq("org_id", t.getOrgId()).in("id", ids)
                 .last("LIMIT " + ids.size()))
                 .stream().map(Record::getId).toList();
-        // 3. 批次 25.3：词典元数据一批只取一次（惰性，见 DictMeta）
+        // 3. 词典元数据一批只取一次（惰性，见 DictMeta）
         DictMeta dictMeta = new DictMeta(termStore, t.getOrgId());
-        // 4. P1-4：与 runByFilter 同一套攒批回写；任何出口（含取消/异常）都要刷掉尾批
+        // 4. 与 runByFilter 同一套攒批回写；任何出口（含取消/异常）都要刷掉尾批
         List<StructuredWrite> pending = new ArrayList<>();
         try {
-            // 1. 按页大小切块：IN 过长会让 SQL 变慢
+            // 5. 按页大小切块：IN 过长会让 SQL 变慢
             for (int off = 0; off < ids.size(); off += PAGE_SIZE) {
-                // 2. 每块开始前看取消位
+                // 6. 每块开始前看取消位
                 if (cancelFlags.contains(id) || isCancelRequested(id)) {
                     return true;
                 }
                 List<String> chunk = ids.subList(off, Math.min(off + PAGE_SIZE, ids.size()));
-                // 3. 一次批量取回该块，再逐条处理（库里的取消位同样每 PROGRESS_EVERY 条查一次）
+                // 7. 一次批量取回该块，再逐条处理（库里的取消位同样每 PROGRESS_EVERY 条查一次）
                 List<Record> list = recordMapper.selectBatchIds(chunk);
                 // 8. ID 型任务没有「总数上限」的概念：上限给 Integer.MAX_VALUE（等价于不限）
                 PageOutcome outcome = processPage(id, list, t, dictMeta, failures, failedIds, truncated,
@@ -929,10 +879,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
         }
     }
 
-    /**
-     * 单条处理结果：成功带待回写的 JSON，失败带一句人话原因，跳过（人工修改优先）三态。
-     * 用结果对象替代抛异常，便于并行汇总。
-     */
+    /** 单条处理结果：成功带待回写的 JSON，失败带一句人话原因，跳过（人工修改优先）三态。 */
     private record StepOutcome(String json, String reason, boolean skipped) {
         static StepOutcome ok(String json) {
             return new StepOutcome(json, null, false);
@@ -951,25 +898,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
     private static final class SkipRecordException extends RuntimeException {
     }
 
-    /**
-     * 并行处理一批病历（两条取数路径共用）；返回 {@link PageOutcome} 区分「继续翻页 / 被取消 / 已达 limit 上限」。
-     *
-     * 为什么要并行：原先这里是一个 {@code for} 循环串行调 processOne，而单条
-     * NLP 推理要数百毫秒 —— 单任务吞吐被钉死在「1 / 单条耗时」（32 核机器上实测约 7 条/s）。
-     * 把病历并行跑，才能让一个任务就吃满 NLP 服务的吞吐上限（实测约 10.3 条/s）。
-     * 注意：单纯调大 nlp.batch.concurrency 没有这个效果，它只是多起几个任务。
-     *
-     * 只并行「算」：{@link #processOne} 只算不写（P1-4 攒批），因此可安全并行；
-     * 进度、失败明细、攒批回写全部收敛到下面的单线程汇总循环里更新，
-     * 不需要给 NlpTask 加锁，也不会出现「两条同时改 done」。
-     *
-     * 取消响应：按 concurrency 条一块推进，块与块之间查取消位 ——
-     * 最坏等待一块（约 1 秒），不会因为并行化变成「跑完整页才发现要停」。
-     *
-     * @param limit 本任务允许处理的总条数硬上限（筛选型任务的 total）。
-     *              {@code 0} 表示一条都不处理 —— 这是原语义，不能理解成「不限」；
-     *              ID 型任务无此概念，传 {@link Integer#MAX_VALUE}
-     */
+    /** 并行处理一批病历（两条取数路径共用）；返回 {@link PageOutcome} 区分「继续翻页 / 被取消 / 已达 limit 上限」。 */
     private PageOutcome processPage(String taskId, List<Record> list, NlpTask t, DictMeta dictMeta,
                                     List<NlpTaskVO.Failure> failures, List<String> failedIds,
                                     boolean[] truncated,
@@ -985,19 +914,19 @@ public class NlpBatchServiceImpl implements INlpBatchService {
         if (page.size() > remain) {
             page = page.subList(0, remain);
         }
-        // 2. 按并发预算切块：块大小 = 并行池容量，保证「提交的并行度」不超过池子
+        // 3. 按并发预算切块：块大小 = 并行池容量，保证「提交的并行度」不超过池子
         int chunk = Math.max(1, concurrency);
         for (int off = 0; off < page.size(); off += chunk) {
-            // 3. 块边界查取消：内存位每块都查（廉价），库里的权威位同样每块查一次。
-            //    并行后单块只有 chunk 条，比原先「每 25 条查一次库」更频繁，
-            //    但总量仍可忽略（4 万条约 5000 次主键/索引查询）
+            // 4. 块边界查取消：内存位每块都查（廉价），库里的权威位同样每块查一次。
+            // 并行后单块只有 chunk 条，比原先「每 25 条查一次库」更频繁，
+            // 但总量仍可忽略（4 万条约 5000 次主键/索引查询）
             if (cancelFlags.contains(taskId) || isCancelRequested(taskId)) {
                 return PageOutcome.CANCELED;
             }
             List<Record> part = page.subList(off, Math.min(off + chunk, page.size()));
-            // 4. 并行提交：orgId 取任务快照 —— worker 线程读不到请求上下文。
-            //    池未装配（单测直接 new，不走 @PostConstruct）时退化为串行，
-            //    语义与改造前一致，不让构造方式影响行为（同 sqlSessionFactory 的既有范式）。
+            // 5. 并行提交：orgId 取任务快照 —— worker 线程读不到请求上下文。
+            // 池未组装（单测直接 new，不走 @PostConstruct）时退化为串行，
+            // 语义与改造前一致，不让构造方式影响行为（同 sqlSessionFactory 的既有范式）。
             List<Future<StepOutcome>> futures = new ArrayList<>(part.size());
             try {
                 for (Record r : part) {
@@ -1011,7 +940,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
                 log.warn("[批解析] 任务 {} 提交并行处理被拒（应用正在停机），按中断收尾", taskId);
                 return PageOutcome.ABORTED;
             }
-            // 5. 按提交顺序单线程汇总：进度 / 失败明细 / 攒批都只在这一条路径上改
+            // 7. 按提交顺序单线程汇总：进度 / 失败明细 / 攒批都只在这一条路径上改
             for (int i = 0; i < futures.size(); i++) {
                 Record r = part.get(i);
                 StepOutcome outcome = awaitOutcome(futures.get(i));
@@ -1032,14 +961,14 @@ public class NlpBatchServiceImpl implements INlpBatchService {
                         truncated[0] = true;
                     }
                 }
-                // 6. 回写进度与当前条目标签（页面据此显示"正在处理第几条"）
+                // 10. 回写进度与当前条目标签（页面据此显示"正在处理第几条"）
                 t.setDone(processed[0]);
                 t.setCurrentLabel(labelOf(r));
-                // 7. 每 PROGRESS_EVERY 条落一次库：每条都写会把库压垮
+                // 11. 每 PROGRESS_EVERY 条落一次库：每条都写会把库压垮
                 if (processed[0] % PROGRESS_EVERY == 0) {
                     persistProgress(t, failures, truncated[0]);
                 }
-                // 8. 攒够一批就刷一次回写：逐条 autocommit 在 4 万条量级就是 4 万次提交
+                // 12. 攒够一批就刷一次回写：逐条 autocommit 在 4 万条量级就是 4 万次提交
                 if (pending.size() >= WRITE_BATCH_SIZE) {
                     flushStructuredData(pending);
                     pending.clear();
@@ -1049,12 +978,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
         return PageOutcome.CONTINUE;
     }
 
-    /**
-     * 并行执行体：只调 {@link #processOne}。
-     *
-     * 异常一律转成失败结果而不是抛出 —— 池里的线程抛出去只会变成一个没人看的
-     * ExecutionException，而这里必须把它变成「这条病历失败」的进度。
-     */
+    /** 并行执行体：只调 {@link #processOne}。 */
     private StepOutcome runOne(Record r, String orgId, DictMeta dictMeta, String mode) {
         try {
             return StepOutcome.ok(processOne(r, orgId, dictMeta, mode));
@@ -1079,16 +1003,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
         }
     }
 
-    /**
-     * 批量回写 structured_data（P1-4）。
-     *
-     * 走 MyBatis 的 ExecutorType.BATCH 会话：500 条一次 {@code flushStatements()}，
-     * 配合 JDBC 的 {@code rewriteBatchedStatements=true} 合并成少量往返。
-     * 原实现是逐条 updateStructuredData，每条各自 autocommit —— 4 万条 = 4 万次提交。
-     *
-     * 未装配 SqlSessionFactory（单测直接 new）时退化为逐条写，语义与改造前一致。
-     * 批写整体失败时同样退回逐条写，保证已算好的归一结果不会因为一次批写异常而丢失。
-     */
+    /** 批量回写 structured_data。 */
     private void flushStructuredData(List<StructuredWrite> pending) {
         if (pending.isEmpty()) {
             return;
@@ -1114,18 +1029,12 @@ public class NlpBatchServiceImpl implements INlpBatchService {
         }
     }
 
-    /**
-     * 读 DB 判「是否已请求取消」。
-     *
-     * 内存 cancelFlags 只有本进程可见，多实例下会失效；这里以列为准。
-     *
-     * 查库失败按未取消：宁可多跑几条，也不因一次抖动中断长任务。
-     */
+    /** 读 DB 判「是否已请求取消」。 */
     private boolean isCancelRequested(String id) {
         try {
             // 1. C5：只取 cancel_requested 单列。原先 selectById 会把整行读回来 ——
             // 含 failure_list（可能很长的 JSON）与 filters_json，而本方法每 PROGRESS_EVERY 条
-            // 就调一次，纯属白读。口径与 QcBatchServiceImpl 的 P2-5 写法一致。
+            // 就调一次，纯属白读。约定与 QcBatchServiceImpl 的  写法一致。
             // ⚠️ 用实体方法引用而不是 .select("cancel_requested") 字面量：列名走实体映射
             // （EntityColumnMappingTest 已钉住）比裸字面量更不容易写错，也与 QC 侧统一。
             NlpTask t = taskMapper.selectOne(new LambdaQueryWrapper<NlpTask>()
@@ -1138,15 +1047,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
         }
     }
 
-    /**
-     * 单条：按模式处理，只算不写，返回待回写的 JSON（P1-4）。
-     *
-     * 写库交给调用方的攒批通道（{@link #flushStructuredData}）：逐条写在这个量级下
-     * 每条一次 autocommit，是本链路的主要 SQL 开销来源。
-     *
-     * @param mode {@link NlpTask#MODE_EXTRACT}（抽取+归一）或 {@link NlpTask#MODE_NORMALIZE_ONLY}（仅归一）
-     * @return 打好词典版本戳的 structured_data JSON
-     */
+    /** 单条：按模式处理，只算不写，返回待回写的 JSON。 */
     private String processOne(Record r, String orgId, DictMeta dictMeta, String mode) throws Exception {
         if (NlpTask.MODE_NORMALIZE_ONLY.equals(mode)) {
             return normalizeStored(r, orgId, dictMeta);
@@ -1163,34 +1064,23 @@ public class NlpBatchServiceImpl implements INlpBatchService {
         }
         // 3. 归一到标准术语（ES 索引不可用时抛异常，由上层计失败）
         entityNormalizer.normalize(vo, orgId);
-        // 3.1 §九 ④：抽取器把长词切短（"天麻"→"天"）或整段漏掉（脉位）时，
-        //     用处方 / 中医诊断两列原文回补。异常触发，无未归一项就完全不触发。
+        // 4. 设计约束：抽取器把长词切短（"天麻"→"天"）或整段漏掉（脉位）时，
+        // 用处方 / 中医诊断两列原文回补。异常触发，无未归一项就完全不触发。
         entityNormalizer.backfillFromRaw(vo, orgId, r.getPrescription(), r.getTcmDiagnosis(), r.getWesternDiagnosis(), r.getPattern());
-        // 4. 打上词典版本再写库：归一结果与当时词典版本必须成对，否则事后无法判断该不该重算
+        // 5. 打上词典版本再写库：归一结果与当时词典版本必须成对，否则事后无法判断该不该重算
         String json = objectMapper.writeValueAsString(vo);
-        // 6. ⚠️ 原先打的是 dictionaryFileService.currentVersion() —— 那是词典还在文件时代
-        //    的文件哈希。词典源在批次 8b 已入库，文件哈希从此冻结不变，库里 500 条记录
-        //   的 dictVersion 全是同一个值，既无法区分、也不是真正用的那版词典。
-        //    这里改用「本组织归一实际覆盖的 5 类词典」的有效版本 + 词条数。
-        // 批次 25.3：元数据走批级 DictMeta（一批只查一次库），不再逐条查
+        // 6. ⚠️ 原先打的是 dictionaryFileService.currentVersion —— 那是词典还在文件时代
+        // 的文件哈希。词典源在b 已入库，文件哈希从此冻结不变，库里 500 条记录
+        // 的 dictVersion 全是同一个值，既无法区分、也不是真正用的那版词典。
+        // 这里改用「本组织归一实际覆盖的 5 类词典」的有效版本 + 词条数。
+        // 7. 元数据走批级 DictMeta（一批只查一次库），不再逐条查
         json = StructuredDataMeta.stamp(objectMapper, json,
                 dictMeta.version(),
                 dictMeta.termCount());
         return json;
     }
 
-    /**
-     * 仅归一：不调 Python，读已有 structured_data，对其中每个实体重跑 ES 归一。
-     *
-     * 用于「补词典后让新词生效」：实体（含 sourceText 原文与 normLevel）
-     * 已在首次解析时落库，归一化只依赖 ES 词典，重跑即可命中新词，省掉整段实体抽取时间。
-     *
-     * 复用 {@link EntityNormalizer#normalizeMap}（已有测试保证不丢 _meta 等 VO 没有的键），
-     * 再打当前词典版本戳。人工修改优先：manuallyEdited 记录跳过，不撤销人工修正。
-     *
-     * @return 重新归一并打好版本戳的 structured_data JSON
-     * @throws SkipRecordException 该记录含人工修改，按跳过处理
-     */
+    /** 仅归一：不调 Python，读已有 structured_data，对其中每个实体重跑 ES 归一。 */
     private String normalizeStored(Record r, String orgId, DictMeta dictMeta) throws Exception {
         String existing = r.getStructuredData();
         if (existing == null || existing.isBlank()) {
@@ -1213,6 +1103,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
         return json;
     }
 
+    /** 把任务置为失败并记录原因 */
     private void markFailed(String id) {
         // 1. 不存在或已是终态就不用改（终态不能被回退）
         NlpTask t = taskMapper.selectById(id);
@@ -1223,18 +1114,19 @@ public class NlpBatchServiceImpl implements INlpBatchService {
         if (t == null || isTerminal(t.getStatus())) {
             return;
         }
-        // 2. 落失败终态
+        // 3. 落失败终态
         t.setStatus(NlpTask.FAILED);
         t.setFinishedAt(LocalDateTime.now().withNano(0));
         taskMapper.updateById(t);
     }
 
+    /** 持久化任务进度与失败清单 */
     private void persistProgress(NlpTask t, List<NlpTaskVO.Failure> failures, boolean truncated) {
-        // 1. 失败明细与截断标记一起落库，进度和明细始终同一条记录
+        // 1. 失败明细与截断标记一起写入数据库，进度和明细始终同一条记录
         t.setFailureList(writeJson(failures));
         t.setFailureTruncated(truncated);
         // 2. 不把库里的取消位写回：t 是任务开始时的快照，updateById 会带上
-        //    cancel_requested=0，抹掉并发取消。置 null 后 NOT_NULL 策略会跳过该列
+        // cancel_requested=0，抹掉并发取消。置 null 后 NOT_NULL 策略会跳过该列
         t.setCancelRequested(null);
         taskMapper.updateById(t);
     }
@@ -1255,31 +1147,34 @@ public class NlpBatchServiceImpl implements INlpBatchService {
      * Windows 上 SIGTERM 是硬杀（TerminateProcess），根本不跑 {@code @PreDestroy}。
      */
     static String endStatus(boolean running, boolean cancelled, Integer done, Integer total) {
-        // 1. 停机且没跑完 → 中断（不能声称"已完成"）
+        // 3. 停机且没跑完 → 中断（不能声称"已完成"）
         boolean unfinished = done != null && total != null && done < total;
         if (!running && !cancelled && unfinished) {
             return NlpTask.INTERRUPTED;
         }
-        // 2. 取消优先于完成
+        // 4. 取消优先于完成
         return cancelled ? NlpTask.CANCELLED : NlpTask.COMPLETED;
     }
 
+    /** 判断任务是否已结束 */
     private static boolean isTerminal(String status) {
         // 1. 四个终态：完成 / 取消 / 中断 / 失败
         return NlpTask.COMPLETED.equals(status) || NlpTask.CANCELLED.equals(status)
                 || NlpTask.INTERRUPTED.equals(status) || NlpTask.FAILED.equals(status);
     }
 
+    /** 异常转失败原因文案 */
     private static String reasonOf(Exception e) {
         // 1. 索引不可用单独给一句人话，否则前端只会显示裸异常名
         if (e instanceof TermIndexUnavailableException) {
             return "术语索引不可用（ES），归一无法完成";
         }
-        // 2. 其余取异常消息，空的兜底成「抽取失败」
+        // 2. 其余取异常消息，空的后备成「抽取失败」
         String m = e.getMessage();
         return m == null || m.isBlank() ? "抽取失败" : m;
     }
 
+    /** 取病历展示标签，登记号优先 */
     private static String labelOf(Record r) {
         // 1. 优先用登记号做标签，没有就用 ID
         String label = r.getRegistrationNo();
@@ -1294,14 +1189,14 @@ public class NlpBatchServiceImpl implements INlpBatchService {
      * 提交期的严格序列化：失败即抛，任务不提交。
      *
      * 筛选条件序列化失败若被吞掉，{@link #readFilters} 会把结果读成 {@code null}，
-     * 任务就从「指定范围」静默退化成「全库扫描」—— 用户以为只跑了筛出来的几百条。
+     * 任务就从「指定范围」悄悄退化成「全库扫描」—— 用户以为只跑了筛出来的几百条。
      *
      * 注意 {@code o == null} 不是失败：Jackson 把 null 序列化成字符串 {@code "null"}，
      * 读回时同样得到 {@code null}，语义是「不限范围」，这是合法路径
      * （提交时不带 filters 就是全库），不要连它一起禁掉。
      */
     static String writeJsonStrict(ObjectMapper mapper, Object o) {
-        // 序列化失败即抛：筛选条件丢了会让任务从"指定范围"静默变成"全库扫描"
+        // 序列化失败即抛：筛选条件丢了会让任务从"指定范围"悄悄变成"全库扫描"
         try {
             return mapper.writeValueAsString(o);
         } catch (Exception e) {
@@ -1309,12 +1204,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
         }
     }
 
-    /**
-     * 进度落库用的宽松序列化：失败退回 {@code "null"}（读回即「无失败明细」）。
-     *
-     * 刻意与提交路径分开：这条在任务收尾里被调用，抛异常会盖掉任务本身的收尾；
-     * 而失败明细丢了不影响任务语义。
-     */
+    /** 进度写入数据库用的宽松序列化：失败退回 {@code "null"}（读回即「无失败明细」）。 */
     private String writeJson(Object o) {
         // 1. 序列化失败退回 "null"（读回即无明细），不抛
         try {
@@ -1324,13 +1214,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
         }
     }
 
-    /**
-     * 还原任务落库时冻结的筛选条件。
-     *
-     * ⚠️ 解析失败必须抛，不能退化成 null：{@code null} 在下游表示「不限范围」，
-     * 解析失败若也返回 null，指定范围的任务会静默变成全库解析。
-     * 提交侧已用 writeJsonStrict 保证写入合法，此处是「历史脏数据」的兜底。
-     */
+    /** 还原任务写入数据库时冻结的筛选条件。 */
     private FiltersDTO readFilters(String json) {
         // 1. null / 空 / 字面 "null" 都表示「提交时未限定范围」
         if (json == null || json.isBlank() || "null".equals(json)) {
@@ -1345,14 +1229,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
         }
     }
 
-    /**
-     * § 6.3 缺点 10：任务是否属于当前组（不含管理员特权：管理员也走组过滤，与病历访问同一口径）。
-     *
-     * 口径委托 {@link RequestUtils#sameOrgScope}，与列表的
-     * {@code org_id = currentOrgId()} 等值查询保持一致：无组织用户的任务
-     * {@code org_id=''} 两边都空，判权放行，否则会出现「列表看得见、详情 404、
-     * 取消说任务不存在」的自相矛盾。真正的组织仍要求严格相等。
-     */
+    /** 设计约束 10：任务是否属于当前组（不含管理员特权：管理员也走组过滤，与病历访问同一约定）。 */
     private boolean satisfiesGroup(NlpTask t) {
         return t != null && RequestUtils.sameOrgScope(t.getOrgId());
     }
@@ -1360,7 +1237,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
     /** 任务实体 → 视图；withFailures 为 false 时不带失败清单（列表接口用，省流量） */
     private NlpTaskVO toVO(NlpTask t, boolean withFailures) {
         NlpTaskVO vo = new NlpTaskVO();
-        // 1. 逐字段搬运，计数为 null 时归零（前端不必判空）
+        // 1. 逐字段搬运，计数为 null 时归零（前端不必检查是否为空）
         vo.setId(t.getId());
         vo.setStatus(t.getStatus());
         vo.setTotal(t.getTotal() == null ? 0 : t.getTotal());

@@ -5,20 +5,18 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
-/**
- * 组织相关请求体（批次 6：自助创建 + 授权开关 + 归档/改派）。
- */
+        /** 组织相关请求体。 */
 public final class OrgDTOs {
 
     private OrgDTOs() {
     }
 
     /**
-     * 自助创建组织（批次 6）：任何登录用户可创建，创建者自动成为 owner。
-     *
-     * code 可空 —— 留空则由服务端生成。给定时必须匹配编码规则：
-     * 大写字母、数字、连字符，长度 2~50。这条白名单是防滥用的第一道闸
-     * （否则能创建出 {@code ../} 之类的 code，日志与文件名都会被污染）。
+         * 自助创建组织：任何登录用户可创建，创建者自动成为 owner。
+         *
+         * code 可空 —— 留空则由服务端生成。给定时必须匹配编码规则：
+         * 大写字母、数字、连字符，长度 2~50。这条白名单是防滥用的第一道闸
+         * （否则能创建出 {@code ../} 之类的 code，日志与文件名都会被污染）。
      */
     @Data
     public static class CreateOrgRequest {

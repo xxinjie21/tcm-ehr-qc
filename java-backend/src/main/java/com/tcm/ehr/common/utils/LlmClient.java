@@ -30,26 +30,26 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * LLM 统一入口（Spring AI 2.0 承载）。
- *
- * 职责：供 ①病历解读 ②复核预检意见 ③术语补词 统一复用；
- * 双通道 {@code provider=ollama}（本机，无需 api-key）/ {@code provider=openai}（OpenAI 及兼容三方网关，
- * DeepSeek / 通义 / 智谱等改 {@code llm.base-url} 即可接入）。
- * 判定地基仍是规则引擎——评分 / 分级 / 归一不依赖本类，本类只负责把规则结论叙述成人话。
- *
- * 三条硬约束（与《开发指南与待办》「二、开发规范 · 后端」一致）：
- * <ol>
- * - 不阻塞启动：ChatClient 懒构造，首次调用才装配；配置缺失或非法只降级，
- * 绝不抛到启动期。Spring AI 的 {@code OpenAi*AutoConfiguration} 在缺 api-key 时会急切校验凭据、
- * 让整个上下文启动失败，故 {@code spring.ai.model.*} 已统一置 none，模型改由本类自行构造。
- * - 不泄漏底层异常：调用异常统一捕获 → 记 WARN → 返回 {@code null}，
- * 由调用方回退规则/模板兜底。唯一例外是 {@link #probe}——连通性探测的目的就是报出失败原因，
- * 由调用方负责脱敏后再返回给用户。
- * - 配置可变：生效参数来自 {@link LlmConfigStore} 而非直接读 application.yml，
- * 存储的版本号变化时会丢弃旧 ChatClient 并按新参数重建，实现「保存即生效、无需重启」。
- * </ol>
- */
+        /**
+         * LLM 统一入口（Spring AI 2.0 承载）。
+         *
+         * 职责：供 ①病历解读 ②复核预检意见 ③术语补词 统一复用；
+         * 双通道 {@code provider=ollama}（本机，无需 api-key）/ {@code provider=openai}（OpenAI 及兼容三方网关，
+         * DeepSeek / 通义 / 智谱等改 {@code llm.base-url} 即可接入）。
+         * 判定地基仍是规则引擎——评分 / 分级 / 归一不依赖本类，本类只负责把规则结论叙述成人话。
+         *
+         * 三条硬约束（与《开发指南与待办》「二、开发规范 · 后端」一致）：
+         * <ol>
+         * - 不阻塞启动：ChatClient 懒构造，首次调用才组装；配置缺失或非法只退回简单处理，
+         * 绝不抛到启动期。Spring AI 的 {@code OpenAi*AutoConfiguration} 在缺 api-key 时会急切校验凭据、
+         * 让整个上下文启动失败，故 {@code spring.ai.model.*} 已统一置 none，模型改由本类自行构造。
+         * - 不泄漏底层异常：调用异常统一捕获 → 记 WARN → 返回 {@code null}，
+         * 由调用方回退规则/模板后备。唯一例外是 {@link #probe}——连通性探测的目的就是报出失败原因，
+         * 由调用方负责脱敏后再返回给用户。
+         * - 配置可变：生效参数来自 {@link LlmConfigStore} 而非直接读 application.yml，
+         * 存储的版本号变化时会丢弃旧 ChatClient 并按新参数重建，实现「保存即生效、无需重启」。
+         * </ol>
+         */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -60,13 +60,12 @@ public class LlmClient {
     /** 连通性探测用提示词：只求最小往返，不要模型长篇输出 */
     private static final String PROBE_PROMPT = "ping";
 
-    /** 未配置超时时的兜底值（与 llm.timeout 默认值一致，批次15 · 15.2 起为 20s 级） */
+    /** 未配置超时时的后备值 */
     private static final int DEFAULT_TIMEOUT_MS = 20000;
 
     /**
-     * 不重试的模板。Spring AI 默认重试模板连「连接被拒」也重试 3 次并指数退避
-     * （实测 10s / 10s / 50s），一次探测要等 80 秒以上，远超前端 30 秒超时 ——
-     * 用户只会看到一句无用的网络错误，而不是「连不上」这个真正的原因。
+     * 不重试的模板。Spring AI 默认重试模板连「连接被拒」也重试 3 次并指数退避，一次探测要等 80 秒以上，
+     * 远超前端 30 秒超时 ——用户只会看到一句无用的网络错误，而不是「连不上」这个真正的原因。
      * 本项目 LLM 属可选增强，失败即回退规则，故统一不重试：宁可快速失败，不要长时间占用请求线程。
      */
     private static final RetryTemplate NO_RETRY = new RetryTemplate(RetryPolicy.withMaxRetries(0));
@@ -74,7 +73,7 @@ public class LlmClient {
     private final LlmConfigStore configStore;
 
     /**
-     * 已装配的客户端缓存：key = {@code userId|版本}。
+     * 已组装的客户端缓存：key = {@code userId|版本}。
      *
      * 为什么按用户缓存：配置改成「每人一份」后，单个 ChatClient
      * 复用就会让 A 的请求发到 B 的通道上 —— 配置与客户端必须成对。
@@ -82,12 +81,12 @@ public class LlmClient {
      * 为什么设上限：每个 ChatClient 内部持有 HTTP 客户端与连接池，
      * 按用户无限增长等于把内存泄漏进来。
      *
-     * 为什么用 Caffeine（2026-12-03 缓存收口）：全仓的本地缓存只剩 Caffeine 一个实现，
+     * 为什么用 Caffeine：全仓的本地缓存只剩 Caffeine 一个实现，
      * 「有界 + LRU 逐出 + 线程安全」都由它承担，不再自己写容器（原自研 VersionedCache 已删除）。
      *
      * 键里已经带了配置版本（{@code userId|版本}），所以不需要版本比对那一套，只需要两段式：
-     * getIfPresent → 锁外装配 → put。装配必须在锁外，
-     * 因为 {@code ChatClient.builder(...).build()} 会建 HTTP 连接池，是慢操作。
+     * getIfPresent → 锁外组装 → put。组装必须在锁外，
+     * 因为 {@code ChatClient.builder(...).build} 会建 HTTP 连接池，是慢操作。
      */
     private static final int CLIENT_CACHE_MAX = 20;
     private final Cache<String, ChatClient> clients = Caffeine.newBuilder()
@@ -95,13 +94,13 @@ public class LlmClient {
             .build();
 
     /**
-     * 记录「已经试过但装配失败」的配置，避免坏配置被反复重试。
+     * 记录「已经试过但组装失败」的配置，避免坏配置被反复重试。
      *
-     * key = userId，value = 最近一次装配失败的配置版本。原先用 {@code Set<"userId|版本">}
-     * 会随「保存配置 → 装配失败」反复累积：同一个用户改 10 次坏配置就留 10 个 key，
-     * 而这些 key 再也不会被读到 —— 是只增不减的慢泄漏。按 userId 收敛后容量天然等于用户数。
+     * key = userId，value = 最近一次组装失败的配置版本。原先用 {@code Set<"userId|版本">}
+     * 会随「保存配置 → 组装失败」反复累积：同一个用户改 10 次坏配置就留 10 个 key，
+     * 而这些 key 再也不会被读到 —— 是只增不减的慢泄漏。按 userId 统一后容量天然等于用户数。
      *
-     * 为什么不换成有界 LRU：逐出后那个旧版本会重新触发装配，坏配置（如 key 写错）
+     * 为什么不换成有界 LRU：逐出后那个旧版本会重新触发组装，坏配置（如 key 写错）
      * 每次调用都打一次外部连接，变成重试风暴；而「只留最新失败版本」不会 —— 用户一旦改好配置，
      * 版本号变化，旧记录立刻失效，无需清理。
      */
@@ -109,30 +108,17 @@ public class LlmClient {
 
     // ------------------------------------------------------------------ 对外
 
-    /** 当前是否可用：配置已开启且装配成功 */
+    /** 当前是否可用：配置已开启且组装成功 */
     public boolean isAvailable() {
         return resolve() != null;
     }
 
-    /**
-     * 单轮对话，并按这个 AI 功能自己的开关门控。
-     *
-     * feature 传 {@code null} 表示不关心功能维度（如探测、未归类的调用），
-     * 只判「LLM 整体是否可用」。
-     *
-     * 该功能被单独关掉时同样返回 {@code null} —— 调用方本就有「LLM 不可用就走规则」的
-     * 分支，两种降级同路，调用方不必再判一次。
-     *
-     * @param feature 哪个 AI 功能，可为 {@code null}
-     * @param systemPrompt 系统提示词，可为 {@code null}
-     * @param userPrompt 用户输入
-     * @return 模型输出；不可用、调用失败或该功能被单独关掉都返回 {@code null}
-     */
+    /** 单轮对话，并按这个 AI 功能自己的开关门控。 */
     public String chat(AiFeature feature, String systemPrompt, String userPrompt) {
-        // 1. 一次解析同时拿到客户端与生效配置（降级分支不必再查一次库）
+        // 1. 一次解析同时拿到客户端与生效配置（退回简单处理分支不必再查一次库）
         ResolvedClient rc = resolveDetailed();
         ChatClient client = rc.client();
-        // 2. 整个 LLM 不能用，或这项功能被单独关掉 —— 都走降级
+        // 2. 整个 LLM 不能用，或这项功能被单独关掉 —— 都走退回简单处理
         if (client == null || (feature != null && !rc.cfg().featureEnabled(feature))) {
             log.debug("[LLM] 不可用（功能={}，enabled={}，provider={}），降级",
                     feature == null ? "(未指定)" : feature.key(),
@@ -147,22 +133,13 @@ public class LlmClient {
                     .call()
                     .content();
         } catch (Exception e) {
-            // 4. 调用失败也降级：LLM 是增强项，不能让它把主流程带崩
+            // 4. 调用失败也退回简单处理：LLM 是增强项，不能让它把主流程带崩
             log.warn("[LLM] 调用失败，降级：{}", e.getMessage());
             return null;
         }
     }
 
-    /**
-     * 连通性探测：用给定参数（而非当前生效配置）
-     * 装配模型并发一轮最小请求，让用户可以先试再存。
-     *
-     * 与 {@link #chat(AiFeature, String, String)} 相反，本方法不吞异常——
-     * 探测的意义就是把失败原因交给调用方。调用方必须对异常信息做脱敏（抹掉 api-key）后再回传。
-     *
-     * @return 模型的回复内容
-     * @throws IllegalStateException 参数非法或连接/鉴权失败
-     */
+    /** 连通性探测：用给定参数（而非当前生效配置）组装模型并发一轮最小请求，让用户可以先试再存。 */
     public String probe(LlmConfig cfg) {
         // 1. 用待保存的参数现装一个模型（不碰当前生效配置，用户可以先试再存）
         ChatModel model = buildModel(cfg);
@@ -195,9 +172,7 @@ public class LlmClient {
             - 格式：{"summary":{"chiefComplaint":"","diagnosis":"","syndrome":"","prescription":""},"narrative":""}
             """;
 
-    /**
-     * AI 复核预检系统提示词：基于规则预检单生成复核建议，判定仍以规则为准。
-     */
+    /** AI 复核预检系统提示词：基于规则预检单生成复核建议，判定仍以规则为准。 */
     public static final String AI_REVIEW_SYSTEM_PROMPT = """
             你是中医电子病历质控复核助手。用户会给你一条病历的「规则预检单」与「结构化数据」。
             请给出简洁的复核建议，聚焦三点：疑似缺失的字段、规则预检单列出的逻辑冲突、
@@ -216,7 +191,7 @@ public class LlmClient {
      * 给了候选，模型多数情况下只是在「系统已认的词」里做判断，可靠性完全不同。
      *
      * 仍然要求「严格输出 JSON 数组」，与 {@link #AI_INTERPRET_SYSTEM_PROMPT} 同一套约定：
-     * 模型不一定听话，调用方须剥离 markdown 围栏，解析失败则整体降级。
+     * 模型不一定听话，调用方须剥离 markdown 围栏，解析失败则整体退回简单处理。
      */
     public static final String AI_TERM_SUGGEST_SYSTEM_PROMPT = """
             你是中医术语标准化助手。用户会给你一批「待规范的原文词」，以及系统从现有词典里
@@ -240,48 +215,38 @@ public class LlmClient {
             """;
 
 
-    // ------------------------------------------------------------------ 装配
+    // ------------------------------------------------------------------ 组装
 
     /** 解析结果：可用客户端（{@code null} = 不可用）+ 当时的生效配置（供日志/诊断，免二次查库） */
     private record ResolvedClient(ChatClient client, LlmConfig cfg) {
     }
 
-    /**
-     * 取当前生效的 ChatClient；配置版本变化时按新参数重建。
-     *
-     * @return 可用客户端；未启用或装配失败返回 {@code null}
-     */
+    /** 取当前生效的 ChatClient；配置版本变化时按新参数重建。 */
     private ChatClient resolve() {
         return resolveDetailed().client();
     }
 
-    /**
-     * 解析当前用户的客户端，并带出生效配置。
-     *
-     * AI-1：配置与版本由 {@link LlmConfigStore#resolveFor} 一次查询同时给出 ——
-     * 原来 getFor 与 versionFor 各查一次 user_llm_config，
-     * 每请求多一次 DB 往返。
-     */
+    /** 解析当前用户的客户端，并带出生效配置。 */
     private ResolvedClient resolveDetailed() {
         // 1. 按当前用户解析配置：配置改成每人一份，客户端必须与配置成对
         String userId = RequestUtils.currentUserId();
         LlmConfigStore.Resolved resolved = configStore.resolveFor(userId);
         LlmConfig cfg = resolved.config();
-        // 2. 未启用直接给 null，调用方走降级
+        // 2. 未启用直接给 null，调用方走退回简单处理
         if (!cfg.enabled()) {
             return new ResolvedClient(null, cfg);
         }
         String key = userId + "|" + resolved.version();
-        // 3. 配置没变就复用已装配的
+        // 3. 配置没变就复用已组装的
         ChatClient hit = clients.getIfPresent(key);
         if (hit != null) {
             return new ResolvedClient(hit, cfg);
         }
         if (resolved.version().equals(failedKeys.get(userId))) {
-            // 4. 这个用户在当前版本下装配失败过，不再重复装配（否则每次调用都打一次外部连接）
+            // 4. 这个用户在当前版本下组装失败过，不再重复组装（否则每次调用都打一次外部连接）
             return new ResolvedClient(null, cfg);
         }
-        // 5. 装配：并发下可能重复装一次，代价是浪费一次连接，不会出错（幂等）
+        // 5. 组装：并发下可能重复装一次，代价是浪费一次连接，不会出错（重复执行不会产生重复记录）
         try {
             ChatClient client = ChatClient.builder(buildModel(cfg)).build();
             clients.put(key, client);
@@ -289,14 +254,14 @@ public class LlmClient {
                     TextUtil.isBlank(cfg.model()) ? "(通道默认)" : cfg.model());
             return new ResolvedClient(client, cfg);
         } catch (Exception e) {
-            // 6. 装配失败记下「用户 + 当前版本」，本次配置下都降级（LLM 是增强项，不能带崩主流程）
+            // 6. 组装失败记下「用户 + 当前版本」，本次配置下都退回简单处理（LLM 是增强项，不能带崩主流程）
             failedKeys.put(userId, resolved.version());
             log.warn("[LLM] 装配失败，本次配置下降级（不影响主流程）：{}", e.getMessage());
             return new ResolvedClient(null, cfg);
         }
     }
 
-    /** 按给定参数装配底层模型；参数非法直接抛出（由调用方决定降级还是上报） */
+    /** 按给定参数组装底层模型；参数非法直接抛出（由调用方决定退回简单处理还是上报） */
     private ChatModel buildModel(LlmConfig cfg) {
         // 1. 先归一 provider（大小写/别名统一），不合法直接抛
         String provider = LlmConfig.normalizeProvider(cfg.provider());
@@ -311,7 +276,7 @@ public class LlmClient {
         };
     }
 
-    /** 本机通道：无需 api-key；Ollama 未启动时在调用期失败并降级 */
+    /** 本机通道：无需 api-key；Ollama 未启动时在调用期失败并退回简单处理 */
     private ChatModel buildOllama(LlmConfig cfg) {
         // 1. 没配 base-url 就用本机默认
         String baseUrl = TextUtil.isBlank(cfg.baseUrl()) ? DEFAULT_OLLAMA_BASE_URL : cfg.baseUrl().trim();
@@ -336,7 +301,7 @@ public class LlmClient {
         if (cfg.temperature() != null) {
             options.temperature(cfg.temperature());
         }
-        // 4. NO_RETRY：不退避重试，失败就快失败，交给上层降级
+        // 4. NO_RETRY：不退避重试，失败就快失败，交给上层退回简单处理
         return OllamaChatModel.builder()
                 .ollamaApi(api)
                 .options(options.build())
@@ -374,8 +339,8 @@ public class LlmClient {
         if (cfg.temperature() != null) {
             chatOptions.temperature(cfg.temperature());
         }
-        // 4. 同步与异步两个客户端都要给。OpenAiChatModel.build() 在缺异步客户端时会回退到
-        // OpenAiSetup 按 spring.ai.openai.* 自行装配，而本项目该前缀已统一置 none，
+        // 4. 同步与异步两个客户端都要给。OpenAiChatModel.build 在缺异步客户端时会回退到
+        // OpenAiSetup 按 spring.ai.openai.* 自行组装，而本项目该前缀已统一置 none，
         // 于是「api-key 明明填了」也会抛 At least one credential source must be specified
         // —— 即 openai 通道永远连不上，且错误信息把矛头指向凭据、极难定位。
         return OpenAiChatModel.builder()

@@ -5,12 +5,12 @@ import lombok.Data;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * 菜单节点（登录响应 menus 树的元素，批次 17）。
- *
- * 父项没有 children 时就是叶子节点。前端 MainLayout 按
- * children 是否为空决定渲染成叶子项还是分组。
- */
+        /**
+         * 菜单节点。
+         *
+         * 父项没有 children 时就是叶子节点。前端 MainLayout 按
+         * children 是否为空决定渲染成叶子项还是分组。
+         */
 @Data
 public class MenuNode {
 

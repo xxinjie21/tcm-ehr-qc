@@ -4,17 +4,17 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * 导入 Excel 的表头中文名 → 字段标识（批次 13 · 13.3 抽取的第一个子块）。
- *
- * 与 21 字段的病历表头一致（字段清单见 {@code docs/项目设计文档.md} 第九节，演示数据见
- * {@code docs/演示与自测.md}）。抽出来的理由很单纯：
- * 它是一张纯静态表，零逻辑、零依赖，却占着 RecordServiceImpl 顶部三十行，
- * 而读代码的人最需要在那里看到的是业务编排。
- *
- * 「证型 → pattern（兼容旧表头）」这一条是有意的：同一字段在历史表里有两种列名，
- * 不兼容的话旧数据会整列读不到。
- */
+        /**
+         * 导入 Excel 的表头中文名 → 字段标识。
+         *
+         * 与 21 字段的病历表头一致（字段清单见 {@code docs/项目设计文档.md} 第九节，演示数据见
+         * {@code docs/演示与自测.md}）。抽出来的理由很单纯：
+         * 它是一张纯静态表，零逻辑、零依赖，却占着 RecordServiceImpl 顶部三十行，
+         * 而读代码的人最需要在那里看到的是业务编排。
+         *
+         * 「证型 → pattern（兼容旧表头）」这一条是有意的：同一字段在历史表里有两种列名，
+         * 不兼容的话旧数据会整列读不到。
+         */
 public final class ExcelHeaderFields {
 
     /** 构建期填充、完成后不可变（与 EntityTypes 同做法） */

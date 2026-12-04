@@ -8,22 +8,22 @@ import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
 
-/**
- * 操作日志（文档必做2）：关键操作（清洗 / 导出 / 词典导入 / 词典回滚 / 人工复核 / 批量重算）
- * 只入库，写 operation_log 表，是审计页 {@code GET /api/logs} 的唯一数据源。
- *
- * §七 L2 起不再落文件：原「文件 + 库」双写已删，配置项 {@code log.operation-file}
- * 与 {@code logs/operation.log} 一并作废（{@code logs/} 目录此后后端零引用，
- * {@code .gitignore} 里的 {@code logs/} 保留无害）。
- *
- * §七 L1 起不记 IP（PIPL 最小必要）。
- *
- * 已知代价（用户已同意）：入库失败时没有文件兜底，仅打 WARN。该条操作在审计页缺失。
- *
- * 操作人 / 角色取自 JwtInterceptor 写入的 request 属性（见 {@link RequestUtils}）。
- * ⚠️ 后台线程（异步任务）读不到线程绑定的 request 属性，会取到 {@code "unknown"}；
- * 异步任务须用 {@link #log(String, String, String, String, String)} 显式传提交时捕获的操作人与角色。
- */
+        /**
+         * 操作日志：关键操作（清洗 / 导出 / 词典导入 / 词典回滚 / 人工复核 / 批量重算）
+         * 只入库，写 operation_log 表，是审计页 {@code GET /api/logs} 的唯一数据源。
+         *
+         * 规则调整后不再落文件：原「文件 + 库」双写已删，配置项 {@code log.operation-file}
+         * 与 {@code logs/operation.log} 一并作废（{@code logs/} 目录此后后端零引用，
+         * {@code .gitignore} 里的 {@code logs/} 保留无害）。
+         *
+         * 规则调整后不记 IP（PIPL 最小必要）。
+         *
+         * 已知代价（用户已同意）：入库失败时没有文件后备，仅打 WARN。该条操作在审计页缺失。
+         *
+         * 操作人 / 角色取自 JwtInterceptor 写入的 request 属性（见 {@link RequestUtils}）。
+         * ⚠️ 后台线程（异步任务）读不到线程绑定的 request 属性，会取到 {@code "unknown"}；
+         * 异步任务须用 {@link #log(String, String, String, String, String)} 显式传提交时捕获的操作人与角色。
+         */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -41,81 +41,32 @@ public class OperationLogger {
 
     private final OperationLogMapper operationLogMapper;
 
-    /**
-     * 记录一条关键操作
-     *
-     * @param action 操作类型（数据清洗 / 数据集导出 / 词典导入 / 词典回滚 / 人工复核 / 批量重算）
-     * @param target 操作对象（筛选范围 / 文件名 / 词典类型 / 病历ID），可为 null
-     * @param detail 操作明细，可为 null
-     */
+    /** 记录一条关键操作。 */
     public void log(String action, String target, String detail) {
         // 1. 从当前请求取操作人上下文（脱离 Web 请求时各字段为 "unknown"）
         log(action, target, detail, RequestUtils.currentUsername(), RequestUtils.currentRole());
     }
 
-    /**
-     * 记录一条关键操作，操作人与角色由调用方指定。
-     *
-     * 供后台线程（批量重算 / 批量解析等异步任务）使用：这些线程没有
-     * RequestContextHolder 上下文，{@link #log(String, String, String)} 会把操作人
-     * 记成 {@code "unknown"}。异步任务应在提交线程捕获操作人与角色，
-     * 由 worker 线程回填 —— 与 qc_task.role 快照是同一个理由。
-     *
-     * @param action   操作类型
-     * @param target   操作对象，可为 null
-     * @param detail   操作明细，可为 null
-     * @param operator 操作人用户名
-     * @param role     操作人角色
-     */
+    /** 记录一条关键操作，操作人与角色由调用方指定。 */
     public void log(String action, String target, String detail, String operator, String role) {
         // 1. 同步任务（如导入 / 清洗）由本重载走请求线程，组从 RequestUtils 取；
         // 异步任务（批量重算）用 6 参重载显式传组快照
         groupLog(action, target, detail, operator, role, RequestUtils.currentOrgId(), null, null);
     }
 
-    /**
-     * 记录一条关键操作，操作人 / 角色 / 组由调用方指定。
-     *
-     * 异步任务的收尾日志必须用它：worker 线程既拿不到 operator / role，
-     * 也拿不到 orgId（RequestContextHolder 不在该线程上）。
-     * orgId 若在提交线程即时为空（提交线程尚未确定组织时），这里应传空串，这里应传空串，
-     * 落库的 org_id 即为 NULL —— 该操作永远只对操作人本人可见。
-     *
-     * @param action   操作类型
-     * @param target   操作对象，可为 null
-     * @param detail   操作明细，可为 null
-     * @param operator 操作人用户名
-     * @param role     操作人角色
-     * @param orgId  操作时所属组（可为空串，等价于无组）
-     */
+    /** 记录一条关键操作，操作人 / 角色 / 组由调用方指定。 */
     public void log(String action, String target, String detail, String operator, String role, String orgId) {
         groupLog(action, target, detail, operator, role, orgId, null, null);
     }
 
-    /**
-     * 记录一条**对象级**操作（对标 D3「活动流 / 变更审计」）。
-     *
-     * 为什么单独一个方法名而不是再加一个 log 重载：它的参数表
-     * （action/target/detail/objectType/objectId）与既有的
-     * {@code log(action,target,detail,operator,role)} **同为 5 个 String** ——
-     * 同名会直接撞签名，编译器不会给我们第二次机会。
-     *
-     * 对象标识的作用：让「这条病历被谁改过、改了什么」可以被**查出来**，
-     * 而不是靠人翻「病历修改」这类操作再肉眼比对 detail（实测加这两列之前，
-     * 全库 0 条日志提到任何病历 ID）。
-     *
-     * @param action     操作类型
-     * @param target     操作对象文本，可为 null
-     * @param detail     操作明细，可为 null
-     * @param objectType 对象类型，如 record
-     * @param objectId   对象 ID；objectType 为空时本参数一并忽略（避免出现"有 ID 没类型"的半截数据）
-     */
+    /** 记录一条**对象级**操作（对标 D3「活动流 / 变更审计」）。 */
     public void logOnObject(String action, String target, String detail,
                             String objectType, String objectId) {
         groupLog(action, target, detail, RequestUtils.currentUsername(), RequestUtils.currentRole(),
                 RequestUtils.currentOrgId(), objectType, objectId);
     }
 
+    /** 写一条操作日志，含对象标识与组织 */
     private void groupLog(String action, String target, String detail, String operator, String role, String orgId,
                           String objectType, String objectId) {
         // 1. 截断到秒：库列 DATETIME(0) 对小数秒是四舍五入，不截断会让同一操作在不同出口相差 1 秒
@@ -153,6 +104,7 @@ public class OperationLogger {
         }
     }
 
+    /** 按上限截断文本 */
     private static String cut(String s, int max) {
         // 1. null 保持 null（区分"没值"与"空串"）
         if (s == null) {

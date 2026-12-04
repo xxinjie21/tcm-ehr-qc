@@ -10,17 +10,15 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 
-/**
- * 数据清洗服务：术语标准化、批量清洗、标准数据集导出与预览、清洗状态统计。
- */
+        /** 数据清洗服务：术语标准化、批量清洗、标准数据集导出与预览、清洗状态统计。 */
 public interface IGovernanceService extends IService<Record> {
 
     /**
-     * 把一个术语归一到标准写法。
-     *
-     * @param type 术语类型
-     * @param term 待归一术语
-     * @return standardTerm=标准词（未命中时为原文）；source=词典来源；level=命中层级
+         * 把一个术语归一到标准写法。
+         *
+         * @param type 术语类型
+         * @param term 待归一术语
+         * @return standardTerm=标准词（未命中时为原文）；source=词典来源；level=命中层级
      */
     EsTermNormalizer.NormalizeResult normalize(String type, String term);
 

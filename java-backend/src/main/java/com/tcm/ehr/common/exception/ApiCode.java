@@ -1,27 +1,27 @@
 package com.tcm.ehr.common.exception;
 
-/**
- * 业务错误码的唯一出处（前端按 code 出文案，HTTP 状态表达"哪一类失败"）。
- *
- * <p>为什么要有这张表：改造前同一个含义在不同文件里手写数字 —— 词典非法参数写 {@code 4001}、
- * 任务不存在写 {@code 1008} 或 {@code 404}、并发冲突写 {@code 4091} 或 {@code 409}。
- * 数字散落各处就没人能回答"这个码到底有几个出口"，前端也只能逐个特判。
- * 现在所有码都从这里取：新增出口只能加常量，改含义只改一处。</p>
- *
- * <p>编址规则（三段，互不重叠）：</p>
- * <ul>
- *   <li>{@code 1xxx} 服务端与依赖：{@link #ENTITY_NOT_FOUND 1006}、{@link #TASK_NOT_FOUND 1008}、
- *       {@link #LLM_PROBE_FAILED 1009}、{@link #TERM_INDEX_UNAVAILABLE 1010}、
- *       {@link #SERVICE_NOT_READY 1011}、{@link #AI_BUSY 1012}</li>
- *   <li>{@code 2xxx} 数据可用性：{@link #EXPORT_NO_QUALIFIED_RECORD 2001}（范围内无合格数据）</li>
- *   <li>{@code 4xxx} 请求与资源：{@link #INVALID_ARGUMENT 4001}、{@link #TASK_PAYLOAD_BROKEN 4003}、
- *       {@link #OPTIMISTIC_LOCK_CONFLICT 4091}</li>
- * </ul>
- *
- * <p>另有一组与 HTTP 状态同值的裸码（{@link #BAD_REQUEST 400} … {@link #INTERNAL_ERROR 500}）：
- * 只用于"一个 HTTP 状态对该接口只有一个原因"的场合（如请求体缺失、路由不存在），
- * 前端无需再细分。一个状态对应多个业务原因时，必须改用 4xxx 段的具体码。</p>
- */
+        /**
+         * 业务错误码的唯一出处（前端按 code 出文案，HTTP 状态表达"哪一类失败"）。
+         *
+         * <p>为什么要有这张表：改造前同一个含义在不同文件里手写数字 —— 词典非法参数写 {@code 4001}、
+         * 任务不存在写 {@code 1008} 或 {@code 404}、并发冲突写 {@code 4091} 或 {@code 409}。
+         * 数字散落各处就没人能回答"这个码到底有几个出口"，前端也只能逐个特判。
+         * 现在所有码都从这里取：新增出口只能加常量，改含义只改一处。</p>
+         *
+         * <p>编址规则（三段，互不重叠）：</p>
+         * <ul>
+         *   <li>{@code 1xxx} 服务端与依赖：{@link #ENTITY_NOT_FOUND 1006}、{@link #TASK_NOT_FOUND 1008}、
+         *       {@link #LLM_PROBE_FAILED 1009}、{@link #TERM_INDEX_UNAVAILABLE 1010}、
+         *       {@link #SERVICE_NOT_READY 1011}、{@link #AI_BUSY 1012}</li>
+         *   <li>{@code 2xxx} 数据可用性：{@link #EXPORT_NO_QUALIFIED_RECORD 2001}（范围内无合格数据）</li>
+         *   <li>{@code 4xxx} 请求与资源：{@link #INVALID_ARGUMENT 4001}、{@link #TASK_PAYLOAD_BROKEN 4003}、
+         *       {@link #OPTIMISTIC_LOCK_CONFLICT 4091}</li>
+         * </ul>
+         *
+         * <p>另有一组与 HTTP 状态同值的裸码（{@link #BAD_REQUEST 400} … {@link #INTERNAL_ERROR 500}）：
+         * 只用于"一个 HTTP 状态对该接口只有一个原因"的场合（如请求体缺失、路由不存在），
+         * 前端无需再细分。一个状态对应多个业务原因时，必须改用 4xxx 段的具体码。</p>
+         */
 public final class ApiCode {
 
     private ApiCode() {
@@ -45,7 +45,7 @@ public final class ApiCode {
     public static final int UNSUPPORTED_MEDIA_TYPE = 415;
     /** 触发限流。 */
     public static final int TOO_MANY_REQUESTS = 429;
-    /** 兜底系统异常（响应只给追踪码）。 */
+    /** 后备系统异常（响应只给追踪码）。 */
     public static final int INTERNAL_ERROR = 500;
 
     // ── 1xxx 服务端与依赖 ────────────────────────────────────────────────

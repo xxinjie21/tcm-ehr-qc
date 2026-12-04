@@ -7,11 +7,11 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 
-/**
- * 术语库业务：查询、导入、回滚、版本列表。
- *
- * 写入路径固定为 Excel/CSV/JSON → JSON → 内存 + ES 索引。
- */
+        /**
+         * 术语库业务：查询、导入、回滚、版本列表。
+         *
+         * 写入路径固定为 Excel/CSV/JSON → JSON → 内存 + ES 索引。
+         */
 public interface IDictionaryService {
 
     /**
@@ -83,7 +83,7 @@ public interface IDictionaryService {
     /**
      * 写入前的冲突校验，返回 null 表示没有冲突，否则返回 {@code "错误码|提示文案"}。
      *
-     * 口径是**生效并集**（基础层 ∪ 目标组织）：归一按并集取数，只在单层内比对会漏掉
+     * 约定是**生效并集**（基础层 ∪ 目标组织）：归一按并集取数，只在单层内比对会漏掉
      * "组织层把别名挂到 A、基础层已把它挂在 B"这类跨层歧义。
      *
      * @param ignoreTerm 被改动的标准词本身（新增时传 null）
@@ -92,7 +92,7 @@ public interface IDictionaryService {
                         String ignoreTerm);
 
     /**
-     * 导入词典文件，落库到当前组织并重建该组织的 ES 索引。
+     * 导入词典文件，写入数据库到当前组织并重建该组织的 ES 索引。
      *
      * @param type 术语类型
      * @param file Excel/CSV/JSON 文件，整文件覆盖
@@ -101,9 +101,9 @@ public interface IDictionaryService {
     ImportResultVO importDictionary(String type, MultipartFile file) throws IOException;
 
     /**
-     * 导入到指定组织层（批次 17）。
+     * 导入到指定组织层。
      *
-     * 与 {@link #importDictionary(String, MultipartFile)} 的差别只在落库目标：
+     * 与 {@link #importDictionary(String, MultipartFile)} 的差别只在写入数据库目标：
      * 那个固定写当前组织，这个允许管理员显式写基础层（{@code orgId = ""}）。
      * 刻意不开放任意 orgId 入参给普通用户 —— 提案流程才是成员改基线的唯一入口。
      *
@@ -122,7 +122,7 @@ public interface IDictionaryService {
     java.util.List<com.tcm.ehr.domain.po.TermEntry> currentTerms(String orgId, String type);
 
     /**
-     * 只解析文件、不落库（供「成员上传词典文件 → 生成提案」用）。
+     * 只解析文件、不写入数据库（供「成员上传词典文件 → 生成提案」用）。
      *
      * 为什么需要它：{@link #importDictionary} 会直接写基线，那是管理员特权通道；
      * 普通成员按设计不能直接改基线（必须走提案审核）。但成员同样需要
@@ -135,9 +135,9 @@ public interface IDictionaryService {
      */
     ParseResult parseTerms(String type, MultipartFile file) throws IOException;
 
-    /** 只解析不落库的结果（terms + 逐行失败明细） */
+    /** 只解析不写入数据库的结果（terms + 逐行失败明细） */
     class ParseResult {
-        /** 成功解析并规整后的词条 */
+        /** 成功解析并整理后的词条 */
         public final List<com.tcm.ehr.domain.po.TermEntry> terms;
         /** 失败明细（行号 + 原因），与导入接口同构 */
         public final List<Map<String, Object>> failures;
@@ -149,21 +149,21 @@ public interface IDictionaryService {
         }
     }
 
-    // 原 rollback / listBackups / backupExists 已随 dictionary_backups 表废弃（批次 17）：
+    // 原 rollback / listBackups / backupExists 已随 dictionary_backups 表废弃：
     // 回滚改为「基于归档版本生成提案 → 组长审核合并」，历史版本改为 GET /api/dictionary/archives。
 
     /**
-     * 强制重建当前组织某一类词典的 ES 索引（不落库、不改词条）。
-     *
-     * 用于「库里词条是对的、但索引落后」的自愈：ES 重建失败时 indexed_version
-     * 不会被更新，启动对账下次会补；这个接口让它不必重启就能立刻补。
-     *
-     * 只重建当前组织这一层。基础层或别的组织若也落后，重建它们会让那一层
-     * 同时进入空窗（归一 503），不该由一次手动操作顺带触发。
-     *
-     * @param type 术语类型
-     * @return 视图含 type / orgId / entries / version
-     * @throws IOException ES 重建失败
+         * 强制重建当前组织某一类词典的 ES 索引（不写入数据库、不改词条）。
+         *
+         * 用于「库里词条是对的、但索引落后」的自动修复：ES 重建失败时 indexed_version
+         * 不会被更新，启动对账下次会补；这个接口让它不必重启就能立刻补。
+         *
+         * 只重建当前组织这一层。基础层或别的组织若也落后，重建它们会让那一层
+         * 同时进入空窗（归一 503），不该由一次手动操作顺带触发。
+         *
+         * @param type 术语类型
+         * @return 视图含 type / orgId / entries / version
+         * @throws IOException ES 重建失败
      */
     /**
      * 手动重建 ES 索引（仅管理员；ES 是可丢弃可重放的派生索引，本入口用于「库里对、索引落后」）。

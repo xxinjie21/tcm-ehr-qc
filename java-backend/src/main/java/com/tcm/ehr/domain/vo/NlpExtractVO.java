@@ -5,20 +5,20 @@ import lombok.Data;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * NLP 抽取结果。
- * 9 类实体 + modelAvailable（服务/模型是否可用，false 表示降级结果）+ unavailableReason（降级原因）。
- */
+        /**
+         * NLP 抽取结果。9 类实体 + modelAvailable（服务/模型是否可用，false 表示退回简单处理结果）
+         * + unavailableReason（退回简单处理原因）。
+         */
 @Data
 public class NlpExtractVO {
 
-    /** 降级原因：抽取总开关未开启（服务端配置，页面上无法自助打开） */
+    /** 退回简单处理原因：抽取总开关未开启（服务端配置，页面上无法自助打开） */
     public static final String REASON_DISABLED = "DISABLED";
 
-    /** 降级原因：开关已开但抽取服务连不上（未启动 / 中途停止 / 返回非 200 / 调用异常） */
+    /** 退回简单处理原因：开关已开但抽取服务连不上（未启动 / 中途停止 / 返回非 200 / 调用异常） */
     public static final String REASON_UNREACHABLE = "SERVICE_UNREACHABLE";
 
-    /** 降级原因：服务在跑但模型未加载，本次仅规则兜底（舌象 / 脉象 / 病因） */
+    /** 退回简单处理原因：服务在跑但模型未加载，本次仅规则后备（舌象 / 脉象 / 病因） */
     public static final String REASON_MODEL_MISSING = "MODEL_MISSING";
 
     private List<Entity> diseases = new ArrayList<>();
@@ -41,15 +41,15 @@ public class NlpExtractVO {
     /**
      * 是否因文本过长被截断（Python 侧 NER 的 token 上限为 510）。
      *
-     * 截断时模型只看得到前 510 个 token，尾部实体静默丢失而响应照样说
+     * 截断时模型只看得到前 510 个 token，尾部实体悄悄丢失而响应照样说
      * {@code modelAvailable=true} —— 调用方无从判断「结果不完整」。
-     * 规则兜底（舌象 / 脉象 / 病因）始终用全文，所以这个标记只说明
+     * 规则后备（舌象 / 脉象 / 病因）始终用全文，所以这个标记只说明
      * 模型那条路没看全。（审查报告 L11）
      */
     private boolean truncated;
 
     /**
-     * 降级原因（{@link #REASON_DISABLED} / {@link #REASON_UNREACHABLE} / {@link #REASON_MODEL_MISSING}）；
+     * 退回简单处理原因（{@link #REASON_DISABLED} / {@link #REASON_UNREACHABLE} / {@link #REASON_MODEL_MISSING}）；
      * 正常有产出时为 {@code null}。
      *
      * 之前只下发一个 modelAvailable 布尔值，「功能没开」与「服务挂了」在前端
@@ -58,14 +58,14 @@ public class NlpExtractVO {
      */
     private String unavailableReason;
 
-    /** 降级空结果（服务未启动 / nlp.enabled=false） */
+    /** 退回简单处理空结果（服务未启动 / nlp.enabled=false） */
     public static NlpExtractVO empty() {
         return new NlpExtractVO();
     }
 
     /**
-     * 实体（结构同附录A Entity）。归一后 content=标准术语、sourceText=归一前原文，
-     * 两者构成「归一前后对照」；未命中词典时 content 保持原文、normLevel 为空。
+     * 实体（结构同附录A Entity）。归一后 content=标准术语、sourceText=归一前原文，两者构成「归一前后对照」
+     * ；未命中词典时 content 保持原文、normLevel 为空。
      */
     @Data
     public static class Entity {

@@ -14,15 +14,25 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.Map;
 
-/**
- * 操作日志审计：分页查询、类型选项、CSV 导出。
- *
- * §七 L3：归档清理（{@code POST /api/logs/purge}）已删 —— 日志只增不删，
- * 无界增长为已知未闭环项，清理只能由运维人工归档。
- *
- * 数据源唯一：operation_log 表。§七 L2 起不再有文件副本，
- * 导出与查询都直接读库。
- */
+        /**
+         * 操作日志审计：分页查询、类型选项、CSV 导出。
+         *
+         * §七 L3：归档清理（{@code POST /api/logs/purge}）已删 —— 日志只增不删，
+         * 无界增长为已知未闭环项，清理只能由运维人工归档。
+         *
+         * 数据源唯一：operation_log 表。§七 L2 起不再有文件副本，
+         * 导出与查询都直接读库。
+         *
+         * <pre>
+         * 前端页面：审计日志 /audit-log、病历详情「活动」页签
+         * 数据表：operation_log
+         * 接口一览（方法 / 请求 / 路径）：
+         *   logs                          GET    /api/logs
+         *   byObject                      GET    /api/logs/by-object
+         *   actions                       GET    /api/logs/actions
+         *   export                        GET    /api/logs/export
+         * </pre>
+         */
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/logs")
@@ -30,21 +40,7 @@ public class LogController {
 
     private final ILogService logService;
 
-    /**
-     * 分页查询操作日志。
-     *
-     * 【权限：登录即可】可见范围按三档：管理员看全部、组织所有者看本组织、成员只看自己
-     * （实现在 LogServiceImpl，不在本方法加注解 —— 档位要查库里的成员授权位，注解表达不了）。
-     *
-     * @param action  操作类型，空表示不限
-     * @param keyword 关键字，匹配操作人/对象/详情
-     * @param operator 精确操作人，空表示不限（与三档可见范围叠加，成员传别人名只会得到空集）
-     * @param startTime 起始时间（含），'yyyy-MM-dd HH:mm:ss'
-     * @param endTime   结束时间（含），同上
-     * @param page    页码，从 1 开始
-     * @param pageSize 每页条数，上限 {@value PageSizeGuard#MAX_PAGE_SIZE}（超出按上限截断，避免 pageSize=999999 一次拉全表）
-     * @return total=总条数；list=当前页记录
-     */
+    /** 分页查操作日志 */
     @GetMapping("")
     public Result<Map<String, Object>> logs(@RequestParam(required = false) String action,
                                             @RequestParam(required = false) String keyword,
@@ -57,16 +53,7 @@ public class LogController {
                 PageSizeGuard.clamp(pageSize)));
     }
 
-    /**
-     * 按对象查活动流（对标 D3）：病历详情页的「活动 / 历史」用它。
-     *
-     * 【权限：登录即可】可见范围与 {@code GET /api/logs} 完全一致（同一套 buildWrapper），
-     * 只额外按对象精确过滤 —— 不能因为「是按 ID 查」就绕过数据域。
-     *
-     * @param objectType 对象类型，如 record（必填）
-     * @param objectId   对象 ID（必填）
-     * @return total / list（按时间倒序）
-     */
+    /** 查某条病历或某个词典上发生过哪些操作 */
     @GetMapping("/by-object")
     public Result<Map<String, Object>> byObject(@RequestParam String objectType,
                                                 @RequestParam String objectId,
@@ -79,30 +66,13 @@ public class LogController {
                 PageSizeGuard.clamp(pageSize)));
     }
 
-    /**
-     * 查询操作类型选项。
-     *
-     * 【权限：登录即可】取库中出现过的值（同三档），前端据此渲染下拉，避免写死清单与调用点漂移。
-     *
-     * @return 去重后的操作类型列表
-     */
+    /** 列出系统里有哪些操作类型，给筛选下拉框用 */
     @GetMapping("/actions")
     public Result<List<String>> actions() {
         return Result.ok(logService.actions());
     }
 
-    /**
-     * 导出操作日志为 CSV。
-     *
-     * 【权限：登录即可】文件流直出（同三档），不套 Result 包装。
-     *
-     * @param action  操作类型，空表示导出全部
-     * @param keyword 关键字
-     * @param operator 精确操作人，空表示不限
-     * @param startTime 起始时间（含）
-     * @param endTime   结束时间（含）
-     * @return 带 UTF-8 BOM 的 CSV 字节流
-     */
+    /** 把操作日志导出成 CSV 文件 */
     @GetMapping("/export")
     public ResponseEntity<byte[]> export(@RequestParam(required = false) String action,
                                          @RequestParam(required = false) String keyword,

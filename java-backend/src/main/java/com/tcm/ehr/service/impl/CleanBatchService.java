@@ -34,17 +34,17 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 
-/**
- * 数据清洗的异步任务编排：提交 / 进度 / 取消 / 后台执行。
- *
- * 为什么改异步：原 {@code POST /api/governance/clean} 是同步接口 —— 一个请求线程
- * 从头跑到尾（全库 3.4 万条约数分钟），前端只能挂到超时，且无法停止。改为后台任务后
- * 提交即返回任务 ID，可轮询进度、可取消、关页面也不影响执行。
- *
- * 与 QcBatchServiceImpl 同构：条件认领、取消位落库、终态兜底、重启标记中断这套
- * 口径完全照搬 —— 两处若各写一套，改状态机时必然漏一处。差异只在「跑什么」：
- * 质控是逐条评分，清洗是调一次 {@link IGovernanceService#clean} 并传进度回调。
- */
+        /**
+         * 数据清洗的异步任务编排：提交 / 进度 / 取消 / 后台执行。
+         *
+         * 为什么改异步：原 {@code POST /api/governance/clean} 是同步接口 —— 一个请求线程
+         * 从头跑到尾（全库 3.4 万条约数分钟），前端只能挂到超时，且无法停止。改为后台任务后
+         * 提交即返回任务 ID，可轮询进度、可取消、关页面也不影响执行。
+         *
+         * 与 QcBatchServiceImpl 同构：条件认领、取消位写入数据库、终态后备、重启标记中断这套
+         * 约定完全照搬 —— 两处若各写一套，改状态机时必然漏一处。差异只在「跑什么」：
+         * 质控是逐条评分，清洗是调一次 {@link IGovernanceService#clean} 并传进度回调。
+         */
 @Service
 public class CleanBatchService implements ICleanBatchService {
 
@@ -62,7 +62,7 @@ public class CleanBatchService implements ICleanBatchService {
     private int concurrency;
 
     /**
-     * 轮询间隔：没有可认领的任务时睡这么久（与质控重算、批解析同一口径）。
+     * 轮询间隔：没有可认领的任务时睡这么久（与质控重算、批解析同一约定）。
      *
      * 为什么不再用内存队列：id 只活在提交它的进程里，重启即丢（只能标「已中断」让用户重跑），
      * 多实例下也没法互相接手。三个批任务统一为「DB 是任务队列的权威」：
@@ -97,10 +97,10 @@ public class CleanBatchService implements ICleanBatchService {
 
     @PostConstruct
     void init() {
-        // 重启兜底：上次 RUNNING 的任务无法续跑（本进程执行栈已丢），标为已中断（可重跑）。
+        // 重启后备：上次 RUNNING 的任务无法续跑（本进程执行栈已丢），标为已中断（可重跑）。
         // QUEUED **不再**清理：它现在是持久化的「待认领队列」，留在库里由本实例或另一个实例
         // 认领续跑；一刀切标中断会让「提交完就重启 / 滚动发布」变成任务白提交。
-        // 与 QcBatchServiceImpl / NlpBatchServiceImpl 的 init 同一口径。
+        // 与 QcBatchServiceImpl / NlpBatchServiceImpl 的 init 同一约定。
         try {
             int n = taskMapper.update(null, new UpdateWrapper<CleanTask>()
                     .eq("status", CleanTask.RUNNING)
@@ -138,9 +138,10 @@ public class CleanBatchService implements ICleanBatchService {
         }
         // QUEUED **不再**补标：它们现在是「待认领队列」，留在库里由本实例下次启动
         // 或另一个实例认领续跑；一刀切标中断会让「提交完就重启」变成任务白提交。
-        // 与 QcBatchServiceImpl / NlpBatchServiceImpl 的 shutdown 同一口径。
+        // 与 QcBatchServiceImpl / NlpBatchServiceImpl 的 shutdown 同一约定。
     }
 
+    /** 清洗 worker：取队首任务逐条清洗并回写进度 */
     private void workerLoop() {
         log.info("[清洗] worker 线程启动: {}", Thread.currentThread().getName());
         // 1. 常驻轮询认领：DB 是任务状态的唯一权威（多实例靠条件更新互斥）
@@ -159,12 +160,7 @@ public class CleanBatchService implements ICleanBatchService {
         }
     }
 
-    /**
-     * 取下一个排队任务的 id（只取候选，不加锁）。
-     *
-     * 真正的互斥在 {@link #runTask(String)} 的条件更新上（受影响行数为 1 才算认领成功）；
-     * 与 QcBatchServiceImpl.nextQueuedId / NlpBatchServiceImpl.claimNextTask 同一套设计。
-     */
+    /** 取下一个排队任务的 id（只取候选，不加锁）。 */
     private String nextQueuedId() {
         List<CleanTask> candidates = taskMapper.selectList(new QueryWrapper<CleanTask>()
                 .select("id")
@@ -189,12 +185,7 @@ public class CleanBatchService implements ICleanBatchService {
 
     // ------------------------------------------------------------ 对外接口
 
-    /**
-     * 提交清洗任务（异步入队，立即返回）。
-     *
-     * 范围过滤与组织快照在提交线程冻结进 clean_task：worker 是后台线程，
-     * 读不到 RequestContextHolder。
-     */
+    /** 提交清洗任务（异步入队，立即返回）。 */
     @Transactional(rollbackFor = Exception.class)
         @Override
     public CleanTaskVO submit(CleanDTO dto) {
@@ -215,6 +206,7 @@ public class CleanBatchService implements ICleanBatchService {
         });
     }
 
+    /** 新建清洗任务记录 */
     private CleanTaskVO insertTask(CleanDTO dto, FiltersDTO filters, String orgId,
                                    String operator, boolean skipNormalize) {
         CleanTask t = new CleanTask();
@@ -237,7 +229,7 @@ public class CleanBatchService implements ICleanBatchService {
         t.setFiltersJson(writeJson(filters));
         t.setCreateTime(LocalDateTime.now().withNano(0));
         taskMapper.insert(t);
-        // 落库即完成提交：任务行是 QUEUED，工作线程轮询认领（DB 是队列权威）。
+        // 写入数据库即完成提交：任务行是 QUEUED，工作线程轮询认领（DB 是队列权威）。
         // 不再有「入队」这一步，也就没有队满丢任务的分支 —— 在途上限由上面的
         // 「同组织只允许一个 QUEUED/RUNNING」把住。
         log.info("[清洗] 已提交任务 {}（组织={}，跳过归一={}）", t.getId(), orgId, skipNormalize);
@@ -262,12 +254,7 @@ public class CleanBatchService implements ICleanBatchService {
         return ts.stream().map(t -> toVO(t, false)).toList();
     }
 
-    /**
-     * 请求取消：只发取消信号，不自己把状态改成 CANCELLED。
-     *
-     * 口径与质控重算一致：终态由执行方（worker 的 finally）落 —— 提交方直接改成
-     * CANCELLED 会与「任务其实已经跑完」竞争，把 COMPLETED 抹成 CANCELLED。
-     */
+    /** 请求取消：只发取消信号，不自己把状态改成 CANCELLED。 */
         @Override
     public CleanTaskVO cancel(String id) {
         CleanTask t = taskMapper.selectById(id);
@@ -278,7 +265,7 @@ public class CleanBatchService implements ICleanBatchService {
         if (!CleanTask.QUEUED.equals(t.getStatus()) && !CleanTask.RUNNING.equals(t.getStatus())) {
             return toVO(t, true);
         }
-        // 2. 取消位落库（权威，跨实例可见）+ 内存快判
+        // 2. 取消位写入数据库（权威，跨实例可见）+ 内存快判
         taskMapper.update(null, new UpdateWrapper<CleanTask>()
                 .eq("id", id)
                 .set("cancel_requested", 1));
@@ -319,7 +306,7 @@ public class CleanBatchService implements ICleanBatchService {
         t.setStatus(CleanTask.RUNNING);
         t.setStartedAt(startedAt);
 
-        // 2. clean() 会把「范围内总条数」写进来，供进度回调落库（否则前端算不出百分比）
+        // 2. clean 会把「范围内总条数」写进来，供进度回调写入数据库（否则前端算不出百分比）
         java.util.concurrent.atomic.AtomicInteger totalHolder = new java.util.concurrent.atomic.AtomicInteger(0);
         boolean cancelled = false;
         boolean failed = false;
@@ -328,19 +315,19 @@ public class CleanBatchService implements ICleanBatchService {
             FiltersDTO filters = readFilters(t.getFiltersJson());
             boolean skipNorm = t.getSkipNormalize() != null && t.getSkipNormalize() == 1;
             final String tid = id;
-            // 3. ⚠️ worker 是后台线程，读不到 RequestContextHolder —— 而 clean() 内部多处调
-            // RequestUtils.currentOrgId()（RecordFilter.build / 预热 / 词典元数据）。
-            // 不绑定上下文时 currentOrgId() 取到 null，RecordFilter 退化成「查不到任何数据」，
+            // 3. ⚠️ worker 是后台线程，读不到 RequestContextHolder —— 而 clean 内部多处调
+            // RequestUtils.currentOrgId（RecordFilter.build / 预热 / 词典元数据）。
+            // 不绑定上下文时 currentOrgId 取到 null，RecordFilter 退化成「查不到任何数据」，
             // 任务会「秒完成但处理 0 条」——本 bug 的实际表现。
             // 故用提交时冻结的 orgId 快照临时绑定一个请求上下文，执行完在 finally 清理；
-            // 同时按用户要求把 role 也设为管理员口径（viewAllOrgs），与提交者视角一致。
+            // 同时按用户要求把 role 也设为管理员约定（viewAllOrgs），与提交者视角一致。
             bindWorkerContext(t.getOrgId());
             // 4. 进度回调：每 200 条写一次进度；返回 false 表示已请求取消
             java.util.function.IntPredicate progress = done -> {
                 CleanTask upd = new CleanTask();
                 upd.setId(tid);
                 upd.setDone(done);
-                // 5. ⚠️ total 由 clean() 通过 totalHolder 回填（见下方注释）：
+                // 5. ⚠️ total 由 clean 通过 totalHolder 回填（见下方注释）：
                 // 提交时 total 未知（要扫库才算），若一直为 0，前端 percent = done/total
                 // 恒为 0，进度条永远不动 —— 用户看到的就是「进度条不变」。
                 if (totalHolder.get() > 0) {
@@ -363,7 +350,7 @@ public class CleanBatchService implements ICleanBatchService {
             upd.setFinishedAt(LocalDateTime.now().withNano(0));
             upd.setCurrentLabel(null);
             if (result != null) {
-                // 6. clean() 中止时 total 已被改写为「实际处理数」（见 GovernanceServiceImpl），
+                // 6. clean 中止时 total 已被改写为「实际处理数」（见 GovernanceServiceImpl），
                 // 正常跑完时它就是查询总数 —— 两种情况都对。
                 int done = result.getTotal();
                 upd.setDone(done);
@@ -381,12 +368,7 @@ public class CleanBatchService implements ICleanBatchService {
         }
     }
 
-    /**
-     * 为后台 worker 绑定请求上下文（orgId 用任务快照；role 按管理员口径）。
-     *
-     * 用自实现的 SimpleRequestAttributes 而不是 Spring 的 Servlet 实现：
-     * 后者要真的 HttpServletRequest，而 mock 包只在测试 classpath 上。
-     */
+    /** 为后台 worker 绑定请求上下文（orgId 用任务快照；role 按管理员约定）。 */
     private void bindWorkerContext(String orgId) {
         SimpleRequestAttributes attrs = new SimpleRequestAttributes();
         attrs.setAttribute(RequestUtils.ATTR_ORG_ID, orgId, RequestAttributes.SCOPE_REQUEST);
@@ -454,6 +436,7 @@ public class CleanBatchService implements ICleanBatchService {
         return t != null && t.getCancelRequested() != null && t.getCancelRequested() == 1;
     }
 
+    /** 把任务置为失败并记录原因 */
     private void markFailed(String id) {
         CleanTask t = taskMapper.selectById(id);
         if (t == null || CleanTask.COMPLETED.equals(t.getStatus())
@@ -489,6 +472,7 @@ public class CleanBatchService implements ICleanBatchService {
         return vo;
     }
 
+    /** 对象序列化为 JSON */
     private String writeJson(Object o) {
         if (o == null) {
             return null;
@@ -501,6 +485,7 @@ public class CleanBatchService implements ICleanBatchService {
         }
     }
 
+    /** JSON 反序列化为筛选条件 */
     private FiltersDTO readFilters(String json) {
         if (json == null || json.isBlank()) {
             return null;

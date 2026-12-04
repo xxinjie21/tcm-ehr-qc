@@ -8,14 +8,12 @@ import com.tcm.ehr.domain.vo.OrgVOs;
 
 import java.util.List;
 
-/**
- * 组织服务（批次 6：自助创建 + 成员搜索 / 授权开关 + 归档 / 改派）。
- */
+        /** 组织服务。 */
 public interface IOrgService extends IService<Organization> {
 
     // ---------------------------------------------------------- R2 身份解析
 
-    /** 解析某用户当前生效的主组（含组内角色）；DB 故障降级为无组 */
+    /** 解析某用户当前生效的主组（含组内角色）；DB 故障退回简单处理为无组 */
     OrgResolution resolvePrimaryOrg(String userId);
 
     // ---------------------------------------------------------- R5 我的组
@@ -52,10 +50,10 @@ public interface IOrgService extends IService<Organization> {
     /** POST /api/orgs/{id}/activate —— stopped → active */
     void activate(String orgId);
 
-    /** POST /api/orgs/{id}/archive —— 除所有者外无成员时归档；只剩所有者时连同成员行一起删掉（2026-12-02 改口径，原「成员数必须为 0」不可达） */
+    /** POST /api/orgs/{id}/archive —— 除所有者外无成员时归档；只剩所有者时连同成员行一起删掉 */
     void archive(String orgId, String reason);
 
-    /** POST /api/orgs/{id}/reassign-owner —— 仅管理员；owner 账号丢失时的兜底 */
+    /** POST /api/orgs/{id}/reassign-owner —— 仅管理员；owner 账号丢失时的后备 */
     void reassignOwner(String orgId, String newOwnerUserId);
 
     /**

@@ -7,36 +7,28 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * 实体类型目录：结构化解析 / 术语词典 / 质控规则 三模块的单一来源。
- *
- * 唯一权威是 {@link #all()}：固定 8 类（对齐 NLP 可抽取的实体）。
- * 8 类均有独立词典（疾病/证候/症状/中药/方剂/舌象/脉象/病因）——病因词典
- * （causes.json）与其余 7 类同时到位，故 {@code dictKeys()} 也是 8 类。
- * 不落盘、不做用户自定义——词典范围限定在 NLP 能提取的实体。
- *
- * {@code dictKeys()} 的 8 类与 python-nlp 的 LABEL_FIELD 5 类都只是
- * {@code all()} 的过滤视图，不是并列清单：前者按 dict 标志筛（25.b 防漂移测试钉住），
- * 后者是模型能输出的 NER 标签集（病名/症状/证型/方剂/本草），维度不同、不要求等长。
- *
- * ⚠️ 两类范围都不再由本目录硬编码，全部交给组织级规则集（用户在「规则配置」里改）：
- * - 归一范围：QcRuleSet.normalization.elementTypes 决定哪些类型做词形归一
- *       （出厂默认 9 类，含病因 —— 但病因默认只归一、不计分）；
- * - 扣分范围：QcRuleSet.standardization.elementTypes 决定哪些类型计入
- *       「未归一扣分」（出厂默认 5 类），实际按它与归一范围取交集计分。
- * 本目录只声明类型元数据。
- */
+        /**
+         * 实体类型目录：结构化解析 / 术语词典 / 质控规则 三模块的单一来源。
+         *
+         * 唯一权威是 {@link #all}：固定 8 类（对齐 NLP 可抽取的实体）。
+         * 8 类均有独立词典（疾病/证候/症状/中药/方剂/舌象/脉象/病因）——病因词典
+         * （causes.json）与其余 7 类同时到位，故 {@code dictKeys} 也是 8 类。
+         * 不写入数据库、不做用户自定义——词典范围限定在 NLP 能提取的实体。
+         *
+         * {@code dictKeys} 的 8 类与 python-nlp 的 LABEL_FIELD 5 类都只是
+         * {@code all} 的过滤视图，不是并列清单：前者按 dict 标志筛（25.b 防漂移测试钉住），
+         * 后者是模型能输出的 NER 标签集（病名/症状/证型/方剂/本草），维度不同、不要求等长。
+         *
+         * ⚠️ 两类范围都不再由本目录硬编码，全部交给组织级规则集（用户在「规则配置」里改）：
+         * - 归一范围：QcRuleSet.normalization.elementTypes 决定哪些类型做词形归一
+         *       （出厂默认 9 类，含病因 —— 但病因默认只归一、不计分）；
+         * - 扣分范围：QcRuleSet.standardization.elementTypes 决定哪些类型计入
+         *       「未归一扣分」（出厂默认 5 类），实际按它与归一范围取交集计分。
+         * 本目录只声明类型元数据。
+         */
 public final class EntityTypes {
 
-    /**
-     * @param key           类型标识（disease/pattern/symptom/herb/formula/tongue/pulse/cause）
-     * @param label         中文名（疾病/证候/症状/中药/方剂/舌象/脉象/病因）
-     * @param structuredKey structured_data 中的字段名（diseases/patternList/…）
-     * @param dict          是否有独立术语词典（可归一）
-     * @param fileName      词典文件名（无词典为 null）
-     * @param fallback      无结构化结果时的原始列回退字段（Record 属性名）
-     * @param order         展示顺序
-     */
+    /** /。 */
     public record EntityType(String key, String label, String structuredKey, boolean dict,
                              String fileName, List<String> fallback, int order) {
     }
@@ -58,7 +50,7 @@ public final class EntityTypes {
                     List.of("prescription"), 4),
             new EntityType("formula", "方剂", "formulaList", true, "formulas.json",
                     List.of(), 5),
-            // 舌象/脉象自批次 20 起有词典（此前 dict=false）：
+            // 舌象/脉象自 起有词典（此前 dict=false）：
             // 子要素先由 python-nlp 按标点分段抽成独立段（舌质/舌苔/齿痕/裂纹、
             // 脉位与脉象分开），再归一；抽不到或词表未收录的段保留原文。
             // 是否把这三类计入「未归一扣分」由规则集的 standardization.elementTypes 决定
@@ -77,15 +69,15 @@ public final class EntityTypes {
     private static final Map<String, EntityType> DICT_BY_STRUCTURED;
 
     /**
-     * {@link #all()} / {@link #dictKeys()} 的缓存视图（审查报告 §4.7）。
+     * {@link #all} / {@link #dictKeys} 的缓存视图。
      *
      * 两者都只是上面那张 9 类常量表的过滤视图，内容在类加载后不再变化；原先每次调用
-     * 都新建一份集合（{@code all()} 在单次标准化报表里被调 4 次）。缓存为不可变视图，
+     * 都新建一份集合（{@code all} 在单次标准化报表里被调 4 次）。缓存为不可变视图，
      * 调用方一律只读。
      *
      * DICT_KEYS 用 {@code unmodifiableSet(LinkedHashSet)} 而不是
      * Set.copyOf：后者的迭代顺序未定义（按每次 JVM 启动的 SALT 打乱），会破坏
-     * 「顺序稳定」这条契约 —— {@code QcRuleSet.defaults()} 的 elementTypes 顺序
+     * 「顺序稳定」这条契约 —— {@code QcRuleSet.defaults} 的 elementTypes 顺序
      * 与 EntityTypesDictionaryRegistrationTest 都依赖它。
      */
     private static final List<EntityType> ALL_VIEW;
@@ -123,18 +115,12 @@ public final class EntityTypes {
         return ALL_VIEW;
     }
 
-    /**
-     * 有词典的类型 key 集合（疾病/证候/症状/中药/方剂/舌象/脉象/病因，顺序稳定，共 8 类）。
-     *
-     * 这 9 类即「规则配置」弹窗里术语归一 / 术语标准化可勾选的范围；实际生效范围
-     * 由规则集的 normalization.elementTypes（归一）与 standardization.elementTypes
-     * （未归一扣分）决定。本方法给「可选项」，规则集给「已选项」。
-     */
+    /** 有词典的类型 key 集合（疾病/证候/症状/中药/方剂/舌象/脉象/病因，顺序稳定，共 8 类）。 */
     public static Set<String> dictKeys() {
         return DICT_KEYS;
     }
 
-    /** 按类型 key 取类型定义；key 为 null 或未登记时返回 null，调用方需自行兜底 */
+    /** 按类型 key 取类型定义；key 为 null 或未登记时返回 null，调用方需自行后备 */
     public static EntityType byKey(String key) {
         return key == null ? null : BY_KEY.get(key);
     }

@@ -3,24 +3,24 @@ package com.tcm.ehr.common.utils;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 
-/**
- * 当前请求上下文工具（鉴权与操作日志共用）：
- * JwtInterceptor 校验通过后把 currentUserId / currentUsername / currentRole /
- * currentOrgId / currentOrgRole 写入 request 属性，本类统一读取，
- * 替代各 Controller 各自复制的 operator() 方法。
- * 无请求上下文（如定时任务、单元测试）时统一返回 "unknown"，不抛异常。
- *
- * §七 L1 已删除 {@code currentIp()}（不记操作 IP），随之删掉只为它服务的
- * {@code currentRequest()} 与两个 servlet import。
- *
- * 组信息刻意不进 JWT（阶段2）：移人 / 转让组长 / 停用组必须立即生效，
- * 放进有效期 24h 的 token 里意味着最长要等一天才生效。故 JwtInterceptor
- * 每请求查一次 organization_members（走 {@code INDEX(user_id,is_primary)}）。
- *
- * ⚠️ 后台线程会拿到 "unknown" 而不是 null：这些访问器读的是线程绑定的
- * RequestContextHolder。异步任务（批量重算 / 批量解析）必须在提交线程
- * 捕获所需值再传给 worker，见 qc_task.role 快照。
- */
+        /**
+         * 当前请求上下文工具（鉴权与操作日志共用）：
+         * JwtInterceptor 校验通过后把 currentUserId / currentUsername / currentRole /
+         * currentOrgId / currentOrgRole 写入 request 属性，本类统一读取，
+         * 替代各 Controller 各自复制的 operator 方法。
+         * 无请求上下文（如定时任务、单元测试）时统一返回 "unknown"，不抛异常。
+         *
+         * 规则调整后已删除 {@code currentIp}（不记操作 IP），随之删掉只为它服务的
+         * {@code currentRequest} 与两个 servlet import。
+         *
+         * 组信息刻意不进 JWT（阶段2）：移人 / 转让组长 / 停用组必须立即生效，
+         * 放进有效期 24h 的 token 里意味着最长要等一天才生效。故 JwtInterceptor
+         * 每请求查一次 organization_members（走 {@code INDEX(user_id,is_primary)}）。
+         *
+         * ⚠️ 后台线程会拿到 "unknown" 而不是 null：这些访问器读的是线程绑定的
+         * RequestContextHolder。异步任务（批量重算 / 批量解析）必须在提交线程
+         * 捕获所需值再传给 worker，见 qc_task.role 快照。
+         */
 public final class RequestUtils {
 
     /** JwtInterceptor 写入的 request 属性名 */
@@ -30,9 +30,9 @@ public final class RequestUtils {
     public static final String ATTR_ORG_ID = "currentOrgId";
     public static final String ATTR_ORG_ROLE = "currentOrgRole";
     /**
-     * 「不限组织」标记（批次 6）：管理员且 {@code auth.admin-can-view-data=true} 时为 true。
+     * 「不限组织」标记：管理员且 {@code auth.admin-can-view-data=true} 时为 true。
      *
-     * 为什么不能复用 orgId 为空来表示：批次 4 之后 orgId 为空走 fail-closed
+     * 为什么不能复用 orgId 为空来表示： 之后 orgId 为空走 fail-closed
      * （查不到任何数据），拿它当「不限组织」会让开关一开就什么都看不到 ——
      * 与「看全部」正好相反，是个很难一眼看出的反向 bug。
      */
@@ -68,12 +68,7 @@ public final class RequestUtils {
         return attr(ATTR_ROLE);
     }
 
-    /**
-     * 当前操作人所属课题组。
-     *
-     * 无组时返回空串而不是 null：调用方（RecordFilter）会把它当
-     * 「查不到数据」的判据，空串比 null 更不容易在下游被当成「未设置」而放过。
-     */
+    /** 当前操作人所属课题组。 */
     public static String currentOrgId() {
         String v = attr(ATTR_ORG_ID);
         return UNKNOWN.equals(v) ? "" : v;
@@ -84,29 +79,7 @@ public final class RequestUtils {
         return attr(ATTR_ORG_ROLE);
     }
 
-    /**
-     * 某一行的 org_id 是否与当前操作人同一个组织域。
-     *
-     * 用于批任务详情 / 取消这类「按行判权」的地方。列表用的是
-     * {@code org_id = currentOrgId()} 等值查询，判权若另用一套更严的口径，
-     * 就会出现「列表里看得见、点进去说不存在」的自相矛盾 —— 无组织用户正是这个形状：
-     * 他的任务 {@code org_id=''}，列表查 {@code =''} 能列出来，而判权要求
-     * 「当前组织非空」恒判否，于是详情 404、取消报「任务不存在」。
-     *
-     * 规则：两边都空 = 同一个空组织域，放行；一边空一边非空 = 判否；
-     * 两边都非空 = 严格相等。
-     *
-     * 为什么空对空要放行、而不是一律 fail-closed：空组织不是「别人的组织」，
-     * 放行不构成跨组织泄露（真正的组织仍要求严格相等，边界一点没松）；而这些任务
-     * 本就列在列表里，界面理应能查看进度、能取消。反过来说，这类任务在 worker 侧
-     * 按空组织 fail-closed 命中 0 条，最终落 INTERRUPTED，给它看详情也不会
-     * 泄露任何他组数据。
-     *
-     * 没有请求上下文一律判否：{@link #currentOrgId()} 把「无上下文」和
-     * 「无组织」都表达成空串，单看它无法区分；而这两个调用点（批任务详情 / 取消）
-     * 只可能出现在请求线程上，那里 JwtInterceptor 必然已写入 ATTR_ORG_ID。
-     * 因此「连上下文都没有」只可能是后台线程误用，按 fail-closed 拒掉。
-     */
+    /** 某一行的 org_id 是否与当前操作人同一个组织域。 */
     public static boolean sameOrgScope(String rowOrgId) {
         if (RequestContextHolder.getRequestAttributes() == null) {
             return false;
@@ -123,19 +96,7 @@ public final class RequestUtils {
         return Boolean.TRUE.equals(rawAttr(ATTR_VIEW_ALL_ORGS));
     }
 
-    /**
-     * 取请求属性的原始值（不转字符串）。
-     *
-     * ⚠️ 不能用 {@link #attr}：它是给「角色 / 用户名」这类文本属性用的，
-     * 会把值 String.valueOf 成字符串并把空值兜成 {@code "unknown"}。
-     * 布尔标记那样取会得到 {@code "true"}/{@code "unknown"}，
-     * 再拿 {@code Boolean.TRUE.equals(...)} 比就恒为 false ——
-     * 于是 {@code auth.admin-can-view-data} 开关静默失效，管理员被永久限定在
-     * 自己所属组织里、看不到其它组织的数据（实测 1000 条只看得到 500 条）。
-     *
-     * @param key 属性名
-     * @return 原始值；无请求上下文时返回 null
-     */
+    /** 取请求属性的原始值（不转字符串）。 */
     private static Object rawAttr(String key) {
         try {
             return RequestContextHolder.currentRequestAttributes()

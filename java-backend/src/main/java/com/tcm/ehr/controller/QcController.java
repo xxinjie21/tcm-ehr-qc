@@ -6,7 +6,7 @@ import com.tcm.ehr.common.annotation.RequireRole;
 import com.tcm.ehr.common.config.QcRuleSet;
 import com.tcm.ehr.common.exception.ForbiddenException;
 import com.tcm.ehr.common.utils.RequestUtils;
-// 组织级授权位已移除
+        // 组织级授权位已移除
 import com.tcm.ehr.common.domain.Result;
 import com.tcm.ehr.common.exception.ResourceNotFoundException;
 import com.tcm.ehr.domain.dto.FiltersDTO;
@@ -32,58 +32,48 @@ import java.util.ArrayList;
 import jakarta.validation.Valid;
 import java.util.List;
 
-/**
- * 质控：单条评分、批量重算，以及评分规则的读/写/重置与扣分聚合。
- *
- * 评分口径由 {@link QcRuleSet} 决定，判定不经过 LLM。
- */
+        /**
+         * 质控：单条评分、批量重算，以及评分规则的读/写/重置与扣分聚合。
+         *
+         * 评分约定由 {@link QcRuleSet} 决定，判定不经过 LLM。
+         *
+         * <pre>
+         * 前端页面：质控校验 /qc-check、病历详情「质控明细」页签
+         * 数据表：qc_task、qc_rule、records
+         * 接口一览（方法 / 请求 / 路径）：
+         *   score                         POST   /api/qc/score
+         *   submitScoreBatch              POST   /api/qc/score/batch
+         *   scoreBatchStatus              GET    /api/qc/score/batch/{id}
+         *   listScoreBatch                GET    /api/qc/score/batch
+         *   cancelScoreBatch              POST   /api/qc/score/batch/{id}/cancel
+         *   retryFailedScoreBatch         POST   /api/qc/score/batch/{id}/retry-failed
+         *   rules                         GET    /api/qc/rules
+         *   updateRules                   PUT    /api/qc/rules
+         *   resetRules                    POST   /api/qc/rules/reset
+         *   deductionStats                GET    /api/qc/deduction-stats
+         * </pre>
+         */
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/qc")
 public class QcController {
 
     private final IQcService qcService;
-    /* 规则写权限（2026-12-01 收紧）：只认本组组长；管理员在本组不是组长时不生效 */
     private final IQcBatchService qcBatchService;
 
-    /**
-     * 单条病历评分（不落库）。
-     *
-     * 【权限：登录即可】
-     *
-     * @param dto recordId=病历ID；structuredData=可选，缺省时读取库中结构化数据
-     * @return score=得分；grade=分级；deductions=扣分明细
-     */
+    /** 给一条病历打分，返回分数和每一项扣了多少分 */
     @PostMapping("/score")
     public Result<ScoreResultVO> score(@Valid @RequestBody QcScoreDTO dto) {
         return Result.ok(qcService.score(dto));
     }
 
-    /**
-     * 提交批量重算任务（异步，§七 L5）。
-     *
-     * 【权限：登录即可】提交后立即返回 taskId，不再同步跑到尾。
-     * 任务会覆盖既有分数并同步复核任务状态；超上限或已有任务在跑返回 400。
-     *
-     * ⚠️ 破坏性变更：原来返回分级汇总，现在只返回任务状态；
-     * 分级汇总改为轮询 {@code GET /api/qc/score/batch/{id}} 获取。
-     *
-     * @param dto filters=范围条件，为空表示全库
-     * @return id=任务ID；status=QUEUED；total=计划处理条数
-     */
+    /** 提交批量质控任务，后台跑 */
     @PostMapping("/score/batch")
     public Result<QcTaskVO> submitScoreBatch(@Valid @RequestBody(required = false) QcBatchDTO dto) {
         return Result.ok("已提交，后台运行中", qcBatchService.submit(dto));
     }
 
-    /**
-     * 查询批量重算任务进度（含分级汇总）。
-     *
-     * 【权限：登录即可】
-     *
-     * @param id 任务ID
-     * @return 进度与分级汇总；任务不存在时返回 404
-     */
+    /** 查批量质控任务跑到哪一步了 */
     @GetMapping("/score/batch/{id}")
     public Result<QcTaskVO> scoreBatchStatus(@PathVariable String id) {
         // 1. 进度在表里；任务不存在与「任务被清理」同一表现
@@ -94,28 +84,13 @@ public class QcController {
         return Result.ok(vo);
     }
 
-    /**
-     * 列出最近的批量重算任务（最多 50 条）。
-     *
-     * 【权限：登录即可】不含失败明细（看明细请走详情接口）。
-     * 回包带 truncated 截断标记，供页面区分「这就是全部」与「更早的已省略」。
-     *
-     * @return 按提交时间倒序的任务列表 + 截断标记
-     */
+    /** 列出批量质控任务 */
     @GetMapping("/score/batch")
     public Result<QcTasksVO> listScoreBatch() {
         return Result.ok(qcBatchService.list());
     }
 
-    /**
-     * 取消批量重算任务。
-     *
-     * 【权限：登录即可】排队中的直接落已取消；
-     * 运行中的置取消位，由 worker 在页边界退出并落库。
-     *
-     * @param id 任务ID
-     * @return 取消后的任务状态；任务不存在时返回 404
-     */
+    /** 取消批量质控任务 */
     @PostMapping("/score/batch/{id}/cancel")
     public Result<QcTaskVO> cancelScoreBatch(@PathVariable String id) {
         // 1. 不在 Controller 内 catch 拼错误体：任务不存在由 service 抛 ResourceNotFoundException，
@@ -123,73 +98,33 @@ public class QcController {
         return Result.ok("已取消", qcBatchService.cancel(id));
     }
 
-    /**
-     * 仅重试失败的记录：按原任务失败集合重新提交一个只跑这批病历的重算任务。
-     *
-     * 【权限：登录即可】任务不存在返回 404；无失败记录返回 400。
-     *
-     * @param id 原任务ID
-     * @return 新任务的进度视图
-     */
+    /** 只重跑失败的病历 */
     @PostMapping("/score/batch/{id}/retry-failed")
     public Result<QcTaskVO> retryFailedScoreBatch(@PathVariable String id) {
         return Result.ok("已提交，后台重试失败记录", qcBatchService.retryFailed(id));
     }
 
-    /**
-     * 读取当前生效的质控规则。
-     *
-     * 【权限：登录即可】返回当前组织生效的规则。
-     *
-     * @return rules=规则集；descriptions=自然语言描述；warnings=加载告警
-     */
+    /** 读当前使用的质控规则 */
     @GetMapping("/rules")
     public Result<QcRulesVO> rules() {
         return Result.ok(qcService.rules());
     }
 
-    /**
-     * 保存质控规则并立即生效。
-     *
-     * 【权限：本组组长】保存到当前组织（qc_rules 表），
-     * 其他组织不受影响；缺项按内置默认补齐。
-     *
-     * @param rules 规则集
-     * @return 保存后的规则集
-     */
+    /** 保存质控规则，保存完就按新规则算分 */
     @PutMapping("/rules")
     public Result<QcRulesVO> updateRules(@Valid @RequestBody QcRuleSet rules) {
         requireRuleWrite();
         return Result.ok("规则已保存并生效", qcService.updateRules(rules));
     }
 
-    /**
-     * 恢复默认质控规则。
-     *
-     * 【权限：本组组长】删除当前组织在 qc_rules
-     * 表里的规则行，该组织随即回退内置默认；其他组织不受影响。
-     *
-     * @return 恢复后的规则集
-     */
+    /** 规则改乱了，恢复成默认值 */
     @PostMapping("/rules/reset")
     public Result<QcRulesVO> resetRules() {
         requireRuleWrite();
         return Result.ok("已恢复默认规则", qcService.resetRules());
     }
 
-    /**
-     * 汇总范围内的扣分分布。
-     *
-     * 【权限：登录即可】优先读已落库的 qc_results，未算过的按当前规则现算。
-     *
-     * @param department 科室，空表示不限
-     * @param start      接诊时间下界（yyyy-MM-dd），与 end 同时给才生效
-     * @param end        接诊时间上界（yyyy-MM-dd）
-     * @param grade      分级
-     * @param importStart 导入时间下界（yyyy-MM-dd），与 importEnd 同时给才生效；与接诊时间独立
-     * @param importEnd   导入时间上界（yyyy-MM-dd）
-     * @return scanned=统计条数；byType/byItem=维度与明细扣分；gradeDist=分级分布
-     */
+    /** 统计每个扣分项分别出现了多少次 */
     @GetMapping("/deduction-stats")
     public Result<DeductionStatsVO> deductionStats(
             @RequestParam(required = false) String department,
@@ -202,7 +137,7 @@ public class QcController {
                 filters(department, start, end, grade, importStart, importEnd)));
     }
 
-    /** GET 查询参数 → 统一的范围过滤对象（两个时间维度都需上下界同时存在） */
+    /** 把页面上传的筛选条件拼成一个查询对象 */
     private FiltersDTO filters(String department, String start, String end, String grade,
                                String importStart, String importEnd) {
         // 1. 两个标量条件直接搬
@@ -226,16 +161,8 @@ public class QcController {
         return f;
     }
 
-    /**
-     * 质控规则写门槛：本组组长。
-     *
-     * <p>规则是「每个组织一行」（qc_rules.org_id）的业务配置，写权限只跟组内角色走：
-     * 管理员在本组不是组长时同样不能改（2026-12-01 收紧，与组内词典同一口径）——
-     * 原实现 {@code isAdmin() || isOrgOwner()} 让管理员跨组改了别人的规则。</p>
-     *
-     * <p>不做成注解是因为它要判断组内角色（owner），注解只能看 JWT 里的系统级 role，
-     * 与 {@code @RequireRole} 的能力不同。</p>
-     */
+    /** 质控规则写门槛：本组组长。 */
+    /** 只有组织负责人能改规则 */
     private void requireRuleWrite() {
         if (RequestUtils.isOrgOwner()) {
             return;

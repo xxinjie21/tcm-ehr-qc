@@ -2,9 +2,7 @@ package com.tcm.ehr.common.domain;
 
 import lombok.Data;
 
-/**
- * 统一响应包装：接口一律返回 code / msg / data（文件流下载接口除外）。
- */
+        /** 统一响应包装：接口一律返回 code / msg / data（文件流下载接口除外）。 */
 @Data
 public class Result<T> {
 
@@ -17,12 +15,7 @@ public class Result<T> {
     /** 业务数据，失败时为 null */
     private T data;
 
-    /**
-     * 成功响应（提示语固定为 success）。
-     *
-     * @param data 业务数据
-     * @return code=200 的响应
-     */
+    /** 成功响应（提示语固定为 success）。 */
     public static <T> Result<T> ok(T data) {
         Result<T> r = new Result<>();
         r.setCode(200);
@@ -31,13 +24,7 @@ public class Result<T> {
         return r;
     }
 
-    /**
-     * 成功响应（自定义提示语）。
-     *
-     * @param msg  提示信息
-     * @param data 业务数据
-     * @return code=200 的响应
-     */
+    /** 成功响应（自定义提示语）。 */
     public static <T> Result<T> ok(String msg, T data) {
         Result<T> r = new Result<>();
         r.setCode(200);
@@ -46,13 +33,7 @@ public class Result<T> {
         return r;
     }
 
-    /**
-     * 失败响应。
-     *
-     * @param code 业务状态码
-     * @param msg  失败原因
-     * @return 按入参填写 code 与 msg 的响应
-     */
+    /** 失败响应。 */
     public static <T> Result<T> error(int code, String msg) {
         Result<T> r = new Result<>();
         r.setCode(code);

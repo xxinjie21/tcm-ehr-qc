@@ -5,24 +5,17 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * 质控规则 → 自然语言描述。
- *
- * 标准面板与规则配置弹窗都消费这里的句子，避免前端各写一套措辞。
- */
+        /**
+         * 质控规则 → 自然语言描述。
+         *
+         * 标准面板与规则配置弹窗都消费这里的句子，避免前端各写一套措辞。
+         */
 public final class QcRuleDescriber {
 
     private QcRuleDescriber() {
     }
 
-    /**
-     * 把一套质控规则摊成一组给业务用户看的句子，顺序为：完整性 → 格式 → 一致性 → 标准化 → 重复 → 分级。
-     *
-     * 这里是规则文案的唯一来源：质控标准面板与规则配置弹窗都消费它，避免前端各写一套措辞。
-     *
-     * @param r 当前生效规则；为 {@code null} 时返回空列表
-     * @return 逐条说明，顺序即界面展示顺序
-     */
+    /** 把一套质控规则展开成一组给业务用户看的句子，顺序为：完整性 → 格式 → 一致性 → 标准化 → 重复 → 分级。 */
     public static List<String> describe(QcRuleSet r) {
         List<String> out = new ArrayList<>();
         // 1. 没规则就没说明
@@ -39,7 +32,7 @@ public final class QcRuleDescriber {
         }
         // 3. 扣分档位取自首个要素：出厂默认各要素同权重（见 QcRuleSet.defaults）。
         // 原实现把 full/partial 写在循环里逐次覆盖，只留最后一个要素的值 —— 同权重下输出无差异，
-        // 一旦按要素差异化权重就会给出错误文案（审查报告 §4.2）。
+        // 一旦按要素差异化权重就会给出错误文案。
         int full = elements.isEmpty() ? 0 : elements.get(0).getWeightFull();
         int partial = elements.isEmpty() ? 0 : elements.get(0).getWeightPartial();
         out.add("病历应包含【" + String.join("、", names) + "】；完全缺失每项扣 " + full
@@ -66,7 +59,7 @@ public final class QcRuleDescriber {
             out.add("格式检查：" + String.join("；", fmts) + "。");
         }
 
-        // 4. 一致性：每条规则一句（触发 → 期望 → 扣分）
+        // 6. 一致性：每条规则一句（触发 → 期望 → 扣分）
         // 一致性
         for (QcRuleSet.ConsistencyRule c : r.getConsistency()) {
             if (c.getTriggerType() == null || c.getExpectType() == null) {
@@ -100,7 +93,7 @@ public final class QcRuleDescriber {
         }
 
         // 10. 5b. 术语归一范围（与上面的「标准化扣分」是两个独立开关）：哪些类型做词形归一。
-        //     未列入的类型不做归一，其实体不写 normLevel，也就不参与上面的未归一计分。
+        // 未列入的类型不做归一，其实体不写 normLevel，也就不参与上面的未归一计分。
         QcRuleSet.Normalization nz = r.getNormalization();
         boolean hasNormTypes = nz != null && nz.getElementTypes() != null && !nz.getElementTypes().isEmpty();
         if (hasNormTypes) {
@@ -114,24 +107,18 @@ public final class QcRuleDescriber {
             out.add("术语归一范围：未勾选任何类型（全部不归一）。");
         }
 
-        // 6. 重复与分级：两条固定说明
+        // 11. 重复与分级：两条固定说明
         // 重复
         out.add("与其它病历内容完全重复的，扣 " + r.getDuplicateWeight() + " 分。");
 
-        // 4. 分级
+        // 12. 分级
         QcRuleSet.Thresholds t = r.getThresholds();
         out.add("分级：< " + t.getInvalid() + " 分为无效；存在逻辑冲突为待复核；≥ "
                 + t.getReviewUpper() + " 分为合格；其余为待复核。");
         return out;
     }
 
-    /**
-     * 一致性规则的构成摘要，如某组织配了规则时输出「3 条（中药 3）」。
-     *
-     * 由规则数据拼装、后端下发。出厂默认无一致性规则（consistency 为空），
-     * 此时输出「0 条」—— 面板如实显示，不再写死条数（原写死「14 条（证候 → 中药 / 舌象 / 脉象）」，
-     * 与实际规则不符，审查报告 H2）。
-     */
+    /** 一致性规则的构成摘要，如某组织配了规则时输出「3 条（中药 3）」。 */
     public static String consistencySummary(QcRuleSet r) {
         // 1. 没规则就说 0 条（出厂默认正是此分支）
         if (r == null || r.getConsistency() == null || r.getConsistency().isEmpty()) {
@@ -148,15 +135,10 @@ public final class QcRuleDescriber {
         return r.getConsistency().size() + " 条（" + String.join(" / ", parts) + "）";
     }
 
-    /**
-     * 可选要素目录：取自实体类型目录（9 类，中文名 ↔ 类型 key / structuredKey / 回退列），用户只选中文。
-     *
-     * {@code dict=true} 的项即术语标准化可勾选类型（有词典的 9 类，含病因），
-     * 前端据此筛出「术语标准化按哪几类计分」的下拉项。
-     */
+    /** 可选要素目录：取自实体类型目录（9 类，中文名 ↔ 类型 key / structuredKey / 回退列），用户只选中文。 */
     public static List<QcRuleSet.Element> catalogElements() {
         // 1. 逐类转成可选项；带上 typeKey，配置弹窗提交时才知道对应哪个类型
-        // 遍历 9 类实体，每类产出一个可勾选项（装配走 QcRuleSet.el，与默认规则同构）
+        // 遍历 9 类实体，每类产出一个可勾选项（组装走 QcRuleSet.el，与默认规则同构）
         List<QcRuleSet.Element> list = new ArrayList<>();
         for (EntityTypes.EntityType t : EntityTypes.all()) {
             QcRuleSet.Element e = QcRuleSet.el(t.label(), t.structuredKey(), t.fallback());
@@ -171,7 +153,7 @@ public final class QcRuleDescriber {
     public static List<QcRuleSet.FormatRule> catalogFormats() {
         // 1. 两条固定模板：年龄（正则，带 hint）与性别（枚举）。
         // 正则/hint 取 QcRuleSet.AGE_PATTERN / AGE_HINT、性别白名单取 QcRuleSet.GENDER_VALUES
-        // （均为唯一权威），不在此处另抄一份 —— 抄了就会与默认规则漂移（审查报告 §2.2）。
+        // （均为唯一权威），不在此处另抄一份 —— 抄了就会与默认规则漂移。
         List<QcRuleSet.FormatRule> list = new ArrayList<>();
         list.add(QcRuleSet.format("age", "regex", QcRuleSet.AGE_PATTERN, List.of(), "年龄", "年龄格式不正确",
                 QcRuleSet.AGE_HINT));
@@ -179,6 +161,7 @@ public final class QcRuleDescriber {
         return list;
     }
 
+    /** 实体类型转中文名 */
     private static String labelOf(String type) {
         // 1. 类型未登记就原样返回 key，不抛（文案层不该因脏数据中断）
         EntityTypes.EntityType t = EntityTypes.byKey(type);

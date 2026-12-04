@@ -9,26 +9,26 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.regex.Pattern;
 
-/**
- * Excel 单元格 → 值（批次 13 · 13.3 的第二个抽取对象）。
- *
- * 为什么抽它：这一组（取文本 + 接诊时间解析）是「把一个单元格变成 Java 值」这一件事，
- * 与病历的业务逻辑无关，也不碰数据库。抽出来后 RecordServiceImpl 只负责业务编排。
- *
- * 核心是接诊时间的归一：导入源这一列是 14 位紧凑数字串（{@code 20221224090613}），
- * 单元格类型为数值、格式为 General —— 既不是日期格式、也不含分隔符。只按
- * {@code yyyy-MM-dd HH:mm:ss} 硬解析会全部落到 null，表现为列表「接诊时间」整列空白。
- * 这里统一收口五类写法：
- *
- * - 纯数字紧凑串 8 / 12 / 14 位：{@code 20221224} / {@code 202212240906} / {@code 20221224090613}
- * - 中文年月日：{@code 2022年12月24日}
- * - 斜杠与点分隔：{@code 2022/12/24} / {@code 2022.12.24}
- * - 缺省部分：只到日补 {@code 00:00:00}，只到分补 {@code :00}
- * - 多余部分：ISO 的 T 换成空格，小数秒与时区后缀截掉
- *
- * 认不出来的一律返回 null（而不是给一个「看起来合法」的时间）：宁可缺接诊时间，
- * 也不要让整行导入失败，更不要把错误时间写进病历。
- */
+        /**
+         * Excel 单元格 → 值。
+         *
+         * 为什么抽它：这一组（取文本 + 接诊时间解析）是「把一个单元格变成 Java 值」这一件事，
+         * 与病历的业务逻辑无关，也不碰数据库。抽出来后 RecordServiceImpl 只负责业务编排。
+         *
+         * 核心是接诊时间的归一：导入源这一列是 14 位紧凑数字串（{@code 20221224090613}），
+         * 单元格类型为数值、格式为 General —— 既不是日期格式、也不含分隔符。只按
+         * {@code yyyy-MM-dd HH:mm:ss} 硬解析会全部落到 null，表现为列表「接诊时间」整列空白。
+         * 这里统一收口五类写法：
+         *
+         * - 纯数字紧凑串 8 / 12 / 14 位：{@code 20221224} / {@code 202212240906} / {@code 20221224090613}
+         * - 中文年月日：{@code 2022年12月24日}
+         * - 斜杠与点分隔：{@code } / {@code }
+         * - 缺省部分：只到日补 {@code 00:00:00}，只到分补 {@code :00}
+         * - 多余部分：ISO 的 T 换成空格，小数秒与时区后缀截掉
+         *
+         * 认不出来的一律返回 null（而不是给一个「看起来合法」的时间）：宁可缺接诊时间，
+         * 也不要让整行导入失败，更不要把错误时间写进病历。
+         */
 public final class ExcelCellParser {
 
     /** 与 normalizeDateTime 的输出同形；断言归一结果必须能被它解析，否则等于白归一 */
@@ -36,19 +36,13 @@ public final class ExcelCellParser {
 
     private static final Pattern COMPACT_DT = Pattern.compile("\\d{8}|\\d{12}|\\d{14}");
 
-    /** 连续空白 → 单个空格（P2-6：原先用 String.replaceAll，每次调用都重编译一遍） */
+    /** 连续空白 → 单个空格（：原先用 String.replaceAll，每次调用都重编译一遍） */
     private static final Pattern WS = Pattern.compile("\\s+");
 
     private ExcelCellParser() {
     }
 
-    /**
-     * 标准格式的 formatter（{@code yyyy-MM-dd HH:mm:ss}）。
-     *
-     * 暴露它是为了让调用方写 {@code LocalDateTime.parse(normalizeDateTime(s), ExcelCellParser.formatter())} ——
-     * 与搬家前的写法**逐字等价**（包括「解析失败抛异常」这一点），
-     * 而不是换成「返回 null」的版本，那会悄悄改掉调用方的错误处理。
-     */
+    /** 标准格式的 formatter（{@code yyyy-MM-dd HH:mm:ss}）。 */
     public static DateTimeFormatter formatter() {
         return DT;
     }
@@ -103,7 +97,7 @@ public final class ExcelCellParser {
         return date + " " + hh + ":" + mm + ":" + ss;
     }
 
-    /** 日期段补零：{@code 2022-1-2} → {@code 2022-01-02}；不是三段或年份不足四位则原样返回 */
+    /** 日期段补零：{@code } → {@code }；不是三段或年份不足四位则原样返回 */
     private static String padDate(String date) {
         String[] p = date.split("-");
         if (p.length != 3 || p[0].length() != 4) {
@@ -117,13 +111,7 @@ public final class ExcelCellParser {
         return v.length() == 1 ? "0" + v : v;
     }
 
-    /**
-     * 单元格取文本：按显示格式取值，数字/日期型统一转字符串。
-     *
-     * 这是全仓唯一的「单元格 → 文本」实现（批次14 审核后收敛，见下方 FORMULA 的取舍）。
-     * 词典导入原本自己写了一份，两份在 BOOLEAN（这里给 "true"/"false"，那份落 default 给 null）
-     * 与 FORMULA 上不一致 —— 同一个 .xlsx 从不同页面导入会读出不同的文本。
-     */
+    /** 单元格取文本：按显示格式取值，数字/日期型统一转字符串。 */
     public static String cellText(Cell cell) {
         // 1. 空单元格给 null
         if (cell == null) {
@@ -143,9 +131,9 @@ public final class ExcelCellParser {
                 yield String.valueOf(d);
             }
             case BOOLEAN -> String.valueOf(cell.getBooleanCellValue());
-            // 公式取**算出来的值**而不是公式文本：原先这里是 cell.getCellFormula()，
+            // 公式取**算出来的值**而不是公式文本：原先这里是 cell.getCellFormula，
             // 那会把 "=B2&\"室\"" 这类公式原文当成字段值导进去。词典导入的旧实现用的是
-            // cell.toString()（POI 的显示值），两相权衡取后者 —— 合并两份实现时一并统一，
+            // cell.toString（POI 的显示值），两相权衡取后者 —— 合并两份实现时一并统一，
             // 这也是本次唯一一处**行为变化**（公式列的导入值从公式文本变成计算结果）。
             case FORMULA -> {
                 String v = cell.toString();

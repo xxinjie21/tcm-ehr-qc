@@ -19,10 +19,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * 操作日志审计实现：读 operation_log 做分页筛选与导出。
- * §七 L2/L3：归档文件与 purge 均已删，现在只剩「读库 + 导 CSV」。
- */
+        /**
+         * 操作日志审计实现：读 operation_log 做分页筛选与导出。规则调整后：归档文件与 purge 均已删，
+         * 现在只剩「读库 + 导 CSV」。
+         */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -35,19 +35,11 @@ public class LogServiceImpl implements ILogService {
     private final OperationLogMapper baseMapper;
     private final OrgMapper orgMapper;
 
-    /**
-     * 分页查询操作日志。
-     *
-     * @param action 操作类型，为空表示不限
-     * @param keyword 关键字，匹配操作人 / 操作对象 / 详情
-     * @param page 页码，从 1 开始
-     * @param size 每页条数
-     * @return total=总条数、list=当前页记录
-     */
+    /** 分页查询操作日志。 */
     @Override
     public Map<String, Object> page(String action, String keyword, String operator,
                                     String startTime, String endTime, int page, int size) {
-        // 1. 分页参数兜底为 1（非法分页会让 SQL 报错），条件走统一 wrapper
+        // 1. 分页参数后备为 1（非法分页会让 SQL 报错），条件走统一 wrapper
         Page<OperationLog> p = baseMapper.selectPage(
                 new Page<>(Math.max(page, 1), Math.max(size, 1)),
                 buildWrapper(action, keyword, operator, startTime, endTime));
@@ -60,13 +52,7 @@ public class LogServiceImpl implements ILogService {
         return result;
     }
 
-    /**
-     * 按对象查活动流（对标 D3）。
-     *
-     * 刻意复用 {@link #buildWrapper}：它带着三档可见范围（成员只见本组织的日志）。
-     * 新入口若图省事自己拼一个 wrapper，就会绕开数据域 —— 这类回归最危险，
-     * 因为功能看起来完全正常，只是多了不该看到的行。
-     */
+    /** 按对象查活动流（对标 D3）。 */
     @Override
     public Map<String, Object> pageByObject(String objectType, String objectId, int page, int size) {
         QueryWrapper<OperationLog> w = buildWrapper(null, null, null, null, null)
@@ -82,11 +68,7 @@ public class LogServiceImpl implements ILogService {
         return result;
     }
 
-    /**
-     * 取全部操作类型，供筛选下拉框使用。
-     *
-     * @return 去重后的操作类型列表
-     */
+    /** 取全部操作类型，供筛选下拉框使用。 */
     @Override
     public List<String> actions() {
         // 1. 成员不能从下拉看到别人的操作类型。
@@ -103,13 +85,7 @@ public class LogServiceImpl implements ILogService {
         return baseMapper.selectDistinctActions(orgId, operator);
     }
 
-    /**
-     * 按条件取全部日志（不分页），供导出使用。
-     *
-     * @param action 操作类型，为空表示不限
-     * @param keyword 关键字，匹配操作人 / 操作对象 / 详情
-     * @return 命中条件的日志列表
-     */
+    /** 按条件取全部日志（不分页），供导出使用。 */
     @Override
     public List<OperationLog> listForExport(String action, String keyword, String operator,
                                             String startTime, String endTime) {
@@ -119,13 +95,7 @@ public class LogServiceImpl implements ILogService {
         return rows;
     }
 
-    /**
-     * 导出日志为 CSV 字节流。
-     *
-     * @param action 操作类型，为空表示不限
-     * @param keyword 关键字，匹配操作人 / 操作对象 / 详情
-     * @return 带 UTF-8 BOM 的 CSV 内容
-     */
+    /** 导出日志为 CSV 字节流。 */
     @Override
     public byte[] exportCsv(String action, String keyword, String operator,
                             String startTime, String endTime) {
@@ -157,15 +127,7 @@ public class LogServiceImpl implements ILogService {
         return out;
     }
 
-    /**
-     * 批量把 orgId 解析成组织名回填到 orgName。
-     *
-     * 一次查询回填整页：逐行查组织名会让「每页 20 条」变成 20 次查询，
-     * 日志页是高频访问路径。这里先去重再一次性 IN 查询。
-     *
-     * 解析不到（组织已删 / 该行为历史数据无归属）时置「—」而不是留空：
-     * 空字符串会让人以为是「查到了但没值」。
-     */
+    /** 批量把 orgId 解析成组织名回填到 orgName。 */
     private void fillOrgNames(List<OperationLog> rows) {
         if (rows == null || rows.isEmpty()) {
             return;
@@ -196,13 +158,13 @@ public class LogServiceImpl implements ILogService {
         }
     }
 
-    /** 组装筛选条件：类型 / 关键字 / 操作人 / 时间范围 + §七 L7 的三档可见性范围 */
+    /** 组装筛选条件：类型 / 关键字 / 操作人 / 时间范围 + 规则调整后的三档可见性范围 */
     private QueryWrapper<OperationLog> buildWrapper(String action, String keyword,
                                                     String operator, String startTime,
                                                     String endTime) {
         QueryWrapper<OperationLog> w = new QueryWrapper<>();
-        // 1. §七 L7 四档范围：管理员全部 / 组长本组 /
-        //    成员本组织自己 / 无组织自己（一次覆盖 page、listForExport、exportCsv）
+        // 1. 规则调整后四档范围：管理员全部 / 组长本组 /
+        // 成员本组织自己 / 无组织自己（一次覆盖 page、listForExport、exportCsv）
         String orgId = RequestUtils.currentOrgId();
         String self = RequestUtils.currentUsername();
         if (RequestUtils.isAdmin()) {
@@ -218,29 +180,29 @@ public class LogServiceImpl implements ILogService {
             // 5. 无组织：只能看自己
             w.eq("operator", self);
         }
-        // 2. 操作类型精确匹配
+        // 6. 操作类型精确匹配
         if (action != null && !action.isBlank()) {
             w.eq("action", action.trim());
         }
-        // 3. 关键字三列任一命中
+        // 7. 关键字三列任一命中
         if (keyword != null && !keyword.isBlank()) {
             String k = keyword.trim();
             w.and(q -> q.like("operator", k).or().like("target", k).or().like("detail", k));
         }
-        // 4. 独立操作人：与三档范围叠加。成员传别人的名字不会越权 ——
-        //    上面已按 operator=自己收窄，这里再 eq 只会得到空集。
+        // 8. 独立操作人：与三档范围叠加。成员传别人的名字不会越权 ——
+        // 上面已按 operator=自己收窄，这里再 eq 只会得到空集。
         if (operator != null && !operator.isBlank()) {
             w.eq("operator", operator.trim());
         }
-        // 5. 时间范围闭区间。入参是 'YYYY-MM-DD HH:mm:ss'，与 MySQL datetime 可直接比较；
-        //    只给一端也生效（排查「某天之后」这类问题）。
+        // 9. 时间范围闭区间。入参是 'YYYY-MM-DD HH:mm:ss'，与 MySQL datetime 可直接比较；
+        // 只给一端也生效（排查「某天之后」这类问题）。
         if (startTime != null && !startTime.isBlank()) {
             w.ge("log_time", startTime.trim());
         }
         if (endTime != null && !endTime.isBlank()) {
             w.le("log_time", endTime.trim());
         }
-        // 6. 时间倒序
+        // 10. 时间倒序
         w.orderByDesc("log_time");
         return w;
     }

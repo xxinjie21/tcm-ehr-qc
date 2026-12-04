@@ -5,10 +5,10 @@ import com.tcm.ehr.domain.po.OperationLog;
 import java.util.List;
 import java.util.Map;
 
-/**
- * 操作日志审计：分页查询、类型选项、导出。
- * §七 L3 已删 purgeBefore（日志只增不删）。
- */
+        /**
+         * 操作日志审计：分页查询、类型选项、导出。
+         * 规则调整后已删 purgeBefore（日志只增不删）。
+         */
 public interface ILogService {
 
     /**

@@ -22,42 +22,32 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 
-/**
- * Excel 流式读的第二档：保留单元格的「类型 + 原始值」，而不是只给格式化文本。
- *
- * 为什么必须有这一档：DataFormatter 会把大数写成科学计数法。实测证据：
- * 病历导入「接诊时间」列的真实来源是 14 位紧凑数字串（{@code 20221224090613}，类型数值、
- * 格式 General），格式化后变成 {@code 2.02212E+13}，过不了 normalizeDateTime，
- * 接诊时间会整列静默变 null（列表接诊时间列 / 就诊月份趋势 / 日期范围筛选 / 去重哈希
- * 一起退化 —— 2026-09-28 的事故形态）。
- *
- * 做法：自己走 sheet XML 的事件流（不再经过 XSSFSheetXMLHandler）——
- * 从 {@code <c>} 取 r（列引用）与 s（样式索引），从 {@code <v>} 取原始值，
- * 共享字符串按索引回表解析；样式索引回表判断是否日期格式。于是每个单元格同时给出
- * 「原始值」与「能不能当日期用」，调用方按列语义自己决定怎么取，与既有 POI 全量读的
- * cellText / parseDateTime 口径一致。
- */
+        /**
+         * Excel 流式读的第二档：保留单元格的「类型 + 原始值」，而不是只给格式化文本。
+         *
+         * 为什么必须有这一档：DataFormatter 会把大数写成科学计数法。实测证据：
+         * 病历导入「接诊时间」列的真实来源是 14 位紧凑数字串（{@code 20221224090613}，类型数值、
+         * 格式 General），格式化后变成 {@code 2.02212E+13}，过不了 normalizeDateTime，
+         * 接诊时间会整列悄悄变 null（列表接诊时间列 / 就诊月份趋势 / 日期范围筛选 / 去重哈希
+         * 一起退化 —— 的事故形态）。
+         *
+         * 做法：自己走 sheet XML 的事件流（不再经过 XSSFSheetXMLHandler）——
+         * 从 {@code <c>} 取 r（列引用）与 s（样式索引），从 {@code <v>} 取原始值，
+         * 共享字符串按索引回表解析；样式索引回表判断是否日期格式。于是每个单元格同时给出
+         * 「原始值」与「能不能当日期用」，调用方按列语义自己决定怎么取，与既有 POI 全量读的
+         * cellText / parseDateTime 约定一致。
+         */
 public final class ExcelRawStreamReader {
 
     private ExcelRawStreamReader() {
     }
 
-    /**
-     * 一个单元格的原始信息。
-     *
-     * @param col           0 基列号
-     * @param numeric       Excel 里是否为数值（含日期，日期在 Excel 里就是数值）
-     * @param dateFormatted 是不是日期：数值 + 日期样式，或 OOXML 的 {@code t="d"} 日期型
-     * @param number        数值型时的数值（非数值型为 0）
-     * @param text          取值文本：数值型给「整数不带 .0」的十进制串（与 cellText 同口径），
-     *                      字符串型给原文；{@code t="d"} 日期型给 ISO 原文
-     * @param dateTime      日期型时解析好的本地日期时间，否则 null
-     */
+    /** 一个单元格的原始信息。 */
     public record RawCell(int col, boolean numeric, boolean dateFormatted, double number, String text,
                           LocalDateTime dateTime) {
     }
 
-    /** 逐行回调：rowNum 为 0 基行号（与既有 POI 全量读的 cellText 同一口径） */
+    /** 逐行回调：rowNum 为 0 基行号（与既有 POI 全量读的 cellText 同一约定） */
     public interface RowHandler {
         void row(int rowNum, List<RawCell> cells);
     }
@@ -67,16 +57,7 @@ public final class ExcelRawStreamReader {
         void row(int rowNum, String[] cells);
     }
 
-    /**
-     * 流式读第一个工作表（只支持 .xlsx；.xls 无事件式 API）。
-     *
-     * 为什么要先落临时文件：{@code OPCPackage.open(InputStream)} 走的是
-     * ZipInputStreamZipEntrySource，其内部 ZipArchiveFakeEntry 会把 zip 条目
-     * 整条读进内存 —— 既带来 POI 的「单记录 1 亿字节」上限（实测 20 万行即撞：
-     * {@code RecordFormatException: Tried to read data but the maximum length for this record type
-     * is 100,000,000}），又让 SAX 流式根本没机会生效（还没走到 sheet 解析就被拒）。
-     * 换成 {@code OPCPackage.open(File)} 走 FileZipEntrySource，才是真正的边读边解析。
-     */
+    /** 流式读第一个工作表（只支持 .xlsx；.xls 无事件式 API）。 */
     public static void forEachXlsxRow(InputStream in, RowHandler handler) throws IOException {
         Path tmp = Files.createTempFile("xlsx-stream-", ".xlsx");
         try {
@@ -111,16 +92,7 @@ public final class ExcelRawStreamReader {
         }
     }
 
-    /**
-     * 便捷重载：只取前 cols 列的文本（词典导入这类纯文本表用）。
-     *
-     * 取值口径与既有 POI 全量读的 cellText 一致：字符串给原文并 trim、
-     * 数值给「整数不带 .0」的十进制串、布尔 / 错误 / 空单元格给 null；缺的列补 null，
-     * 返回数组长度恒为 cols。
-     *
-     * 与已删除的格式化文本读取器的差别：这里不过 DataFormatter，
-     * 大数不会变成科学计数法 —— 这正是把两档合并成本类的理由。
-     */
+    /** 便捷重载：只取前 cols 列的文本（词典导入这类纯文本表用）。 */
     public static void forEachXlsxRow(InputStream in, int cols, TextRowHandler handler) throws IOException {
         forEachXlsxRow(in, (rowNum, cells) -> {
             String[] out = new String[cols];
@@ -136,12 +108,12 @@ public final class ExcelRawStreamReader {
         });
     }
 
-    /** 把数值按既有 cellText 的口径转成文本：整数不带 .0，小数保留 */
+    /** 把数值按既有 cellText 的约定转成文本：整数不带 .0，小数保留 */
     static String numberToText(double d) {
         return d == Math.floor(d) && !Double.isInfinite(d) ? String.valueOf((long) d) : String.valueOf(d);
     }
 
-    /** 数值 + 日期格式 → 本地日期时间（与 {@code Cell.getLocalDateTimeCellValue()} 同源） */
+    /** 数值 + 日期格式 → 本地日期时间（与 {@code Cell.getLocalDateTimeCellValue} 同源） */
     public static LocalDateTime localDateTime(RawCell cell) {
         if (cell.dateTime() != null) {
             return cell.dateTime();
@@ -149,6 +121,7 @@ public final class ExcelRawStreamReader {
         return DateUtil.getLocalDateTime(cell.number());
     }
 
+    /** 构造禁用外部实体的 XML 读取器 */
     private static XMLReader newXmlReader() throws Exception {
         SAXParserFactory spf = SAXParserFactory.newInstance();
         spf.setNamespaceAware(false);
@@ -238,7 +211,7 @@ public final class ExcelRawStreamReader {
         }
 
         private RawCell toCell(String raw) {
-            // 1. 字符串型（共享字符串 / 内联 / 公式串）
+            // 2. 字符串型（共享字符串 / 内联 / 公式串）
             if ("s".equals(type)) {
                 int idx = parseInt(raw, -1);
                 String text = idx >= 0 ? String.valueOf(sst.getItemAt(idx)) : null;
@@ -247,12 +220,12 @@ public final class ExcelRawStreamReader {
             if ("inlineStr".equals(type) || "str".equals(type)) {
                 return new RawCell(col, false, false, 0, raw, null);
             }
-            // 2. 布尔 / 错误：既有 cellText 一律给 null（保持同口径）
+            // 3. 布尔 / 错误：既有 cellText 一律给 null（保持同约定）
             if ("b".equals(type) || "e".equals(type)) {
                 return new RawCell(col, false, false, 0, null, null);
             }
-            // 3. OOXML 的日期型（t="d"）：值是 ISO 字符串。POI 5.x 写 LocalDateTime 单元格
-            //    就是这种形态 —— 若不单独认它，「真日期列」会被当成普通字符串，日期语义丢失
+            // 4. OOXML 的日期型（t="d"）：值是 ISO 字符串。POI 5.x 写 LocalDateTime 单元格
+            // 就是这种形态 —— 若不单独认它，「真日期列」会被当成普通字符串，日期语义丢失
             if ("d".equals(type)) {
                 if (raw == null || raw.isEmpty()) {
                     return new RawCell(col, false, false, 0, null, null);
@@ -265,7 +238,7 @@ public final class ExcelRawStreamReader {
                 }
                 return new RawCell(col, false, true, 0, raw, dt);
             }
-            // 4. 数值（含日期样式）：保留原始值，另给「是不是日期格式」
+            // 5. 数值（含日期样式）：保留原始值，另给「是不是日期格式」
             if (raw == null || raw.isEmpty()) {
                 return new RawCell(col, false, false, 0, null, null);
             }
@@ -284,6 +257,7 @@ public final class ExcelRawStreamReader {
         }
     }
 
+    /** 字符串转整数，失败取默认值 */
     private static int parseInt(String s, int fallback) {
         if (s == null || s.isEmpty()) {
             return fallback;

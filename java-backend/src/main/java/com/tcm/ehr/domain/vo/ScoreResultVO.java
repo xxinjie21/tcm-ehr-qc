@@ -5,9 +5,7 @@ import lombok.Data;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * 终末质控评分结果。
- */
+        /** 终末质控评分结果。 */
 @Data
 public class ScoreResultVO {
 
@@ -16,7 +14,7 @@ public class ScoreResultVO {
     private String grade;
     private List<Deduction> deductions = new ArrayList<>();
     private List<String> logicConflicts = new ArrayList<>();
-    /** 结构化数据缺失/解析失败：本次未按结构化结果评分（各核心按"漏抽"口径扣分） */
+    /** 结构化数据缺失/解析失败：本次未按结构化结果评分（各核心按"漏抽"约定扣分） */
     private boolean structuredMissing;
 
     @Data

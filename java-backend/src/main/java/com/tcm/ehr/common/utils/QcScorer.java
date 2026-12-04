@@ -8,22 +8,22 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * 终末质控评分。
- *
- * 评分维度全部来自规则集：完整性（要素清单，真缺失/漏抽两档）、格式规则、逻辑一致性、
- * 术语标准化、重复；分级阈值同样来自规则集。规则声明依赖要素；要素缺失则跳过（不适用）。
- */
+        /**
+         * 终末质控评分。
+         *
+         * 评分维度全部来自规则集：完整性（要素清单，真缺失/漏抽两档）、格式规则、逻辑一致性、
+         * 术语标准化、重复；分级阈值同样来自规则集。规则声明依赖要素；要素缺失则跳过（不适用）。
+         */
 public final class QcScorer {
 
     /**
-     * 质控分级的三个取值（2026-10-23 收敛为单一事实源）。
+     * 质控分级的三个取值。
      *
      * 为什么必须集中定义：这三个字面量此前散落在 12 处 —— 本类赋值 4 处、
      * GovernanceServiceImpl 5 处、QcServiceImpl 5 处、ReviewServiceImpl 2 处，
      * 且 StatsCache 还自维护一份 GRADES 白名单。改一处漏十一处时
      * 编译器完全不会报错：{@code switch} 落到 default、导出条件一条都匹配不上、
-     * 待办列表变空 —— 属于静默数据错乱。故收敛到此，下游一律引用常量。
+     * 待办列表变空 —— 属于悄悄数据错乱。故统一到此，下游一律引用常量。
      */
     public static final String GRADE_QUALIFIED = "合格";
     public static final String GRADE_PENDING = "待复核";
@@ -32,19 +32,7 @@ public final class QcScorer {
     private QcScorer() {
     }
 
-    /**
-     * 对单份病历做终末质控评分，输出得分、分级与逐条扣分。
-     *
-     * 依次累计五类扣分：完整性（要素缺失分真缺失 / 漏抽两档）、逻辑一致性、格式、
-     * 术语标准化、重复；分级取「低于无效线 / 存在逻辑冲突 / 达到合格线」中优先级最高的一档。
-     * 规则集为 {@code null} 时回退到内置默认规则。
-     *
-     * @param data 结构化抽取结果，{@code null} 表示未结构化（标记为缺失）
-     * @param rawRecord 原始病历，{@code null} 时跳过格式规则
-     * @param duplicate 是否与已有病历重复
-     * @param rules 质控规则集，可为 {@code null}
-     * @return 评分结果（得分、分级、扣分明细）
-     */
+    /** 对单份病历做终末质控评分，输出得分、分级与逐条扣分。 */
     public static ScoreResultVO score(Map<String, Object> data, Record rawRecord, boolean duplicate,
                                       com.tcm.ehr.common.config.QcRuleSet rules) {
         com.tcm.ehr.common.config.QcRuleSet rs = rules == null ? com.tcm.ehr.common.config.QcRuleSet.defaults() : rules;
@@ -111,19 +99,19 @@ public final class QcScorer {
                 }
             }
             if (miss > 0) {
-                // 6. 分段扣分（2026-10-05 修）：原先 `Math.min(cap, miss * weightEach)` 在未归一数 ≥ cap 后
+            // 6. 分段扣分：原先 `Math.min(cap, miss * weightEach)` 在未归一数 ≥ cap 后
                 // 恒定扣 cap 分 —— 实测 51.6% 的病历都停在这一档，再糟也不多扣，「未归一」这一项
                 // 因此失去区分度（好病历与差病历同分）。改成：
-                //   前 cap 条：每条 weightEach 分（与原来一致，保护轻微未归一）
-                //   之后：每再满 cap 条，追加 weightEach × cap 分（即每满一档多扣一档）
-                // 口径写成注释里的公式，避免「看起来还在封顶」的误解；档位由既有 weightEach/cap 推导，
+                // 前 cap 条：每条 weightEach 分（与原来一致，保护轻微未归一）
+                // 之后：每再满 cap 条，追加 weightEach × cap 分（即每满一档多扣一档）
+                // 约定写成注释里的公式，避免「看起来还在封顶」的误解；档位由既有 weightEach/cap 推导，
                 // 不新增配置项（前端规则表单与 openapi 无需改动）。
         int points = miss <= st.getCap()
                 ? miss * st.getWeightEach()
                 : st.getWeightEach() * (st.getCap() + (miss - st.getCap()) / st.getCap());
                 // 7. F2：把「miss 的构成」写进 reason（按类型明细），便于对账。
-                //    8（2026-12-02）：明细再带上具体词名 —— 只写「症状 1」时复核员不知道是哪个词
-                //    没收录，还得回原文翻；每类最多列 6 个词，超出用「等」收尾，避免 reason 撑爆。
+                // 8. 明细再带上具体词名 —— 只写「症状 1」时复核员不知道是哪个词
+                // 没收录，还得回原文翻；每类最多列 6 个词，超出用「等」收尾，避免 reason 撑爆。
                 StringBuilder detail = new StringBuilder();
                 for (Map.Entry<String, Integer> e : byType.entrySet()) {
                     if (detail.length() > 0) {
@@ -144,7 +132,7 @@ public final class QcScorer {
             }
         }
 
-        // 5. 重复
+        // 9. 重复
         if (duplicate) {
             ded.add(new ScoreResultVO.Deduction("重复数据", "重复标记", rs.getDuplicateWeight(), "与已有病历内容完全一致"));
         }
@@ -170,17 +158,7 @@ public final class QcScorer {
         return vo;
     }
 
-    /**
-     * 「核心要素」的缺失情况，分两档。
-     *
-     * 与 {@link #score} 的完整性扣分同源：同一份要素清单
-     * （{@code rules.getCompleteness().getElements()}）、同一套判空原语
-     * （{@link #structuredPresent} / {@link #rawPresent}）。存在的意义是让 AI 解读 / 助手
-     * 不再手写一份要素清单 —— 那正是「同一份病历质控说缺、AI 说齐全」的根因。
-     *
-     * @param full 真缺失：结构化结果与原始列都没有记录
-     * @param partial 漏抽：结构化结果里没有，但原始列有记录（可能未被抽取）
-     */
+    /** 「核心要素」的缺失情况，分两档。 */
     public record Missing(List<String> full, List<String> partial) {
     }
 
@@ -207,6 +185,7 @@ public final class QcScorer {
         return new Missing(full, partial);
     }
 
+    /** 取规则的扣分权重 */
     private static int weightOf(com.tcm.ehr.common.config.QcRuleSet rs, String name) {
         // 1. 按规则名找对应权重
         for (com.tcm.ehr.common.config.QcRuleSet.ConsistencyRule c : rs.getConsistency()) {
@@ -218,6 +197,7 @@ public final class QcScorer {
         return 10;
     }
 
+    /** 按格式规则校验字段值 */
     private static boolean formatOk(com.tcm.ehr.common.config.QcRuleSet.FormatRule fr, String v) {
         // 1. enum 规则看白名单
         if ("enum".equalsIgnoreCase(fr.getType())) {
@@ -228,13 +208,14 @@ public final class QcScorer {
             return true;
         }
         try {
-            // 3. P2-1：走 RegexCache —— 表达式是配置常量，原先每条病历每条规则都现编译一次
+            // 3. 走 RegexCache —— 表达式是配置常量，原先每条病历每条规则都现编译一次
             return RegexCache.of(fr.getExpr()).matcher(v).matches();
         } catch (Exception e) {
             return true; // 表达式非法则该项不判，避免误伤
         }
     }
 
+    /** 判断结构化字段是否有值 */
     private static boolean structuredPresent(String structuredKey, Map<String, Object> data) {
         // 1. 无 structuredKey 或无数据一律视为没抽到
         if (structuredKey == null || data == null) {
@@ -244,6 +225,7 @@ public final class QcScorer {
         return data.get(structuredKey) instanceof List<?> list && !list.isEmpty();
     }
 
+    /** 判断原文字段是否有值 */
     private static boolean rawPresent(List<String> fields, Record rawRecord) {
         // 1. 无回退字段或无原始病历时判为「原始也没写」
         if (rawRecord == null || fields == null) {
@@ -261,7 +243,7 @@ public final class QcScorer {
 
     /** 原始列取值（按 Record 属性名） */
     private static String rawValue(Record r, String field) {
-        // 1. 取值与空白口径都在 RecordUtil.column 一处（批次14 收敛）：原先本类与
+        // 1. 取值与空白约定都在 RecordUtil.column 一处：原先本类与
         // QcServiceImpl 各写一份 19 / 17 个 case 的 switch，而两边的取值与 trim
         // 逐字相同，差别只在明细那份少了 department、doctorId 两个 case。
         return RecordUtil.column(r, field);
@@ -306,7 +288,7 @@ public final class QcScorer {
         if (structuredKey == null || !(data.get(structuredKey) instanceof List<?> list)) {
             return List.of();
         }
-        // 2. 逐个实体看 normLevel，未命中就取展示词：症状/证候用 content，中药用 name，兜底标准词
+        // 2. 逐个实体看 normLevel，未命中就取展示词：症状/证候用 content，中药用 name，后备标准词
         List<String> out = new ArrayList<>();
         for (Object item : list) {
             if (!(item instanceof Map<?, ?> entity)) {
@@ -339,6 +321,7 @@ public final class QcScorer {
                 : java.util.Set.copyOf(n.getElementTypes());
     }
 
+    /** 生成缺失项的原因文案 */
     private static String reasonFor(com.tcm.ehr.common.config.QcRuleSet.Element el, boolean rawHas) {
         // 1. 两档给不同说法：用户要能分清「该写没写」和「写了没抽出来」
         if (rawHas) {

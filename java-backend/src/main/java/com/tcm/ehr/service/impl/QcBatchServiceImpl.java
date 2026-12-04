@@ -48,32 +48,32 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 
-/**
- * 批量质控重算任务服务（§七 L5）。
- *
- * 为什么要异步：原实现是同步的 —— 一个请求线程从头跑到尾，40000 条会把前端请求
- * 挂到超时（前端超时 200s），还长时间占着一条 DB 连接。改成生产/消费后，提交即返回
- * taskId，页面轮询进度；单条处理逻辑复用 {@link QcServiceImpl#processOne}。
- *
- * 生产/消费：{@link #queue} 存待跑任务 ID，固定 qc.batch.concurrency
- * （默认 1）个工作线程消费；任务与进度写 qc_task 表，故提交后可关页面、回来轮询。
- *
- * - 角色快照（最关键）：{@code RequestUtils.currentRole()} 读的是线程绑定的
- *   RequestContextHolder，worker 线程里取到的是字符串 {@code "unknown"}（不是 null）。
- *   若拿它去 RecordFilter.build，domainGrade 返回 null，数据域过滤会退化成
- *   「不过滤 = 全库」—— 表面跑通了，实际重算了用户看不见的病历。故提交线程把角色写进
- *   qc_task.role，worker 用捕获值重建过滤器。
- *   同理结尾的审计日志用 {@link OperationLogger#log(String, String, String, String, String)}
- *   显式回填操作人，否则会记成 {@code "unknown"}。
- * - 防重不用 Redis 锁：改为「表中是否已有 QUEUED/RUNNING」。原来的
- *   {@code tcm:task:batch} 是全局单键，任意管理员的提交会让其他人排队，TTL 900s 固定
- *   还会在长任务中途过期导致并发双跑；查表更准、也没有 TTL 问题。
- * - 失败清单仅存前 {@value #MAX_FAILURES} 条，超出置 failure_truncated；
- * - 取消：QUEUED 用带 {@code status='QUEUED'} 条件的更新落 CANCELLED，
- *       RUNNING 置取消位、worker 在页边界退出；认领（{@link #runTask} 第 2 步）带同样的条件，
- *       因此取消不会被认领覆写、认领也不会把取消后的行重新拉起；
- * - 重启：RUNNING/QUEUED 一律标 INTERRUPTED，可重跑。
- */
+        /**
+         * 批量质控重算任务服务。
+         *
+         * 为什么要异步：原实现是同步的 —— 一个请求线程从头跑到尾，40000 条会把前端请求
+         * 挂到超时（前端超时 200s），还长时间占着一条 DB 连接。改成生产/消费后，提交即返回
+         * taskId，页面轮询进度；单条处理逻辑复用 {@link QcServiceImpl#processOne}。
+         *
+         * 生产/消费：{@link #queue} 存待跑任务 ID，固定 qc.batch.concurrency
+         * （默认 1）个工作线程消费；任务与进度写 qc_task 表，故提交后可关页面、回来轮询。
+         *
+         * - 角色快照（最关键）：{@code RequestUtils.currentRole} 读的是线程绑定的
+         *   RequestContextHolder，worker 线程里取到的是字符串 {@code "unknown"}（不是 null）。
+         *   若拿它去 RecordFilter.build，domainGrade 返回 null，数据域过滤会退化成
+         *   「不过滤 = 全库」—— 表面跑通了，实际重算了用户看不见的病历。故提交线程把角色写进
+         *   qc_task.role，worker 用捕获值重建过滤器。
+         *   同理结尾的审计日志用 {@link OperationLogger#log(String, String, String, String, String)}
+         *   显式回填操作人，否则会记成 {@code "unknown"}。
+         * - 防重不用 Redis 锁：改为「表中是否已有 QUEUED/RUNNING」。原来的
+         *   {@code tcm:task:batch} 是全局单键，任意管理员的提交会让其他人排队，TTL 900s 固定
+         *   还会在长任务中途过期导致并发双跑；查表更准、也没有 TTL 问题。
+         * - 失败清单仅存前 {@value #MAX_FAILURES} 条，超出置 failure_truncated；
+         * - 取消：QUEUED 用带 {@code status='QUEUED'} 条件的更新落 CANCELLED，
+         *       RUNNING 置取消位、worker 在页边界退出；认领（{@link #runTask} 第 2 步）带同样的条件，
+         *       因此取消不会被认领覆写、认领也不会把取消后的行重新拉起；
+         * - 重启：RUNNING/QUEUED 一律标 INTERRUPTED，可重跑。
+         */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -95,18 +95,18 @@ public class QcBatchServiceImpl implements IQcBatchService {
     private final QcRuleStore ruleStore;
     private final OperationLogger operationLogger;
     private final ObjectMapper objectMapper;
-    /** 批次 26.2：提交互斥统一走 DistLock（事务感知释放） */
+    /** 提交互斥统一走 DistLock（事务感知释放） */
     private final DistLock distLock;
 
     @Value("${qc.batch.concurrency:2}")
     private int concurrency;
 
-    /** 提交时的单次范围上限（§七 L4 抬到 40000）；配合异步化后它退化为「提交时校验」 */
+    /** 提交时的单次范围上限；配合异步化后它退化为「提交时校验」 */
     @Value("${qc.batch.max-records:40000}")
     private int maxRecords;
 
     /**
-     * 轮询间隔：没有可认领的任务时睡这么久（与 {@code NlpBatchServiceImpl} 同一口径）。
+     * 轮询间隔：没有可认领的任务时睡这么久（与 {@code NlpBatchServiceImpl} 同一约定）。
      *
      * 为什么不再用内存队列：内存队列里的 id 只活在提交它的那个进程里，
      * 重启即丢（只能靠"标已中断"让用户重跑），多实例下也没法互相接手。
@@ -122,7 +122,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
      * 已请求取消的任务 ID。
      *
      * 存在内存里只为当前进程内判得快，但不是权威：多实例下另一个实例
-     * 看不到它。权威是 qc_task.cancel_requested 列（批次 4 加的），
+     * 看不到它。权威是 qc_task.cancel_requested 列，
      * 见 {@link #isCancelRequested(String)}。
      */
     private final Set<String> cancelFlags = ConcurrentHashMap.newKeySet();
@@ -130,7 +130,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
     private volatile boolean running;
     private ExecutorService workers;
 
-    /** 认领任务的常驻 worker 池，由 Spring 装配（AsyncConfig.qcBatchExecutor） */
+    /** 认领任务的常驻 worker 池，由 Spring 组装（AsyncConfig.qcBatchExecutor） */
     @Autowired
     private ThreadPoolTaskExecutor qcBatchExecutor;
 
@@ -138,14 +138,14 @@ public class QcBatchServiceImpl implements IQcBatchService {
 
     @PostConstruct
     void init() {
-        // 1. 重启兜底：上次 RUNNING 的任务无法续跑（本进程执行栈已丢），标为已中断（可重跑）。
-        //    QUEUED **不再**清理：它现在是持久化的「待认领队列」，留在库里由本实例或另一个实例
-        //    认领续跑；一刀切标中断会把「提交完就重启 / 滚动发布」变成任务白提交。
-        //    与 NlpBatchServiceImpl.init 同一口径。
-        //    ⚠️ 必须兜底：这一步直连 DB，而本方法由 @PostConstruct 触发，
-        //    异常会向上抛成 Bean 初始化失败 → 整个应用起不来。
-        //    与既有口径一致（ES / Redis 探活失败只告警不阻塞启动）：
-        //    查库失败只告警，任务留在原状态，下次提交/人工处理即可。
+        // 1. 重启后备：上次 RUNNING 的任务无法续跑（本进程执行栈已丢），标为已中断（可重跑）。
+        // QUEUED **不再**清理：它现在是持久化的「待认领队列」，留在库里由本实例或另一个实例
+        // 认领续跑；一刀切标中断会把「提交完就重启 / 滚动发布」变成任务白提交。
+        // 与 NlpBatchServiceImpl.init 同一约定。
+        // ⚠️ 必须后备：这一步直连 DB，而本方法由 @PostConstruct 触发，
+        // 异常会向上抛成 Bean 初始化失败 → 整个应用起不来。
+        // 与既有约定一致（ES / Redis 探活失败只告警不阻塞启动）：
+        // 查库失败只告警，任务留在原状态，下次提交/人工处理即可。
         int n = 0;
         try {
             n = taskMapper.update(null, new UpdateWrapper<QcTask>()
@@ -178,7 +178,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
         }
         workers.shutdownNow();
         // 先等 worker 收尾：它们的 finally 要写库落状态。不等就可能撞上容器销毁数据源，
-        // 写失败则任务留在 RUNNING —— 只能靠下次启动 init() 兜成「已中断」
+        // 写失败则任务留在 RUNNING —— 只能靠下次启动 init 兜成「已中断」
         try {
             if (!workers.awaitTermination(5, TimeUnit.SECONDS)) {
                 log.warn("[批重算] 停机：worker 未在 5s 内退出，任务状态可能未落库");
@@ -188,20 +188,21 @@ public class QcBatchServiceImpl implements IQcBatchService {
         }
         // QUEUED **不再**补标：它们现在是「待认领队列」，留在库里由本实例下次启动
         // 或另一个实例认领续跑；一刀切标中断会让「提交完就重启」变成任务白提交。
-        // 与 NlpBatchServiceImpl.shutdown 同一口径。
+        // 与 NlpBatchServiceImpl.shutdown 同一约定。
     }
 
+    /** 质控 worker：取队首任务逐条评分并回写进度 */
     private void workerLoop() {
         // 1. 常驻轮询认领：DB 是任务状态的唯一权威。
-        //    多实例下靠 runTask 里「UPDATE ... WHERE status='QUEUED'」的原子性互斥，
-        //    同一个任务只会被一个实例 / 线程认领；running=false 也会在轮询间隔内被看到。
+        // 多实例下靠 runTask 里「UPDATE ... WHERE status='QUEUED'」的原子性互斥，
+        // 同一个任务只会被一个实例 / 线程认领；running=false 也会在轮询间隔内被看到。
         while (running) {
             String id = nextQueuedId();
             if (id == null) {
                 sleepQuietly(POLL_INTERVAL_MS);
                 continue;
             }
-            // 2. 执行任务；兜底异常走标记失败，避免线程静默死亡
+            // 2. 执行任务；后备异常走标记失败，避免线程悄悄死亡
             try {
                 runTask(id);
             } catch (Exception e) {
@@ -211,14 +212,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
         }
     }
 
-    /**
-     * 取下一个排队任务的 id（只取候选，不加锁）。
-     *
-     * 「取候选」故意不加锁：几个 worker / 几个实例查到同一个是常态，真正的互斥在
-     * {@link #runTask(String)} 的条件更新上（受影响行数为 1 才算认领成功）。
-     * 这与 {@code NlpBatchServiceImpl.claimNextTask} 是同一套设计，只是认领那一步留在
-     * runTask 里，好让「取任务 → 认领」这条既有测试口径不变。
-     */
+    /** 取下一个排队任务的 id（只取候选，不加锁）。 */
     private String nextQueuedId() {
         List<QcTask> candidates = taskMapper.selectList(new QueryWrapper<QcTask>()
                 .select("id")
@@ -243,17 +237,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
 
     // ------------------------------------------------------------------ 对外接口
 
-    /**
-     * 按筛选范围提交批量重算任务，异步入队后立即返回。
-     *
-     * 筛选条件与角色都在提交线程冻结进 qc_task：worker 是后台线程，
-     * 读不到 RequestContextHolder（见类注释「角色快照」）。
-     *
-     * @param dto 批量请求（filters），可为 null（表示不限）
-     * @return 新任务的进度视图（无失败明细）
-     * @throws IllegalArgumentException 超出单次上限、或已有任务在排队/运行中时抛出
-     * @throws com.tcm.ehr.common.exception.ConcurrentOperationException 拿不到提交锁（另一提交正在进行）
-     */
+    /** 按筛选范围提交批量重算任务，异步入队后立即返回。 */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public QcTaskVO submit(QcBatchDTO dto) {
@@ -264,8 +248,8 @@ public class QcBatchServiceImpl implements IQcBatchService {
         // 2. 数据域快照：阶段 2 后 RecordFilter 取的是 orgId 而不是 role
         String orgId = RequestUtils.currentOrgId();
 
-        // 1.5 幂等（批次 5）：同一 request_key 的重放直接返回既有任务。
-        //     放在抢锁之前 —— 重放不是并发冲突，不该去抢锁，更不该被「已有任务在跑」拒绝。
+        // 3. 重复执行不会产生重复记录：同一 request_key 的重放直接返回既有任务。
+        // 放在抢锁之前 —— 重放不是并发冲突，不该去抢锁，更不该被「已有任务在跑」拒绝。
         String requestKey = dto == null ? null : dto.getRequestKey();
         if (requestKey != null && !requestKey.isBlank()) {
             requestKey = requestKey.trim();
@@ -276,15 +260,15 @@ public class QcBatchServiceImpl implements IQcBatchService {
             }
         }
 
-        // 2. 防重：「查有没有活跃任务」+「插队」必须原子，否则并发双提交会双双入库
-        //    （两个任务同时跑，进度互相覆写）。
-        //    ⚠️ 互斥必须跨实例：JVM 锁（synchronized）在多实例下静默失效 ——
-        //    不报错、只是不互斥，是最难查的一类 bug。拿不到锁就当并发冲突拒绝，
-        //    绝不「没锁也继续」—— 那正是原来 check-then-act 的老问题。
-        //    批次 16.1：DistLock 用 Redisson 锁；它在事务内把放锁推迟到提交之后
-        //    （否则并发的查重会读到未提交的空结果，防重形同虚设）。
+        // 4. 防重：「查有没有活跃任务」+「插队」必须原子，否则并发双提交会双双入库
+        // （两个任务同时跑，进度互相覆写）。
+        // ⚠️ 互斥必须跨实例：JVM 锁（synchronized）在多实例下悄悄失效 ——
+        // 不报错、只是不互斥，是最难查的一类 bug。拿不到锁就当并发冲突拒绝，
+        // 绝不「没锁也继续」—— 那正是原来 check-then-act 的老问题。
+        // 5. DistLock 用 Redisson 锁；它在事务内把放锁推迟到提交之后
+        // （否则并发的查重会读到未提交的空结果，防重形同虚设）。
         return distLock.runLocked(SUBMIT_LOCK, () -> {
-            // 5. 防重按组织算：任务是组织级的，A 组排队不该挡住 B 组提交
+            // 6. 防重按组织算：任务是组织级的，A 组排队不该挡住 B 组提交
             Long active = taskMapper.selectCount(new QueryWrapper<QcTask>()
                     .eq("org_id", orgId)
                     .in("status", List.of(QcTask.QUEUED, QcTask.RUNNING)));
@@ -295,11 +279,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
         });
     }
 
-    /**
-     * 按 (组织, 幂等键) 查任务（批次 5）。
-     *
-     * orgId 为空直接返回 null：org_id 为 NULL 的历史任务不该被任何组织按键命中。
-     */
+    /** 按 (组织, 重复执行不会产生重复记录键) 查任务。 */
     private QcTask findTaskByRequestKey(String orgId, String requestKey) {
         if (orgId == null || requestKey == null) {
             return null;
@@ -310,13 +290,13 @@ public class QcBatchServiceImpl implements IQcBatchService {
                 .last("LIMIT 1"));
     }
 
-    /** 查重通过后真正落库的那一段（被提交互斥包住） */
+    /** 查重通过后真正写入数据库的那一段（被提交互斥包住） */
     private QcTaskVO insertTask(QcBatchDTO dto, FiltersDTO filters, String orgId,
                                String operator, String role) {
-        // 3. 用提交线程的角色构造数据域过滤，统计计划条数。
-        //    必须用 buildWithinOrg：worker 在后台线程按 org_id 快照重建条件，那里
-        //    viewAllOrgs() 恒为 false；管理员提交时若用 build() 计数会算成全库，
-        //    total 与实际执行范围对不上（分级汇总的分母也跟着错）
+        // 1. 用提交线程的角色构造数据域过滤，统计计划条数。
+        // 必须用 buildWithinOrg：worker 在后台线程按 org_id 快照重建条件，那里
+        // viewAllOrgs 恒为 false；管理员提交时若用 build 计数会算成全库，
+        // total 与实际执行范围对不上（分级汇总的分母也跟着错）
         long count = recordMapper.selectCount(RecordFilter.buildWithinOrg(orgId, filters));
         if (count > maxRecords) {
             throw new IllegalArgumentException("本次范围 " + count + " 条，超过单次上限 " + maxRecords
@@ -324,7 +304,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
         }
         int total = (int) count;
 
-        // 4. 任务落库为排队态；筛选条件严格序列化，失败宁可拒绝也不让任务退化成全库扫描
+        // 2. 任务写入数据库为排队态；筛选条件严格序列化，失败宁可拒绝也不让任务退化成全库扫描
         QcTask t = new QcTask();
         t.setId(UUID.randomUUID().toString());
         t.setStatus(QcTask.QUEUED);
@@ -342,7 +322,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
         t.setFailureList("[]");
         t.setFailureTruncated(false);
         t.setCreateTime(LocalDateTime.now().withNano(0));
-        // 3. 批次5：幂等键落库（空白视同未提供，与前置检查同一口径）
+        // 3. 重复执行不会产生重复记录键写入数据库（空白视同未提供，与前置检查同一约定）
         String rk = dto == null ? null : dto.getRequestKey();
         t.setRequestKey(rk == null || rk.isBlank() ? null : rk.trim());
         try {
@@ -357,14 +337,15 @@ public class QcBatchServiceImpl implements IQcBatchService {
             throw dup;
         }
 
-        // 5. 落库即完成提交：任务行是 QUEUED，工作线程轮询认领（DB 是队列权威）。
-        //    不再有「入队」这一步，也就没有队满丢任务的分支 —— 唯一在途上限由上面的
-        //    「同组织只允许一个 QUEUED/RUNNING」把住。
+        // 5. 写入数据库即完成提交：任务行是 QUEUED，工作线程轮询认领（DB 是队列权威）。
+        // 不再有「入队」这一步，也就没有队满丢任务的分支 —— 唯一在途上限由上面的
+        // 「同组织只允许一个 QUEUED/RUNNING」把住。
         operationLogger.log("批量重算", RecordFilter.describe(filters), "提交任务，计划 " + total + " 条", operator, role);
         log.info("[批重算] 已提交任务 {}：计划 {} 条", t.getId(), total);
         return toVO(t, false);
     }
 
+    /** 查任务详情，跨组织不可见 */
     @Override
     public QcTaskVO get(String id) {
         QcTask t = taskMapper.selectById(id);
@@ -372,22 +353,12 @@ public class QcBatchServiceImpl implements IQcBatchService {
         return t == null || !belongsToCurrentOrg(t) ? null : toVO(t, true);
     }
 
-    /**
-     * 任务是否属于当前组织。
-     *
-     * 与 {@link NlpBatchServiceImpl#satisfiesGroup} 同口径（都委托
-     * {@link RequestUtils#sameOrgScope}）：不含管理员特权，管理员也按组织过滤 ——
-     * 批任务带失败明细（含 recordId），沿用「与病历访问同一口径」比另开一套规则更好维护。
-     *
-     * 差别只在空组织：无组织用户的任务 {@code org_id=''}，
-     * 与他的列表查询 {@code org_id=''} 对得上，因此判权放行；若这里判否，
-     * 用户会在列表里看到任务、点进去却是「任务不存在」，取消也报「任务不存在」。
-     * 真正的组织仍要求严格相等。
-     */
+    /** 任务是否属于当前组织。 */
     private boolean belongsToCurrentOrg(QcTask t) {
         return t != null && RequestUtils.sameOrgScope(t.getOrgId());
     }
 
+    /** 取消质控任务 */
     @Override
     public QcTaskVO cancel(String id) {
         QcTask t = taskMapper.selectById(id);
@@ -402,12 +373,12 @@ public class QcBatchServiceImpl implements IQcBatchService {
         }
         boolean claimedByWorker = false;
         if (QcTask.QUEUED.equals(t.getStatus())) {
-            // 1. 排队中：用**带状态条件**的原子更新落终态。
-            //    认领（runTask 第 2 步）同样是「UPDATE ... WHERE id=? AND status='QUEUED'」，
-            //    这里若沿用无条件的 updateById，取消会和认领互相覆盖 ——
-            //    cancel 已把 status 落成 CANCELLED，worker 随后用取任务时的快照写回 RUNNING，
-            //    取消被静默抹掉，任务照跑完并覆写成 COMPLETED，用户看到的取消像没发生过。
-            //    多实例下同样成立：两条 UPDATE 竞争同一行，条件一样才由库来仲裁。
+            // 3. 排队中：用**带状态条件**的原子更新落终态。
+            // 认领（runTask 第 2 步）同样是「UPDATE ... WHERE id=? AND status='QUEUED'」，
+            // 这里若沿用无条件的 updateById，取消会和认领互相覆盖 ——
+            // cancel 已把 status 落成 CANCELLED，worker 随后用取任务时的快照写回 RUNNING，
+            // 取消被悄悄抹掉，任务照跑完并覆写成 COMPLETED，用户看到的取消像没发生过。
+            // 多实例下同样成立：两条 UPDATE 竞争同一行，条件一样才由库来仲裁。
             int cancelled = taskMapper.update(null, new UpdateWrapper<QcTask>()
                     .eq("id", id)
                     .eq("status", QcTask.QUEUED)
@@ -427,8 +398,8 @@ public class QcBatchServiceImpl implements IQcBatchService {
                 }
             }
         }
-        // 2. 运行中（或刚被认领）：不能直接改状态（worker 收尾还会覆写），只置取消位。
-        //    取消位必须内存与库同时置：内存只有本进程看得见，worker 也可能不在同一实例。
+        // 6. 运行中（或刚被认领）：不能直接改状态（worker 收尾还会覆写），只置取消位。
+        // 取消位必须内存与库同时置：内存只有本进程看得见，worker 也可能不在同一实例。
         if (claimedByWorker || QcTask.RUNNING.equals(t.getStatus())) {
             cancelFlags.add(id);
             taskMapper.update(null, new UpdateWrapper<QcTask>()
@@ -439,12 +410,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
         return toVO(t, false);
     }
 
-    /**
-     * 仅重试失败：读原任务的完整失败记录 ID，按同一范围重新提交一个只含这批 ID 的任务。
-     *
-     * 复用 {@link #submit}（沿用幂等/防重/执行路径）；范围用 filters.ids 收窄到失败集合，
-     * 数据域仍由 {@link RecordFilter} 兜住（不越权）。
-     */
+    /** 仅重试失败：读原任务的完整失败记录 ID，按同一范围重新提交一个只含这批 ID 的任务。 */
     @Override
     public QcTaskVO retryFailed(String id) {
         QcTask t = taskMapper.selectById(id);
@@ -481,6 +447,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
         }
     }
 
+    /** 列出当前组织的质控任务 */
     @Override
     public QcTasksVO list() {
         // 1. 只列本组织的任务：任务行带失败明细（含 recordId），跨组织可见等于泄露他组病历标识
@@ -501,9 +468,9 @@ public class QcBatchServiceImpl implements IQcBatchService {
 
     private void runTask(String id) {
         // 1. 取出任务；已取消或已不存在直接返回。
-        //    跳过执行也要清掉内存取消位：cancel 在「排队中取消成功」时会 add 一次，
-        //    而 finally 里的 remove 只在真正跑过时执行 —— 不清就每个被取消的任务
-        //    漏一个 UUID 条目在 cancelFlags 里（只增不减）。
+        // 跳过执行也要清掉内存取消位：cancel 在「排队中取消成功」时会 add 一次，
+        // 而 finally 里的 remove 只在真正跑过时执行 —— 不清就每个被取消的任务
+        // 漏一个 UUID 条目在 cancelFlags 里（只增不减）。
         QcTask t = taskMapper.selectById(id);
         if (t == null || QcTask.CANCELLED.equals(t.getStatus())) {
             cancelFlags.remove(id);
@@ -511,13 +478,13 @@ public class QcBatchServiceImpl implements IQcBatchService {
         }
 
         // 2. 条件认领：只有库里的行还停在 QUEUED 才置 RUNNING。
-        //    与 NlpBatchServiceImpl.claimNextTask 同一口径 —— 认领必须让路于取消，
-        //    否则「worker 已 poll 到 id、用户此刻点取消」这个窗口里，
-        //    cancel 已把 status 落成 CANCELLED，而这里再拿取任务时的快照 updateById
-        //    无条件写回 RUNNING，取消请求就被静默抹掉了（任务跑完还会覆写成 COMPLETED）。
-        //    受影响行数为 0 = 已被取消（或已进终态），这条就不该再跑。
-        //    同时也不再需要 setCancelRequested(null)：本就不写这一列，
-        //    认领前后到达的取消原样留在库里，由执行期的取消位读取兜住。
+        // 与 NlpBatchServiceImpl.claimNextTask 同一约定 —— 认领必须让路于取消，
+        // 否则「worker 已 poll 到 id、用户此刻点取消」这个窗口里，
+        // cancel 已把 status 落成 CANCELLED，而这里再拿取任务时的快照 updateById
+        // 无条件写回 RUNNING，取消请求就被悄悄抹掉了（任务跑完还会覆写成 COMPLETED）。
+        // 受影响行数为 0 = 已被取消（或已进终态），这条就不该再跑。
+        // 同时也不再需要 setCancelRequested(null)：本就不写这一列，
+        // 认领前后到达的取消原样留在库里，由执行期的取消位读取兜住。
         LocalDateTime startedAt = LocalDateTime.now().withNano(0);
         int claimed = taskMapper.update(null, new UpdateWrapper<QcTask>()
                 .eq("id", id)
@@ -532,16 +499,16 @@ public class QcBatchServiceImpl implements IQcBatchService {
         t.setStatus(QcTask.RUNNING);
         t.setStartedAt(startedAt);
 
-        // 3. 复用 QcBatchResultVO 累计分级统计（与单条 processOne 的入参同一套）
+        // 4. 复用 QcBatchResultVO 累计分级统计（与单条 processOne 的入参同一套）
         QcBatchResultVO result = new QcBatchResultVO();
         result.setTotal(t.getTotal() == null ? 0 : t.getTotal());
         Set<String> seenHash = new HashSet<>();
         // 5. 规则快照整批共用（避免逐条重复读取）。
         // 必须按任务行上的组织取：单条评分走的是 getFor(当前组织)，
-        // 整批若用 get()（进程内基线）就会与单条结论分叉
+        // 整批若用 get（进程内基线）就会与单条结论分叉
         QcRuleSet rules = ruleStore.getFor(t.getOrgId());
         List<QcTaskVO.Failure> failures = new ArrayList<>();
-        // 6. 需求3：完整失败记录 ID（不受 failure_list 500 条截断），供「仅重试失败」按完整集合重跑
+        // 6. 完整失败记录 ID（不受 failure_list 500 条截断），供「仅重试失败」按完整集合重跑
         List<String> failedIds = new ArrayList<>();
         boolean[] truncated = {false};
         int[] processed = {0};
@@ -549,7 +516,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
         boolean failed = false;
         try {
             cancelled = run(id, t, result, seenHash, rules, failures, failedIds, truncated, processed);
-            // 7. 质控重算完成后会改写 grade/qc_results（清洗与看板都读它）→ 统计缓存主动失效（B1）
+            // 7. 质控重算完成后会改写 grade/qc_results（清洗与看板都读它）→ 统计缓存主动失效
             if (!cancelled) {
                 StatsCacheInvalidator.invalidateStats();
             }
@@ -560,7 +527,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
             failed = true;
             log.error("[批重算] 任务 {} 执行异常，落 FAILED", id, e);
         } finally {
-            // 4. 无论正常跑完、取消还是异常，都要在这里落终态，否则任务会永远停在运行中
+            // 9. 无论正常跑完、取消还是异常，都要在这里落终态，否则任务会永远停在运行中
             t.setStatus(failed ? QcTask.FAILED
                     : endStatus(running, cancelled, processed[0], t.getTotal()));
             t.setFinishedAt(LocalDateTime.now().withNano(0));
@@ -574,7 +541,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
             t.setPendingReview(result.getPendingReview());
             t.setInvalid(result.getInvalid());
             t.setFailureList(writeJson(failures));
-            // 11. 需求3：完整失败 ID 集合（不受 500 条截断），供「仅重试失败」
+            // 11. 完整失败 ID 集合（不受 500 条截断），供「仅重试失败」
             t.setFailedIds(writeJson(failedIds));
             t.setFailureTruncated(truncated[0]);
             // 12. 不把库里的取消位写回：t 是任务开始时的快照，updateById 会带上 cancel_requested=0，
@@ -582,7 +549,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
             t.setCancelRequested(null);
             taskMapper.updateById(t);
             cancelFlags.remove(id);
-            // 5. 审计日志用提交时捕获的操作人/角色回填 —— worker 线程读不到请求上下文
+            // 13. 审计日志用提交时捕获的操作人/角色回填 —— worker 线程读不到请求上下文
             operationLogger.log("批量重算", RecordFilter.describe(readFilters(t.getFiltersJson())),
                     "完成 " + processed[0] + " 条，合格 " + result.getQualified()
                             + "，待复核 " + result.getPendingReview()
@@ -594,22 +561,17 @@ public class QcBatchServiceImpl implements IQcBatchService {
         }
     }
 
-    /**
-     * 按筛选范围分页处理；返回是否被取消。
-     *
-     * ⚠️ 用 {@code t.getOrgId()}（提交时快照）而不是 {@code RequestUtils.currentOrgId()}：
-     * worker 是后台线程，后者会拿到空串 → fail-closed → 一条也处理不了（静默失败）。
-     */
+    /** 按筛选范围分页处理；返回是否被取消。 */
     private boolean run(String id, QcTask t, QcBatchResultVO result, Set<String> seenHash, QcRuleSet rules,
                         List<QcTaskVO.Failure> failures, List<String> failedIds,
                         boolean[] truncated, int[] processed) {
-        // 1. 还原落库时的筛选条件（提交时冻结，不随数据变化）；filtersJson 只反序列化一次
+        // 1. 还原写入数据库时的筛选条件（提交时冻结，不随数据变化）；filtersJson 只反序列化一次
         com.tcm.ehr.domain.dto.FiltersDTO frozenFilters = readFilters(t.getFiltersJson());
-        // 2. 游标分页循环取数（性能审查 P0-2）：每页都先看取消位，避免停不下来。
-        //    keyset 锚定上一页末条 (visit_time, id) 而非 offset —— offset 每页重排
-        //    剩余全表（4 万行 × 41 页），游标配 idx_records_org_vt_id 后是纯区间扫描。
-        //    id 主键唯一 → (visit_time, id) 严格全序，不漏行不重复。
-        //    ⚠️ wrapper 必须每页重建：QueryWrapper.and() 原地追加，复用会逐页累积 WHERE。
+        // 2. 游标（翻页位置）分页循环取数（性能审查 ）：每页都先看取消位，避免停不下来。
+        // keyset 锚定上一页末条 (visit_time, id) 而非 offset —— offset 每页重排
+        // 剩余全表（4 万行 × 41 页），游标（翻页位置）配 idx_records_org_vt_id 后是纯区间扫描。
+        // id 主键唯一 → (visit_time, id) 严格全序，不漏行不重复。
+        // ⚠️ wrapper 必须每页重建：QueryWrapper.and 原地追加，复用会逐页累积 WHERE。
         java.time.LocalDateTime cursorVt = null;
         String cursorId = null;
         boolean firstPage = true;
@@ -626,7 +588,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
                 break;
             }
             // 3. 逐条处理：内存取消位逐条查（同实例取消立即生效）；库里的取消位每
-            //    PROGRESS_EVERY 条查一次 —— 逐条查库在 3.5 万条量级就是 3.5 万次查询
+            // PROGRESS_EVERY 条查一次 —— 逐条查库在 3.5 万条量级就是 3.5 万次查询
             for (Record r : list) {
                 if (cancelFlags.contains(id)
                         || (processed[0] % PROGRESS_EVERY == 0 && isCancelRequested(id))) {
@@ -648,17 +610,10 @@ public class QcBatchServiceImpl implements IQcBatchService {
     }
 
     /** 处理单条并更新进度 */
-    /**
-     * 读 DB 判「是否已请求取消」。
-     *
-     * 为什么必须查库：内存 cancelFlags 只有本进程可见，多实例下
-     * 「A 实例点取消、B 实例在跑」会完全失效。
-     *
-     * 查库失败按未取消处理：宁可多跑几条，也不要因为一次查询抖动就把长任务中断掉。
-     */
+    /** 读 DB 判「是否已请求取消」。 */
     private boolean isCancelRequested(String id) {
         try {
-            // 1. P2-5：只取 cancel_requested 一列。原先 selectById 会把整行读回来，其中
+            // 1. 只取 cancel_requested 一列。原先 selectById 会把整行读回来，其中
             // failure_list 是「最多 500 条失败明细」的大 JSON —— 而本方法每 PROGRESS_EVERY 条
             // 就要调一次，4 万条病历就是上千次「为读一个 int 把整行大 JSON 拉回来」。
             // ⚠️ 这里用 LambdaQueryWrapper 而不是 .select("cancel_requested")：本文件在
@@ -675,6 +630,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
         }
     }
 
+    /** 处理单条病历并把结果累加进任务 */
     private void step(String id, Record r, QcTask t, QcBatchResultVO result, Set<String> seenHash,
                       QcRuleSet rules, List<QcTaskVO.Failure> failures, List<String> failedIds,
                       boolean[] truncated, int[] processed) {
@@ -695,16 +651,16 @@ public class QcBatchServiceImpl implements IQcBatchService {
             }
             log.warn("[批重算] 病历 {} 失败: {}", r.getId(), e.getMessage());
         }
-        // 4. 回写进度与当前条目标签（页面据此显示「正在处理第几条」）
+        // 5. 回写进度与当前条目标签（页面据此显示「正在处理第几条」）
         t.setDone(processed[0]);
         t.setCurrentLabel(labelOf(r));
         t.setQualified(result.getQualified());
         t.setPendingReview(result.getPendingReview());
         t.setInvalid(result.getInvalid());
         t.setFailed(result.getFailed());
-        // 5. 每 PROGRESS_EVERY 条落一次库：每条都写会把库压垮
-        //    只 set 进度列，不用整实体 updateById —— 后者会把 t 里过期的
-        //    cancel_requested=0 一并写回，抹掉并发下刚置的取消位
+        // 6. 每 PROGRESS_EVERY 条落一次库：每条都写会把库压垮
+        // 只 set 进度列，不用整实体 updateById —— 后者会把 t 里过期的
+        // cancel_requested=0 一并写回，抹掉并发下刚置的取消位
         if (processed[0] % PROGRESS_EVERY == 0) {
             taskMapper.update(null, new UpdateWrapper<QcTask>()
                     .eq("id", id)
@@ -717,6 +673,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
         }
     }
 
+    /** 标记任务失败并记录原因 */
     private void markFailed(String id) {
         QcTask t = taskMapper.selectById(id);
         if (t == null || isTerminal(t.getStatus())) {
@@ -747,16 +704,13 @@ public class QcBatchServiceImpl implements IQcBatchService {
         return cancelled ? QcTask.CANCELLED : QcTask.COMPLETED;
     }
 
+    /** 判断任务是否已结束 */
     private static boolean isTerminal(String status) {
         return QcTask.COMPLETED.equals(status) || QcTask.CANCELLED.equals(status)
                 || QcTask.INTERRUPTED.equals(status) || QcTask.FAILED.equals(status);
     }
 
-    /**
-     * 失败原因转「人话」：常见环境类异常给可读结论，其余回落到异常原文。
-     *
-     * 原来是裸 {@code e.getMessage()}（常是技术栈的英文串），用户看不出「该找谁、能不能重试」。
-     */
+    /** 失败原因转「人话」：常见环境类异常给可读结论，其余回落到异常原文。 */
     private static String reasonOf(Exception e) {
         if (e instanceof com.tcm.ehr.common.exception.TermIndexUnavailableException) {
             return "术语索引不可用（ES），归一无法完成，请稍后重试";
@@ -765,6 +719,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
         return m == null || m.isBlank() ? "重算失败" : m;
     }
 
+    /** 取病历展示标签，登记号优先 */
     private static String labelOf(Record r) {
         String label = r.getRegistrationNo();
         if (label == null || label.isBlank()) {
@@ -777,7 +732,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
      * 提交期的严格序列化：失败即抛，任务不提交。
      *
      * 筛选条件序列化失败若被吞掉，{@link #readFilters} 会把结果读成 {@code null}，
-     * 任务就从「指定范围」静默退化成「全库扫描」—— 用户以为只跑了筛出来的几百条。
+     * 任务就从「指定范围」悄悄退化成「全库扫描」—— 用户以为只跑了筛出来的几百条。
      *
      * 注意 {@code o == null} 不是失败：Jackson 把 null 序列化成字符 {@code "null"}，
      * 读回时同样得到 {@code null}，语义是「不限范围」，这是合法路径
@@ -791,7 +746,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
         }
     }
 
-    /** 进度落库用的宽松序列化：失败退成 {@code "null"}（读回即「无失败明细」） */
+    /** 进度写入数据库用的宽松序列化：失败退成 {@code "null"}（读回即「无失败明细」） */
     private String writeJson(Object o) {
         try {
             return objectMapper.writeValueAsString(o);
@@ -800,17 +755,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
         }
     }
 
-    /**
-     * 还原任务落库时冻结的筛选条件。
-     *
-     * ⚠️ 解析失败必须抛，不能退化成 null：{@code null} 在下游表示「不限范围」，
-     * 解析失败若也返回 null，指定范围的任务会静默变成全库重算——
-     * 这是本组后果最重的一处（会改写全库评分）。提交侧已用 writeJsonStrict 保证写入合法，
-     * 这里抛异常是「历史脏数据」的兜底：宁可任务失败可查，也不能默默扩大范围。
-     *
-     * @param json 任务行上的 filters_json
-     * @return 筛选条件；{@code null}/空/字面 {@code "null"} 表示「提交时未限定范围」
-     */
+    /** 还原任务写入数据库时冻结的筛选条件。 */
     private FiltersDTO readFilters(String json) {
         if (json == null || json.isBlank() || "null".equals(json)) {
             return null;
@@ -847,6 +792,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
         return vo;
     }
 
+    /** null 转 0 */
     private static int orZero(Integer v) {
         return v == null ? 0 : v;
     }

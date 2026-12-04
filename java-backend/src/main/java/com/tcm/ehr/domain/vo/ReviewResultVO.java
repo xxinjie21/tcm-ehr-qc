@@ -5,9 +5,7 @@ import lombok.Data;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * 复核结果。
- */
+        /** 复核结果。 */
 @Data
 public class ReviewResultVO {
 
@@ -15,7 +13,7 @@ public class ReviewResultVO {
     private String status;
     private int score;
     /**
-     * 本次提交是否只保存、未裁定（2026-12-02）。
+     * 本次提交是否只保存、未裁定。
      *
      * <p>前端据此区分「保存草稿」与「结案」两种反馈：都返回 status 会撞车 ——
      * 草稿存完任务仍是待复核，status 只能是「待复核」，但界面不能弹「复核完成」。</p>

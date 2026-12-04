@@ -15,11 +15,20 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * 认证接口：注册与登录。
- *
- * 这两个接口在 WebMvcConfig 中显式放行，其余接口一律先过 JWT 鉴权。
- */
+        /**
+         * 认证接口：注册与登录。
+         *
+         * 这两个接口在 WebMvcConfig 中显式放行，其余接口一律先过 JWT 鉴权。
+         *
+         * <pre>
+         * 前端页面：登录页 /login、注册页 /register、顶栏「退出登录」
+         * 数据表：users、organizations、organization_members
+         * 接口一览（方法 / 请求 / 路径）：
+         *   register                      POST   /api/auth/register
+         *   login                         POST   /api/auth/login
+         *   logout                        POST   /api/auth/logout
+         * </pre>
+         */
 @RestController
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
@@ -28,17 +37,8 @@ public class AuthController {
     private final IAuthService authService;
 
     /**
-     * 注册账号（阶段2 起有两种形态）。
-     *
-     * 【权限：匿名可访问】角色由后端固定为「用户」，不采信前端传入的角色；用户名重复、参数非法、
-     * 课题组编码被占用时返回 400。
-     *
-     * ① 只注册 → 账号一律 active，无组织时登录后进入「我的组织」引导页。
-     * ② 同时创建组织 → 创建者即首任所有者，组织直接生效（批次 6 起取消审核，
-     * 已无 pending 中间态，也不再使用 has_pending_group 标记）。
-     *
-     * @param dto 用户名与密码；可选 createGroup（编码/名称/用途）
-     * @return username / role / groupSubmitted（是否已创建组织）
+     * 注册账号。只填用户名密码就只建号；同时填了组织信息就顺手建组织，建号的人当负责人。
+     * 第一个注册的用户自动是系统管理员
      */
     @PostMapping("/register")
     public Result<Map<String, String>> register(@Valid @RequestBody RegisterDTO dto) {
@@ -50,35 +50,13 @@ public class AuthController {
         return Result.ok(applied ? "课题组申请已提交，等待管理员审批" : "注册成功，请等待课题组接收", data);
     }
 
-    /**
-     * 登录并下发访问凭证。
-     *
-     * 【权限：匿名可访问】用户名或密码错误返回 401；账号被停用（{@code status=disabled}）
-     * 或所属课题组被停用（{@code status=stopped}）同样拒绝，
-     * 由 GlobalExceptionHandler 统一转换。
-     *
-     * 菜单四套：管理员 / 组长 / 组员 / 待分配池（空菜单 + 前端引导页）。
-     *
-     * @param dto 用户名与密码
-     * @return token=JWT；role=系统级角色；menus=可见菜单；orgId/groupRole/status=当前组上下文
-     */
+    /** 登录：核对用户名和密码，成功后发一个令牌，并告诉前端这个人能看哪些菜单 */
     @PostMapping("/login")
     public Result<LoginVO> login(@Valid @RequestBody LoginDTO dto) {
         return Result.ok("登录成功", authService.login(dto.getUsername(), dto.getPassword()));
     }
 
-    /**
-     * 退出登录：作废当前用户全部已签发的令牌。
-     *
-     * 【权限：登录即可】需要有效 token —— 挂在 {@code /api/auth} 下但
-     * 不加入拦截器白名单：白名单里的接口拿不到当前用户，只能凭参数操作，
-     * 登出必须以「你是谁」为前提。
-     *
-     * 作废的是该用户的所有令牌（含其它设备上的）：令牌按用户签发，
-     * 做不到只废这一张，而这正是「退出登录」该有的效果。
-     *
-     * @return 固定成功（令牌已失效后前端即可清本地登录态）
-     */
+    /** 退出登录：把这个用户在其它设备上的令牌一起作废 */
     @PostMapping("/logout")
     public Result<Void> logout() {
         authService.logout(com.tcm.ehr.common.utils.RequestUtils.currentUserId());

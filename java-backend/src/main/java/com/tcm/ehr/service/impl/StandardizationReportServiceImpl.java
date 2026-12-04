@@ -31,16 +31,16 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/**
- * 标准化质量报告实现（批次 24）。
- *
- * 只读：只 select，不写库、不重建索引、不触发质控重算。
- *
- * 为什么报告要分甲乙两层：甲类只取决于词表建得对不对（与数据无关），
- *
- * 乙类取决于这批数据长什么样。500 条是 10 个模板生成的合成数据，乙类只能当下限用；
- * 混在一张表里，读者会把「模板数据的归一率」当成「真实病历的准确率」。
- */
+        /**
+         * 标准化质量报告实现。
+         *
+         * 只读：只 select，不写库、不重建索引、不触发质控重算。
+         *
+         * 为什么报告要分甲乙两层：甲类只取决于词表建得对不对（与数据无关），
+         *
+         * 乙类取决于这批数据长什么样。500 条是 10 个模板生成的合成数据，乙类只能当下限用；
+         * 混在一张表里，读者会把「模板数据的归一率」当成「真实病历的准确率」。
+         */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -63,13 +63,13 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
      * 脉诊三部（尺/寸/关 打头：尺沉、寸浮、关缓）与舌诊专名（尖/根/苔 打头：
      * 尖红=舌尖红、根苔=舌根苔、苔平）。三部与舌诊专名都是脉诊/舌诊的固定用语，
      * 症状域不会出现，故可无歧义判定，且**不限字数**（实测 3~7 字的描述性短语
-     * 反而居多：根部厚腻 129、尺后偏沉 62）。2026-10-15 实测这批无前缀的共
+     * 反而居多：根部厚腻 129、尺后偏沉 62）。 实测这批无前缀的共
      * 3057 条 / 2384 条记录。只判前缀时它们会掉进 {@link #unmatched} 的
      * fragment 桶与 dictionaryGap 桶，被误当成「词表缺口的二字症状词」——
      * 而那两桶其实是舌脉要素，补症状词是补错了方向。
      *
      * 与 Python 侧 {@code python-nlp/nlp_rules.py#_is_pulse_tongue} 及
-     * {@code tools/reroute-pulse-tongue-stored.py} 三处同口径：同一件事不能各写一套。
+     * {@code tools/reroute-pulse-tongue-stored.py} 三处同约定：同一件事不能各写一套。
      * 那里额外排除了「关节」「尺肤」「苔藓」「尖锐」四个首字撞上的症状域真词，
      * 以及含非汉字的抽取噪声 —— 本处同样排除，见 {@link #MISROUTED_EXCLUDE}。
      */
@@ -91,26 +91,20 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
      * - 脉下 —— 脉位下方的部位描述（左脉下有一囊肿），是症状不是脉象。
      *
      * 误判会把真症状判成「不可归一」：症状归一率虚高、错放数虚高，
-     * 两边都是假信号。口径与 Python 侧 _PT_BLACKLIST 完全一致。
+     * 两边都是假信号。约定与 Python 侧 _PT_BLACKLIST 完全一致。
      */
     private static final String[] MISROUTED_EXCLUDE = {"关节", "尺肤", "苔藓", "尖锐", "脉下"};
     /**
      * 方位 / 数量前缀：脉位常写成「两关偏浮」「右寸后关前」「双寸关」「左关偏浮」，
-     * 首字不是三部，只判首字会漏（2026-10-19 实测存量这批 4318 条）。
+     * 首字不是三部，只判首字会漏。
      *
      * 只剥一个字符：既覆盖上述写法，又不会把「两手手指略自温」
      * 「左侧肩颈痠痛」这类症状误判成错放（剥掉首字后仍不以舌脉专名开头）。
-     * 口径与 Python 侧 _PT_QUALIFIERS / 工具脚本同源。
+     * 约定与 Python 侧 _PT_QUALIFIERS / 工具脚本同源。
      */
     private static final String[] MISROUTED_QUALIFIER = {"左", "右", "双", "两"};
 
-    /**
-     * 该未归一症状实体是否是「脉象/舌象要素错放进了症状」。
-     *
-     * 与抽取侧 _is_pulse_tongue 同口径（都不限字数），
-     * 只多一层保险：抽取侧靠第二字是否汉字挡噪声，统计侧靠
-     * {@link #MISROUTED_EXCLUDE} 挡首字撞车的症状域真词。
-     */
+    /** 该未归一症状实体是否是「脉象/舌象要素错放进了症状」。 */
     private boolean isMisrouted(String content) {
         String core = stripPtQualifier(content);
         // 1. 黑名单在原字与剥前缀后都判：'左关节痛' 剥掉「左」后要能看到「关节」
@@ -118,8 +112,8 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
                 || !startsWithAny(core, MISROUTED_PREFIX)) {
             return false;
         }
-        // 2. 含非汉字的抽取噪声（实测「关尺>寸」这类夹了比较符号的）不当舌脉，
-        // 与抽取侧 _is_pulse_tongue 的汉字门同口径 —— 否则报告会把它算成错放，
+        // 2. 含非汉字的抽取噪声不当舌脉，
+        // 与抽取侧 _is_pulse_tongue 的汉字门同约定 —— 否则报告会把它算成错放，
         // 而抽取侧又不会去修，两边数字永远对不上。
         return content.chars().allMatch(ch -> ch >= 0x4e00 && ch <= 0x9fff);
     }
@@ -137,7 +131,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
      * 把它们推荐给用户「补进症状词典」是错误方向：那是抽取边界问题（应由
      * python 侧 inquiry 抽离解决），补成症状标准词会污染所有含该子串的实体。
      *
-     * 口径与 {@code python-nlp/nlp_rules.py#_INQUIRY_LEAD} 同源（方案A），
+     * 约定与 {@code python-nlp/nlp_rules.py#_INQUIRY_LEAD} 同源（方案A），
      * 但此处只用于报告排序过滤、不改数据，故取更长的一组以免误伤真症状词。
      */
     private static final String[] INQUIRY_LEAD = {
@@ -150,7 +144,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
     /**
      * 病程 / 诱因描述的开头（活动后缓解 / 休息后缓解 / 遇劳加重 / 受凉后…）。
      *
-     * 2026-10-21 新增，用于把这类实体从「词表缺口」里拆出来单列。它们是
+     * 新增，用于把这类实体从「词表缺口」里拆出来单列。它们是
      * <strong>对症状的修饰</strong>（什么时候轻、什么时候重），不是症状本体；
      * 补进症状词表会让所有含该子串的实体被错误归并（如把「活动后缓解」收成标准词，
      * 会命中「活动后缓解不明显」等）。责任方是抽取侧，与「词表缺口」必须分开说。
@@ -166,11 +160,11 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
             "加重", "减轻", "缓解", "好转", "自行缓解"};
 
     /**
-     * 脉诊手法 / 舌象要素被当成症状时的特征词（2026-10-21）。
+     * 脉诊手法 / 舌象要素被当成症状时的特征词。
      *
      * 正确归属是脉象 / 舌象字段，补进症状词表属错映射；且它们不以谓词开头，
      * 逃过了 INQUIRY_LEAD 与 PROCESS_DESC_LEAD，会占据「最该先补」前排
-     * （实测 不受按 222 / 中取不受按 115 / 红点多 225）。
+     * 。
      *
      * 用 contains 判定 —— 这些是词中/词尾的形态标记，不是词头。
      */
@@ -179,7 +173,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
             "红点", "瘀点", "齿痕", "裂纹", "舌下", "边有"};
 
     /**
-     * 问诊词根的扩展集（2026-10-21）。
+     * 问诊词根的扩展集。
      *
      * INQUIRY_LEAD 只收了以谓词本身开头的情形；实测还有一批以「习惯性饮水」
      * 「控制饮食」「精力体力可」这类修饰/并列形式出现，同样是十问子项而非症状本体。
@@ -189,9 +183,9 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
     /**
      * 程度 / 否定 / 方位修饰词：含这些的未归一实体多半是**描述性短语**而非可登记的标准词。
      *
-     * 典型噪声（实测 top 前排）：晨尿偏黄 59 / 晨尿略黄 58 / 右较左有力 43 / 按之不痛 40 ——
+     * 典型噪声：晨尿偏黄 59 / 晨尿略黄 58 / 右较左有力 43 / 按之不痛 40 ——
      * 它们长度 > 2，逃过了 FRAGMENT_MAX_LEN 的长度桶，直接进了「词表缺口」，
-     * 于是占据「最该先补的词」前排，但**补进词典是错映射**：
+     * 于是占据「最该先补的词」前排，但**补进词典是错映射**
      * 把「偏黄」收成标准词，会命中所有含该子串的实体。
      *
      * ⚠️ 只在**展示清单**（unmatched.top）里过滤，**不影响 dictionaryGap 计数** ——
@@ -229,16 +223,19 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
     /** 报告缓存基准 TTL：比看板长（变更更稀、计算更重），仍带 ±10s 抖动 */
     private static final java.time.Duration REPORT_TTL = java.time.Duration.ofSeconds(180);
 
+    /** 生成标准化质量报告（全量） */
     @Override
     public StandardizationReportVO report() {
         return report(new FiltersDTO());
     }
 
+    /** 按时间范围生成标准化质量报告 */
     @Override
     public StandardizationReportVO report(String start, String end) {
         return report(dateRangeFilters(start, end));
     }
 
+    /** null 转空串 */
     private static String nz(String s) {
         return s == null ? "" : s;
     }
@@ -258,53 +255,29 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
         return sb.toString().getBytes(StandardCharsets.UTF_8);
     }
 
-    /**
-     * 按范围出报告（科室 / 就诊时间 / 导入时间）。
-     *
-     * 甲类（词典质量 / 跨类重名）看的是词表本身，与病历无关，**不随范围收窄**；
-     * 只有乙类（病历相关统计）按范围过滤。
-     *
-     * 两个时间维度的过滤位置不同、各有理由：
-     * - 接诊时间（dateRange）留在 Java 侧（{@link #filterByVisitTime}），
-     *       因为 range.excluded（「已排除 N 条区间外数据」）要的是
-     *       「范围内但因时间被排除的条数」，只有「先取范围全集、再按时间筛」两步才能算出来；
-     * - 导入时间（importRange）下推到 SQL（records.create_time），
-     *       与病历列表 / Qc 页同一口径；它的排除量不进 excluded（那本是接诊时间的语义），
-     *       回显走 {@code range.importStart/importEnd}。
-     *
-     * 不随范围收窄的还有证候：该页是组织级口径、无证候维度展示，且证候是
-     * LIKE 子串模糊匹配，子集统计的参考性弱 —— 2026-10-17 定案不再暴露（接口与前端
-     * 同步移除，FiltersDTO 的 pattern 字段仍服务于病历列表 / 统计看板）。
-     */
+    /** 按范围出报告（科室 / 就诊时间 / 导入时间）。 */
     @Override
     public StandardizationReportVO report(FiltersDTO filters) {
         FiltersDTO f = filters == null ? new FiltersDTO() : filters;
         // 1. ---- 缓存包装（报告页是全站最重的读接口：全量拉数据域 + 每条解析 2 次 JSON）----
         // ① 入参（department / dateRange / importRange / grade）全在白名单内 —— getOrLoadSwr 会再核一遍，
-        //    白名单外（奇怪字符 / 超长）自动绕过缓存现算，保证 key 空间有界；
+        // 白名单外（奇怪字符 / 超长）自动绕过缓存现算，保证 key 空间有界；
         // ② 时间范围 / 科室不变但换词典后数字会变 → 词典版本作 salt 拼进 key，换词表即换 key；
-        // ③ 失效用 StatsCache 的全局版本段：任一写入（导入 / 清洗 / 复核 / 批次）立即作废，
-        //    不依赖「被改数据所属 org」，管理员写入落别组也不会漏失效；
+        // ③ 失效用 StatsCache 的全局版本段：任一写入立即作废，
+        // 不依赖「被改数据所属 org」，管理员写入落别组也不会漏失效；
         // ④ SWR：时间到期后先秒回旧值、后台重算 —— 那 ~5s 冷算（其中 ~3s 是读 110MB JSON 的
-        //    磁盘 I/O，SQL 侧已无优化空间）不再挡在用户前面；而写入走版本号 ⇒ key 变 ⇒
-        //    两把 key 都落空 ⇒ 仍阻塞现算新值（正确性优先，绝不端出写前的旧数字）。
-        //
+        // 磁盘 I/O，SQL 侧已无优化空间）不再挡在用户前面；而写入走版本号 ⇒ key 变 ⇒
+        // 两把 key 都落空 ⇒ 仍阻塞现算新值（正确性优先，绝不端出写前的旧数字）。
+        //                                                      
         // ⚠️ 后台重算的线程没有请求上下文：必须在**请求线程**先把 orgId / 数据域 / 看全部标记
-        //    捕获成快照，否则后台线程里 RequestUtils 读到 "unknown"、RecordFilter 全 fail-closed，
-        //    会算出错误（甚至空）的报告并回填缓存。见 ReportContext。
+        // 捕获成快照，否则后台线程里 RequestUtils 读到 "unknown"、RecordFilter 全 fail-closed，
+        // 会算出错误（甚至空）的报告并回填缓存。见 ReportContext。
         ReportContext ctx = new ReportContext(
                 RequestUtils.currentOrgId(), RecordFilter.domainOrgId(), RequestUtils.viewAllOrgs());
         return reportWithContext(f, ctx);
     }
 
-    /**
-     * 现算 / 读缓存的共用入口：**请求上下文显式传入**（请求线程捕获的快照，或预热定的视角）。
-     *
-     * <p>抽出来的原因（2026-10-28）：预热跑在后台线程上，没有 {@code RequestContextHolder}，
-     * 若沿用 {@code report(FiltersDTO)} 那条「现读上下文」的路径，会 fail-closed 算出空报告
-     * —— 然后把空报告回填到缓存里，比慢更糟。故两条路径共用同一个现算体，
-     * 差别只在这个 ctx 从哪来。</p>
-     */
+    /** 现算 / 读缓存的共用入口：**请求上下文显式传入**（请求线程捕获的快照，或预热定的视角）。 */
     private StandardizationReportVO reportWithContext(FiltersDTO f, ReportContext ctx) {
         String dictVersion = termStore.effectiveDictVersion(ctx.orgId());
         // 视角段必须与失效/命中同源（看全部 → ALL，组内 → 组标识）：
@@ -314,43 +287,27 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
                 () -> computeReport(f, ctx), StandardizationReportVO.class);
     }
 
-    /**
-     * 预热：以「看全部 + 基础词表」现算一次默认范围报告并回填缓存（详见 {@link ReportContext#allView()}）。
-     *
-     * <p>调用方是后台线程（启动后 / 写操作失效后），本方法不读请求上下文，
-     * 故无需（也不能）依赖 {@code RequestUtils}。</p>
-     */
+    /** 预热：以「看全部 + 基础词表」现算一次默认范围报告并回填缓存（详见 {@link ReportContext#allView}）。 */
     @Override
     public void warmUpAllView() {
         reportWithContext(new FiltersDTO(), ReportContext.allView());
     }
 
-    /**
-     * 报告现算所需的请求上下文快照（在请求线程捕获）。
-     *
-     * SWR 的陈旧分支会在后台线程重算，那里读不到 RequestContextHolder
-     * （RequestUtils 一律返回 {@code "unknown"}、RecordFilter fail-closed）。
-     * 把三个取值定死在请求线程，现算体就与线程无关。做法与本项目批任务的
-     * qc_task.role / org_id 快照一致。
-     *
-     * @param orgId       当前组织（读词表用）
-     * @param domainOrgId 数据域落在 org_id 列上的取值（无组 → 不可能值哨兵）
-     * @param viewAllOrgs 管理员「看全部」标记（true 时不加组织条件）
-     */
+    /** 报告现算所需的请求上下文快照（在请求线程捕获）。 */
     private record ReportContext(String orgId, String domainOrgId, boolean viewAllOrgs) {
 
         /**
-         * 预热视角（2026-10-28）：**看全部 + 基础词表**。
-         *
-         * <p>为什么是「看全部」：预热是替用户提前算，算出来的 key 必须正好是用户下次
-         * 会读的那把 —— 首页看板/报告页的主力账号是管理员，其视角就是 ALL。
-         * 组内成员的视角是各自的组（key 里带组标识），本方法不越权替他们算：
-         * 一旦按 ALL 的数据回填到组视角 key，就是跨组织泄露。</p>
-         *
-         * <p>为什么 orgId 给空串：{@code effectiveDictVersion("")} 取的是<b>基础层</b>词表版本
-         * ——本部署 9102 条词条与 8 类版本全在基础层（{@code dictionary_versions.org_id = ''}），
-         * 故与任何真实请求算出的 salt 逐字相同。将来某组织有了自定义词典，其 salt 会不同，
-         * 预热只是落在一个没人读的 key 上（多算一次，不会写错数）。</p>
+     * 预热视角：**看全部 + 基础词表**。
+     *
+     * <p>为什么是「看全部」：预热是替用户提前算，算出来的 key 必须正好是用户下次
+     * 会读的那把 —— 首页看板/报告页的主力账号是管理员，其视角就是 ALL。
+     * 组内成员的视角是各自的组（key 里带组标识），本方法不越权替他们算：
+     * 一旦按 ALL 的数据回填到组视角 key，就是跨组织泄露。</p>
+     *
+     * <p>为什么 orgId 给空串：{@code effectiveDictVersion("")} 取的是<b>基础层</b>词表版本
+     * ——本部署 9102 条词条与 8 类版本全在基础层（{@code dictionary_versions.org_id = ''}），
+     * 故与任何真实请求算出的 salt 逐字相同。将来某组织有了自定义词典，其 salt 会不同，
+     * 预热只是落在一个没人读的 key 上（多算一次，不会写错数）。</p>
          */
         static ReportContext allView() {
             return new ReportContext("", "", true);
@@ -359,17 +316,17 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
 
     /** 报告现算主体（不含缓存）。缓存包装见 {@link #report(FiltersDTO)}。 */
     private StandardizationReportVO computeReport(FiltersDTO f, ReportContext ctx) {
-        // 1. 时间上下界必须同时给才生效，与 report(String, String) 及 StatsController 同一口径
+        // 1. 时间上下界必须同时给才生效，与 report(String, String) 及 StatsController 同一约定
         String start = rangeBound(f.getDateRange(), true);
         String end = rangeBound(f.getDateRange(), false);
         // 2. 导入时间（records.create_time）与接诊时间是两个独立维度，判据同样两端齐全；
         // 区别在过滤位置：接诊时间留在 Java 侧（要算 excluded），导入时间下推到 SQL
-        // （RecordFilter 的 create_time 条件，与病历列表 / Qc 页同一口径）。
+        // （RecordFilter 的 create_time 条件，与病历列表 / Qc 页同一约定）。
         String importStart = rangeBound(f.getImportRange(), true);
         String importEnd = rangeBound(f.getImportRange(), false);
 
         StandardizationReportVO vo = new StandardizationReportVO();
-        // 3. 生效词表一次读回（性能审查 P1-1：原 dictQuality / crossTypeDuplicates / coverage /
+        // 3. 生效词表一次读回（性能审查 ：原 dictQuality / crossTypeDuplicates / coverage /
         // symptomTerms 各自逐类 readEffective，8 类 × 2 层 ≈ 32 条 SQL；现整趟 1 条）。
         Map<String, List<TermEntry>> dicts = termStore.readEffectiveAll(ctx.orgId());
         vo.setDictQuality(dictQuality(dicts));
@@ -383,7 +340,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
         List<Row> rows = filterByVisitTime(all, start, end);
         vo.setRange(rangeOf(all, rows, start, end, importStart, importEnd));
         vo.setByMonth(byMonth(rows));
-        // 5. 归一率类统计（coverage / unmatched / normalizable）**只看质控合格的病历**：
+        // 5. 归一率类统计（coverage / unmatched / normalizable）**只看质控合格的病历**
         // 本页是「标准化质量报告」，衡量「进标准数据集的那批数据」的术语质量；
         // 待复核 / 无效病历本身数据就有问题（缺核心要素、逻辑冲突），算进分母会把
         // 「术语标准化质量」与「病历书写质量」混进同一根指标，用户无法据此判断该补词表还是修病历。
@@ -391,7 +348,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
         // 分数分布 / qc 一致性 / 按月趋势仍用 rows —— 它们统计质控与数据本体，需全量。
         List<Row> qualified = qualifiedOnly(rows);
         vo.setCoverage(coverage(qualified, dicts));
-        // 6. A2：词表只读一次，两个统计器共用同一份（原先各自 new HashSet<>(symptomTerms()) 一遍）
+        // 6. A2：词表只读一次，两个统计器共用同一份（原先各自 new HashSet<>(symptomTerms) 一遍）
         Set<String> symptomDict = new HashSet<>(symptomTerms(dicts));
         vo.setUnmatched(unmatched(qualified, symptomDict));
         vo.setNormalizable(normalizableRate(qualified, symptomDict));
@@ -400,7 +357,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
         vo.setDataset(datasetShape(qualified));
         vo.setDisclaimer(DISCLAIMER);
         vo.setGeneratedAt(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")));
-        // 7. 批次14 · 对标 A5：数字的血缘 —— 本报告出自哪一版词典。
+        // 7.  · 对标 A5：数字的血缘 —— 本报告出自哪一版词典。
         // 与 generatedAt 配对：「按什么算的」+「什么时候算的」才是可追溯的；
         // 只给时间的话，换过词表后数字变了也说不清是哪一版造成的。
         vo.setSourceVersion(termStore.effectiveDictVersion(ctx.orgId()));
@@ -408,13 +365,13 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
     }
 
     /**
-     * 报告行的扁平中间结构（A1/T2）：每条病历的 structured_data 与 qc_results
+     * 报告行的扁平中间结构：每条病历的 structured_data 与 qc_results
      * 各只解析一次，各统计器共用这一份。
      *
      * 刻意不建 {@code Map<recordId, Map<String,Object>>} 那种请求内解析缓存 ——
      * 那只是把同一份解析结果换个容器多存一遍，省不掉解析，还多一次哈希查找。
      *
-     * symptoms 缺失时归一成空列表，调用方无需再判空。
+     * symptoms 缺失时归一成空列表，调用方无需再检查是否为空。
      */
     static final class Row {
         final LocalDateTime visitTime;
@@ -442,17 +399,10 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
         }
     }
 
-    /**
-     * 按接诊时间过滤。
-     *
-     * 必须上下界同时给才生效，只给一端按「未给」处理 ——
-     *
-     * 与 StatsController 的区间口径一致。只给一端会被理解成「从某时到最新」，
-     * 那不是用户的意思；而如果只给一端就悄悄生效，用户看到记录数变少却找不到原因。
-     */
+    /** 按接诊时间过滤。 */
     private List<Row> filterByVisitTime(List<Row> all, String start, String end) {
         // 1. 两个条件同时成立才过滤：早前写成「任一非空即过滤」，
-        // 结果只给 start 时返回 131 条（应为全部 500），与注释和既有口径都不符
+        // 结果只给 start 时返回 131 条（应为全部 500），与注释和既有约定都不符
         if (!notBlankDate(start) || !notBlankDate(end)) {
             return all;
         }
@@ -473,6 +423,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
         return out;
     }
 
+    /** 判断日期串是否非空 */
     private boolean notBlankDate(String s) {
         return s != null && !s.isBlank();
     }
@@ -495,12 +446,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
         return start ? range.get(0) : range.get(1);
     }
 
-    /**
-     * 复制一份去掉**接诊时间**区间的范围：该维度由 Java 侧过滤（要算 excluded），
-     * 不能与 SQL 重复；导入时间（importRange）刻意保留 —— 它下推到
-     * RecordFilter 的 create_time 条件，与病历列表 / Qc 页同口径。
-     * 证候（pattern）刻意不复制 —— 见 {@link #report(FiltersDTO)} 的说明。
-     */
+    /** 复制一份去掉**接诊时间**区间的范围：该维度由 Java 侧过滤（要算 excluded）。 */
     private FiltersDTO withoutVisitRange(FiltersDTO f) {
         FiltersDTO copy = new FiltersDTO();
         copy.setDepartment(f.getDepartment());
@@ -511,12 +457,13 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
         return copy;
     }
 
+    /** 计算统计约定覆盖的时间范围 */
     private StandardizationReportVO.TimeRange rangeOf(List<Row> all, List<Row> picked,
                                                      String start, String end,
                                                      String importStart, String importEnd) {
         StandardizationReportVO.TimeRange r = new StandardizationReportVO.TimeRange();
         // 1. 只有两端都给、过滤真正生效时才回显区间。
-        // 只给一端时过滤没生效，若还回显「2024-01-01 ~ 不限」，界面会显示成一个
+        // 只给一端时过滤没生效，若还回显「 ~ 不限」，界面会显示成一个
         // 实际并未应用的区间，而记录数其实是全部 —— 那是自相矛盾的展示。
         // rangeBound 已保证「不齐即 null」，这里直接透传。
         r.setStart(start);
@@ -528,14 +475,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
         return r;
     }
 
-    /**
-     * 按接诊月份分组。
-     *
-     * 为什么要按月而不是按年：词表补一批、解析重跑一批，通常只覆盖某些月份的数据；
-     *
-     * 按月才能看出「哪些月份已经吃到新词表、哪些还没」。没有 visitTime 的病历
-     * 归入「未知」一组，不静默丢弃。
-     */
+    /** 按接诊月份分组。 */
     private List<StandardizationReportVO.MonthlyBucket> byMonth(List<Row> rows) {
         Map<String, List<Row>> groups = new LinkedHashMap<>();
         for (Row row : rows) {
@@ -619,6 +559,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
         return !isMisrouted(content) && !containsAny(content, PHYSICAL_SIGN);
     }
 
+    /** 计算百分比，分母为 0 返回 null */
     private String pct(int part, int total) {
         return total == 0 ? null
                 : Math.round(part * 1000.0 / total) / 10.0 + "%";
@@ -678,20 +619,9 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
 
     // ------------------------------------------------------------ 乙类 · 数据集覆盖
 
-    /**
-     * 数据域内的病历（管理员看全部，其余只看本组织），带列投影（C1）。
-     *
-     * 没有投影时 selectList 会把 records 全部列拉回来 —— 21 个 TEXT + 2 个 JSON，
-     * 4 万条约 45MB 常驻堆。这里只取本报告真正读到的 8 列（含主键 id）；
-     * present_illness 等大 TEXT、以及本报告不消费的 pattern / department 一律不要。
-     *
-     * ⚠️ 列名写错只会在运行期报 {@code Unknown column}，测试全绿 ——
-     * 故下面这行 {@code .select(...)} 的字面量已纳入 RecordColumnNameGuardTest 守卫，
-     * 且刻意内联书写（不传数组变量）：守卫按源码里的引号 token 逐个比对真实列清单，
-     * 传变量会让它一个都扫不到，守卫就形同虚设。
-     */
+    /** 数据域内的病历（管理员看全部，其余只看本组织），带列投影。 */
     private List<Row> rowsInDomain(ReportContext ctx, FiltersDTO filters) {
-        // 1. 性能审查 P0-1：这里**不要** ORDER BY —— 报告随后按 byMonth(TreeMap)/coverage 等
+        // 1. 性能审查 ：这里**不要** ORDER BY —— 报告随后按 byMonth(TreeMap)/coverage 等
         // 与行序无关的方式重排，带排序只会让「导入时间范围」这类条件退化成全表读整行 + filesort
         // （buildForAggregate 与 build 共用同一段 WHERE 组装，只是不追加排序键）。
         // 数据域与「看全部」走 ctx 快照（而非现读 RequestContextHolder）—— 见 ReportContext：
@@ -704,10 +634,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
         return toRows(recordMapper.selectList(wrapper));
     }
 
-    /**
-     * 只保留质控合格的病历（用于归一率类统计）。grade 为 null（未质控）也排除 ——
-     * 它们还没进入标准化数据集。
-     */
+    /** 只保留质控合格的病历（用于归一率类统计）。grade 为 null（未质控）也排除 ——。 */
     private static List<Row> qualifiedOnly(List<Row> rows) {
         List<Row> out = new ArrayList<>();
         for (Row r : rows) {
@@ -725,14 +652,14 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
     private static final int PARALLEL_PARSE_MIN = 512;
 
     /**
-     * 病历 → 报告行（A1/T2 的解析入口）：每条只解析一次 structured_data 与 qc_results。
+     * 病历 → 报告行（的解析入口）：每条只解析一次 structured_data 与 qc_results。
      *
-     * <p>2026-10-28：解析改为「按记录并行」。实测全量 3.4 万条时 Jackson 解析
+     * <p> 解析改为「按记录并行」。实测全量 3.4 万条时 Jackson 解析
      * （110MB structured_data + 11MB qc_results）约占冷算的三成，而记录之间完全独立 ——
-     * 这是本方法里唯一可并行、且不需要改任何统计口径的地方（SQL 侧全表扫描已是地板，
-     * 见 docs/开发指南.md 第十一章第 1 条缓存口径）。</p>
+     * 这是本方法里唯一可并行、且不需要改任何统计约定的地方（SQL 侧全表扫描已是地板，
+     * 见 docs/开发指南.md 第十一章第 1 条缓存约定）。</p>
      *
-     * <p>① 保序：{@code Collectors.toList()} 按源列表顺序归并，与原先的 for 循环逐行同序
+     * <p>① 保序：{@code Collectors.toList} 按源列表顺序归并，与原先的 for 循环逐行同序
      * （下游 byMonth/coverage 不依赖行序，但 rangeOf 取首末时间要看顺序，不能赌）。
      * ② 并行粒度取「记录」而非「批次」：单条约 3KB，3 万+ 个任务足以让
      * ForkJoinPool 自己均衡，不必手工分片。
@@ -752,6 +679,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
         return records.parallelStream().map(this::toRow).collect(Collectors.toList());
     }
 
+    /** 病历转报告行 */
     private Row toRow(Record r) {
         return new Row(r, parseJson(r.getStructuredData()), parseJson(r.getQcResults()));
     }
@@ -770,8 +698,8 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
                                                                 Map<String, List<TermEntry>> dicts) {
         Map<String, StandardizationReportVO.TypeCoverage> byField = new LinkedHashMap<>();
         // 1. 只列有词典的类型：无词典的类型（如 cause）归一率恒为 0，画到图上就是一根没有意义的
-        // 空条（表现为「有病因却没有对应术语库」）。与 dictQuality() / crossTypeDuplicates()
-        // 的过滤口径保持一致 —— 那两个方法本就有 if (!t.dict()) continue;
+        // 空条（表现为「有病因却没有对应术语库」）。与 dictQuality / crossTypeDuplicates
+        // 的过滤约定保持一致 —— 那两个方法本就有 if (!t.dict) continue;
         for (EntityTypes.EntityType t : EntityTypes.all()) {
             if (!t.dict()) {
                 continue;
@@ -797,7 +725,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
             if (t.dict()) {
                 c.setTermCount(dicts.getOrDefault(t.key(), List.of()).size());
             }
-            // 3. 加最小样本量门槛（2026-10-21）：判据原为「有词表 + 抽到实体 + 一条都没归一」，
+            // 3. 加最小样本量门槛：判据原为「有词表 + 抽到实体 + 一条都没归一」，
             // 但样本量极小时推断不成立 —— 实测治法只抽到 1 条实体（且是「治法后缓解」这种
             // 正则误匹配，本来就归不上），却判成「解析早于词表」，让用户以为白重跑了解析。
             // 低于门槛时不列为「陈旧」，前端按 total 展示「样本过少，暂不判定」。
@@ -807,6 +735,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
         return new ArrayList<>(byField.values());
     }
 
+    /** 累加各实体类型的覆盖计数 */
     @SuppressWarnings("unchecked")
     private void countEntities(StandardizationReportVO.TypeCoverage c, Object raw) {
         if (!(raw instanceof List<?> list)) {
@@ -818,7 +747,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
             }
             c.setTotal(c.getTotal() + 1);
             // 1. 判据必须与 QcScorer.countUnnormalized 保持一致（当前都是「normLevel != null 即已归一」）。
-            // 质控扣分与报告展示是两套实现，若一方改动判空口径（如排除 LEVEL_FUZZY、把 0 当未命中），
+            // 质控扣分与报告展示是两套实现，若一方改动检查是否为空约定（如排除 LEVEL_FUZZY、把 0 当未命中），
             // 用户就会看到「报告说未归一 N 条，扣分却按 M 条算」的矛盾。改动此处务必同步另一边。
             if (m.get("normLevel") != null) {
                 c.setNormalized(c.getNormalized() + 1);
@@ -826,19 +755,12 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
         }
     }
 
-    /**
-     * 症状未归一实体的四类构成；责任方不同，不能合并看。
-     *
-     * 判定顺序要紧：具名错放先于长度判定。像「压痛」这种体征只有 2 个字，
-     *
-     * 若先按「长度 ≤ 2 = 抽取碎片」判，它会被归到碎片里 —— 但它其实是被完整抽出来的，
-     * 只是被放错了数组。归错责会让修复方向跑偏（去改抽取截断，而不是改分类路由）。
-     */
+    /** 症状未归一实体的四类构成；责任方不同，不能合并看。 */
     private StandardizationReportVO.UnmatchedBreakdown unmatched(List<Row> rows, Set<String> symptomDict) {
         StandardizationReportVO.UnmatchedBreakdown b = new StandardizationReportVO.UnmatchedBreakdown();
-        // 1. 批次2：同一次遍历内累积「词表缺口」项的次数（键=实体原文），不额外扫库
+        // 1. 同一次遍历内累积「词表缺口」项的次数（键=实体原文），不额外扫库
         java.util.Map<String, Integer> gapCount = new java.util.LinkedHashMap<>();
-        // 2. 2026-10-21：各抽取侧桶也累积 TOP 词 —— 本页定位是给开发人员，
+        // 2. 各抽取侧桶也累积 TOP 词 —— 本页定位是给开发人员，
         // 只有「有 N 条」无从下手，必须给出「是哪 N 条」（改抽取规则要按词核对）。
         java.util.Map<String, Integer> inquiryTop = new java.util.LinkedHashMap<>();
         java.util.Map<String, Integer> processTop = new java.util.LinkedHashMap<>();
@@ -854,7 +776,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
                 Object levelObj = m.get("normLevel");
                 if (levelObj != null) {
                     // 4. G3：命中的实体不进「词表缺口」，但 L2（包含）/ L3（模糊）是推断出来的，
-                    //     单列到 inferred 供人工确认 / 登记别名；L1 精确命中无需确认。
+                    // 单列到 inferred 供人工确认 / 登记别名；L1 精确命中无需确认。
                     int level = (levelObj instanceof Number n) ? n.intValue() : 0;
                     if (level == com.tcm.ehr.common.utils.EsTermNormalizer.LEVEL_CONTAIN
                             || level == com.tcm.ehr.common.utils.EsTermNormalizer.LEVEL_FUZZY) {
@@ -873,18 +795,18 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
                     content = str(m.get("sourceText"));
                 }
                 b.setTotal(b.getTotal() + 1);
-                // 5. 判定顺序（2026-10-21 修正，原实现有 bug）：
+                // 5. 判定顺序：
                 // 语义判定必须全部前置，长度判定（<=2）放最后。
                 // 旧顺序把长度判定排在「脉诊手法/舌象碎片」之前，导致同一类词被劈成两桶：
                 // 「红点」(2 字) 进 fragment、「红点多」(3 字) 进 misrouted —— 于是
                 // 报告上「脉舌错放」与实际内容对不上，用户看到的描述不真实。
-                //
+                //         
                 // 责任划分（同为抽取侧，但修复方式不同，必须分开说）：
-                //   physicalSign  体征（压痛）→ 该进症状但被标成体征词，属命名问题
-                //   misrouted     脉/舌要素（脉细数/舌红）→ 该路由到 pulseList/tongueList
-                //   mistypeMarker 脉诊手法/舌象碎片（不受按/红点多）→ 本不该成为实体
-                //   inquiry       十问子项（大便日一行/入睡转快）→ 该进 inquiry 字段
-                //   processDesc   病程诱因（活动后缓解）→ 是修饰，不该成为实体
+                // physicalSign  体征（压痛）→ 该进症状但被标成体征词，属命名问题
+                // misrouted     脉/舌要素（脉细数/舌红）→ 该路由到 pulseList/tongueList
+                // mistypeMarker 脉诊手法/舌象碎片（不受按/红点多）→ 本不该成为实体
+                // inquiry       十问子项（大便日一行/入睡转快）→ 该进 inquiry 字段
+                // processDesc   病程诱因（活动后缓解）→ 是修饰，不该成为实体
                 if (containsAny(content, PHYSICAL_SIGN)) {
                     b.setPhysicalSign(b.getPhysicalSign() + 1);
                 } else if (isMisrouted(content)) {
@@ -907,11 +829,11 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
                 } else if (content.length() <= FRAGMENT_MAX_LEN) {
                     // 8. 长度 <= 2 的未归一实体。
                     // ⚠️ 这一桶**不是**「抽取截断的残字」—— 实测单字 0 条、全部 2 字，
-                    //    且 content 与 sourceText 长度相等（无截断痕迹）。
+                    // 且 content 与 sourceText 长度相等（无截断痕迹）。
                     // 实测构成：否定式与属性词（不痛/偏黄）、时间场景（凌晨）、
-                    //    真症状（咽喉/有梦）、动作（刷牙）—— 语义混杂，无法用单一规则拆净。
-                    // 故保持单桶、如实描述；补词必须人工研判口径（把「偏黄」收成标准词
-                    //  会污染所有含该子串的实体）。
+                    // 真症状（咽喉/有梦）、动作（刷牙）—— 语义混杂，无法用单一规则拆净。
+                    // 故保持单桶、如实描述；补词必须人工研判约定（把「偏黄」收成标准词
+                    // 会污染所有含该子串的实体）。
                     b.setFragment(b.getFragment() + 1);
                     fragmentTop.merge(content, 1, Integer::sum);
                 } else {
@@ -921,16 +843,16 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
                 }
             }
         }
-        // 10. 批次2：按次数降序装入（LinkedHashMap 保序），前端直接渲染为可行动清单。
-        //     2026-10-25：展示前再过滤一道 —— 含程度/方位修饰的短语（晨尿偏黄、右较左有力）
-        //     虽然确实是「未归一」，但补进词典属错映射，不该占「最该先补」的前排。
-        //     过滤只作用于展示清单，dictionaryGap 计数保持完整（数字要如实）。
+        // 10. 按次数降序装入（LinkedHashMap 保序），前端直接渲染为可行动清单。
+        // 展示前再过滤一道 —— 含程度/方位修饰的短语（晨尿偏黄、右较左有力）
+        // 虽然确实是「未归一」，但补进词典属错映射，不该占「最该先补」的前排。
+        // 过滤只作用于展示清单，dictionaryGap 计数保持完整（数字要如实）。
         gapCount.entrySet().stream()
                 .filter(e -> looksLikeStandardTerm(e.getKey()))
                 .sorted((x, y) -> Integer.compare(y.getValue(), x.getValue()))
                 .limit(15)
                 .forEach(e -> b.getTop().put(e.getKey(), e.getValue()));
-        // 11. 2026-10-21：四个抽取侧桶的 TOP15（开发人员据此核对抽取规则）
+                // 11. 四个抽取侧桶的 TOP15（开发人员据此核对抽取规则）
         putTop(b.getInquiryFragmentTop(), inquiryTop);
         putTop(b.getProcessDescTop(), processTop);
         putTop(b.getMistypeMarkerTop(), mistypeTop);
@@ -943,25 +865,19 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
         return b;
     }
 
-    /**
-     * 可归一实体归一率。
-     *
-     * 分母只算「已抽取 + 非抽取缺陷 + 已在症状词表内」：词表里根本没有的标准词
-     *
-     * （如 神疲乏力）是词表缺口本身，算进分母会把「补词表能改善多少」这个信号抹掉。
-     */
+    /** 可归一实体归一率。 */
     private StandardizationReportVO.NormalizableRate normalizableRate(List<Row> rows, Set<String> symptomDict) {
-        // 1. ⚠️ 2026-10-21 口径修正（原实现恒 100%，无信息量）：
+    // 1. ⚠️ 约定修正（原实现恒 100%，无信息量）：
         // 原分母 = 「在症状词表里」的实体 —— 而「在词表里」与「已归一」是同一件事，
         // 于是分子恒等于分母，该指标永远是 100%，既衡量不了改进也无法据此判断。
         // 原测试的意图是对的（「词表里没有的不该算归一失败」），但落在「排除不在词表的」
         // 这条实现上就跑偏了 —— 词表缺口恰恰是最该被看到的失败。
-        //
-        // 新口径：分母 = 全部症状实体 − 抽取缺陷（脉舌错放 / 问诊整句 / 病程诱因），
+        //                                         
+        // 新约定：分母 = 全部症状实体 − 抽取缺陷（脉舌错放 / 问诊整句 / 病程诱因），
         // 分子 = 其中已归一。
-        //  - 词表为空时：分母 > 0、分子 = 0 ⇒ 0%（真实反映「没词表就归不了」）
-        //  - 补词表后上升 ⇒ 有区分度，可用于验证词表建设的进展
-        //  - 与 unmatched 的拆桶判据同源，两处口径不会打架
+        // - 词表为空时：分母 > 0、分子 = 0 ⇒ 0%（真实反映「没词表就归不了」）
+        // - 补词表后上升 ⇒ 有区分度，可用于验证词表建设的进展
+        // - 与 unmatched 的拆桶判据同源，两处约定不会打架
         StandardizationReportVO.NormalizableRate r = new StandardizationReportVO.NormalizableRate();
         for (Row row : rows) {
             for (Object item : row.symptoms) {
@@ -990,11 +906,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
         return r;
     }
 
-    /**
-     * 把计数表按次数降序装入前 15 项（各抽取侧桶的 TOP 清单）。
-     *
-     * 与 unmatched 里 top 的装入逻辑同型，抽出来避免四份重复代码。
-     */
+    /** 把计数表按次数降序装入前 15 项（各抽取侧桶的 TOP 清单）。 */
     private static void putTop(java.util.Map<String, Integer> target,
                                java.util.Map<String, Integer> counter) {
         counter.entrySet().stream()
@@ -1032,14 +944,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
         return d;
     }
 
-    /**
-     * 质控完成度。
-     *
-     * 判据不是「有没有 qc_results」而是「qc_results 里的 score 与 records.score 是否一致」：
-     *
-     * 病历重新导入或重跑解析后，score 可能已变而 qc_results 还是上一次的结果，
-     * 那种情况下报告里的分数分布与扣分构成全是旧口径。
-     */
+    /** 质控完成度。 */
     private StandardizationReportVO.QcCoverage qcCoverage(List<Row> rows) {
         StandardizationReportVO.QcCoverage c = new StandardizationReportVO.QcCoverage();
         c.setTotal(0);   // 按「可质控病历」计数，见下方循环
@@ -1069,13 +974,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
         return c;
     }
 
-    /**
-     * 数据集形态：模板塌缩度决定这批数据能不能代表真实病历。
-     *
-     * 入参是质控合格的那一份（qualified）：本项描述的是「标准数据集」的形态，
-     * 而导出条件就是 grade=合格 —— 用全部病历会让 recordCount 与「可导出数据集」对不上，
-     * 用户按这个数字估算导出规模会偏大（实测 34182 vs 28793）。
-     */
+    /** 数据集形态：模板塌缩度决定这批数据能不能代表真实病历。 */
     private StandardizationReportVO.DatasetShape datasetShape(List<Row> rows) {
         StandardizationReportVO.DatasetShape s = new StandardizationReportVO.DatasetShape();
         s.setRecordCount(rows.size());
@@ -1086,7 +985,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
             if (chief != null && !chief.isBlank()) {
                 // 1. 主诉里的病程月数每条不同，去掉数字才能看出模板数。
                 // 用 RegexCache 复用编译结果：这里对 4 万行逐行调用，String.replaceAll 每次都会
-                // 重新 Pattern.compile("\\d+")（P2-1 的有界备忘把它压成一次编译）。
+                // 重新 Pattern.compile("\\d+")（ 的有界备忘把它压成一次编译）。
                 chiefTemplates.add(RegexCache.of("\\d+").matcher(chief).replaceAll("N"));
             }
             if (hasColloquialUnmatchedSymptom(row)) {
@@ -1129,6 +1028,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
         return terms;
     }
 
+    /** JSON 转 Map */
     @SuppressWarnings("unchecked")
     private Map<String, Object> parseJson(String json) {
         if (json == null || json.isBlank()) {
@@ -1160,10 +1060,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
         return false;
     }
 
-    /**
-     * 剥掉一个可选的方位/数量前缀（左/右/双/两）后返回，供 {@link #isMisrouted} 的首字判据使用。
-     * 空串或长度不足时原样返回 —— 单字「两」本身剥不出舌脉专名，交给后续判据拒绝。
-     */
+    /** 剥掉一个可选的方位/数量前缀（左/右/双/两）后返回，供 {@link #isMisrouted} 的首字判据使用。 */
     private String stripPtQualifier(String content) {
         if (content == null) {
             return "";
@@ -1174,6 +1071,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
         return content;
     }
 
+    /** 判断文本是否以任一前缀开头 */
     private boolean startsWithAny(String text, String[] prefixes) {
         for (String p : prefixes) {
             if (text.startsWith(p)) {
@@ -1193,10 +1091,12 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
         return false;
     }
 
+    /** 判断内容是否命中词典 */
     private boolean isInDict(String content, Set<String> dict) {
         return dict.contains(content);
     }
 
+    /** 对象转字符串 */
     private String str(Object o) {
         return o == null ? "" : String.valueOf(o).trim();
     }

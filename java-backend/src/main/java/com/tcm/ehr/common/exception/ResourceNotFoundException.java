@@ -1,8 +1,6 @@
 package com.tcm.ehr.common.exception;
 
-/**
- * 资源不存在（如病历 ID 无效） → HTTP 404 + 业务错误码（默认 {@link ApiCode#ENTITY_NOT_FOUND}）。
- */
+        /** 资源不存在（如病历 ID 无效） → HTTP 404 + 业务错误码（默认 {@link ApiCode#ENTITY_NOT_FOUND}）。 */
 public class ResourceNotFoundException extends RuntimeException {
 
     private final int code;

@@ -6,9 +6,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * 多条件病历查询响应：总数 + 摘要列表。
- */
+        /** 多条件病历查询响应：总数 + 摘要列表。 */
 @Data
 public class SearchVO {
 
@@ -26,8 +24,7 @@ public class SearchVO {
          */
         private String grade;
         /**
-         * 接诊时间。
-         * 列表页展示到日、悬浮展示到秒，故此处下发完整精度（秒级），由前端按场景格式化。
+         * 接诊时间。列表页展示到日、悬浮展示到秒，故此处下发完整精度（秒级），由前端按场景格式化。
          * 同时它是列表的排序键（见 RecordFilter），避免「排序键与所见图列不一致」。
          */
         private LocalDateTime visitTime;

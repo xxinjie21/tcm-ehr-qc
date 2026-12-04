@@ -6,13 +6,13 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
-/**
- * 注册请求（入参）：用户名 / 密码，可选「同时申请建组」（阶段2）。
- *
- * 安全约束：注册账号角色固定为「用户」，不开放管理员注册，
- * 故本 DTO 不接收 role 字段（即使前端传入也会被 Jackson 忽略）；
- * 管理员账号由 database-init.sql 预置。
- */
+        /**
+         * 注册请求（入参）：用户名 / 密码，可选「同时申请建组」（阶段2）。
+         *
+         * 安全约束：注册账号角色固定为「用户」，不开放管理员注册，
+         * 故本 DTO 不接收 role 字段（即使前端传入也会被 Jackson 忽略）；
+         * 管理员账号由 database-init.sql 预置。
+         */
 @Data
 public class RegisterDTO {
 
@@ -40,9 +40,8 @@ public class RegisterDTO {
 
     @NotBlank(message = "请输入密码")
     /**
-     * 密码最短 6 位 —— 与前端 Register.vue 的 min=6 对齐。
-     * 上限 72 防超长输入拖慢 BCrypt（而非列宽约束；users.password 是 VARCHAR(255)，
-     * BCrypt 散列本身恒为 60 字符）。
+     * 密码最短 6 位 —— 与前端 Register.vue 的 min=6 对齐。上限 72 防超长输入拖慢 BCrypt（而非列宽约束；
+     * users.password 是 VARCHAR(255)，BCrypt 散列本身恒为 60 字符）。
      */
     @Size(min = 6, max = 72, message = "密码须为 6~72 位")
     private String password;
@@ -50,7 +49,7 @@ public class RegisterDTO {
     /**
      * 可选：同时申请创建课题组。
      *
-     * 本段已过期并于 2026-10-05 校正：现实现「注册即 active、无审核、无待分配池」。
+     * 本段已过期并于 校正：现实现「注册即 active、无审核、无待分配池」。
      * 组织由用户自助创建（创建者即 owner），不存在 pending 组与管理员审批；
      * 历史遗留的「待分配池 / 首任组长审批」描述已不再适用。
      */

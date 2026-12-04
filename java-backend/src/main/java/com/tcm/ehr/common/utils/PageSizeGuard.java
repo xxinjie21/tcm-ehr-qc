@@ -1,13 +1,13 @@
 package com.tcm.ehr.common.utils;
 
-/**
- * 分页条数收敛：把「每页条数」钳到合理区间。
- *
- * 不加约束时 {@code pageSize=999999} 会直接变成 {@code LIMIT 999999}，
- * 一次把整表读进内存 —— 日志表、复核任务表都是只增不减的，几十万行时足以拖垮进程。
- * 故所有分页接口统一经 {@link #clamp(int)} 收口，只在这里定义一次，
- * 避免每个 Controller 各写一遍上限导致口径漂移。
- */
+        /**
+         * 分页条数统一：把「每页条数」钳到合理区间。
+         *
+         * 不加约束时 {@code pageSize=999999} 会直接变成 {@code LIMIT 999999}，
+         * 一次把整表读进内存 —— 日志表、复核任务表都是只增不减的，几十万行时足以拖垮进程。
+         * 故所有分页接口统一经 {@link #clamp(int)} 收口，只在这里定义一次，
+         * 避免每个 Controller 各写一遍上限导致约定漂移。
+         */
 public final class PageSizeGuard {
 
     /** 单页上限：与前端最大可选页长一致（el-pagination 最大 200，留出余量） */
@@ -19,12 +19,7 @@ public final class PageSizeGuard {
     private PageSizeGuard() {
     }
 
-    /**
-     * 收敛每页条数。
-     *
-     * @param pageSize 调用方传入的每页条数，可为 null / 0 / 负数 / 超大值
-     * @return 落在 [{@value #MIN_PAGE_SIZE}, {@value #MAX_PAGE_SIZE}] 区间内的值
-     */
+    /** 统一每页条数。 */
     public static int clamp(Integer pageSize) {
         if (pageSize == null) {
             return MIN_PAGE_SIZE;

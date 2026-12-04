@@ -7,9 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * 导入摘要。
- */
+        /** 导入摘要。 */
 @Data
 public class ImportSummaryVO {
 

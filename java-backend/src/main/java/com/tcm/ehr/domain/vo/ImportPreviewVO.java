@@ -5,21 +5,21 @@ import lombok.Data;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * 导入预演结果（只读，不落库）。
- *
- * <p>解决的是「上传完只看到一个总数」：用户点「预览」时先把文件解析一遍，
- * 把每一行的状态（可直接导入 / 重复 / 解析失败）摆出来，确认无误再真正导入。
- * 解析与去重口径完全复用导入链路（{@link com.tcm.ehr.common.utils.excel.ExcelSheetImporter}
- * 与 {@code RecordUtil#textHash}），这里不另写一套判定。</p>
- */
+        /**
+         * 导入预演结果（只读，不写入数据库）。
+         *
+         * <p>解决的是「上传完只看到一个总数」：用户点「预览」时先把文件解析一遍，
+         * 把每一行的状态（可直接导入 / 重复 / 解析失败）摆出来，确认无误再真正导入。
+         * 解析与去重约定完全复用导入链路（{@link com.tcm.ehr.common.utils.excel.ExcelSheetImporter}
+         * 与 {@code RecordUtil#textHash}），这里不另写一套判定。</p>
+         */
 @Data
 public class ImportPreviewVO {
 
     /** 本次上传的文件数 */
     private int files;
 
-    /** 解析出的数据行数（登记号非空的行，与导入口径一致） */
+    /** 解析出的数据行数（登记号非空的行，与导入约定一致） */
     private int total;
 
     /** 可直接入库的行数 */

@@ -5,13 +5,13 @@ import lombok.Data;
 
 import java.util.List;
 
-/**
- * AI 解读/复核/术语补词请求。
- *
- * - interpret：recordId 必填；
- * - review：recordId 必填；
- * - termsuggest：terms 必填，termType 可选。
- */
+        /**
+         * AI 解读/复核/术语补词请求。
+         *
+         * - interpret：recordId 必填；
+         * - review：recordId 必填；
+         * - termsuggest：terms 必填，termType 可选。
+         */
 @Data
 public class AiQueryDTO {
 
@@ -33,7 +33,7 @@ public class AiQueryDTO {
      * 术语类型（仅 termsuggest；如 symptom / disease / pattern）。
      *
      * 留空按 symptom —— 质量报告的「待补词」清单恒来自症状类
-     * （{@code StandardizationReportServiceImpl.unmatched()} 只遍历 structured_data 的 symptoms）。
+     * （{@code StandardizationReportServiceImpl.unmatched} 只遍历 structured_data 的 symptoms）。
      */
     private String termType;
 }

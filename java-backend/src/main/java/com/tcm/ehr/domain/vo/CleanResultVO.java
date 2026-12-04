@@ -2,9 +2,7 @@ package com.tcm.ehr.domain.vo;
 
 import lombok.Data;
 
-/**
- * 数据清洗结果。
- */
+        /** 数据清洗结果。 */
 @Data
 public class CleanResultVO {
 
@@ -13,11 +11,11 @@ public class CleanResultVO {
     private int cleared;
     private int isolated;
     /**
-     * 因含人工修改而**跳过归一**的病历数（批次 15，方案 A）。
-     *
-     * 清洗会重跑标准化，把人工改成非标准词的术语又归一回标准词 ——
-     * 等于清洗一次就撤销一次人工修正，所以人工成果优先、被跳过的条数单列出来，
-     * 免得「归一数突然变少」看起来像清洗出错。
+         * 因含人工修改而**跳过归一**的病历数。
+         *
+         * 清洗会重跑标准化，把人工改成非标准词的术语又归一回标准词 ——
+         * 等于清洗一次就撤销一次人工修正，所以人工成果优先、被跳过的条数单列出来，
+         * 免得「归一数突然变少」看起来像清洗出错。
      */
     private int manualSkipped;
     /** 归一命中实体总数 */

@@ -4,11 +4,11 @@ import com.tcm.ehr.domain.dto.LlmConfigDTO;
 import com.tcm.ehr.domain.vo.LlmConfigVO;
 import com.tcm.ehr.domain.vo.LlmTestVO;
 
-/**
- * LLM 运行时配置：读取、保存、连通性探测。
- *
- * 配置只在内存与配置文件之间合并，不写回 application.yml。
- */
+        /**
+         * LLM 运行时配置：读取、保存、连通性探测。
+         *
+         * 配置只在内存与配置文件之间合并，不写回 application.yml。
+         */
 public interface ILlmConfigService {
 
     /**

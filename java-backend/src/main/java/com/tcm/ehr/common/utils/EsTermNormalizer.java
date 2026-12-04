@@ -14,25 +14,25 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
-/**
- * ES 术语归一（精确-包含-模糊三级匹配）。
- *
- * 分工：ES 负责召回（倒排索引 + IK 分词 + fuzziness，只求不漏），
- * 命中的判定仍在 Java 侧按三级规则完成——①精确 ②双向包含 ③字符 Dice ≥ 阈值。
- * 判定不下推 ES 的原因：Dice 是字符集合相似度，ES 的 fuzzy 是编辑距离，两者在边界上不等价，
- * 下推会改变既有阈值语义（如「咽喉痛」vs「咽痛」=0.8 命中、vs「腰部冷痛」=0.29 拒绝）。
- *
- * 为什么没有内存兜底（2026-09-23 用户决定）：原先 ES 未召回时会再对内存全量词典判一次
- * （DictionaryStore），本意是让「ES 漏召回」不至于漏判。但代价是ES 的角色变得不可判定：
- * 谁也不知道某次命中是 ES 给的还是兜底给的，ES 到底有没有在工作、需不需要维护，从外部看不出来；
- * 而 ES 挂掉时归一依然「有结果」，故障被静默掩盖。现在改成ES 是唯一权威：
- * 没召回就是未命中，ES 不可用则抛 {@link TermIndexUnavailableException} 让上层返回 503 ——
- * 宁可明确报「归一不可用」，也不要把「服务挂了」表现成「词典里没收录这个词」。
- *
- * 取舍代价（已知并接受）：归一现在硬依赖 ES；ES 不可用时解析与清洗链路会失败而不是降级。
- * 词典仍然是 {@code data/dictionaries/*.json}（启动与导入时 rebuild 进 ES），
- * 所以恢复办法就是让 ES 恢复 —— 不需要再往内存里塞第二份。
- */
+        /**
+         * ES 术语归一（精确-包含-模糊三级匹配）。
+         *
+         * 分工：ES 负责召回（倒排索引 + IK 分词 + fuzziness，只求不漏），
+         * 命中的判定仍在 Java 侧按三级规则完成——①精确 ②双向包含 ③字符 Dice ≥ 阈值。
+         * 判定不下推 ES 的原因：Dice 是字符集合相似度，ES 的 fuzzy 是编辑距离，两者在边界上不等价，
+         * 下推会改变既有阈值语义（如「咽喉痛」vs「咽痛」=0.8 命中、vs「腰部冷痛」=0.29 拒绝）。
+         *
+         * 为什么没有内存后备：原先 ES 未召回时会再对内存全量词典判一次
+         * （DictionaryStore），本意是让「ES 漏召回」不至于漏判。但代价是ES 的角色变得不可判定：
+         * 谁也不知道某次命中是 ES 给的还是后备给的，ES 到底有没有在工作、需不需要维护，从外部看不出来；
+         * 而 ES 挂掉时归一依然「有结果」，故障被悄悄掩盖。现在改成ES 是唯一权威：
+         * 没召回就是未命中，ES 不可用则抛 {@link TermIndexUnavailableException} 让上层返回 503 ——
+         * 宁可明确报「归一不可用」，也不要把「服务挂了」表现成「词典里没收录这个词」。
+         *
+         * 取舍代价（已知并接受）：归一现在硬依赖 ES；ES 不可用时解析与清洗链路会失败而不是退回简单处理。
+         * 词典仍然是 {@code data/dictionaries/*.json}（启动与导入时 rebuild 进 ES），
+         * 所以恢复办法就是让 ES 恢复 —— 不需要再往内存里塞第二份。
+         */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -43,7 +43,7 @@ public class EsTermNormalizer {
 
     // ---- 归一命中层级（NormalizeResult.level）----
     // 抽成具名常量是因为下游要按层级分类计数（AiServiceImpl 的精确/包含/模糊三档统计），
-    // 那里原来写的是裸字面量 1/2/3：改判定顺序时编译不报错、统计会静默错位。
+    // 那里原来写的是裸字面量 1/2/3：改判定顺序时编译不报错、统计会悄悄错位。
     // 不新建枚举类 —— level 随 record 一起在 JSON 里流转，改成枚举会动契约字段表示。
     /** 未命中词典（standardTerm 回填原文） */
     public static final int LEVEL_NONE = 0;
@@ -54,12 +54,7 @@ public class EsTermNormalizer {
     /** 三级：Dice 相似度达阈值 */
     public static final int LEVEL_FUZZY = 3;
 
-    /**
-     * level 是否落在「命中」区间（精确 ~ 模糊）。
-     *
-     * EntityNormalizer 有 3 处重复写 {@code level >= LEVEL_EXACT && level <= LEVEL_FUZZY}
-     * （其中 2 处取反判定「未命中」），收敛到此处一处，避免层级区间改动时漏改（审查报告 §2.11）。
-     */
+    /** level 是否落在「命中」区间（精确 ~ 模糊）。 */
     public static boolean isHit(int level) {
         return level >= LEVEL_EXACT && level <= LEVEL_FUZZY;
     }
@@ -75,12 +70,7 @@ public class EsTermNormalizer {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.tcm.ehr.common.config.QcRuleStore ruleStore;
 
-    /**
-     * 本次归一该用哪一层词典：组织规则集里该类型配了 base/org 就照办，其余回 effective。
-     *
-     * <p>这是「归一取词口径」，与页面上的「看哪一层」无关。改配置后必须重跑归一才有
-     * 新结果 —— 已有的 structured_data 是抽取时写下的快照。</p>
-     */
+    /** 本次归一该用哪一层词典：组织规则集里该类型配了 base/org 就照办，其余回 effective。 */
     private String dictScope(String type, String orgId) {
         if (ruleStore == null) {
             return "effective";
@@ -94,23 +84,13 @@ public class EsTermNormalizer {
         }
     }
 
-    /**
-     * 预热召回缓存（批次12 · 12b）：把一批术语一次问完 ES。
-     *
-     * 12b 的问题是「逐术语往返」：同一次解析里同一个术语会被反复归一，每次都发一次 ES 往返。
-     * 调用方在逐条归一**之前**调一次本方法，searchBatch 会用 _msearch 一次往返
-     * 查完这批术语，并**把结果写进与单条 search 完全相同的缓存键** ——
-     * 于是随后的逐条归一全部命中缓存，不再逐个往返。
-     *
-     * 只预热、不改判定：命中与否仍由三级规则与 Dice 阈值决定。
-     * 预取失败不影响正确性（逐条归一照常走 ES），所以这里只记 debug 日志。
-     */
+    /** 预热召回缓存：把一批术语一次问完 ES。 */
     public void prefetch(String type, String orgId, List<String> raws) {
         if (raws == null || raws.isEmpty()) {
             return;
         }
-        // 1. 用与 normalize 逐字一致的 cleanTerm 规整后再预取：否则缓存键是「带标点的原文」，
-        // 而 normalize 查的是「规整后的术语」，两者对不上 —— 预取白做，逐条又各自回源 ES。
+        // 1. 用与 normalize 逐字一致的 cleanTerm 整理后再预取：否则缓存键是「带标点的原文」，
+        // 而 normalize 查的是「整理后的术语」，两者对不上 —— 预取白做，逐条又各自回源 ES。
         List<String> cleaned = new ArrayList<>(raws.size());
         for (String raw : raws) {
             cleaned.add(cleanTerm(raw));
@@ -127,55 +107,30 @@ public class EsTermNormalizer {
     private double scoreThreshold;
 
     /**
-     * 包含级允许的「输入比标准词更长」的码点差额（R3，默认 1）。
+     * 包含级允许的「输入比标准词更长」的码点差额（默认 1）。
      *
      * 取 1 而非 2：差 2 会放进 {@code 知饥易饿→知饥不食}、{@code 带下量多→带下}
-     * 这类语义不等价的包含（实测清洗链路的负优化来源）。差 1 只放行「加一字修饰」
+     * 这类语义不等价的包含。差 1 只放行「加一字修饰」
      * （{@code 炒苍术→苍术}、{@code 岷当归→当归}），基本是炮制 / 品名前缀。
      * 差 2 的正确映射（若有）一律走别名登记，不放宽阈值 —— 语义等价由词典决定，不由代码猜。
      */
     @Value("${elasticsearch.contain-delta:1}")
     private int containDelta;
 
-    /**
-     * 归一结果。
-     *
-     * @param standardTerm 命中的标准词（未命中时=原文）
-     * @param level 命中层级：{@link #LEVEL_EXACT}=精确 / {@link #LEVEL_CONTAIN}=包含 /
-     *               {@link #LEVEL_FUZZY}=模糊 / {@link #LEVEL_NONE}=未命中
-     */
+    /** 归一结果。 */
     public record NormalizeResult(String standardTerm, int level) {
     }
 
-    /**
-     * 把单个术语归一到标准词：ES 召回候选 → 三级判定（精确 / 双向包含 / Dice ≥ 阈值）。
-     *
-     * 没召回、或三级都不中，即判「未命中」（standardTerm 回填原文、level=0）；
-     * 但 ES 本身不可用时不是未命中而是抛异常，由上层返回 503 —— 两者不可混为一谈。
-     *
-     * @param type 实体类型 key（见 {@link EntityTypes}），决定查哪本词典
-     * @param term 待归一的原文
-     * @return 命中层级、标准词
-     * @throws TermIndexUnavailableException ES 索引不可用
-     */
+    /** 把单个术语归一到标准词：ES 召回候选 → 三级判定（精确 / 双向包含 / Dice ≥ 阈值）。 */
     public NormalizeResult normalize(String type, String term) {
         return normalize(type, "", term);
     }
 
-    /**
-     * 组织级归一：ES 召回候选时限定「基础层 + 当前组织」。
-     *
-     * 请求路径传 {@code RequestUtils.currentOrgId()}，批任务传任务行上的组织快照
-     * （worker 线程没有 RequestContext）。
-     *
-     * @param type  实体类型 key
-     * @param orgId 组织号；空串 = 只查基础层
-     * @param term  待归一的原文
-     */
+    /** 组织级归一：ES 召回候选时限定「基础层 + 当前组织」。 */
     public NormalizeResult normalize(String type, String orgId, String term) {
-        // 1. 归一原文：trim + 标点规整（合并重复标点、去首尾标点）。
-        //    「咽痛。。」/「咽痛。」这类带游离或重复标点的候选，规整成「咽痛」才能精确命中；
-        //    规整口径与导出/清洗共用 TextUtil，只影响匹配与回填，不改库里原文。
+        // 1. 归一原文：trim + 标点整理（合并重复标点、去首尾标点）。
+        // 「咽痛。。」/「咽痛。」这类带游离或重复标点的候选，整理成「咽痛」才能精确命中；
+        // 整理约定与导出/清洗共用 TextUtil，只影响匹配与回填，不改库里原文。
         String input = cleanTerm(term);
         if (input.isEmpty()) {
             return new NormalizeResult(term, LEVEL_NONE);
@@ -191,17 +146,11 @@ public class EsTermNormalizer {
             }
         }
 
-        // 3. 未召回或三级都不中 → 判未命中，standardTerm 回填规整后的原文
+        // 3. 未召回或三级都不中 → 判未命中，standardTerm 回填整理后的原文
         return new NormalizeResult(input, LEVEL_NONE);
     }
 
-    /**
-     * 术语输入规整：trim → 合并重复标点 / 半角转全角 / 去标点两侧空白 → 去首尾标点。
-     *
-     * 与 GovernanceServiceImpl 导出标准化共用 {@link TextUtil} 的同一套标点口径，
-     * 保证「归一怎么对，导出的文本就怎么整」。纯标点（如「。。」）归一为空串，
-     * 由调用方按未命中处理。
-     */
+    /** 术语输入整理：trim → 合并重复标点 / 半角转全角 / 去标点两侧空白 → 去首尾标点。 */
     private static String cleanTerm(String term) {
         if (term == null) {
             return "";
@@ -209,17 +158,9 @@ public class EsTermNormalizer {
         return TextUtil.stripPunctuationBoundary(TextUtil.normalizePunctuation(term.trim()));
     }
 
-    /**
-     * ES 检索候选。**ES 不可用时直接抛出，不静默降级** —— 归一已改为以 ES 索引为唯一权威，
-     * 静默返回空列表等于把「索引挂了」伪装成「词典没这个词」。
-     *
-     * 这里 catch Exception 而不是 IOException：ES 客户端连不上时
-     * 抛的是 ElasticsearchException（unchecked，内部包着 ExecutionException /
-     * ConnectException），按声明类型只抓 IOException 会漏掉它，异常就绕到这里冒到兜底处理器
-     * 变成 500「系统异常」—— 实测踩过。索引查不动（无论什么原因）在语义上都等于索引不可用。
-     */
+    /** ES 检索候选。**ES 不可用时直接抛出，不失败时不报错、退回低配处理** —— 归一已改为以 ES 索引为唯一权威。 */
     private List<TermEntry> recall(String type, String orgId, String input) {
-        // 1. 检索失败必须抛出：静默返回空列表等于把「索引挂了」伪装成「词典没这个词」
+        // 1. 检索失败必须抛出：悄悄返回空列表等于把「索引挂了」伪装成「词典没这个词」
         try {
             return esTermIndexService.search(type, orgId == null ? "" : orgId, input, RECALL_SIZE,
                     dictScope(type, orgId));
@@ -230,11 +171,11 @@ public class EsTermNormalizer {
         }
     }
 
-    // ---- 组合短语拆解（2026-10-19，精度优先口径下的「组合拆解」）----
+    // ---- 组合短语拆解----
     // 抽取器会把两个独立维度写成一个 span：脉象「左关偏浮」= 脉位「左关」+ 脉质「浮」，
     // 舌象「舌淡苔薄」= 舌质「舌淡」+ 苔质「薄苔」。三级判定要求整串命中，因差额 > containDelta
     // 一律未命中；而把它硬映射到其中一半（旧版宽松子串）会丢另一半语义。
-    // 这里的口径相反：**只有整串能被词典项完整覆盖时才拆**，拆出的每一段都是精确命中；
+    // 这里的约定相反：**只有整串能被词典项完整覆盖时才拆**，拆出的每一段都是精确命中；
     // 有任何无落点的字（含否定/关系字）就整体放弃，保持未命中。
     /** 可忽略的程度修饰字（偏浮 / 略沉 / 稍弱 / 较弦 / 仍略沉 / 尚应指） */
     private static final String PULSE_MODIFIERS = "偏略稍较微甚尤仍尚";
@@ -242,7 +183,7 @@ public class EsTermNormalizer {
     private static final String POLARITY_CHARS = "不无未否欠除减";
     /** 脉象组合里出现即放弃拆解的语义字：否定与减退（欠/不/无/未/乏/减/除/兼） */
     private static final String PULSE_BLOCK = "不无未否欠除减乏兼";
-    /** 脉象组合里可静默消费的方位 / 深度 / 关系字（「右寸后及关前」「中取」「左略涩」「弦缓带滑」） */
+    /** 脉象组合里可悄悄消费的方位 / 深度 / 关系字（「右寸后及关前」「中取」「左略涩」「弦缓带滑」） */
     private static final String PULSE_RELATION = "脉前后中上及取双两左右下带";
     /**
      * 脉象里可整段跳过的诊法短语（不构成独立标准词）：
@@ -265,9 +206,9 @@ public class EsTermNormalizer {
      */
     private static final String TONGUE_SKIP = "偏略稍较微甚尤质边有部根尖内外前后中底满布仍尚体面";
     /**
-     * 症状的「语境前后缀」白名单（按长度降序）：只收时间 / 频次 / 程度这类
-     * 不改变症状本体的修饰语。位置词（腰部 / 下肢 / 胃脘）刻意不收 ——
-     * 「下肢水肿」和「水肿」是同一症状，「腰部冷痛」与「腰痛」却不是。
+     * 症状的「语境前后缀」白名单（按长度降序）：只收时间 / 频次 / 程度这类不改变症状本体的修饰语。
+     * 位置词（腰部 / 下肢 / 胃脘）刻意不收 ——「下肢水肿」和「水肿」是同一症状，「腰部冷痛」与「腰痛」
+     * 却不是。
      */
     private static final String[] SYMPTOM_PREFIX = {
             "活动后", "运动后", "劳累后", "晨起", "晨间", "清晨", "夜间", "夜里", "夜寐",
@@ -276,7 +217,7 @@ public class EsTermNormalizer {
             "稍有", "稍感", "略有", "轻微", "明显",
             // 触发 / 频次语境（「连声咳嗽」「刷牙干呕」「寐时流涎」「蹲起时头晕」「天热汗出」）：
             // 只收**不改变症状本体**的语境词，解剖部位（咽喉 / 下肢 / 肛周）刻意不收 ——
-            // 那是「该不该合并部位」的临床口径问题，得由业务侧定，不由归一引擎暗中决定。
+            // 那是「该不该合并部位」的临床约定问题，得由业务侧定，不由归一引擎暗中决定。
             "连声", "刷牙", "寐时", "蹲起时", "挠抓后", "天热", "有时",
             "夏季", "冬季", "春季", "秋季", "有少量", "少量"};
     /** 症状的程度 / 频次 / 状态后缀（「瘙痒明显」「汗出彻全身」「汗出一般」「咽痒作咳」） */
@@ -287,7 +228,7 @@ public class EsTermNormalizer {
     private static final String SYMPTOM_BLOCK = "不无未否欠除减";
 
     /**
-     * 证候拆解允许静默消费的连接 / 程度字：「兼 / 及 / 为 / 、」把两个证候拼在一起，
+     * 证候拆解允许悄悄消费的连接 / 程度字：「兼 / 及 / 为 / 、」把两个证候拼在一起，
      * 「主」是「XX为主」的残留（「为主」整体在 {@link #PATTERN_SUFFIX} 里剥），
      * 程度字与脉象 / 舌象同表。
      */
@@ -297,22 +238,10 @@ public class EsTermNormalizer {
             "为主兼证", "为主兼", "为主症", "为主证", "偏盛", "为主"};
     /** 证候的语义阻断字：与症状同表（否定 / 已愈一律不动） */
     private static final String PATTERN_BLOCK = "不无未否欠除减";
-    /** 拆解兜底探测的最大词长（「阳明少阳风湿郁热」= 阳明 / 少阳 / 风湿 / 郁热，最长 2） */
+    /** 拆解后备探测的最大词长（「阳明少阳风湿郁热」= 阳明 / 少阳 / 风湿 / 郁热，最长 2） */
     private static final int PROBE_MAX_LEN = 6;
 
-    /**
-     * 把「组合短语」拆成若干可独立归一的标准词。
-     *
-     * 只在整串可被词典项完整覆盖时返回；任何无落点的字都视为不可拆，
-     * 返回空列表（调用方按原样判未命中）。当前对脉象、舌象、症状、证候四类开放 ——
-     * 它们的组合都可枚举（脉位+脉质 / 舌质+苔质 / 症状并列 / 证候相兼），
-     * 而「只有整串被完整覆盖才拆」这条闸门保证了不会滑向旧版「宽松子串」。
-     *
-     * @param type  实体类型 key（pulse / tongue / symptom / pattern）
-     * @param orgId 组织号；空串 = 只查基础层
-     * @param term  未命中的原文
-     * @return 拆出的标准词（按原文顺序、已去重）；不可拆时为空列表
-     */
+    /** 把「组合短语」拆成若干可独立归一的标准词。 */
     public List<NormalizeResult> decompose(String type, String orgId, String term) {
         String input = cleanTerm(term);
         if (input.codePointCount(0, input.length()) < 2) {
@@ -349,7 +278,7 @@ public class EsTermNormalizer {
         int i = 0;
         while (i < input.length()) {
             char c = input.charAt(i);
-            // 1. 诊法短语整段跳过（「不受按」里的「不」不是否定，必须先于阻断字判定）
+            // 2. 诊法短语整段跳过（「不受按」里的「不」不是否定，必须先于阻断字判定）
             boolean skippedPhrase = false;
             for (String ph : PULSE_SKIP_PHRASES) {
                 if (input.startsWith(ph, i)) {
@@ -361,7 +290,7 @@ public class EsTermNormalizer {
             if (skippedPhrase) {
                 continue;
             }
-            // 2. 脉位：左/右 + 寸关尺（双/两 开头可消费但不产出，因为「关」不是标准词）
+            // 3. 脉位：左/右 + 寸关尺（双/两 开头可消费但不产出，因为「关」不是标准词）
             int posLen = pulsePositionLength(input, i);
             if (posLen > 0) {
                 String pos = input.substring(i, i + posLen);
@@ -371,16 +300,16 @@ public class EsTermNormalizer {
                 i += posLen;
                 continue;
             }
-            // 2.1 语义阻断字：否定 / 减退（「脉欠流利」「脉不滑」）—— 整体放弃
+            // 4. 语义阻断字：否定 / 减退（「脉欠流利」「脉不滑」）—— 整体放弃
             if (PULSE_BLOCK.indexOf(c) >= 0) {
                 return List.of();
             }
-            // 2.2 「脉 / 双 / 两 / 左 / 右」与方位 / 深度 / 程度字只是连接成分，单独不产出实体
+            // 5. 「脉 / 双 / 两 / 左 / 右」与方位 / 深度 / 程度字只是连接成分，单独不产出实体
             if (PULSE_RELATION.indexOf(c) >= 0 || PULSE_MODIFIERS.indexOf(c) >= 0) {
                 i++;
                 continue;
             }
-            // 3. 脉质：取最长连续脉质串里能被「脉+串」标准词覆盖的最长前缀
+            // 6. 脉质：取最长连续脉质串里能被「脉+串」标准词覆盖的最长前缀
             int j = i;
             while (j < input.length() && PULSE_QUALITY.indexOf(input.charAt(j)) >= 0) {
                 j++;
@@ -401,7 +330,7 @@ public class EsTermNormalizer {
                 addUnique(out, new NormalizeResult(hit, LEVEL_EXACT));
                 continue;
             }
-            // 4. 无落点的字 → 不可拆
+            // 7. 无落点的字 → 不可拆
             return List.of();
         }
         return out;
@@ -432,6 +361,7 @@ public class EsTermNormalizer {
         return isPulsePositionChar(c) ? 1 : 0;
     }
 
+    /** 判断是否脉位字（寸/关/尺） */
     private static boolean isPulsePositionChar(char c) {
         return c == '寸' || c == '关' || c == '尺';
     }
@@ -463,11 +393,7 @@ public class EsTermNormalizer {
         return out;
     }
 
-    /**
-     * 症状：①整串由 ≥2 个词条覆盖（「腹胀便溏」→ 腹胀 + 便溏）；
-     * ②剥掉白名单语境前后缀后整词精确命中（「晨起口干」→ 口干）。
-     * 含否定 / 已愈字的一律不剥（「无明显口干」「口干已除」）。
-     */
+    /** 症状：①整串由 ≥2 个词条覆盖（「腹胀便溏」→ 腹胀 + 便溏）； */
     private List<NormalizeResult> decomposeSymptom(String orgId, String input) {
         for (int i = 0; i < input.length(); i++) {
             if (SYMPTOM_BLOCK.indexOf(input.charAt(i)) >= 0) {
@@ -511,15 +437,7 @@ public class EsTermNormalizer {
         return std == null ? List.of() : List.of(new NormalizeResult(std, LEVEL_EXACT));
     }
 
-    /**
-     * 证候：①整串由 ≥2 个词条覆盖（「太阴阳明风湿郁热」→ 太阴 + 阳明 + 风湿 + 郁热，
-     * 「兼 / 及 / 为主」等连接字静默消费）；②剥掉 {@link #PATTERN_SUFFIX} 后整词精确命中
-     * （「厥阴为主」→ 厥阴）。含否定 / 已愈字的一律不动。
-     *
-     * 与症状同一条闸门：整串被完整覆盖才拆，拆出的每一段都是精确命中。
-     * 证候的组合形式（相兼 / 合病）在病历里是主流写法 —— 实测 48999 条证候里
-     * 23490 条未命中，其中 2959 条可拆（「阳明少阳风湿郁热」这类）、285 条可剥后缀。
-     */
+    /** 证候：整串由两个以上词条覆盖（如「太阴阳明风湿郁热」= 太阴 + 阳明 + 风湿 + 郁热） */
     private List<NormalizeResult> decomposePattern(String orgId, String input) {
         for (int i = 0; i < input.length(); i++) {
             if (PATTERN_BLOCK.indexOf(input.charAt(i)) >= 0) {
@@ -584,12 +502,7 @@ public class EsTermNormalizer {
         return surface;
     }
 
-    /**
-     * 把整串里每个 ≤{@link #PROBE_MAX_LEN} 字的子串定点查一次词典，命中即补进 surface。
-     *
-     * 整串召回走 IK 分词（{@code 阳明少阳风湿郁热} 未必召回「阳明」），而拆解要求每个部件都在
-     * surface 里。这里按位置逐段定点查（结果走 RECALL_CACHE），只在整串召回失败后发生。
-     */
+    /** 把整串里每个 ≤{@link #PROBE_MAX_LEN} 字的子串定点查一次词典，命中即补进 surface。 */
     private java.util.Map<String, String> expandByProbe(String type, String orgId, String input,
                                                        java.util.Map<String, String> surface) {
         int n = input.length();
@@ -692,6 +605,7 @@ public class EsTermNormalizer {
         return best;
     }
 
+    /** 去重追加归一结果 */
     private static void addUnique(List<NormalizeResult> out, NormalizeResult r) {
         for (NormalizeResult x : out) {
             if (x.standardTerm().equals(r.standardTerm())) {
@@ -701,25 +615,7 @@ public class EsTermNormalizer {
         out.add(r);
     }
 
-    /**
-     * 扫描一段文本里命中的全部标准词（§九 9.2 第 ③ 步）。
-     *
-     * 与 {@link #normalize} 的区别只在二级·包含这一层：normalize 多命中时
-     * 取最短（"胃痛" 优先于 "胃脘痛"），那是给「单个术语找标准词」用的；
-     * 本方法要的是「这段文本里有哪几个已收录的标准词」，取最短会把
-     * {@code "天麻10g，菊花10g"} 压成一条。故这里把二级判定换成 contains 谓词、
-     * 收集全部命中，不做「取最短」。
-     *
-     * 用途：批量解析链路用它找出「抽取时被截断的残词」——
-     * 归一失败的 content 若正好是某个命中词的真子串（如 "天" ⊂ "天麻"），
-     * 说明抽取器把长词切短了，此时把完整词 append 回去。
-     * 注意判据必须是「真子串」而不是「长度为 1」这类启发式。
-     *
-     * @param type 实体类型 key（见 {@link EntityTypes}），决定查哪本词典
-     * @param text 待扫描的文本（通常是处方或诊断整段）
-     * @return 命中的标准词集合（不含空串与原文自身）；ES 不可用时抛
-     *         {@link TermIndexUnavailableException}，与 {@link #normalize} 同口径
-     */
+    /** 扫描一段文本里命中的全部标准词。 */
     public Set<String> scan(String type, String text) {
         return scan(type, "", text);
     }
@@ -730,13 +626,13 @@ public class EsTermNormalizer {
         if (text == null || text.isBlank()) {
             return out;
         }
-        // 1. 与 normalize 同口径先规整标点：扫描的整段文本（处方/诊断）常常句尾带「。」或重复标点，
-        // 规整后再比子串，命中口径与逐术语归一一致。
+        // 1. 与 normalize 同约定先整理标点：扫描的整段文本（处方/诊断）常常句尾带「。」或重复标点，
+        // 整理后再比子串，命中约定与逐术语归一一致。
         String input = cleanTerm(text);
         if (input.isEmpty()) {
             return out;
         }
-        // 1. 复用同一套召回（同样不静默降级：ES 挂了就该报 503，不是「没命中」）
+        // 2. 复用同一套召回（同样不失败时不报错、退回低配处理：ES 挂了就该报 503，不是「没命中」）
         for (TermEntry e : recall(type, orgId, input)) {
             String std = e.getStandardTerm();
             if (std == null || std.isBlank() || std.equals(input)) {
@@ -750,32 +646,11 @@ public class EsTermNormalizer {
         return out;
     }
 
-    /**
-     * 三级判定（精确 / 包含 / 模糊），2026-10-18 起加护栏 R1–R4 + R6 + R7。
-     *
-     * 规则集（依据见 {@code docs/质控规则与评分标准.md} 第十节护栏部分，反例均来自全流程实测）：
-     * - R1 输入码点 &lt; 2 只允许精确命中（{@code 有→有汗}、{@code 血→血分证}）。
-     * - R2 禁止 {@code standardTerm.contains(input)}（标准词方向的子串不认，
-     *       {@code 脚气→干脚气}）；短简称走别名登记。
-     * - R3 允许 {@code input.contains(standardTerm/alias)}，但差额 ≤ {@link #containDelta}（默认 1）。
-     * - R4 禁止 {@code alias.contains(input)}（别名方向的子串不认，
-     *       {@code 治疗→食疗}、{@code 反复发作→流清涕}）。
-     * - R6 一级判定分两轮：先跨全部候选找 {@code std==input}（取最短），再找
-     *       {@code alias==input}（取最短）—— 否则更早召回的别名会抢走本该由更短标准词精确命中的输入
-     *       （{@code 心悸→心悸手抖}、{@code 知饥→知饥不食}）。
-     * - R7 模糊级也否决「子串关系」候选（{@code 干脚气 ⊃ 脚气}、{@code 广藿香 ⊃ 藿香}
-     *       的 Dice 恰好 0.8，只加 R2/R4 挡不住）；子串等价一律由别名表决定（C3）。
-     * - R8 单字别名只参与精确命中与召回，不参与包含（{@code 质软→脉软(别名 软)}、
-     *       {@code 吐痰→呕吐(别名 吐)}、{@code 湿疹→斑疹(别名 疹)} 都是 1 字别名被差额阈值放进来的）。
-     *
-     * R5（否定语境不归一）由调用方用 {@link TermGuard} 拦截，不在本方法内。
-     *
-     * @return 命中结果；都不中返回 {@code null}
-     */
+    /** 三级判定（精确 / 包含 / 模糊）， 起加护栏 R1–R4 + R6 + R7。 */
     private NormalizeResult judge(List<TermEntry> entries, String input) {
         // 1. 一级 A：标准词精确（跨全部候选，多条取最短标准词）
-        //    ⚠️ 分两轮而不是「逐条目先 std 再 alias」：后者会让更早召回的**别名**抢走
-        //    本该由更短标准词精确命中的输入（实测 心悸 → 心悸手抖、知饥 → 知饥不食）。
+        // ⚠️ 分两轮而不是「逐条目先 std 再 alias」：后者会让更早召回的**别名**抢走
+        // 本该由更短标准词精确命中的输入。
         TermEntry best = null;
         for (TermEntry e : entries) {
             if (e.getStandardTerm() != null && e.getStandardTerm().equals(input) && shorter(e, best)) {
@@ -800,7 +675,7 @@ public class EsTermNormalizer {
         if (inputLen < 2) {
             return null;
         }
-        // 4. 二级·包含（R2 + R3 + R4）：只认「输入包含标准词/别名」这个方向，且差额受限于 containDelta
+        // 4. 二级·包含（+ R3 + R4）：只认「输入包含标准词/别名」这个方向，且差额受限于 containDelta
         TermEntry bestContains = null;
         for (TermEntry e : entries) {
             if (!containsAsPartOfInput(e, input, inputLen)) {
@@ -814,9 +689,9 @@ public class EsTermNormalizer {
             return new NormalizeResult(bestContains.getStandardTerm(), LEVEL_CONTAIN);
         }
         // 5. 三级·模糊：字符 Dice ≥ 阈值，取最高分。
-        //    ⚠️ R7 收紧：与输入构成「子串关系」的候选不参与打分 —— 否则 R2/R4 拦下的
-        //    `脚气→干脚气`（Dice 恰好 0.8）、`藿香→广藿香`（0.8）会从模糊级复活。
-        //    输入的去重字符集在这里算**一次**、全部候选复用（P1-16 收口）。
+        // ⚠️ R7 收紧：与输入构成「子串关系」的候选不参与打分 —— 否则 R2/R4 拦下的
+        // `脚气→干脚气`（Dice 恰好 0.8）、`藿香→广藿香`（0.8）会从模糊级复活。
+        // 输入的去重字符集在这里算**一次**、全部候选复用（ 收口）。
         char[] inputDistinct = distinctChars(input);
         TermEntry bestFuzzy = null;
         double bestScore = 0;
@@ -847,7 +722,7 @@ public class EsTermNormalizer {
         return null;
     }
 
-    /** 标准词/别名是否作为**完整片段**出现在输入里，且差额不超过 containDelta（R2~R4）。 */
+    /** 标准词/别名是否作为**完整片段**出现在输入里，且差额不超过 containDelta（~R4）。 */
     private boolean containsAsPartOfInput(TermEntry e, String input, int inputLen) {
         String std = e.getStandardTerm();
         if (std != null && !std.isBlank() && input.contains(std)
@@ -861,14 +736,14 @@ public class EsTermNormalizer {
             if (a == null || a.isBlank()) {
                 continue;
             }
-            // 1. R8：单字别名只参与**召回与精确命中**，不参与包含（2026-10-19）。
+            // 1. R8：单字别名只参与**召回与精确命中**，不参与包含。
             // 豆包补词引入了「脉软←软」「呕吐←吐/呕」「斑疹←斑/疹」这类单字别名，
             // 若允许包含，则任何含该字的 2 字串都会被吃掉：「质软」「软条」→ 脉软、
             // 「吐痰」「呕血」→ 呕吐、「湿疹」→ 斑疹。差额阈值（≤1）挡不住 1 字别名。
             if (a.codePointCount(0, a.length()) < 2) {
                 continue;
             }
-            // 2. 别名只在这个方向上认：输入里出现了完整的别名片段（R4 禁掉的是反方向）
+            // 2. 别名只在这个方向上认：输入里出现了完整的别名片段（禁掉的是反方向）
             if (input.contains(a) && inputLen - a.codePointCount(0, a.length()) <= containDelta) {
                 return true;
             }
@@ -876,10 +751,7 @@ public class EsTermNormalizer {
         return false;
     }
 
-    /**
-     * 两串只差一个「否定 / 减弱」字（不无未否欠除减）→ 语义相反或不成立。
-     * 例：咽不痛 vs 咽痛、大便成形 vs 大便不成形、食欲欠佳 vs 食欲佳。
-     */
+    /** 两串只差一个「否定 / 减弱」字（不无未否欠除减）→ 语义相反或不成立。 */
     private static boolean polarityOnlyDiff(String a, String b) {
         if (a == null || b == null) {
             return false;
@@ -906,13 +778,13 @@ public class EsTermNormalizer {
         return false;
     }
 
-    /** 候选更短者优先（与改造前「多命中取最短标准词」同口径）。 */
+    /** 候选更短者优先（与改造前「多命中取最短标准词」同约定）。 */
     private static boolean shorter(TermEntry candidate, TermEntry best) {
         return best == null
                 || candidate.getStandardTerm().length() < best.getStandardTerm().length();
     }
 
-    /** 候选的 std / 任一别名是否与输入互为子串（R7：这类关系不许走模糊级，交给别名表）。 */
+    /** 候选的 std / 任一别名是否与输入互为子串（这类关系不许走模糊级，交给别名表）。 */
     private static boolean hasSubstringRelation(TermEntry e, String input) {
         if (substringEitherWay(e.getStandardTerm(), input)) {
             return true;
@@ -927,10 +799,12 @@ public class EsTermNormalizer {
         return false;
     }
 
+    /** 判断两者是否互相包含 */
     private static boolean substringEitherWay(String a, String input) {
         return a != null && !a.isBlank() && (a.contains(input) || input.contains(a));
     }
 
+    /** 判断输入是否含该词条的任一别名 */
     private boolean containsAnyAlias(TermEntry e, String input) {
         // 1. 没别名就不参与包含判定
         if (e.getAliases() == null) return false;
@@ -945,7 +819,7 @@ public class EsTermNormalizer {
     /**
      * 字符集合 Dice 系数：2*|A∩B| / (|A|+|B|)，A/B 为两串的去重字符集。
      *
-     * P1-16 / S3：口径一字未改，只把「临时对象」去掉。
+     *  / S3：约定一字未改，只把「临时对象」去掉。
      * 原实现每次 {@code new HashSet} 两个、再把每个字符装箱塞进去 —— 单次归一要算约 75 次
      * Dice（约 50 个候选 × 标准词 + 别名），4 万病历 × 每病历约 30 个实体就是上亿次
      * 临时集合与 Character 装箱。单条不痛，批量全压在 GC 上。
@@ -962,24 +836,19 @@ public class EsTermNormalizer {
      *       正好把要修的东西修反。
      *
      * 结论按实测数据形状取：术语是 2~6 个汉字，位图在 CPU 上不占优、在内存上明显更差，
-     * 还多一条会静默改变结果的失效面，故改成零分配的原地比较。
+     * 还多一条会悄悄改变结果的失效面，故改成零分配的原地比较。
      * 唯一的代价是输入很长时（抽取器给出整段 span）逐字符比会退化 —— 所以输入侧的去重字符集
      * 由 {@link #judge} 算一次往下传，不再按 pair 重算。
      *
      * 包级可见是为了让「与改造前逐条一致」这条性质能被同步测试直接钉住。
      */
     static double dice(String a, String b) {
-        // 1. 任一为空直接 0（不除零）
+        // 3. 任一为空直接 0（不除零）
         if (a == null || b == null || a.isEmpty() || b.isEmpty()) return 0;
         return dicePrepared(distinctChars(a), b);
     }
 
-    /**
-     * 预置输入的 Dice：inputDistinct 已是去重后的输入字符集，其长度即 |A|。
-     *
-     * 拆出来是为了让「一次归一里对全部候选复用同一份输入字符集」成为可能 ——
-     * {@link #judge} 每轮只算一次，而不是每个候选重算一遍。口径与 {@link #dice} 完全相同。
-     */
+    /** 预置输入的 Dice：inputDistinct 已是去重后的输入字符集，其长度即 |A|。 */
     private static double dicePrepared(char[] inputDistinct, String b) {
         // 1. 输入去重后为空、或候选串为空 → 0（不除零）
         if (inputDistinct.length == 0 || b == null || b.isEmpty()) return 0;
@@ -996,11 +865,7 @@ public class EsTermNormalizer {
         return 2.0 * inter / (inputDistinct.length + nb);
     }
 
-    /**
-     * 取一串里的去重字符（保持首次出现的顺序）。
-     *
-     * O(L²) 但 L 是个位数，且调用方一轮只调一次 —— 换来的是后面每对比较都不必再碰输入侧。
-     */
+    /** 取一串里的去重字符（保持首次出现的顺序）。 */
     private static char[] distinctChars(String s) {
         char[] buf = new char[s.length()];
         int n = 0;

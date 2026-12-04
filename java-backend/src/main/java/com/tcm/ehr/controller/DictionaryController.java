@@ -34,15 +34,34 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * 术语词典：查询、单条维护、批量导入、归档与回滚。
- *
- * <p>写词典只有两条路：① 组长/管理员在「词典维护」页单条增删改；② 批量导入同一门槛。
- * 提案/合并/审核那套已整体删除（2026-11-18 精简方案），组员只读。</p>
- *
- * <p>历史版本由归档体系提供：每次写入后留一份快照，正式快照 5 份、
- * 单条编辑与草稿迁移各 10 份（按来源分组限额，见 DictArchiveServiceImpl.pruneSnapshots）。</p>
- */
+        /**
+         * 术语词典：查询、单条维护、批量导入、归档与回滚。
+         *
+         * <p>写词典只有两条路：① 组长/管理员在「词典维护」页单条增删改；② 批量导入同一门槛。
+         * 提案/合并/审核那套已整体删除，组员只读。</p>
+         *
+         * <p>历史版本由归档体系提供：每次写入后留一份快照，正式快照 5 份、
+         * 单条编辑与草稿迁移各 10 份（按来源分组限额，见 DictArchiveServiceImpl.pruneSnapshots）。</p>
+         *
+         * <pre>
+         * 前端页面：术语词典 /dictionary、词典批量导入 /dictionary/import
+         * 数据表：dictionary_terms、dictionary_versions、dict_archive_version、dict_archive_term
+         * 接口一览（方法 / 请求 / 路径）：
+         *   terms                         GET    /api/dictionary/terms
+         *   exportTerms                   GET    /api/dictionary/terms/export
+         *   createTerm                    POST   /api/dictionary/terms
+         *   updateTerm                    PUT    /api/dictionary/terms/{standardTerm}
+         *   deleteTerm                    DELETE /api/dictionary/terms/{standardTerm}
+         *   batchTerms                    POST   /api/dictionary/terms/batch
+         *   parse                         POST   /api/dictionary/parse
+         *   importDict                    POST   /api/dictionary/import
+         *   archives                      GET    /api/dictionary/archives
+         *   rollbackTo                    POST   /api/dictionary/archives/{versionNo}/rollback
+         *   archiveDraft                  POST   /api/dictionary/archives/from-draft
+         *   reindex                       POST   /api/dictionary/reindex
+         *   resetBaseFromFile             POST   /api/dictionary/reset-from-file
+         * </pre>
+         */
 @RestController
 @RequestMapping("/api/dictionary")
 @RequiredArgsConstructor
@@ -55,12 +74,7 @@ public class DictionaryController {
     private final com.tcm.ehr.service.IDictionaryFileService fileService;
     private final OperationLogger operationLogger;
 
-    /**
-     * 校验术语类型；非法直接抛 4001（HTTP 400），由 GlobalExceptionHandler 统一出体。
-     *
-     * <p>null 与空白视为「不按类型过滤」并放行 —— 这只对 type 声明为
-     * {@code required = false} 的端点（/reindex）生效。</p>
-     */
+    /** 检查类型是不是五类受管词典之一，不是就报错 */
     private static void requireKnownType(String type) {
         if (type == null || type.isBlank()) {
             return;
@@ -70,7 +84,7 @@ public class DictionaryController {
         }
     }
 
-    /** scope 只认 effective / base / org 三个值；未知值按 4001 挡掉，别静默降级成别的口径 */
+    /** 检查查的是「正在用的」还是「存过的备份」 */
     private static boolean isKnownScope(String scope) {
         String s = scope == null ? "" : scope.trim();
         return IDictionaryTermStore.SCOPE_EFFECTIVE.equals(s)
@@ -78,19 +92,7 @@ public class DictionaryController {
                 || IDictionaryTermStore.SCOPE_ORG.equals(s);
     }
 
-    /**
-     * 词典写门槛 + 目标层解析：两层各归各的，中间不交叉。
-     *
-     * <ol>
-     *   <li>基础层（{@code layer=base}）只允许系统管理员 —— 它影响全部组织；</li>
-     *   <li>组织层只归「本组组长」，管理员在本组不是组长时同样不能写
-     *       （2026-12-01 收紧：原实现管理员一进来就 return，等于可以写任意组织的组内词典，
-     *        而组内词典是组长与组员共用的业务词表，管理员身份不构成对它的授权）；</li>
-     *   <li>组长的范围永远只有本组织，传别人的 orgId 直接 403，不留越权面。</li>
-     * </ol>
-     *
-     * @return 实际要写的组织号（{@code ""} = 基础层）
-     */
+    /** 检查有没有权限改这层词典：基础层只有管理员能动，组织层只有本组织负责人能动 */
     private String requireDictWrite(String layer, String orgIdParam) {
         boolean base = "base".equalsIgnoreCase(layer);
         String org = base ? "" : (orgIdParam == null || orgIdParam.isBlank()
@@ -116,15 +118,9 @@ public class DictionaryController {
      * 乐观锁校验。返回 null 表示通过，否则返回该直接回给前端的响应。
      *
      * 版本号是**整层**的（不是词条级）：两个组长同时改不同的词也会有一个被拒，
-     * 这是刻意选择 —— 两层整快照替换交错会静默丢改动。文案必须是"刷新后重试"。
+     * 这是刻意选择 —— 两层整快照替换交错会悄悄丢改动。文案必须是"刷新后重试"。
      */
-    /**
-     * 整层乐观锁对账。
-     *
-     * <p>2026-12-02：「该层还没有版本行」时直接放行。此前是先判 expected 为空就 4091，
-     * 而读接口在无版本行时给的是 version=null（键被省略），前端只能发空串 ——
-     * 于是每个组织、每个术语类型的**第一次**写入都必然失败。首写本来就没有可对账的版本。</p>
-     */
+    /** 核对版本号：别人刚改过就报冲突，免得把别人的改动覆盖掉 */
     private String versionGuard(String type, String org, String expected) {
         String current = dictionaryService.currentVersion(org, type);
         if (current == null) {
@@ -141,14 +137,7 @@ public class DictionaryController {
 
     // ================================================================ 查询
 
-    /**
-     * 词典分页查询（供词典页浏览与维护页列表）。
-     *
-     * <p>【权限：登录即可】按标准词与别名模糊匹配。type 必填；不传 page 返回全部命中。</p>
-     *
-     * @param scope 作用域：effective（默认，基础层∪本组织）/ base（仅系统默认）/ org（仅本组）
-     * @param orgId 仅管理员可指定别的组织；其余传了也按本组织处理（见 requireReadOrg）
-     */
+    /** 列出某层某类词典的全部词条 */
     @GetMapping("/terms")
     public Result<Map<String, Object>> terms(
             @RequestParam("type") String type,
@@ -167,7 +156,7 @@ public class DictionaryController {
                 dictionaryService.searchTerms(type, keyword, page, PageSizeGuard.clamp(size), scope, org));
     }
 
-    /** 读不需要写权限；但"看别的组织"仍是特权，只有管理员可以，其余一律按本组织 */
+    /** 确定要查哪个组织的词典：管理员可以指定，其他人只能查自己组织 */
     private static String requireReadOrg(String orgIdParam) {
         if (orgIdParam == null || orgIdParam.isBlank() || RequestUtils.isAdmin()) {
             return orgIdParam == null || orgIdParam.isBlank() ? RequestUtils.currentOrgId() : orgIdParam.trim();
@@ -175,12 +164,7 @@ public class DictionaryController {
         return RequestUtils.currentOrgId();
     }
 
-    /**
-     * 导出某一层整份词表（备份 / 交接）。
-     *
-     * <p>⚠️ 权限从「登录即可」收紧为组长/管理员：它原来服务"存成本地个人词典"，
-     * 那个用途已随草稿下线；现在它等于把整层词表带走，组员不该有这个口子。</p>
-     */
+    /** 把词条导出成 CSV 文件 */
     @GetMapping("/terms/export")
     public Result<List<Map<String, Object>>> exportTerms(
             @RequestParam("type") String type,
@@ -207,14 +191,7 @@ public class DictionaryController {
 
     // ================================================================ 单条维护
 
-    /**
-     * 新增一条词条。
-     *
-     * <p>body: {type, layer(org|base), orgId?, standardTerm, aliases[], expectedVersion}</p>
-     *
-     * <p>写入后进行两件事：① ES 只写这一条（不重建整层）；② 落一份归档快照（来源 EDIT）。
-     * 少了后者，改过 N 次的词表在归档里只剩上次导入的状态，回滚会把中间修改一起丢掉。</p>
-     */
+    /** 新增一个词条 */
     @PostMapping("/terms")
     public Result<Map<String, Object>> createTerm(
             @RequestBody Map<String, Object> body) throws IOException {
@@ -235,7 +212,7 @@ public class DictionaryController {
                 "新增 " + entry.getStandardTerm()));
     }
 
-    /** 修改：改别名或改标准词名（path 是库中现有的旧名，body 里是新名） */
+    /** 修改词条：标准词和别名都能改 */
     @PutMapping("/terms/{standardTerm}")
     public Result<Map<String, Object>> updateTerm(
             @PathVariable("standardTerm") String oldTerm,
@@ -259,7 +236,7 @@ public class DictionaryController {
         return Result.ok(afterWrite("修改词条", type, org, version, detail));
     }
 
-    /** 删除整条（含全部别名）；只想删某个别名用 PUT 提交新的 aliases */
+    /** 删除一个词条。要带版本号，防止把别人刚改的内容删掉 */
     @DeleteMapping("/terms/{standardTerm}")
     public Result<Map<String, Object>> deleteTerm(
             @PathVariable("standardTerm") String standardTerm,
@@ -278,14 +255,7 @@ public class DictionaryController {
                 "删除 " + standardTerm));
     }
 
-    /**
-     * 整层保存（批量写入）：把一份完整词表覆盖到目标层，一次归档、一次重建 ES。
-     *
-     * <p>供「词典维护」页的「本地编辑 → 保存」用：组长在表格里改几十条再一次性提交。
-     * 若逐条走单条接口，会写几十份快照、发几十次 ES 请求 —— 没必要。</p>
-     *
-     * <p>body: {type, layer, orgId?, entries:[{standardTerm, aliases}], expectedVersion}</p>
-     */
+    /** 一次提交多条词条，新增和修改都走这里 */
     @PostMapping("/terms/batch")
     public Result<Map<String, Object>> batchTerms(
             @RequestBody Map<String, Object> body) throws IOException {
@@ -314,7 +284,7 @@ public class DictionaryController {
                 "整层保存 " + entries.size() + " 条", null));
     }
 
-    /** 整份词表的自检：重复标准词、别名双挂。返回 null 表示没问题 */
+    /** 批量提交前先自己查一遍：有没有两条用了同一个标准词，或同一个别名挂在了两个词条上 */
     private static String batchSelfCheck(List<TermEntry> entries) {
         Map<String, String> stdSeen = new LinkedHashMap<>();
         Map<String, String> aliasOwner = new LinkedHashMap<>();
@@ -341,16 +311,13 @@ public class DictionaryController {
         return null;
     }
 
-    /** 写入成功后的统一收尾：归档（来源默认 EDIT）+ 审计日志 + 返回版本 */
+    /** 改完词典后存一份备份，并返回新的版本号 */
     private Map<String, Object> afterWrite(String action, String type, String org,
                                            String version, String detail) {
         return afterWrite(action, type, org, version, detail, "EDIT");
     }
 
-    /**
-     * 同上，但归档来源可指定：单条编辑传 {@code EDIT}（限额 10 份），
-     * 整层批量保存传 {@code null}（算正式快照，限额 5 份）。
-     */
+    /** 按指定来源存一份备份，并返回新的版本号 */
     private Map<String, Object> afterWrite(String action, String type, String org,
                                            String version, String detail, String source) {
         IDictArchiveService.ArchiveOutcome outcome = archiveService.archiveQuietly(org, type,
@@ -368,7 +335,7 @@ public class DictionaryController {
         return out;
     }
 
-    /** 冲突一律抛 409（code 仍由词典服务决定，前端按 code 区分冲突类型）。 */
+    /** 有冲突就停下报错，不往下写 */
     private static void requireNoConflict(String conflict) {
         if (conflict == null) {
             return;
@@ -386,14 +353,7 @@ public class DictionaryController {
 
     // ================================================================ 批量导入
 
-    /**
-     * 上传词典文件 → 只解析返回词条，不落库。
-     *
-     * <p>【权限：登录即可】不碰基线：给维护页做"先看文件里有什么、体检有没有问题"的预检。
-     * 真正写入必须走 /import（组长/管理员）。</p>
-     *
-     * @return { terms: [{standardTerm, aliases}], failures: [{row, reason}], lint: {...} }
-     */
+    /** 把上传的词典文件读成词条，只看不存 */
     @PostMapping("/parse")
     public Result<Map<String, Object>> parse(
             @RequestParam("file") MultipartFile file,
@@ -409,18 +369,11 @@ public class DictionaryController {
         return Result.ok(Map.of(
                 "terms", terms,
                 "failures", parsed.failures,
-                // 1. 体检是纯计算，失败不该拦住「看看文件里有什么」，故降级为空结果
+                // 1. 体检是纯计算，失败不该拦住「看看文件里有什么」，故退回简单处理为空结果
                 "lint", lintService.lintSafely(type, parsed.terms)));
     }
 
-    /**
-     * 批量导入（合并语义：现有词条打底，新条目并入，同标准词合并别名）。
-     *
-     * <p>【权限】组织层=组长/管理员；{@code target=base} 仅管理员。写入后自动归档。</p>
-     *
-     * <p>⚠️ 与单条编辑一样必须带 expectedVersion：只保护单条路径的话，
-     * 并发导入照样能静默覆盖别人刚做的修改。</p>
-     */
+    /** 导入词典文件，把这一层整个替换成文件里的内容 */
     @PostMapping("/import")
     public Result<ImportResultVO> importDict(
             @RequestParam("file") MultipartFile file,
@@ -441,8 +394,8 @@ public class DictionaryController {
             throw new BusinessException(ApiCode.OPTIMISTIC_LOCK_CONFLICT, "词典已被他人修改，请刷新后重试", HttpStatus.CONFLICT);
         }
         ImportResultVO vo = dictionaryService.importDictionary(type, file, org);
-        // 2. ⚠️ 到这里导入**已经提交**。归档与审计只是随后的记账动作，失败不能把整个请求变成 500
-        //    —— 那会让用户以为导入没成，而实际已经生效（重试还会再合并一次）。
+        // 1. ⚠️ 到这里导入**已经提交**。归档与审计只是随后的记账动作，失败不能把整个请求变成 500
+        // —— 那会让用户以为导入没成，而实际已经生效（重试还会再合并一次）。
         IDictArchiveService.ArchiveOutcome outcome = archiveService.archiveQuietly(org, type,
                 dictionaryService.currentTerms(org, type), null,
                 RequestUtils.currentUsername(), "管理员直写导入");
@@ -456,16 +409,7 @@ public class DictionaryController {
 
     // ================================================================ 归档版本
 
-    /**
-     * 归档版本列表（正式 5 份快照，元信息永久保留；来源见 proposal_id 列）。
-     *
-     * <p>【权限：登录即可】管理员可带 orgId 看别的组织。</p>
-     *
-     * <p>2026-12-02：新增 {@code layer}。此前不认层，永远只列当前组织的快照 ——
-     * 而回滚是按「当前查看层」传 base/org 的，于是在「仅系统默认」视图下，
-     * 列表给的是组织层版本号、回滚却去基础层找同一号，必然 4001。
-     * 现在列表跟着层走，回滚照着 {@code DictArchiveVersion.layer} 走，两边同源。</p>
-     */
+    /** 列出这层词典存过的所有备份版本 */
     @GetMapping("/archives")
     public Result<List<DictArchiveVersion>> archives(
             @RequestParam("type") String type,
@@ -478,12 +422,7 @@ public class DictionaryController {
         return Result.ok(archiveService.list(org, type));
     }
 
-    /**
-     * 回滚到某个归档版本：直接把该快照覆盖回可写层。
-     *
-     * <p>顺序必须是"先把当前内容归档、再覆盖"：`archiveQuietly` 打的是"改动之后"的快照，
-     * 若回滚也照它那样写在覆盖之后，落进历史的就是回滚后的旧内容，"回滚前"的状态永久丢失。</p>
-     */
+    /** 把词典恢复到某个备份版本 */
     @PostMapping("/archives/{versionNo}/rollback")
     public Result<Map<String, Object>> rollbackTo(
             @PathVariable("versionNo") int versionNo,
@@ -519,13 +458,7 @@ public class DictionaryController {
                 out);
     }
 
-    /**
-     * 本地草稿迁移进归档：只写归档快照，不覆盖当前层、不动版本、不重建 ES。
-     *
-     * <p>body: {type, layer(org|base), orgId?, note?, entries:[{standardTerm, aliases}]}</p>
-     *
-     * <p>来源标记 DRAFT-MIGRATE，归档限额单独一档（10 份），不会挤掉正式快照。</p>
-     */
+    /** 把现在这份草稿存成一个备份版本 */
     @PostMapping("/archives/from-draft")
     public Result<Map<String, Object>> archiveDraft(
             @RequestBody Map<String, Object> body) {
@@ -555,12 +488,7 @@ public class DictionaryController {
 
     // ================================================================ 索引
 
-    /**
-     * 强制重建 ES 索引（不落库、不改词条）。
-     *
-     * <p>【权限：仅管理员】用于「库里词条正确、但索引落后」的自愈。
-     * type 省略 = 全部类型；org 省略 = 当前组织，org=* = 词典里出现过的全部组织（灾难恢复）。</p>
-     */
+    /** 重建搜索用的索引 */
     @RequireRole(roles = {"管理员"})
     @PostMapping("/reindex")
     public Result<Map<String, Object>> reindex(
@@ -573,16 +501,7 @@ public class DictionaryController {
         return Result.ok(dictionaryService.reindex(type, org));
     }
 
-    /**
-     * 从词典文件重置系统词典（恢复出厂）：先归档当前系统词典，再用 {@code classpath:dictionaries/*.json}
-     * 整层覆盖，然后重建 ES。
-     *
-     * <p>【权限：仅管理员】这是「换整套词表 / 恢复出厂」的正规入口，替代原来启动时偷偷用文件覆盖库的做法。
-     * 之所以必须走接口而不是直接改 JSON：覆盖前要先留一份 {@code FILE-RESET} 快照，
-     * 否则管理员点完就没法回滚到重置前（归档体系的意义就在这）。</p>
-     *
-     * <p>type 省略 = 全部 8 类；某类文件缺失或为空时跳过该类并在结果里说明，不影响其它类型。</p>
-     */
+    /** 用项目自带的基础词典文件，把基础层恢复成最初的内容 */
     @RequireRole(roles = {"管理员"})
     @PostMapping("/reset-from-file")
     public Result<Map<String, Object>> resetBaseFromFile(
@@ -631,13 +550,13 @@ public class DictionaryController {
 
     // ================================================================ 内部
 
-    /** body 里的字符串字段（去空白；缺省返回 null） */
+    /** 从请求体里取一个字符串参数 */
     private static String str(Map<String, Object> body, String key) {
         Object v = body == null ? null : body.get(key);
         return v == null ? null : String.valueOf(v).trim();
     }
 
-    /** body → 词条（标准词 + 别名数组，空别名丢弃） */
+    /** 把请求体里的一条数据转成词条对象 */
     private static TermEntry toEntry(Map<String, Object> body) {
         TermEntry e = new TermEntry();
         e.setStandardTerm(str(body, "standardTerm"));
@@ -653,7 +572,7 @@ public class DictionaryController {
         return e;
     }
 
-    /** 前端传来的词条 Map 列表 → TermEntry 列表（跳过标准词为空项） */
+    /** 把请求体里的一组数据转成一组词条 */
     private static List<TermEntry> toTerms(List<Map<String, Object>> rows) {
         List<TermEntry> out = new ArrayList<>();
         if (rows == null) {

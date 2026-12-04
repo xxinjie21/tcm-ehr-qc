@@ -27,12 +27,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * AI 消费端服务实现。
- *
- * 规则优先：解读结论由规则产出；LLM 只做叙述增强，异常/不可用一律降级，
- * 绝不阻塞主流程（与 LlmClient 约定一致）。读取受组织数据域约束。
- */
+        /**
+         * AI 消费端服务实现。
+         *
+         * 规则优先：解读结论由规则产出；LLM 只做叙述增强，异常/不可用一律退回简单处理，
+         * 绝不阻塞主流程（与 LlmClient 约定一致）。读取受组织数据域约束。
+         */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -43,7 +43,7 @@ public class AiServiceImpl implements IAiService {
             "diseases", "symptoms", "tongueList", "pulseList", "patternList",
             "causeList", "formulaList", "herbs");
 
-    /** 病历只读表：按统一口径命名为 baseMapper（附录 A.1 #21） */
+    /** 病历只读表：按统一约定命名为 baseMapper（附录 A.1 #21） */
     private final RecordMapper baseMapper;
     private final LlmClient llmClient;
     private final ObjectMapper objectMapper;
@@ -53,14 +53,7 @@ public class AiServiceImpl implements IAiService {
 
     // ------------------------------------------------------------------ 3.1 解读
 
-    /**
-     * 解读：规则先出结论（完整性/核心缺项/归一命中/关键提示），LLM 只做叙述增强。
-     *
-     * LLM 不可用或返回非 JSON 时保留规则模板叙述，结论始终可用。
-     *
-     * @param dto 含 recordId 的解读请求；病历不属于当前组时返回 {@code null}
-     * @return 解读结果，由 Controller 转 止 404
-     */
+    /** 解读：规则先出结论（完整性/核心缺项/归一命中/关键提示），LLM 只做叙述增强。 */
     @Override
     public AiReplyVO interpret(AiQueryDTO dto) {
         Record r = load(dto == null ? null : dto.getRecordId());
@@ -72,24 +65,24 @@ public class AiServiceImpl implements IAiService {
         AiReplyVO vo = new AiReplyVO();
 
         // 1. 先用规则把结论定下来：完整性 / 核心缺项 / 归一命中 / 关键提示
-        //    这一步不依赖 LLM，模型挂了它就是最终答案
+        // 这一步不依赖 LLM，模型挂了它就是最终答案
         vo.setCompleteness(completeness(r));
         QcScorer.Missing core = coreMissing(data, r);
         vo.setCoreMissing(core.full());
         vo.setCorePartial(core.partial());
         vo.setNormHits(normHits(data));
-        // 2. 核心缺失只算一次，直接传给 keyHints —— 它要用的正是这份结果（P2-13）
+        // 2. 核心缺失只算一次，直接传给 keyHints —— 它要用的正是这份结果
         vo.setKeyHints(keyHints(data, r, core));
 
         String template = templateNarrative(vo, r);
         vo.setAnswer(template);
 
-        // 2. 再让 LLM 改写叙述并给要点摘要；不可用或异常都保留上一步的模板叙述
+        // 3. 再让 LLM 改写叙述并给要点摘要；不可用或异常都保留上一步的模板叙述
         String raw = llmClient.chat(AiFeature.INTERPRET, LlmClient.AI_INTERPRET_SYSTEM_PROMPT, interpretPrompt(vo, r));
         boolean llmOk = raw != null && !raw.isBlank();
         vo.setLlmAvailable(llmOk);
         vo.setSource(llmOk ? "llm" : "rule");
-        // 3. 模型可能不按 JSON 返回，解析失败时按纯文本叙述处理，结论仍然有效
+        // 4. 模型可能不按 JSON 返回，解析失败时按纯文本叙述处理，结论仍然有效
         if (llmOk) {
             applyLlmInterpret(vo, raw, template);
         } else {
@@ -152,7 +145,7 @@ public class AiServiceImpl implements IAiService {
         return sb.toString();
     }
 
-    /** 规则模板叙述（LLM 不可用时的降级） */
+    /** 规则模板叙述（LLM 不可用时的退回简单处理） */
     private String templateNarrative(AiReplyVO vo, Record r) {
         AiReplyVO.Completeness c = vo.getCompleteness();
         AiReplyVO.NormHits n = vo.getNormHits();
@@ -165,7 +158,7 @@ public class AiServiceImpl implements IAiService {
         }
         sb.append("。");
         // 2. 核心要素两档都要说：只说真缺失会得出「核心字段齐全」，
-        //    而质控侧此时可能正在扣「漏抽」的分
+        // 而质控侧此时可能正在扣「漏抽」的分
         if (vo.getCoreMissing().isEmpty() && vo.getCorePartial().isEmpty()) {
             sb.append("核心字段齐全。");
         } else {
@@ -186,9 +179,9 @@ public class AiServiceImpl implements IAiService {
         return sb.toString();
     }
 
-    /** 21 个原始字段的完整度：逐字段判空并列出缺失项 */
+    /** 21 个原始字段的完整度：逐字段检查是否为空并列出缺失项 */
     private AiReplyVO.Completeness completeness(Record r) {
-        // 1. 按固定顺序摆 21 个字段，保证前端展示与统计口径一致
+        // 1. 按固定顺序摆 21 个字段，保证前端展示与统计约定一致
         LinkedHashMap<String, String> fields = new LinkedHashMap<>();
         fields.put("登记号", r.getRegistrationNo());
         fields.put("门诊号", r.getOutpatientNo());
@@ -212,7 +205,7 @@ public class AiServiceImpl implements IAiService {
         fields.put("医生工号", r.getDoctorId());
         fields.put("接诊时间", r.getVisitTime() == null ? null : r.getVisitTime().toString());
 
-        // 2. 逐字段判空：非空计 present，空的记进缺失清单
+        // 2. 逐字段检查是否为空：非空计 present，空的记进缺失清单
         AiReplyVO.Completeness c = new AiReplyVO.Completeness();
         c.setTotal(fields.size());
         int present = 0;
@@ -227,13 +220,9 @@ public class AiServiceImpl implements IAiService {
         return c;
     }
 
-    /**
-     * 核心要素缺失，直接问评分器，两侧共用同一份要素清单与判空口径。
-     *
-     * 也分两档：真缺失 / 漏抽（原始病历有记录但未结构化）。
-     */
+    /** 核心要素缺失，直接问评分器，两侧共用同一份要素清单与检查是否为空约定。 */
     private QcScorer.Missing coreMissing(Map<String, Object> data, Record r) {
-        // 1. 与质控页同口径：按当前组织取规则，不能用进程内基线 get()
+        // 1. 与质控页同约定：按当前组织取规则，不能用进程内基线 get
         return QcScorer.missingElements(data, r, qcRuleStore.getFor(RequestUtils.currentOrgId()));
     }
 
@@ -249,23 +238,18 @@ public class AiServiceImpl implements IAiService {
                 if (lv == null) continue;
                 int level = parseInt(lv);
                 // 2. 用具名常量而非裸字面量：层级语义由 EsTermNormalizer 定义，
-                // 判定顺序若调整，这里跟着改常量即可，写死数字会静默错位
+                // 判定顺序若调整，这里跟着改常量即可，写死数字会悄悄错位
                 if (level == EsTermNormalizer.LEVEL_EXACT) n.setExact(n.getExact() + 1);
                 else if (level == EsTermNormalizer.LEVEL_CONTAIN) n.setContain(n.getContain() + 1);
                 else if (level == EsTermNormalizer.LEVEL_FUZZY) n.setFuzzy(n.getFuzzy() + 1);
             }
         }
-        // 2. 合计 = 精确 + 包含 + 模糊（按归一动作计，不按去重后条数）
+        // 3. 合计 = 精确 + 包含 + 模糊（按归一动作计，不按去重后条数）
         n.setTotal(n.getExact() + n.getContain() + n.getFuzzy());
         return n;
     }
 
-    /**
-     * 关键提示：常见空缺 + 核心要素缺失/漏抽。
-     *
-     * core 由调用方传入 —— 它与 vo.coreMissing 是同一份结果，
-     * 本方法不再自己算一遍（P2-13）。
-     */
+    /** 关键提示：常见空缺 + 核心要素缺失/漏抽。 */
     private List<String> keyHints(Map<String, Object> data, Record r, QcScorer.Missing core) {
         List<String> hints = new ArrayList<>();
         // 1. 先列最常见的空缺：辨证/处方/主诉/中医诊断
@@ -273,7 +257,7 @@ public class AiServiceImpl implements IAiService {
         if (blank(r.getPrescription()) && listEmpty(data, "herbs")) hints.add("处方缺失");
         if (blank(r.getChiefComplaint())) hints.add("主诉为空");
         if (blank(r.getTcmDiagnosis())) hints.add("中医诊断为空");
-        // 2. 再把核心要素的两档缺失补进提示（与质控同一口径）
+        // 2. 再把核心要素的两档缺失补进提示（与质控同一约定）
         if (!core.full().isEmpty()) {
             hints.add("核心字段真缺失 " + core.full().size() + " 项：" + join(core.full()));
         }
@@ -285,14 +269,7 @@ public class AiServiceImpl implements IAiService {
 
     // ------------------------------------------------------------------ 复核预检
 
-    /**
-     * 复核预检：结论来自规则重算（与 records.qc_results 同源），LLM 只补建议。
-     *
-     * LLM 不可用时直接回规则预检单，保证"有结论可看"。
-     *
-     * @param dto 含 recordId 的预检请求；无权时返回 {@code null}
-     * @return 预检单，由 Controller 转 止 404
-     */
+    /** 复核预检：结论来自规则重算（与 records.qc_results 同源），LLM 只补建议。 */
     @Override
     public AiReplyVO review(AiQueryDTO dto) {
         Record r = load(dto == null ? null : dto.getRecordId());
@@ -302,7 +279,7 @@ public class AiServiceImpl implements IAiService {
         Map<String, Object> data = structured(r);
 
         // 1. 结论来自规则重算（与 records.qc_results 同源，页面看到的判定和这里一致）
-        //    规则同样按当前组织取，否则与质控页的判定分叉
+        // 规则同样按当前组织取，否则与质控页的判定分叉
         ScoreResultVO sr = QcScorer.score(data, r, false,
                 qcRuleStore.getFor(RequestUtils.currentOrgId()));
         String precheck = precheckText(sr, r);
@@ -369,7 +346,7 @@ public class AiServiceImpl implements IAiService {
         if (r == null) {
             return null;
         }
-        // 2. § 6.3 缺点 1：对任意组病历做 AI 解读 = 越权读取品质与隐私。
+        // 2. 设计约束 1：对任意组病历做 AI 解读 = 越权读取品质与隐私。
         // 不属于本组统一止 404（不控接 ForbiddenException说明存在）。
         if (!RecordFilter.canAccess(r)) {
             return null;
@@ -377,7 +354,7 @@ public class AiServiceImpl implements IAiService {
         return r;
     }
 
-    /** 解析结构化数据；为空或坏 JSON 时返回空 map，不抛（AI 侧降级为"无结构化"） */
+    /** 解析结构化数据；为空或坏 JSON 时返回空 map，不抛（AI 侧退回简单处理为"无结构化"） */
     @SuppressWarnings("unchecked")
     private Map<String, Object> structured(Record r) {
         // 1. 没结构化数据给空 map（不是 null：调用侧直接 .get 就行）
@@ -389,14 +366,15 @@ public class AiServiceImpl implements IAiService {
             });
         } catch (JacksonException e) {
             // 2. 坏 JSON 同样给空 map：AI 解读不该被一条脏数据卡住。
-            //    但必须留痕：否则「这条病历没有结构化数据」与「JSON 坏了」
-            //    在解读结果里完全无法区分，脏数据会一直无人发现
+            // 但必须留痕：否则「这条病历没有结构化数据」与「JSON 坏了」
+            // 在解读结果里完全无法区分，脏数据会一直无人发现
             log.warn("[AI] 病历 {} 的 structured_data 解析失败，按空数据解读：{}",
                     r.getId(), e.getOriginalMessage());
             return Map.of();
         }
     }
 
+    /** 判断结果中某键是否为空列表 */
     private boolean listEmpty(Map<String, Object> data, String key) {
         return !(data.get(key) instanceof List<?> list) || list.isEmpty();
     }
@@ -419,10 +397,12 @@ public class AiServiceImpl implements IAiService {
         return out;
     }
 
+    /** 列表拼成顿号分隔文本，空列表返回「无」 */
     private static String join(List<String> list) {
         return list == null || list.isEmpty() ? "无" : String.join("、", list);
     }
 
+    /** 对象转整数，非数字返回 0 */
     private static int parseInt(Object value) {
         // 1. 数值类型直接取整（JSON 解析出来的整数就是 Number）
         if (value instanceof Number n) return n.intValue();
@@ -434,22 +414,17 @@ public class AiServiceImpl implements IAiService {
         }
     }
 
-    /**
-     * null 保持 null，其余按 String.valueOf 转字符串（不 trim）。
-     *
-     * 与 GovernanceServiceImpl.toTrimmedOrNull（会 trim、空串归 null）、
-     * EsTermIndexServiceImpl.nullToEmpty（null 变空串）是三种不同语义，
-     * 所以名字各不相同 —— 原来三处都叫 {@code str(Object)}，光看调用点无法判断
-     * 拿到的是 null 还是空串。
-     */
+    /** null 保持 null，其余按 String.valueOf 转字符串（不 trim）。 */
     private static String rawOrNull(Object value) {
         return value == null ? null : String.valueOf(value);
     }
 
+    /** null 转空串 */
     private static String nz(String s) {
         return s == null ? "" : s;
     }
 
+    /** 判断字符串是否为空 */
     private static boolean blank(String s) {
         return s == null || s.isBlank();
     }
@@ -469,16 +444,7 @@ public class AiServiceImpl implements IAiService {
      */
     private static final int RECALL_MIN_OVERLAP = 2;
 
-    /**
-     * 术语补词建议：先按字面召回候选，再让 LLM 在候选约束下判断该怎么补。
-     *
-     * 两步的顺序不能颠倒：召回是纯规则能力（不依赖 LLM），先算出来放进兜底结果，
-     * 这样 LLM 不可用或输出解析失败时，用户至少还能看到「词表里有哪些字面相近的词」。
-     * 与 {@link #interpret} 的「规则先出结论、LLM 只做增强」是同一套降级思路。
-     *
-     * 本方法只出候选，不落库。建议要经人工逐条确认才会进词典 ——
-     * 归一链路本身不消费本结果，与「判定地基仍是规则引擎」一致。
-     */
+    /** 术语补词建议：先按字面召回候选，再让 LLM 在候选约束下判断该怎么补。 */
     @Override
     public AiReplyVO suggestTerms(AiQueryDTO dto) {
         // 1. 归一入参：去空、去重；类型缺省按 symptom（质量报告的待补词恒来自症状类）
@@ -495,9 +461,9 @@ public class AiServiceImpl implements IAiService {
         AiReplyVO vo = new AiReplyVO();
 
         // 2. 规则地基：从现有词表按字面相似度召回候选（这一步不依赖 LLM）
-        //    P1-15：词条与它的字符倒排表一次取回（同源，不会出现「索引与词条对不上」）
+        // 3. 词条与它的字符倒排表一次取回（同源，不会出现「索引与词条对不上」）
         IDictionaryTermStore.RecallIndex index = termStore.recallIndex(RequestUtils.currentOrgId(), type);
-        // 3. 暂存区按「一次建议请求」复用：待补词有 T 个，若每个都新分配一份标记数组，
+        // 4. 暂存区按「一次建议请求」复用：待补词有 T 个，若每个都新分配一份标记数组，
         // 国标全量（D≈3 万）下就是 T×30KB 的瞬时垃圾
         boolean[] marked = new boolean[index.entries().size()];
         List<Integer> candidates = new ArrayList<>();
@@ -507,7 +473,7 @@ public class AiServiceImpl implements IAiService {
         }
         vo.setTermSuggestions(fallbackSuggestions(terms, recalled));
 
-        // 3. LLM 判断；不可用或输出不可解析，都保留上一步的兜底
+        // 5. LLM 判断；不可用或输出不可解析，都保留上一步的后备
         String raw = llmClient.chat(AiFeature.TERM_SUGGEST, LlmClient.AI_TERM_SUGGEST_SYSTEM_PROMPT,
                 termSuggestPrompt(terms, recalled, type));
         boolean llmOk = raw != null && !raw.isBlank();
@@ -520,7 +486,7 @@ public class AiServiceImpl implements IAiService {
             }
         }
 
-        // 4. answer 只做一句概述，真正的结果在 termSuggestions 里
+        // 6. answer 只做一句概述，真正的结果在 termSuggestions 里
         int n = vo.getTermSuggestions() == null ? 0 : vo.getTermSuggestions().size();
         vo.setAnswer(llmOk
                 ? "已生成 " + n + " 条补词建议，请逐条确认后录入；AI 建议仅供参考，以人工判断为准。"
@@ -534,7 +500,7 @@ public class AiServiceImpl implements IAiService {
      * 只做字面、不做语义 —— 语义判断交给 LLM。召回的作用是给它一个
      * 「系统已经认这些词」的约束，避免凭空造词。
      *
-     * P1-15 / S1：先用倒排表把候选缩出来，再在候选内按原口径打分。
+     *  / S1：先用倒排表把候选缩出来，再在候选内按原约定打分。
      * 原实现对每个待补词全量扫一遍词表（O(T×D×L²)）：证候类 2080 条时单条约两三千次字符比对，
      * 国标全量导入后（D≈3 万）单条约 4.5 万次、T=500 就是千万级。
      *
@@ -555,13 +521,13 @@ public class AiServiceImpl implements IAiService {
      *
      * 复用它们是因为「一次建议请求要跑 T 个待补词」：国标全量（D≈3 万）下，
      * 每个词各分配一份标记数组就是 T×30KB 的瞬时垃圾，而每个词各扫一遍全表又是 T×D 次判断。
-     * 包级可见同样是为了可测：复用的暂存区若漏复位，会静默把上一个词条的候选带进下一个。
+     * 包级可见同样是为了可测：复用的暂存区若漏复位，会悄悄把上一个词条的候选带进下一个。
      */
     static List<TermEntry> recallCandidates(String content, IDictionaryTermStore.RecallIndex index,
                                             boolean[] marked, List<Integer> candidates) {
         List<TermEntry> all = index.entries();
-        // 1. 倒排表取候选：出现在原文任一字符的倒排表里的词条（超集，见方法注释）
-        //    只收「候选下标」而不是回扫全表 —— 候选数 C 通常比词表 D 小两个数量级
+        // 7. 倒排表取候选：出现在原文任一字符的倒排表里的词条（超集，见方法注释）
+        // 只收「候选下标」而不是回扫全表 —— 候选数 C 通常比词表 D 小两个数量级
         int[] stringOwner = index.stringOwner();
         for (int i = 0; i < content.length(); i++) {
             int[] posting = index.postings().get(content.charAt(i));
@@ -576,11 +542,11 @@ public class AiServiceImpl implements IAiService {
                 }
             }
         }
-        // 2. 候选按下标升序 —— 必须与「全表顺序」一致：后面按重叠数排序是**稳定排序**，
-        //    同分时保持的就是这里的先后，顺序错了会让同分候选的取舍与改造前不同
+        // 8. 候选按下标升序 —— 必须与「全表顺序」一致：后面按重叠数排序是**稳定排序**，
+        // 同分时保持的就是这里的先后，顺序错了会让同分候选的取舍与改造前不同
         candidates.sort(null);
-        // 3. 候选内按原口径打分，并把分数**预计算**下来
-        //    （AI-7/A3：原先在排序比较器里现算 2 次 overlap，同一次召回里同一个词条被算好几遍）
+        // 9. 候选内按原约定打分，并把分数**预计算**下来
+        // （/A3：原先在排序比较器里现算 2 次 overlap，同一次召回里同一个词条被算好几遍）
         List<int[]> hit = new ArrayList<>();
         for (int t : candidates) {
             int ov = overlap(content, all.get(t));
@@ -588,12 +554,12 @@ public class AiServiceImpl implements IAiService {
                 hit.add(new int[]{t, ov});
             }
         }
-        // 4. 复位标记（只清本词标记过的那几个，不整表清零），供下一个待补词复用同一份数组
+        // 10. 复位标记（只清本词标记过的那几个，不整表清零），供下一个待补词复用同一份数组
         for (int t : candidates) {
             marked[t] = false;
         }
         candidates.clear();
-        // 5. 按重叠字符数降序；List.sort 是稳定排序，同分保持词表原序
+        // 11. 按重叠字符数降序；List.sort 是稳定排序，同分保持词表原序
         hit.sort((a, b) -> Integer.compare(b[1], a[1]));
         int n = Math.min(hit.size(), RECALL_TOP_N);
         List<TermEntry> out = new ArrayList<>(n);
@@ -629,12 +595,7 @@ public class AiServiceImpl implements IAiService {
         return n;
     }
 
-    /**
-     * LLM 不可用时的兜底：把召回候选原样列出，action 一律 unknown 交给人工判断。
-     *
-     * 刻意不猜 action —— 猜错会让用户以为系统已经判过了，
-     * 反而更容易把口语当成标准词录进去。
-     */
+    /** LLM 不可用时的后备：把召回候选原样列出，action 一律 unknown 交给人工判断。 */
     private static List<AiReplyVO.TermSuggestion> fallbackSuggestions(List<String> terms,
                                                                      Map<String, List<TermEntry>> recalled) {
         List<AiReplyVO.TermSuggestion> out = new ArrayList<>();
@@ -682,13 +643,7 @@ public class AiServiceImpl implements IAiService {
         return sb.toString();
     }
 
-    /**
-     * 解析模型输出的 JSON 数组。
-     *
-     * 模型不一定听话：可能包 markdown 围栏、可能少给元素。这里只做两件事 ——
-     * 剥围栏后按数组解析；解析不出来就返回空集合，由调用方保留召回兜底。
-     * 不做「字段缺了就补猜」的补救，因为补出来的 action 会误导人工复核。
-     */
+    /** 解析模型输出的 JSON 数组。 */
     private List<AiReplyVO.TermSuggestion> parseSuggestions(String raw, List<String> terms) {
         try {
             String json = TextUtil.stripCodeFence(raw);

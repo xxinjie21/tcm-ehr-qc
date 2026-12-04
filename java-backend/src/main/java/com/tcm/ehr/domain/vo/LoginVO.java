@@ -4,12 +4,12 @@ import lombok.Data;
 
 import java.util.List;
 
-/**
- * 登录响应。
- *
- * 组织信息随登录带出仅供前端渲染（菜单、引导页文案）。鉴权不依赖它 ——
- * 服务端每次请求都由 JwtInterceptor 重新解析组织，客户端改 localStorage 没用。
- */
+        /**
+         * 登录响应。
+         *
+         * 组织信息随登录带出仅供前端渲染（菜单、引导页文案）。鉴权不依赖它 ——
+         * 服务端每次请求都由 JwtInterceptor 重新解析组织，客户端改 localStorage 没用。
+         */
 @Data
 public class LoginVO {
 
@@ -24,7 +24,7 @@ public class LoginVO {
     private String role;
 
     /**
-     * 可见菜单（树形；批次 17 升级）。
+     * 可见菜单。
      *
      * 为什么从平铺字符串列表升级为树：「术语批量导入」是「术语词典」的子项，
      * 平铺列表表达不了父子关系，前端只能靠字符串猜顺序与归属。

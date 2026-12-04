@@ -6,12 +6,12 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * 组织相关视图（批次 5 改名，出参字段同步 group -> org）。
- *
- * 把「我的组织」「组织列表」「成员列表」等的出参集中在这一处，
- * 避免十几个接口各自拼 Map。成员函数返回嵌套视图对象。
- */
+        /**
+         * 组织相关视图。
+         *
+         * 把「我的组织」「组织列表」「成员列表」等的出参集中在这一处，
+         * 避免十几个接口各自拼 Map。成员函数返回嵌套视图对象。
+         */
 public final class OrgVOs {
 
     private OrgVOs() {
@@ -73,10 +73,10 @@ public final class OrgVOs {
     }
 
     /**
-     * GET /api/orgs/users 出参：按用户名搜索到的候选人。
-     *
-     * 刻意只有 id 与 username：再加角色 / 状态 / 所属组织，
-     * 这个接口就成了「全站用户名 + 组织归属」的枚举器。
+         * GET /api/orgs/users 出参：按用户名搜索到的候选人。
+         *
+         * 刻意只有 id 与 username：再加角色 / 状态 / 所属组织，
+         * 这个接口就成了「全站用户名 + 组织归属」的枚举器。
      */
     @Data
     public static class UserBriefVO {

@@ -5,9 +5,7 @@ import lombok.Data;
 
 import java.util.List;
 
-/**
- * 多条件病历查询请求。
- */
+        /** 多条件病历查询请求。 */
 @Data
 public class SearchDTO {
 
@@ -39,9 +37,9 @@ public class SearchDTO {
     private Boolean onlyUnparsed;
 
     /**
-     * 排序列（B3 用户可排序 · 方案 b）。**值永远只进白名单映射**，绝不能拼进 SQL：
-     * 白名单见 RecordFilter.SORT_WHITELIST（score / visit_time / registration_no）。
-     * 任意其它值（含注入串）一律回落默认排序，不报错。
+     * 排序列（用户可排序 · 方案 b）。**值永远只进白名单映射**，绝不能拼进 SQL：
+     * 白名单见 RecordFilter.SORT_WHITELIST（score / visit_time / registration_no）。任意其它值（含注入串）
+     * 一律回落默认排序，不报错。
      */
     private String sortBy;
     /** 排序方向：asc | desc（小写）。空/非法取该列默认方向。 */
@@ -55,8 +53,8 @@ public class SearchDTO {
      *
      * 刻意不在 PaginationInnerInterceptor 上设全局 setMaxLimit：
      * 那会把 QcServiceImpl 内部批处理的 {@code BATCH_PAGE_SIZE=1000} 也截到 500，
-     * 而它的循环退出条件是 {@code records.size() < BATCH_PAGE_SIZE} —— 会恒真、
-     * 让批量重算与扣分聚合静默只处理前 500 条。限制只加在「用户可传入」的这一处。
+     * 而它的循环退出条件是 {@code records.size < BATCH_PAGE_SIZE} —— 会恒真、
+     * 让批量重算与扣分聚合悄悄只处理前 500 条。限制只加在「用户可传入」的这一处。
      */
     @Max(value = 200, message = "每页最多 200 条")
     private Integer pageSize;

@@ -8,9 +8,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-/**
- * Web MVC配置：注册JWT拦截器（登录接口放行）与角色拦截器
- */
+        /** Web MVC配置：注册JWT拦截器（登录接口放行）与角色拦截器 */
 @Configuration
 @RequiredArgsConstructor
 public class WebMvcConfig implements WebMvcConfigurer {
@@ -23,12 +21,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
     private final OrgRoleInterceptor groupRoleInterceptor;
 
     @Override
-    /**
-     * 注册两个拦截器：先 JWT 鉴权（401），再角色校验（403）。
-     * 两者都放行登录与注册接口 —— 这两个接口不需要 token。
-     *
-     * @param registry 拦截器注册表
-     */
+    /** 注册两个拦截器：先 JWT 鉴权（401），再角色校验（403）。 */
     public void addInterceptors(InterceptorRegistry registry) {
         // 1. 顺序即执行顺序：先鉴权（401），再校验角色（403）
         registry.addInterceptor(jwtInterceptor)

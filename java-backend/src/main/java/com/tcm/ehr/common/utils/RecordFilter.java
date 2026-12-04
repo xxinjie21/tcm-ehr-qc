@@ -9,48 +9,39 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/**
- * 病历公共过滤：**数据域（行级权限）→ 用户筛选** 顺序固定、取交集。
- *
- * 所有病历读取（查询 / 原始查看 / 后续图谱等）统一走本工具，禁止在业务方法中手写 where，
- * 避免口径漂移与"筛选条件绕过数据域"的越权。
- *
- * 数据域 = 课题组（阶段 2）：原本用 grade（质控结论）当权限维度，现已改为
- * {@code org_id = 当前用户的主组}。grade 从此只做业务筛选（供应商可选），
- * 不再影响任何一个人能看到哪些数据。
- *
- * 原设计的两个后果正是本次改造的动机：复核通过一份病历后会
- * 立刻失去访问它的权限；一次批量重算会批量翻转可见性。
- *
- * ⚠️ fail-closed 是本类最关键的一行：orgId 为空时必须生成返回空集的查询，
- * 而不能不加条件 —— 不加条件 = 看到全库 = 最严重的越权。
- */
+        /**
+         * 病历公共过滤：**数据域（行级权限）→ 用户筛选** 顺序固定、取交集。
+         *
+         * 所有病历读取（查询 / 原始查看 / 后续图谱等）统一走本工具，禁止在业务方法中手写 where，
+         * 避免约定漂移与"筛选条件绕过数据域"的越权。
+         *
+         * 数据域 = 课题组（阶段 2）：原本用 grade（质控结论）当权限维度，现已改为
+         * {@code org_id = 当前用户的主组}。grade 从此只做业务筛选（供应商可选），
+         * 不再影响任何一个人能看到哪些数据。
+         *
+         * 原设计的两个后果正是本次改造的动机：复核通过一份病历后会
+         * 立刻失去访问它的权限；一次批量重算会批量翻转可见性。
+         *
+         * ⚠️ fail-closed 是本类最关键的一行：orgId 为空时必须生成返回空集的查询，
+         * 而不能不加条件 —— 不加条件 = 看到全库 = 最严重的越权。
+         */
 public final class RecordFilter {
 
     /**
-     * fail-closed 用的不可能值、与 records.id 的 UUID 不可能相等。
-     * 它不是"这个 id 不存在"的东西，而是一个不可能被任何导入数据命中的值。
+     * fail-closed 用的不可能值、与 records.id 的 UUID 不可能相等。它不是"这个 id 不存在"的东西，
+     * 而是一个不可能被任何导入数据命中的值。
      */
     private static final String NO_GROUP_SENTINEL = "\u0000__no_group__";
 
     private RecordFilter() {
     }
 
-    /**
-     * 按主组取数据域上下文（就是 {@link #currentOrgId()} 的别名）。
-     *
-     * 为什么不直接用 {@code RequestUtils.currentOrgId()}：这里需要能被单测直接接窗口
-     * 动态传入 orgId（RecordIsolationTest 就是这么做的），而不是固定读线程上下文。
-     */
+    /** 按主组取数据域上下文（就是 {@link #currentOrgId} 的别名）。 */
     public static String currentOrgId() {
         return RequestUtils.currentOrgId();
     }
 
-    /**
-     * 构建查询条件：先数据域、后用户筛选。
-     *
-     * 管理员「看全部」（{@link RequestUtils#viewAllOrgs()}）时不加组织条件。
-     */
+    /** 构建查询条件：先数据域、后用户筛选。 */
     public static QueryWrapper<Record> build(String orgId, SearchDTO dto) {
         QueryWrapper<Record> wrapper = new QueryWrapper<>();
         // 1. 数据域（行级权限）——必须先于用户筛选
@@ -83,16 +74,16 @@ public final class RecordFilter {
             // 3. 导入时间区间（records.create_time）：与就诊时间是两个独立维度，可同时生效取交集。
             // 判据与上一条完全一致 —— 两端齐全才成立，含首尾两天（补 00:00:00 / 23:59:59）。
             applyRange(wrapper, "create_time", dto.getImportRange());
-            // 3. 仅未解析：structured_data 为 SQL NULL（用 IS NULL —— 该列是 JSON 类型，不能与 '' 比较）
+            // 4. 仅未解析：structured_data 为 SQL NULL（用 IS NULL —— 该列是 JSON 类型，不能与 '' 比较）
             andOnlyUnparsed(wrapper, dto.getOnlyUnparsed());
         }
-// 5. 排序键必须是列表实际展示的那一列（visit_time 接诊时间）。
+        // 5. 排序键必须是列表实际展示的那一列（visit_time 接诊时间）。
         // 原先按 create_time 排，但批量导入/灌库场景下 create_time 会大量同值 ——
         // 实测 500 条演示数据 create_time 只有 1 个不同值，排序完全失效、返回 UUID 序，
         // 对用户等于随机。visit_time 有真实分布（2019~2025），可走 idx_department_visit_time。
         // 次级键 id 不能省：visit_time 大量同值时，LIMIT/OFFSET 分页在页边界会重复取或漏取
         // （批任务据此累加分级计数，重复取到的还会被批内判重扣分）
-        //
+        //                                      
         // B3 用户可排序（方案 b）：白名单三列，未命中/未传一律回落上面对的默认序。
         // 注入串（sortBy=id); DROP...）会被白名单挡掉 → 走默认序，不拼接、不报错。
         String sortCol = sortColumn(dto == null ? null : dto.getSortBy());
@@ -104,10 +95,10 @@ public final class RecordFilter {
             boolean desc = "asc".equalsIgnoreCase(so) ? false
                     : ("desc".equalsIgnoreCase(so) ? true : !"registration_no".equals(sortCol));
             // 7. 次级键 id 与**索引扫描方向**一致（性能审查方案 B 同构）：
-            //   score / visit_time 走 (org_id, <col> DESC, id ASC) 索引 →
-            //   列 desc 正扫 = id ASC；列 asc 反扫 = id DESC。
-            //   registration_no 走 (org_id, registration_no, id) 升序索引 →
-            //   列 asc 正扫 = id ASC；列 desc 反扫 = id DESC。
+            // score / visit_time 走 (org_id, <col> DESC, id ASC) 索引 →
+            // 列 desc 正扫 = id ASC；列 asc 反扫 = id DESC。
+            // registration_no 走 (org_id, registration_no, id) 升序索引 →
+            // 列 asc 正扫 = id ASC；列 desc 反扫 = id DESC。
             // 无论哪条路径，(列, id) 都是严格全序 —— 分页页边界不重不漏。
             boolean idAsc = "registration_no".equals(sortCol) ? !desc : desc;
             // 8. ⚠️ 显式用 orderByDesc/orderByAsc 而非 orderBy(boolean, String)：
@@ -128,7 +119,7 @@ public final class RecordFilter {
     }
 
     /**
-     * 排序列白名单（B3）：key=入参（含驼峰别名），value=真实列名。
+     * 排序列白名单：key=入参（含驼峰别名），value=真实列名。
      * 只认这三列 —— 其余一律返回 null（回落默认序）。新增可排序列时先补对应
      * {@code (org_id, <col> [方向], id)} 复合索引，再加这里。
      */
@@ -139,6 +130,7 @@ public final class RecordFilter {
             "registration_no", "registration_no",
             "registrationNo", "registration_no");
 
+    /** 排序键转数据库列名 */
     private static String sortColumn(String sortBy) {
         if (sortBy == null) {
             return null;
@@ -146,44 +138,27 @@ public final class RecordFilter {
         return SORT_WHITELIST.get(sortBy.trim());
     }
 
-    /**
-     * 仅未解析过滤：{@code structured_data IS NULL}（缺省/为 false 不加条件）。
-     *
-     * 列类型是 MySQL JSON，不能写成 {@code structured_data = ''}（会触发
-     * “Invalid JSON text”，且空串在 JSON 列里本就存不进去）。已解析的记录该列必为一段合法 JSON，
-     * 故「未解析 ⇔ IS NULL」。
-     */
+    /** 仅未解析过滤：{@code structured_data IS NULL}（缺省/为 false 不加条件）。 */
     private static void andOnlyUnparsed(QueryWrapper<Record> wrapper, Boolean onlyUnparsed) {
         if (Boolean.TRUE.equals(onlyUnparsed)) {
             wrapper.isNull("structured_data");
         }
     }
 
-    /**
-     * 仅未清洗：{@code governed = 0}。
-     *
-     * 清洗是数分钟级的重活，但通常只有新增/新解析的病历需要清洗；
-     * 不加本条件每次都在全范围重跑。governed 由清洗完成时置 1（含「跳过归一」那类）。
-     */
+    /** 仅未清洗：{@code governed = 0}。 */
     private static void andOnlyUncleaned(QueryWrapper<Record> wrapper, Boolean onlyUncleaned) {
         if (Boolean.TRUE.equals(onlyUncleaned)) {
             wrapper.eq("governed", 0);
         }
     }
 
-    /**
-     * 数据域（行级权限）：限当前主组；无组时返回空集。
-     *
-     * ⚠️ 这里不得写成"无组就不加条件"——那等于看到全库，
-     * 是本次改造中最严重的越权。它也是防止写退出一个不可能的 id：
-     * 以后若有人导入了它，无组用户就会看到那一条。
-     */
+    /** 数据域（行级权限）：限当前主组；无组时返回空集。 */
     private static void operatorScope(QueryWrapper<Record> wrapper, String orgId, boolean viewAllOrgs) {
-        // 0. 管理员看全部：明确「不加组织条件」。
-        //    ⚠️ 这里必须靠独立的 viewAllOrgs 标记判断，**不能**写成
-        //    「orgId 为空就不加条件」—— 批次 4 之后 orgId 为空是 fail-closed
-        //    （查不到任何数据），那样会让「看全部」变成「什么都看不到」，
-        //    是个方向相反、很难一眼看出的 bug。
+        // 1. 管理员看全部：明确「不加组织条件」。
+        // ⚠️ 这里必须靠独立的 viewAllOrgs 标记判断，**不能**写成
+        // 「orgId 为空就不加条件」——  之后 orgId 为空是 fail-closed
+        // （查不到任何数据），那样会让「看全部」变成「什么都看不到」，
+        // 是个方向相反、很难一眼看出的 bug。
         if (viewAllOrgs) {
             return;
         }
@@ -194,24 +169,18 @@ public final class RecordFilter {
         wrapper.eq("org_id", orgId.trim());
     }
 
-    /**
-     * 查询前的越权自检：当前用户是否能看这条病历。
-     *
-     * 用于 selectById 类“查后校验”的路径（它们不能用 wrapper）。
-     *
-     * @return true = 可访问；false = 不可访问（调用方应返回 404，不泄露"存在但看不到"）
-     */
+    /** 查询前的越权自检：当前用户是否能看这条病历。 */
     public static boolean canAccess(Record record) {
         if (record == null) {
             return false;
         }
-        // 1. 管理员「看全部」时不加组织条件，与 operatorScope 同一口径 ——
-        // 少了这一条，管理员在列表里看得到他组病历、点开详情却是 404（三处口径互斥）
+        // 1. 管理员「看全部」时不加组织条件，与 operatorScope 同一约定 ——
+        // 少了这一条，管理员在列表里看得到他组病历、点开详情却是 404（三处约定互斥）
         if (RequestUtils.viewAllOrgs()) {
             return record.getOrgId() != null;
         }
         String orgId = currentOrgId();
-        // 2. 无组 → 一条也看不到（与 operatorScope 同一口径）
+        // 2. 无组 → 一条也看不到（与 operatorScope 同一约定）
         if (orgId == null || orgId.isBlank()) {
             return false;
         }
@@ -220,14 +189,7 @@ public final class RecordFilter {
         return recordOrgId != null && orgId.equals(recordOrgId.trim());
     }
 
-    /**
-     * 把「无类型 Map」形态的 filters 翻译成 {@link FiltersDTO}。
-     *
-     * stats 契约与导出契约的 filters 都是 {@code Map<String,Object>}，字段名与
-     * {@link FiltersDTO} 一致。有了这个翻译，那两处就不必各自手搓条件 —— 否则会多出
-     * 第二套「范围组装」，排序键、数据域这类口径就跟着漂（实测就漂过一次：
-     * 导出/预览自己 build wrapper，于是拿不到本工具的 ORDER BY）。
-     */
+    /** 把「无类型 Map」形态的 filters 翻译成 {@link FiltersDTO}。 */
     public static FiltersDTO fromMap(Map<String, Object> filters) {
         // 1. 无 filters 给空 DTO（= 不限范围）
         FiltersDTO filterDto = new FiltersDTO();
@@ -250,16 +212,7 @@ public final class RecordFilter {
         return filterDto;
     }
 
-    /**
-     * 把范围条件拼成审计用的一行，给 OperationLog.target 用。
-     *
-     * 批量操作（数据清洗 / 数据集导出被拒 / 批量解析 / 批量重算）原来一律传 {@code null}，
-     * 日志页「操作对象」列恒空，事后追责看不出那次操作动了哪个范围（审查报告 M4）。
-     *
-     * @param filters {@link FiltersDTO}，或 stats 契约里的 Map（两种都要支持：
-     * 导出走 Map、其余走 DTO）
-     * @return 如「科室＝中医内科 · 分级＝待复核 · 2026-09-01 至 2026-09-30」；无条件时返回「全部病历」
-     */
+    /** 把范围条件拼成审计用的一行，给 OperationLog.target 用。 */
     public static String describe(Object filters) {
         String department = null;
         String grade = null;
@@ -304,8 +257,8 @@ public final class RecordFilter {
         if (notBlank(start) || notBlank(end)) {
             parts.add((notBlank(start) ? start.trim() : "不限") + " 至 " + (notBlank(end) ? end.trim() : "不限"));
         }
-        // 3.1 导入时间单独成段并带「导入」前缀 —— 与就诊时间区间同形，
-        //     不加前缀的话日志里会出现两段日期，看不出哪段是哪个维度
+        // 4. 导入时间单独成段并带「导入」前缀 —— 与就诊时间区间同形，
+        // 不加前缀的话日志里会出现两段日期，看不出哪段是哪个维度
         if (notBlank(importStart) || notBlank(importEnd)) {
             parts.add("导入 " + (notBlank(importStart) ? importStart.trim() : "不限")
                     + " 至 " + (notBlank(importEnd) ? importEnd.trim() : "不限"));
@@ -313,6 +266,7 @@ public final class RecordFilter {
         return parts.isEmpty() ? "全部病历" : String.join(" · ", parts);
     }
 
+    /** 对象转文本，null 保持 null */
     private static String text(Object o) {
         // 1. 空值直接返回 2. 空白与字面 "null" 归成 null（前端会传字符串 "null"）
         if (o == null) {
@@ -322,28 +276,12 @@ public final class RecordFilter {
         return trimmed.isEmpty() || "null".equals(trimmed) ? null : trimmed;
     }
 
-    /**
-     * 数据域落在 org_id 列上的取值（即当前主组）。
-     *
-     * 给 QueryWrapper 表达不了的聚合 SQL 用 —— Mapper 里以
-     * {@code WHERE (#{orgId} IS NULL OR org_id = #{orgId})} 落地。
-     * 存在的意义是让「数据域是哪个组」这个口径仍然只有一处，
-     * 不在 Mapper 里再写一遍。
-     *
-     * 为何取值不能简单地是去掉空值：无组用户必须看不到任何数据，
-     * 而 {@code WHERE #{orgId} IS NULL OR ...} 的语义是「无组 → 不限」——恰好相反。
-     * 故这里返回不可能值，让 SQL 自然落到空集。
-     */
+    /** 数据域落在 org_id 列上的取值（即当前主组）。 */
     public static String domainOrgId() {
         return groupIdForSql(currentOrgId());
     }
 
-    /**
-     * 把 orgId 转成可以直接交给聚合 SQL 的值：无组 → 不可能值。
-     *
-     * @param orgId 当前主组，可为 null / 空串
-     * @return 非空的 orgId，或 {@link #NO_GROUP_SENTINEL}
-     */
+    /** 把 orgId 转成可以直接交给聚合 SQL 的值：无组 → 不可能值。 */
     public static String groupIdForSql(String orgId) {
         return (orgId == null || orgId.isBlank()) ? NO_GROUP_SENTINEL : orgId.trim();
     }
@@ -353,64 +291,23 @@ public final class RecordFilter {
         return build(orgId, filterDto, RequestUtils.viewAllOrgs(), true);
     }
 
-    /**
-     * 聚合专用：只出 WHERE 口径，**不追加排序键**。
-     *
-     * 为什么单独开一个入口：看板词频已下沉到 SQL 侧（JSON_TABLE + {@code GROUP BY}，
-     * 性能审查 P0-3#3），而 {@code ORDER BY} 与 {@code GROUP BY} 在同一层不能共存 ——
-     * 排序条件留在 wrapper 里会让 {@code ${ew.customSqlSegment}} 拼出非法 SQL。
-     *
-     * 筛选口径仍然只有这一处：本方法与 {@link #build(String, FiltersDTO)} 共用同一段组装代码，
-     * 只在最后一步不追加排序键。聚合结果本就没有「行顺序」的概念，去掉它不改变任何口径。
-     *
-     * @param orgId     当前机构
-     * @param filterDto 用户筛选，可为 null（表示不限）
-     * @return 只含数据域 + 用户筛选、**无排序**的查询条件
-     */
+    /** 聚合专用：只出 WHERE 约定，**不追加排序键**。 */
     public static QueryWrapper<Record> buildForAggregate(String orgId, FiltersDTO filterDto) {
         return buildForAggregate(orgId, filterDto, RequestUtils.viewAllOrgs());
     }
 
-    /**
-     * 聚合专用（显式给定「是否看全部」）—— 供后台线程调用。
-     *
-     * 与 2 参重载的唯一差别是「看全部」由调用方显式传入，而不是现读
-     * {@link RequestUtils#viewAllOrgs()}。原因同 {@link #buildWithinOrg}：后台线程里
-     * {@code viewAllOrgs()} 恒为 false（读不到 RequestContextHolder），
-     * 若在后台按它构建条件，管理员视角的数据域会悄悄退化成「只看本组」，算出错误结果。
-     * 故调用方必须在提交线程把该标记捕获下来，再交给后台重算。
-     */
+    /** 聚合专用（显式给定「是否看全部」）—— 供后台线程调用。 */
     public static QueryWrapper<Record> buildForAggregate(String orgId, FiltersDTO filterDto,
                                                          boolean viewAllOrgs) {
         return build(orgId, filterDto, viewAllOrgs, false);
     }
 
-    /**
-     * 按「显式机构」构建，不做「管理员看全部」的旁路。
-     *
-     * 给批任务的提交侧预统计用。批任务在提交线程把计划条数算进 total，worker 在后台线程
-     * 按 qc_task/nlp_task 的 org_id 快照重建条件 —— 后台线程里 viewAllOrgs() 恒为 false，
-     * 于是管理员提交时若用 build() 计数，total 会是全库而实际只跑本组，进度与分级汇总
-     * 的分母就对不上（2026-10-05 修）。
-     *
-     * 这里显式按机构限定，让「计划条数」与「实际执行范围」同源；语义与
-     * {@link #build(String, FiltersDTO)} 在 viewAllOrgs=false 时完全一致。
-     *
-     * @param orgId 机构号；为空时按 fail-closed 返回空集（不放行全库）
-     * @param filterDto     用户筛选，可为 null
-     * @return 只含该机构、且已含用户筛选与排序键的查询条件
-     */
+    /** 按「显式机构」构建，不做「管理员看全部」的旁路。 */
     public static QueryWrapper<Record> buildWithinOrg(String orgId, FiltersDTO filterDto) {
         return build(orgId, filterDto, false, true);
     }
 
-    /**
-     * 数据域 → 用户筛选 的共用实现；viewAllOrgs 与是否追加排序键由调用方显式给定。
-     *
-     * @param withOrder 是否追加排序键。列表 / 导出 / 批处理 / 范围删除都要稳定的行顺序，
-     *                  传 true；只有 SQL 侧聚合（{@link #buildForAggregate}）传 false ——
-     *                  {@code ORDER BY} 与 {@code GROUP BY} 不能共存。
-     */
+    /** 数据域 → 用户筛选 的共用实现；viewAllOrgs 与是否追加排序键由调用方显式给定。 */
     private static QueryWrapper<Record> build(String orgId, FiltersDTO filterDto, boolean viewAllOrgs,
                                               boolean withOrder) {
         QueryWrapper<Record> wrapper = new QueryWrapper<>();
@@ -426,13 +323,13 @@ public final class RecordFilter {
             }
             // 3. 时间区间要两端齐全；补全时分秒，保证含首尾两天
             applyRange(wrapper, "visit_time", filterDto.getDateRange());
-            // 3.1 导入时间区间（records.create_time）：与就诊时间独立、可同时生效，判据同上
+            // 4. 导入时间区间（records.create_time）：与就诊时间独立、可同时生效，判据同上
             applyRange(wrapper, "create_time", filterDto.getImportRange());
-            // 4. 仅按指定病历 ID 收窄（用于「仅重试失败」）：在数据域之上再取交集，不越权
+            // 5. 仅按指定病历 ID 收窄（用于「仅重试失败」）：在数据域之上再取交集，不越权
             if (filterDto.getIds() != null && !filterDto.getIds().isEmpty()) {
                 wrapper.in("id", filterDto.getIds());
             }
-            // 5. 仅未解析：structured_data 为 SQL NULL（该列是 JSON 类型，不能与 '' 比较）
+            // 6. 仅未解析：structured_data 为 SQL NULL（该列是 JSON 类型，不能与 '' 比较）
             andOnlyUnparsed(wrapper, filterDto.getOnlyUnparsed());
             andOnlyUncleaned(wrapper, filterDto.getOnlyUncleaned());
         }
@@ -447,15 +344,7 @@ public final class RecordFilter {
         return wrapper;
     }
 
-    /**
-     * 时间区间条件：两端齐全才生效（缺一端当没给），补全时分秒保证含首尾两天。
-     *
-     * visit_time（接诊时间）与 create_time（导入时间）两个维度的判据逐字相同、
-     * 只是列名不同，两条 build 路径原本各写两遍，收敛到此处（审查报告 §2.4）。
-     *
-     * @param column 目标列名（visit_time / create_time）
-     * @param range  [开始日期, 结束日期]（yyyy-MM-dd），可为 null
-     */
+    /** 时间区间条件：两端齐全才生效（缺一端当没给），补全时分秒保证含首尾两天。 */
     private static void applyRange(QueryWrapper<Record> wrapper, String column, List<String> range) {
         if (range != null && range.size() == 2 && notBlank(range.get(0)) && notBlank(range.get(1))) {
             wrapper.ge(column, range.get(0).trim() + " 00:00:00");
@@ -463,8 +352,9 @@ public final class RecordFilter {
         }
     }
 
+    /** 判断文本非空 */
     private static boolean notBlank(String value) {
-        // 1. 判空口径统一走 TextUtil.isBlank（原为逐字重写一份 value != null && !value.isBlank()）
+        // 1. 检查是否为空约定统一走 TextUtil.isBlank（原为逐字重写一份 value != null && !value.isBlank）
         return !TextUtil.isBlank(value);
     }
 }
