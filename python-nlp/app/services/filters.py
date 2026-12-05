@@ -18,7 +18,7 @@
 import re
 from typing import Dict, List, Optional
 
-from .schemas import ExtractResponse
+from app.schemas import ExtractResponse
 
 # ---------------- F1 单字
 # 只对无独立词典的字段（病因/治法）与长度判据；舌/脉/症状/疾病/中药/方剂的单字
@@ -306,42 +306,43 @@ def drop_noise(resp: ExtractResponse, full_text: str = "") -> Dict[str, int]:
                       只给 span 的调用点仍走「span 自带否定」这一半
     :return: 各字段丢弃条数
     """
+    # 1. 初始化各字段丢弃计数（返回时只留 >0 的，避免报表出现一串 0）
     counts: Dict[str, int] = {}
-    # 1. F1 单字残词：无词典字段里长度 < 2 的一律丢
+    # 2. F1 单字残词：无词典字段里长度 < 2 的一律丢
     for field in _SINGLE_CHAR_FIELDS:
         items: List = getattr(resp, field) or []
         kept = [e for e in items if len((e.content or "").strip()) >= 2]
         counts[field] = len(items) - len(kept)
         setattr(resp, field, kept)
-    # 2. F3+F4 否定：所有实体类一起过（含疾病），传全文逐处定位
+    # 3. F3+F4 否定：所有实体类一起过（含疾病），传全文逐处定位
     for field in _ENTITY_FIELDS:
         items: List = getattr(resp, field) or []
         kept = [e for e in items
                 if not is_negated_span(e.content or e.sourceText or "", full_text)]
         counts[field] = counts.get(field, 0) + (len(items) - len(kept))
         setattr(resp, field, kept)
-    # 3. F5 症状形态噪声：数字 / 常态陈述 / 叙事碎片
+    # 4. F5 症状形态噪声：数字 / 常态陈述 / 叙事碎片
     symptoms = resp.symptoms or []
     kept_s = [e for e in symptoms if not _is_noisy_symptom(e.content or e.sourceText or "")]
     counts["symptoms"] = counts.get("symptoms", 0) + (len(symptoms) - len(kept_s))
     resp.symptoms = kept_s
-    # 4. F2 中药形态（丢了的连着 dosage 一起丢）
+    # 5. F2 中药形态（丢了的连着 dosage 一起丢）
     herbs = resp.herbs or []
     kept_h = [h for h in herbs if is_plausible_herb(h.name or h.sourceText or "")]
-    # 5. F2b 中药截断残片（先排除化验指标，再判截断）
+    # 6. F2b 中药截断残片（先排除化验指标，再判截断）
     before_trunc = len(kept_h)
     kept_h = drop_truncated_herbs(kept_h, full_text)
     counts["herbs"] = len(herbs) - len(kept_h)
     if before_trunc != len(kept_h):
         counts["herbs_truncated"] = before_trunc - len(kept_h)
     resp.herbs = kept_h
-    # 6. F6 症状：脉舌要素 / 病程诱因，零替换损失
+    # 7. F6 症状：脉舌要素 / 病程诱因，零替换损失
     symptoms2 = resp.symptoms or []
     kept_s2 = [e for e in symptoms2 if not is_mistype_symptom(e.content or e.sourceText or "")]
     if len(kept_s2) != len(symptoms2):
         counts["symptoms_mistype"] = counts.get("symptoms", 0) + (len(symptoms2) - len(kept_s2))
     resp.symptoms = kept_s2
-    # 7. F7 方剂残片
+    # 8. F7 方剂残片
     formulas = resp.formulaList or []
     kept_f = [e for e in formulas if not is_formula_fragment(e.content or e.sourceText or "")]
     if len(kept_f) != len(formulas):

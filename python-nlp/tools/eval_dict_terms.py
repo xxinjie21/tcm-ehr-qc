@@ -15,7 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "python-nlp"))
 
-from nlp.rules import _rules  # noqa: E402
+from app.services.rules import _rules  # noqa: E402
 
 DICT = os.environ.get("TCM_DICT_DIR") or os.path.join(
     ROOT, "java-backend", "src", "main", "resources", "dictionaries")

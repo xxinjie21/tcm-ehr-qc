@@ -1,81 +1,28 @@
 """NLP 模型加载与 NER 推理管线（唯一涉及 torch 的模块）。
 
-只依赖 schemas 与 nlp_rules。torch 全部**延迟 import**（放在 _load_model / _ner /
-_ner_forward 内部），这样模型缺失或 torch 未装时服务仍能起、只走规则兜底。
+配置在 app.core.config，模型版本在 app.core.versions；torch 全部**延迟 import**
+（放在 _load_model / _ner / _ner_forward 内部），模型缺失或 torch 未装时
+服务仍能起、只走规则兜底。
 """
 import logging
 import os
 import threading
 from typing import Dict, List, Optional, Tuple
 
-from .rules import DOSAGE_RE
-from .schemas import Entity, FIELDS, Herb
+from app.core.config import (
+    INFER_CONCURRENCY,
+    MODEL_DIR,
+    NER_MAX_TOKENS,
+    NER_WINDOW_OVERLAP,
+    TORCH_NUM_THREADS,
+)
+from app.core.versions import MODEL_ID, MODEL_REVISION, WEIGHTS_SHA256
+from app.schemas import FIELDS, Entity, Herb
+from app.services.rules import DOSAGE_RE
 
 logger = logging.getLogger("nlp")
 
-
-# ---------------- 路径与长度配置
-# 模型目录：默认仍是相对路径 "model"，可用 NLP_MODEL_DIR 覆盖。
-# 相对路径按**当前工作目录**解析 —— 在 python-nlp/ 之外启动会静默加载失败
-# （服务照常起、/health 也 ok，只是 modelAvailable=false），所以启动时把解析结果打出来。
-MODEL_DIR = os.environ.get("NLP_MODEL_DIR", "model")
-
-# 模型单窗口的 token 上限（含 [CLS]/[SEP]）。长文本由 _ner 按标点切成多个窗口
-# 逐段前向再合并 —— 不再像旧实现那样把超出部分整段丢掉（规则兜底始终用全文，见 _rules）
-NER_MAX_TOKENS = 510
-# 无标点长句不得不按 token 硬切时的窗口重叠量：让被边界切断的实体在相邻窗口各出现一次，
-# 合并（_merge_runs）时按字符区间重叠复原成完整实体
-NER_WINDOW_OVERLAP = 24
-
-# ---------------- 并发配置
-# extract 是同步 def，会被投进 anyio 线程池（默认 40 线程）；torch 推理是 CPU 密集型，
-# 一起跑只争抢 GIL 与内存。用信号量把同时在跑的推理收住，超出排队。
-# 实测（32 核、263 字病历、每档 24 请求）：16 线程 × 信号量 4 恒定 ~7 条/s；
-# 4 线程 × 信号量 8 峰值 10.3 条/s（+45%）；8 线程 × 信号量 8 为 9.6 条/s。
-# 结论：batch=1 的小模型不开大线程数，「少线程 × 多并发」才对；默认值按核数自适应，
-# 仍可用 NLP_TORCH_THREADS / NLP_INFER_CONCURRENCY 覆盖。
-_CPU = os.cpu_count() or 4
-# 单条推理的 torch 线程数：按 1/8 核数取，上限 4（实测超过 4 反而更慢）
-_DEFAULT_TORCH_THREADS = max(1, min(4, _CPU // 8))
-# 同时在跑的推理条数：用剩下的核数补满，上限 12（实测 16 并发开始掉吞吐）
-_DEFAULT_INFER_CONCURRENCY = max(2, min(12, _CPU // _DEFAULT_TORCH_THREADS))
-
-
-# 生效值要靠它算，所以它插在常量区中间是必须的依赖顺序，不是摆放错误
-def _env_int(name: str, default: int, lo: int, hi: int, allow_non_positive: bool = False) -> int:
-    """读整型环境变量并夹到合法区间；非法值退默认并告警。
-
-    直读 `int(os.environ.get(...))` 有两个问题：
-    1) 非数字在 **import 期** 抛 ValueError —— 服务直接起不来，报错只有一行栈、看不出是哪个变量；
-    2) 0 / 负数 / 超大值静默生效 —— `NLP_INFER_CONCURRENCY=0` 会让 Semaphore 永久阻塞（服务假死），
-       超大值把 CPU 打满反而掉吞吐（实测 16 并发开始掉）。
-    """
-    # 1. 未设或空串 → 用默认值
-    raw = os.environ.get(name)
-    if raw is None or str(raw).strip() == "":
-        return default
-    # 2. 不是整数 → 告警并用默认值（不抛异常，避免 import 期服务起不来）
-    try:
-        value = int(str(raw).strip())
-    except ValueError:
-        print(f"[warn] {name}={raw!r} 不是整数，改用默认值 {default}", flush=True)
-        return default
-    # 3. 允许非正值的变量（NLP_TORCH_THREADS 的 0 = 沿用默认）原样放行
-    if allow_non_positive and value <= 0:
-        return value
-    # 4. 越界夹到 [lo, hi] 并告警
-    if value < lo or value > hi:
-        clamped = max(lo, min(hi, value))
-        print(f"[warn] {name}={value} 超出允许范围 [{lo}, {hi}]，已夹到 {clamped}", flush=True)
-        return clamped
-    return value
-
-
-INFER_CONCURRENCY = _env_int("NLP_INFER_CONCURRENCY", _DEFAULT_INFER_CONCURRENCY, 1, 64)
-# 每个推理允许使用的 torch 线程数；显式设 0 = 沿用 torch 默认（不推荐，见上）。
-# 与 INFER_CONCURRENCY 相乘才是真实 CPU 占用，两者一起设才能避免 oversubscribe。
-TORCH_NUM_THREADS = _env_int("NLP_TORCH_THREADS", _DEFAULT_TORCH_THREADS, 1, 64,
-                             allow_non_positive=True)
+# ---------------- 运行时状态
 # 推理信号量：只包住真正吃 CPU 的「编码 + 前向」
 _infer_sem = threading.Semaphore(INFER_CONCURRENCY)
 # torch 线程数只需设置一次
@@ -108,11 +55,7 @@ def _log_model_fingerprint():
     历史数据不可复现。记 revision 与 sha256，出问题能立刻判断是数据变了还是模型变了。
     **只告警不阻断**：阻断会让「换模型」这种正常运维动作打不开服务。
     """
-    # 1. 取钉定版本与权重哈希；download_model 不可用就跳过（不影响服务）
-    try:
-        from download_model import WEIGHTS_SHA256, MODEL_REVISION
-    except Exception:
-        return
+    # 1. 取钉定版本与权重哈希（常量已在 app.core.versions，不会失败）
     # 2. 权重文件不存在（模型降级）→ 无需记录
     weights = os.path.join(MODEL_DIR, "pytorch_model.bin")
     if not os.path.isfile(weights):
@@ -132,13 +75,13 @@ def _log_model_fingerprint():
     # 4. 比对：一致记 info，不一致记 warning 并给出修复指引
     if actual == WEIGHTS_SHA256:
         logger.info("[nlp] 模型指纹校验通过: %s@%s weights=%s",
-                    "Monor/hwtcmner", MODEL_REVISION[:12], actual)
+                    MODEL_ID, MODEL_REVISION[:12], actual)
     else:
         logger.warning(
             "[nlp] 模型指纹与钉定版本不一致 —— 抽取结果可能与历史数据不可比！\n"
             "        期望 revision=%s weights=%s\n"
             "        实际 weights=%s\n"
-            "        若确实要换版本，请同步更新 download_model.py 的 MODEL_REVISION 与 "
+            "        若确实要换版本，请同步更新 app/core/versions.py 的 MODEL_REVISION 与 "
             "WEIGHTS_SHA256，并在部署记录里登记。",
             MODEL_REVISION[:12], WEIGHTS_SHA256, actual)
 

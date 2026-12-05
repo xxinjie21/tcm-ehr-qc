@@ -1,8 +1,8 @@
 """python-nlp 回归闸门 —— Java 侧 `mvn -o test` 的 Python 对等物。
 
 跑法（仓库根目录或 python-nlp/ 均可）：
-    python python-nlp/run_tests.py
-    python-nlp/.venv/Scripts/python.exe python-nlp/run_tests.py
+    python python-nlp/scripts/run_tests.py
+    python-nlp/.venv/Scripts/python.exe python-nlp/scripts/run_tests.py
 
 只跑**不依赖模型**的测试（不需要 model/ 那 422MB）：
 
@@ -22,7 +22,8 @@ import os
 import subprocess
 import sys
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+# 脚本在 scripts/ 下，项目根是上一层
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # 从轻到重排序：纯规则在前，失败时先暴露最便宜的问题
 TESTS = [

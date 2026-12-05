@@ -963,7 +963,7 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
     private static final String NEG_STOP = "。；;！？，,：:\n";
     /**
      * 「不X」里 X 属这些语素时是**规范说法**（症状名本身带「不」），
-     * 不能当否定—— 与 `python-nlp/nlp_filters.py` 的 `NEG_KEEP_TAIL` 同约定。
+     * 不能当否定—— 与 `python-nlp/app/services/filters.py` 的 `NEG_KEEP_TAIL` 同约定。
      */
     private static final String NEG_KEEP_TAIL = "寐适安宁固化利扬仁遂孕消佳畅眠食欲得解知足均能受育明振规思运痛";
     private static final int NEG_WINDOW = 8;

@@ -73,7 +73,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
      * fragment 桶与 dictionaryGap 桶，被误当成「词表缺口的二字症状词」——
      * 而那两桶其实是舌脉要素，补症状词是补错了方向。
      *
-     * 与 Python 侧 {@code python-nlp/nlp_rules.py#_is_pulse_tongue} 及
+     * 与 Python 侧 {@code python-nlp/app/services/rules/reroute.py#_is_pulse_tongue} 及
      * {@code tools/reroute-pulse-tongue-stored.py} 三处同约定：同一件事不能各写一套。
      * 那里额外排除了「关节」「尺肤」「苔藓」「尖锐」四个首字撞上的症状域真词，
      * 以及含非汉字的抽取噪声 —— 本处同样排除，见 {@link #MISROUTED_EXCLUDE}。
@@ -136,7 +136,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
      * 把它们推荐给用户「补进症状词典」是错误方向：那是抽取边界问题（应由
      * python 侧 inquiry 抽离解决），补成症状标准词会污染所有含该子串的实体。
      *
-     * 约定与 {@code python-nlp/nlp_rules.py#_INQUIRY_LEAD} 同源（方案A），
+     * 约定与 {@code python-nlp/app/services/rules/reroute.py#_INQUIRY_LEAD} 同源（方案A），
      * 但此处只用于报告排序过滤、不改数据，故取更长的一组以免误伤真症状词。
      */
     private static final String[] INQUIRY_LEAD = {

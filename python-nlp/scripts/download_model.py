@@ -1,8 +1,8 @@
 """预下载 Monor/hwtcmner 到本地 python-nlp/model/（供离线/演示稳定使用）。
 
 用法：
-    python download_model.py
-    python download_model.py --verify     # 只校验本地模型指纹，不下载
+    python scripts/download_model.py
+    python scripts/download_model.py --verify     # 只校验本地模型指纹，不下载
 直连 HuggingFace 不通时自动走 hf-mirror.com 镜像（可用环境变量 HF_ENDPOINT 覆盖）。
 
 为什么钉死 revision：NER 结果直接进 structured_data 并参与质控评分，
@@ -12,21 +12,17 @@
 import argparse
 import hashlib
 import os
+import sys
 from pathlib import Path
 
-# 上游模型仓库（RoBERTa 中医 NER，13 标签 BIO）
-MODEL_ID = "Monor/hwtcmner"
+# 脚本在 scripts/ 下，把项目根放进 sys.path 才能读到 app.core.versions
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
 
-# 钉死的版本：本地 model/ 里 6 个文件的 .metadata 第一行全部是这个 commit，
-# 说明它们来自同一次下载。不钉的话上游更新后重新下载会得到不同的抽取结果。
-MODEL_REVISION = "d61d95ac41ef68d455a0571ac7d6b96dbb6f7299"
+from app.core.versions import MODEL_ID, MODEL_REVISION, WEIGHTS_SHA256  # noqa: E402
 
-# 权重文件指纹：即使有人手动替换了 model/ 里的权重，也能立刻发现
-WEIGHTS_SHA256 = "0845ff75b9c5688d857049660691bca57fd8c5e67559f294b0e307a539115717"
-
-# 脚本所在目录，模型固定落在它下面的 model/
-HERE = Path(__file__).resolve().parent
-LOCAL_DIR = HERE / "model"
+# 模型固定落在项目根的 model/
+LOCAL_DIR = ROOT / "model"
 
 # 只取推理必需的文件：权重与分词器，跳过 README 等训练产物
 ALLOW = [
@@ -52,7 +48,7 @@ def verify() -> int:
     """校验本地模型是否就是钉定的那个版本；不一致返回非 0 退出码。"""
     weights = LOCAL_DIR / "pytorch_model.bin"
     if not weights.is_file():
-        print(f"[model] 校验失败：{weights} 不存在，请先运行 python download_model.py")
+        print(f"[model] 校验失败：{weights} 不存在，请先运行 python scripts/download_model.py")
         return 1
     actual = sha256_of(weights)
     if actual != WEIGHTS_SHA256:

@@ -3,9 +3,9 @@
 跑法（仓库根目录）：
     python python-nlp/tests/test_noise_filter.py
 或走统一闸门：
-    python python-nlp/run_tests.py
+    python python-nlp/scripts/run_tests.py
 
-不依赖模型：直接喂**构造好的** span / 文本，只验 `nlp_filters` 的三条判据。
+不依赖模型：直接喂**构造好的** span / 文本，只验 `app.services.filters` 的三条判据。
 写成自跑脚本（`check()` + `sys.exit(1)`）而不是 pytest 的 `def test_*`：
 `run_tests.py` 是 `subprocess.run([sys.executable, path])` 逐个跑文件的，纯 `def test_*`
 不会被收集，等于测试**编过但没跑**（exit 0 假绿）。
@@ -21,8 +21,8 @@ import sys
 # 本文件在 python-nlp/tests/ 下，上溯两层是 python-nlp/
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from nlp.filters import drop_noise, is_negated_span, is_plausible_herb  # noqa: E402
-from nlp.schemas import Entity, ExtractResponse  # noqa: E402
+from app.services.filters import drop_noise, is_negated_span, is_plausible_herb  # noqa: E402
+from app.schemas import Entity, ExtractResponse  # noqa: E402
 
 failures = []
 

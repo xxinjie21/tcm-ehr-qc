@@ -571,7 +571,7 @@ public class EntityNormalizer {
      * （胆红 / 血清 / 潜血 / 转氨 …），但避开会误伤真药名的宽词根
      * （不用单独「胆」，否则「蛇胆陈皮」会被误杀；不用单独「桃」，否则「桃仁」遭殃）。
      *
-     * 与 python 层的关系：python 侧 nlp_filters.py 的
+     * 与 python 层的关系：python 侧 app/services/filters.py 的
      * HERB_LAB_TERMS / HERB_ANATOMY / HERB_FOOD 是同一批词。
      * 这里重复一份是刻意的：python 侧要重抽才生效，而本层跑一次归一即可 ——
      * 两处判据等价、重复执行不会产生重复记录（都只是删除同类噪声），重抽后双份生效也无害。

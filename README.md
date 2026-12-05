@@ -58,7 +58,7 @@ cd java-backend && mvn spring-boot:run
 cd frontend && npm install && npm run dev
 
 # NLP :8001
-cd python-nlp && .venv/Scripts/python.exe -m uvicorn main:app --host 127.0.0.1 --port 8001
+cd python-nlp && .venv/Scripts/python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8001
 ```
 
 前端如果报 `'"node"' 不是内部或外部命令`，说明当前终端的 PATH 里没有 node.exe（常见于管理员终端——它只读机器级 PATH）。两种处理：关掉终端用普通权限重开，或直接跑 `frontend\start.cmd`，它会自己找 node 再交给 Vite，不依赖 PATH。
@@ -78,7 +78,7 @@ cd python-nlp && .venv/Scripts/python.exe -m uvicorn main:app --host 127.0.0.1 -
 ```bash
 cd java-backend && mvn test
 cd frontend && node node_modules/vite/bin/vite.js build
-python-nlp/.venv/Scripts/python.exe python-nlp/run_tests.py
+python-nlp/.venv/Scripts/python.exe python-nlp/scripts/run_tests.py
 ```
 
 ### 7. 一键体检（选编号，不用记参数）

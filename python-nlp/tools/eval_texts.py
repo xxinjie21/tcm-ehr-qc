@@ -20,16 +20,20 @@ import os
 import subprocess
 import sys
 import tempfile
+import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "python-nlp"))
+
+from app.services.rules import _rules  # noqa: E402
 
 DICT = os.environ.get("TCM_DICT_DIR") or os.path.join(
     ROOT, "java-backend", "src", "main", "resources", "dictionaries")
 
 
 def load_rules(path):
+    """按文件路径加载一个规则模块（只支持拆包前的单文件实现）。"""
     spec = importlib.util.spec_from_file_location("nlp_rules_probe", path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -37,8 +41,18 @@ def load_rules(path):
 
 
 def base_file(rev):
-    code = subprocess.check_output(
-        ["git", "-C", ROOT, "show", rev + ":python-nlp/nlp_rules.py"])
+    """取历史提交里的单文件规则实现。
+
+    ⚠️ 只支持拆包之前的提交（`python-nlp/nlp_rules.py`）。拆包后规则分布在
+    `app/services/rules/` 多个文件里，无法单文件加载做同进程对照 ——
+    要对比拆包后的版本，用 git worktree 起一份旧代码单独跑。
+    """
+    try:
+        code = subprocess.check_output(
+            ["git", "-C", ROOT, "show", rev + ":python-nlp/nlp_rules.py"],
+            stderr=subprocess.DEVNULL)
+    except subprocess.CalledProcessError:
+        raise SystemExit(f"{rev} 里没有单文件 nlp_rules.py（已拆包），请改用拆包前的提交")
     fd, path = tempfile.mkstemp(suffix=".py")
     with os.fdopen(fd, "wb") as f:
         f.write(code)
@@ -105,7 +119,7 @@ def main():
     pulse_terms, tongue_terms = terms("pulses.json"), terms("tongues.json")
 
     print(f"评估集：{args.data}（{len(texts)} 条）\n")
-    print("当前版本：", stats(load_rules(os.path.join(ROOT, "python-nlp", "nlp_rules.py")),
+    print("当前版本：", stats(types.SimpleNamespace(_rules=_rules),
                              texts, pulse_terms, tongue_terms))
     if args.base:
         tmp = base_file(args.base)

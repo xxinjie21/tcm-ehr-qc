@@ -16,4 +16,5 @@ python tools/eval_texts.py --data 样本.jsonl --base <git rev>
 ```
 
 `eval_dict_terms.py` 退出码非 0 即失败，可直接接 CI。
-`eval_texts.py` 的 `--data` 要 JSONL，每行 `{"text": "..."}`。
+`eval_texts.py` 的 `--data` 要 JSONL，每行 `{"text": "..."}`；
+`--base` 只支持拆包前的提交（`nlp_rules.py` 单文件），之后要对比请用 git worktree 起旧代码单独跑。

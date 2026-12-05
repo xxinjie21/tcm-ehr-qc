@@ -1,10 +1,8 @@
 """NLP 抽取服务的 Pydantic 模型与共享字段清单。
 
-单独成文件，是为了让三层都能引用它而不产生循环依赖。依赖方向固定为：
+单独成文件，是为了让各层都能引用它而不产生循环依赖。依赖方向固定为：
 
-    schemas  <-  nlp_rules  <-  nlp_model  <-  main
-
-（main 只做 HTTP 层与启动钩子；nlp_model 是唯一 import torch 的模块。）
+    schemas  <-  services.filters / services.rules  <-  services.ner  <-  api.routes
 """
 from typing import List, Optional
 

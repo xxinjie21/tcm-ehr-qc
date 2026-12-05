@@ -3,7 +3,7 @@
 跑法（在仓库根目录）：
     python python-nlp/tests/test_batch20_rules.py
 或走统一闸门：
-    python-nlp/.venv/Scripts/python.exe python-nlp/run_tests.py
+    python-nlp/.venv/Scripts/python.exe python-nlp/scripts/run_tests.py
 
 为什么要这个文件：本项目只有 Java 侧的单测，python-nlp 的规则从未被测试覆盖。
 而批次 20 改的恰好是这几条正则 —— 它们「不抛异常、只是悄悄少抽一类子要素」，
@@ -163,7 +163,7 @@ check('原有病因词照常工作（寒湿 + 痰）',
 print()
 print('④c 治法引导词只认「治 / 治以 / 治法」起头（法宜 / 当予 已撤回）')
 # 2026-10-17 曾补 `法宜`/`当予` 两个引导词，因在 treatments.json 里找不到落点而撤回
-# （详见 nlp_rules.py 的 ⚠️ 注释）。下面钉住撤回后的行为：原有引导词照常工作、
+# （详见 app/services/rules/reroute.py 的 ⚠️ 注释）。下面钉住撤回后的行为：原有引导词照常工作、
 # 已撤回的两个不再命中、治法不吃掉标点后的内容。
 check('治以清热利湿（原有引导词）',
       [e.content for e in _rules('治以清热利湿')['treatmentList']],
