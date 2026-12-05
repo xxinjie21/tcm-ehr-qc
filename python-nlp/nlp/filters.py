@@ -56,22 +56,29 @@ HERB_MIN_LEN, HERB_MAX_LEN = 2, 5
 
 
 def _all_cjk(s: str) -> bool:
+    # 1. 非空且每字都是汉字
     return bool(s) and all("\u4e00" <= ch <= "\u9fff" for ch in s)
 
 
 def is_plausible_herb(span: str) -> bool:
     """中药名的形态合理性：全汉字、2~5 字、无机构/检验语素、不以省份开头。"""
+    # 1. 形态底线：全汉字，长度 2~5
     span = (span or "").strip()
     if not (_all_cjk(span) and HERB_MIN_LEN <= len(span) <= HERB_MAX_LEN):
         return False
+    # 2. 出现机构 / 检验语素（医院、蛋白…）→ 不是药名
     if any(w in span for w in HERB_STOP):
         return False
+    # 3. 是化验指标（胆红、肌酐…）→ 不是药材
     if any(w in span for w in HERB_LAB_TERMS):
         return False
+    # 4. 是人体部位 / 器官（扁桃、甲状腺…）→ 不是药材
     if any(w in span for w in HERB_ANATOMY):
         return False
+    # 5. 是食物（苹果、胡萝卜）→ 不是药材
     if any(w in span for w in HERB_FOOD):
         return False
+    # 6. 以省份简称开头（江西省…）→ 是机构名
     if span.startswith(PROVINCE_HEADS):
         return False
     return True
@@ -95,22 +102,28 @@ NEG_BOUNDARY = "。；;！？，,:：\n"
 
 def _has_normative_bu(span: str) -> bool:
     """span 里的「不」是否属于规范说法（食欲不振 / 大便不畅 / 不寐）。"""
+    # 1. 逐个扫「不」，看后一个字是否属于规范语素（不振 / 不畅 / 不寐）
     for i, ch in enumerate(span):
         if ch == "不" and i + 1 < len(span) and span[i + 1] in NEG_KEEP_TAIL:
             return True
+    # 2. 没有命中 → 这个「不」是真否定
     return False
 
 
 def _span_self_negated(span: str) -> bool:
     """span 自身带否定词（规范「不X」除外）。"""
+    # 1. 硬否定词（无 / 未 / 否认 / 排除…）出现即算
     if any(w in span for w in NEG_HARD):
         return True
+    # 2. 否则只看「不」：是规范说法（不振/不畅）就不算否定
     return "不" in span and not _has_normative_bu(span)
 
 
 def _negated_before(text: str, pos: int) -> bool:
     """pos 之前、**同一分句内**是否有否定词（顿号不隔断辖域；分句界截断）。"""
+    # 1. 只回看前 30 字：更早的否定不该管到这里，也防超长文本 O(n²)
     ctx = text[max(0, pos - NEG_WINDOW):pos]
+    # 2. 从回看窗口尾部往前找最近的分句界，界前的全部丢掉
     cut = -1
     for i in range(len(ctx) - 1, -1, -1):
         if ctx[i] in NEG_BOUNDARY:
@@ -118,11 +131,13 @@ def _negated_before(text: str, pos: int) -> bool:
             break
     if cut >= 0:
         ctx = ctx[cut + 1:]
+    # 3. 界内找否定词；「不」要再过规范语素表
     return any(w in ctx for w in NEG_HARD) or ("不" in ctx and not _has_normative_bu(ctx))
 
 
 def _all_positions(text: str, span: str) -> List[int]:
     """span 在 text 里出现的全部位置（用于「所有出现都须是否定才算否定」）。"""
+    # 1. 从第一个出现开始往后逐次 find，记下全部位置
     out: List[int] = []
     i = text.find(span)
     while i >= 0:
@@ -140,15 +155,20 @@ def is_negated_span(span: str, text: str = "", start: Optional[int] = None,
        只给 text → 看**全部出现**，要求「每一处都在否定语境」才算否定
        —— 同一个词若既有肯定用法又有否定用法，不能整条删掉。
     """
+    # 1. 空 span 不算否定
     span = (span or "").strip()
     if not span:
         return False
+    # 2. span 自身带否定词（「无脚气」）→ 直接算否定，不用看上下文
     if _span_self_negated(span):
         return True
+    # 3. 没给全文 → 只能靠 span 自身判断，到此为止
     if not text:
         return False
+    # 4. 给了起点 → 只看这一处的上文
     if start is not None:
         return _negated_before(text, start)
+    # 5. 只给全文 → 找出全部出现，**每一处**都在否定语境才算（避免误删同词的肯定用法）
     positions = _all_positions(text, span)
     if not positions:
         return False
@@ -175,6 +195,7 @@ _NOISE_SUFFIX = ("为主", "消失", "好转", "达全身")
 def _is_noisy_symptom(s: str) -> bool:
     """非症状的抽取碎片：含阿拉伯数字（「反复发作5」「经前3天乳房胀痛」）、
     叙事型收尾（见 _NOISE_SUFFIX）、纯常态陈述（「小便可」「纳可」）、或描述性碎片（「反复发作」）。"""
+    # 1. 四类噪声任一命中即丢：含数字 / 叙事收尾 / 描述碎片 / 纯常态陈述
     return (bool(_DIGIT_RE.search(s)) or s.endswith(_NOISE_SUFFIX)
             or s in _NOISE_EXACT or bool(_NORMAL_STATE_RE.match(s)))
 
@@ -189,8 +210,10 @@ _HERB_DOSE_TAIL = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(g|克|ml|mg)")
 
 def _occurs_with_dose(name: str, text: str) -> bool:
     """name 在 text 中是否至少有一处紧跟剂量。"""
+    # 1. 空输入 → 视为「没有剂量」
     if not name or not text:
         return False
+    # 2. 逐次 find，每次看紧跟其后的字符是否是剂量
     start = 0
     while True:
         idx = text.find(name, start)
@@ -203,17 +226,20 @@ def _occurs_with_dose(name: str, text: str) -> bool:
 
 def drop_truncated_herbs(herbs: List, full_text: str) -> List:
     """丢弃「原文里没有独立出现、但有更长的同名药+剂量」的截断残片。"""
+    # 1. 没有全文或没有药名 → 无从判断，原样返回
     if not full_text or not herbs:
         return herbs
     names = {(h.name or h.sourceText or "").strip() for h in herbs}
     kept = []
     for h in herbs:
         n = (h.name or h.sourceText or "").strip()
+        # 2. 短于 2 字，或原文确实有一处「药名+剂量」→ 是真药名，保留
         if len(n) < 2 or _occurs_with_dose(n, full_text):
             kept.append(h)
             continue
+        # 3. 自身没有剂量、但存在更长的同名药且有剂量 → 是截断残片，丢掉不丢信息
         if any(m != n and m.startswith(n) and _occurs_with_dose(m, full_text) for m in names):
-            continue          # 截断残片：更长的药名已被抽到，这条丢掉不丢信息
+            continue
         kept.append(h)
     return kept
 
@@ -239,11 +265,14 @@ _SYMPTOM_PROCESS_LEAD = (
 
 def is_mistype_symptom(s: str) -> bool:
     """脉舌要素 / 病程诱因被当成症状 —— 应在抽取阶段就消费掉。"""
+    # 1. 空串不是症状
     s = (s or "").strip()
     if not s:
         return False
+    # 2. 含脉舌要素 / 脉诊手法 → 归属舌脉，不是症状
     if any(m in s for m in _SYMPTOM_MISTYPE):
         return True
+    # 3. 以病程诱因开头（活动后 / 遇冷 / 加重…）→ 是修饰语，不是症状本体
     return s.startswith(_SYMPTOM_PROCESS_LEAD)
 
 
@@ -253,11 +282,15 @@ _LIUJING = ("太阳", "阳明", "少阳", "太阴", "少阴", "厥阴")
 
 
 def is_formula_fragment(s: str) -> bool:
+    """方剂名残片：中草药/中草（处方残字）或六经名（不是方剂）。"""
+    # 1. 空串不算
     s = (s or "").strip()
     if not s:
         return False
+    # 2. 「中草药处方」被截断 → 是残片
     if s.startswith("中草药") or s == "中草":
         return True
+    # 3. 太阴 / 阳明 一类六经辨证名，不是方剂名
     return s in _LIUJING
 
 
@@ -274,41 +307,41 @@ def drop_noise(resp: ExtractResponse, full_text: str = "") -> Dict[str, int]:
     :return: 各字段丢弃条数
     """
     counts: Dict[str, int] = {}
-    # F1 单字残词
+    # 1. F1 单字残词：无词典字段里长度 < 2 的一律丢
     for field in _SINGLE_CHAR_FIELDS:
         items: List = getattr(resp, field) or []
         kept = [e for e in items if len((e.content or "").strip()) >= 2]
         counts[field] = len(items) - len(kept)
         setattr(resp, field, kept)
-    # F3+F4 否定：所有实体类一起过（含疾病）；传全文，函数内部定位每一处出现
+    # 2. F3+F4 否定：所有实体类一起过（含疾病），传全文逐处定位
     for field in _ENTITY_FIELDS:
         items: List = getattr(resp, field) or []
         kept = [e for e in items
                 if not is_negated_span(e.content or e.sourceText or "", full_text)]
         counts[field] = counts.get(field, 0) + (len(items) - len(kept))
         setattr(resp, field, kept)
-    # F5 症状形态噪声
+    # 3. F5 症状形态噪声：数字 / 常态陈述 / 叙事碎片
     symptoms = resp.symptoms or []
     kept_s = [e for e in symptoms if not _is_noisy_symptom(e.content or e.sourceText or "")]
     counts["symptoms"] = counts.get("symptoms", 0) + (len(symptoms) - len(kept_s))
     resp.symptoms = kept_s
-    # F2 中药形态过滤（丢了的连着 dosage 一起丢）
+    # 4. F2 中药形态（丢了的连着 dosage 一起丢）
     herbs = resp.herbs or []
     kept_h = [h for h in herbs if is_plausible_herb(h.name or h.sourceText or "")]
-    # F2b 中药截断残片（落在形态判据之后：先排除化验指标/机构名，再判截断）
+    # 5. F2b 中药截断残片（先排除化验指标，再判截断）
     before_trunc = len(kept_h)
     kept_h = drop_truncated_herbs(kept_h, full_text)
     counts["herbs"] = len(herbs) - len(kept_h)
     if before_trunc != len(kept_h):
         counts["herbs_truncated"] = before_trunc - len(kept_h)
     resp.herbs = kept_h
-    # F6 症状：脉舌要素 / 病程诱因（零替换损失，已验证）
+    # 6. F6 症状：脉舌要素 / 病程诱因，零替换损失
     symptoms2 = resp.symptoms or []
     kept_s2 = [e for e in symptoms2 if not is_mistype_symptom(e.content or e.sourceText or "")]
     if len(kept_s2) != len(symptoms2):
         counts["symptoms_mistype"] = counts.get("symptoms", 0) + (len(symptoms2) - len(kept_s2))
     resp.symptoms = kept_s2
-    # F7 方剂残片
+    # 7. F7 方剂残片
     formulas = resp.formulaList or []
     kept_f = [e for e in formulas if not is_formula_fragment(e.content or e.sourceText or "")]
     if len(kept_f) != len(formulas):

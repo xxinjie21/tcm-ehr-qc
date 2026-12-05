@@ -50,17 +50,20 @@ def _env_int(name: str, default: int, lo: int, hi: int, allow_non_positive: bool
     2) 0 / 负数 / 超大值静默生效 —— `NLP_INFER_CONCURRENCY=0` 会让 Semaphore 永久阻塞（服务假死），
        超大值把 CPU 打满反而掉吞吐（实测 16 并发开始掉）。
     """
+    # 1. 未设或空串 → 用默认值
     raw = os.environ.get(name)
     if raw is None or str(raw).strip() == "":
         return default
+    # 2. 不是整数 → 告警并用默认值（不抛异常，避免 import 期服务起不来）
     try:
         value = int(str(raw).strip())
     except ValueError:
         print(f"[warn] {name}={raw!r} 不是整数，改用默认值 {default}", flush=True)
         return default
-    # NLP_TORCH_THREADS 的「<= 0 = 沿用 torch 默认」是文档化用法（见下方注释与 _apply_torch_threads），不能夹掉
+    # 3. 允许非正值的变量（NLP_TORCH_THREADS 的 0 = 沿用默认）原样放行
     if allow_non_positive and value <= 0:
         return value
+    # 4. 越界夹到 [lo, hi] 并告警
     if value < lo or value > hi:
         clamped = max(lo, min(hi, value))
         print(f"[warn] {name}={value} 超出允许范围 [{lo}, {hi}]，已夹到 {clamped}", flush=True)
@@ -101,22 +104,21 @@ _id2label: Dict[int, str] = {}
 def _log_model_fingerprint():
     """启动时把模型指纹打进日志：抽取结果要能溯源到具体权重。
 
-    为什么要记：NER 结果直接进 structured_data 并参与质控评分。若本地权重被
-    换过而没人在意，同一份病历的抽取结果就会变，历史数据不可复现、不同批任务之间
-    也不能比较。记录 revision 与权重 sha256，出问题时能立刻判断「是数据变了
-    还是模型变了」。
-
-    刻意**只告警不阻断**：指纹对不上时服务仍可用（降级或照常跑），但日志必须
-    留痕 —— 阻断会让「换模型」这种正常运维动作直接打不开服务。
+    为什么记：NER 结果进 structured_data 并参与质控，权重一换同一份病历的结果就变，
+    历史数据不可复现。记 revision 与 sha256，出问题能立刻判断是数据变了还是模型变了。
+    **只告警不阻断**：阻断会让「换模型」这种正常运维动作打不开服务。
     """
+    # 1. 取钉定版本与权重哈希；download_model 不可用就跳过（不影响服务）
     try:
         from download_model import WEIGHTS_SHA256, MODEL_REVISION
     except Exception:
         return
+    # 2. 权重文件不存在（模型降级）→ 无需记录
     weights = os.path.join(MODEL_DIR, "pytorch_model.bin")
     if not os.path.isfile(weights):
         logger.info("[nlp] 未找到权重文件（modelAvailable=false），跳过指纹记录")
         return
+    # 3. 分块算 sha256（422MB 不能一次读进内存）
     try:
         import hashlib
         h = hashlib.sha256()
@@ -127,6 +129,7 @@ def _log_model_fingerprint():
     except Exception as e:
         logger.warning("[nlp] 计算权重指纹失败（不影响服务）: %s", e)
         return
+    # 4. 比对：一致记 info，不一致记 warning 并给出修复指引
     if actual == WEIGHTS_SHA256:
         logger.info("[nlp] 模型指纹校验通过: %s@%s weights=%s",
                     "Monor/hwtcmner", MODEL_REVISION[:12], actual)
@@ -200,6 +203,7 @@ def _ner(text: str) -> Tuple[Dict[str, List[dict]], bool]:
 
 def _ntokens(s: str) -> int:
     """不含特殊符的 token 数，用来规划窗口大小（中文约 1 字 1 token）。"""
+    # 1. 分词后取 token 数，不计 [CLS]/[SEP]
     return int(_tokenizer(s, add_special_tokens=False, return_tensors="pt")["input_ids"].shape[-1])
 
 
@@ -210,19 +214,24 @@ def _ner_windows(text: str):
     结尾，几乎不会把实体切碎；只有「整块本身超过 budget」的无标点长句才按 token 硬切
     （带 NER_WINDOW_OVERLAP 重叠，交给 _merge_runs 复原）。
     """
+    # 1. 预算 = 上限 - 2，[CLS] / [SEP] 各占 1 个
     budget = NER_MAX_TOKENS - 2  # 预留 [CLS] / [SEP]
+    # 2. 整段放得下 → 一个窗口，不必切
     if _ntokens(text) <= budget:
         yield 0, text
         return
+    # 3. 按标点切小块，逐块贪心装进当前窗口
     buf_start, buf, buf_tok = 0, [], 0
     for p_start, piece in _pieces(text):
         tok = _ntokens(piece)
+        # 4. 单块本身超预算（无标点长句）→ 冲掉缓冲，单独按 token 硬切
         if tok > budget:  # 无标点长句：先冲掉缓冲，再单独滑动切分
             if buf:
                 yield buf_start, "".join(buf)
                 buf, buf_tok = [], 0
             yield from _split_long_piece(p_start, piece, budget)
             continue
+        # 5. 当前窗口装不下这块 → 收尾开新窗口
         if buf and buf_tok + tok > budget:  # 当前窗口装不下 → 收尾开新窗口
             yield buf_start, "".join(buf)
             buf, buf_tok = [], 0
@@ -232,30 +241,37 @@ def _ner_windows(text: str):
         # 各块 token 数之和是拼接口 token 数的上界（拼接只会合并、不会新增 token），
         # 用它预算是安全的：真实窗口一定 ≤ budget
         buf_tok += tok
+    # 6. 缓冲区剩余内容作为最后一个窗口
     if buf:
         yield buf_start, "".join(buf)
 
 
 def _pieces(text: str):
     """把文本切成「以标点结尾」的小块，保留全部字符（拼接回去等于原文）。"""
+    # 1. 见到句读就切一块（标点留在块尾，保证拼接不丢字）
     start = 0
     for i, ch in enumerate(text):
         if ch in "。！？；，、：\n":
             yield start, text[start:i + 1]
             start = i + 1
+    # 2. 结尾没有标点的剩余部分，作为最后一块
     if start < len(text):
         yield start, text[start:]
 
 
 def _split_long_piece(start: int, piece: str, budget: int):
     """单个无标点长句超过预算时按 token 滑动切分，窗口间留 NER_WINDOW_OVERLAP 重叠。"""
+    # 1. 取每个 token 在原文里的字符区间
     offs = _tokenizer(piece, return_offsets_mapping=True,
                       return_tensors="pt")["offset_mapping"][0].tolist()
     n = len(offs)
+    # 2. 放得下就不用切
     if n <= budget:
         yield start, piece
         return
+    # 3. 步长 = 预算 - 重叠量：相邻窗口重叠 NER_WINDOW_OVERLAP 个 token
     step = max(1, budget - NER_WINDOW_OVERLAP)
+    # 4. 滑动产出窗口，字符区间由 token offset 换算回全局坐标
     i = 0
     while i < n:
         j = min(i + budget, n)
@@ -268,17 +284,19 @@ def _split_long_piece(start: int, piece: str, budget: int):
 
 def _ner_forward(chunk: str, base: int, torch, runs: List[Tuple[str, int, int, List[float]]]) -> None:
     """对单个窗口做一次前向 + BIO 解码，把实体以「全局字符区间」追加进 runs。"""
+    # 1. 编码：拿 offset_mapping，后面要把 token 位置换算成字符位置
     enc = _tokenizer(chunk, return_offsets_mapping=True, return_tensors="pt")
     offsets = enc.pop("offset_mapping")[0].tolist()
     # inference_mode 比 no_grad 更彻底（P2-15）：除关闭自动求导外，还跳过版本计数与
     # 视图追踪，前向的内存与少量算子开销都更低。本处只做前向 + softmax + argmax，
     # 不产生需要参与自动求导的张量，两者数值完全一致，可放心替换。
+    # 2. 前向 + softmax：labels 取 argmax，probs 用于算实体置信度
     with torch.inference_mode():
         logits = _model(**enc).logits[0]
     probs = torch.softmax(logits, dim=-1).tolist()
     labels = logits.argmax(-1).tolist()
 
-    # 逐 token 做 BIO 解码：B 起新实体、I 续接同字段、其余收尾当前实体
+    # 3. 逐 token 做 BIO 解码：B 起新实体、I 续接同字段、其余收尾当前实体
     cur = None  # (field, start, end, confs)，start/end 为全局字符区间
     for ti, ((s, e), lid) in enumerate(zip(offsets, labels)):
         if s == e:  # special token
@@ -287,15 +305,19 @@ def _ner_forward(chunk: str, base: int, torch, runs: List[Tuple[str, int, int, L
         field = LABEL_FIELD.get(typ)
         prob = probs[ti][lid]
         if tag == "B" and field:
+            # 4. B 开头：先收掉上一个实体，再开新的
             if cur:
                 runs.append(cur)
             cur = (field, base + s, base + e, [prob])
         elif tag == "I" and cur and field == cur[0]:
+            # 5. I 续接：延长结束位置并追加置信度
             cur = (cur[0], cur[1], base + e, cur[3] + [prob])
         else:
+            # 6. O 或字段切换：收尾，当前实体置空
             if cur:
                 runs.append(cur)
             cur = None
+    # 7. 文本结尾仍在累积 → 收尾
     if cur:
         runs.append(cur)
 
@@ -303,12 +325,15 @@ def _ner_forward(chunk: str, base: int, torch, runs: List[Tuple[str, int, int, L
 def _merge_runs(runs: List[Tuple[str, int, int, List[float]]]) -> List[Tuple[str, int, int, List[float]]]:
     """按字段合并重复 / 重叠的实体（窗口重叠或整段重复时同一实体可能被抽到多次）。"""
     merged: List[Tuple[str, int, int, List[float]]] = []
+    # 1. 按字段分组，组内按起始位置排序
     for field in FIELDS:
         for r in sorted((x for x in runs if x[0] == field), key=lambda x: (x[1], x[2])):
+            # 2. 与上一个实体的字符区间重叠 → 合并：起点取小、终点取大、置信度拼接
             if merged and merged[-1][0] == field and r[1] < merged[-1][2]:
                 m = merged[-1]
                 merged[-1] = (field, m[1], max(m[2], r[2]), m[3] + r[3])
             else:
+                # 3. 不重叠 → 作为新实体
                 merged.append(r)
     return merged
 
@@ -316,8 +341,10 @@ def _merge_runs(runs: List[Tuple[str, int, int, List[float]]]) -> List[Tuple[str
 def _apply_torch_threads(torch) -> None:
     """把进程内 torch 线程数固定下来；只生效一次，0 = 沿用默认。"""
     global _torch_threads_set
+    # 1. 已是 0（沿用默认）或已设过 → 直接返回，避免重复设置
     if TORCH_NUM_THREADS <= 0 or _torch_threads_set:
         return
+    # 2. 设置失败不影响推理，只是沿用默认线程数
     try:
         torch.set_num_threads(TORCH_NUM_THREADS)
         _torch_threads_set = True
@@ -329,11 +356,13 @@ def _apply_torch_threads(torch) -> None:
 def _flush(out: Dict[str, List[Entity]], field: str, text: str,
           start: Optional[int], end: Optional[int], confs: List[float]) -> None:
     """把当前累积的一段实体收进结果；herbs 额外向后抓剂量。"""
+    # 1. 无字段或无起止位置 → 不是有效实体
     if not field or start is None:
         return
     span = text[start:end]
-    # 置信度取该实体所有 token 概率的均值
+    # 2. 置信度取该实体所有 token 概率的均值
     conf = round(sum(confs) / len(confs), 4) if confs else None
+    # 3. 中药要额外向后看 8 个字抓剂量（「麻黄 6g」），其余实体直接落字段
     if field == "herbs":
         # 中药常紧跟剂量（如「麻黄 6g」），从实体末尾再向后看 8 个字符
         m = DOSAGE_RE.search(text[end:end + 8])

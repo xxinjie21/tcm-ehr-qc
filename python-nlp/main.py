@@ -51,6 +51,7 @@ app = FastAPI(title="tcm-nlp", version="1.0", lifespan=lifespan)
 @app.get("/health")
 def health():
     """健康检查：同时回报模型是否加载成功，供后端判断当前是否只剩规则兜底。"""
+    # 1. 永远 200：模型没加载只是降级，不是故障
     return {"status": "ok", "modelAvailable": nlp_model._model is not None}
 
 
@@ -73,9 +74,9 @@ def extract(req: ExtractRequest):
         getattr(resp, f).extend(rules[f])
     # 3. 症状去脉/舌：把误落进 symptoms 的脉象 / 舌象要素归位
     _reroute_pulse_tongue(resp)
-    # 3b. 症状去问诊：把二便/睡眠/饮食/喜好/卧位/精神/面色整句挪进 inquiry
+    # 4. 症状去问诊：把二便/睡眠/饮食/喜好/卧位/精神/面色整句挪进 inquiry
     _reroute_inquiry(resp)
-    # 4. 产物过滤：单字残词 / 假药名 / 否定句（放在归位之后，归位靠词形前缀判据不受影响）
+    # 5. 产物过滤：单字残词 / 假药名 / 否定句（放在归位之后，归位靠词形前缀判据不受影响）
     dropped = drop_noise(resp, text)
     if dropped:
         logger.info("[nlp] 产物过滤丢弃: %s", dropped)
