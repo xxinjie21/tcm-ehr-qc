@@ -1,14 +1,19 @@
-"""NLP 规则兜底与舌脉要素归位（纯规则，不 import torch）。
+"""NLP 规则兜底与舌脉要素归位。
 
-只依赖 schemas 与 Java 侧词典 JSON（pulses / tongues，位置可用 TCM_DICT_DIR 覆盖）。
-三层里的中间层：词典 + 正则抽取舌象 / 脉象 / 治法 / 病因，
-以及把误落进 symptoms 的脉舌要素移回 pulseList / tongueList。
+纯规则层，不 import torch。依赖 schemas 与 Java 侧词典 JSON（pulses / tongues），
+按"词典 → 正则 → 兜底"抽取舌象 / 脉象 / 治法 / 病因，并把误落进 symptoms 的
+脉舌要素移回 pulseList / tongueList。
+
+词典位置由环境变量 TCM_DICT_DIR 覆盖，缺省指向 java-backend/src/main/resources/dictionaries。
+
+⚠️ 词典读不到时只告警一次并退化为纯正则，不抛异常 —— 单独打包 python-nlp 时服务仍能起，
+但舌脉兜底会静默失效；部署时必须确认词典随包，或者显式设了 TCM_DICT_DIR。
 """
 import json
 import logging
 import os
 import re
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from nlp_filters import is_plausible_herb
 from schemas import Entity, ExtractResponse, Herb
@@ -106,7 +111,7 @@ HERB_DOSE_RE = re.compile(
     r"(?:^|[，,、;；。\s（(])([\u4e00-\u9fff]{2,6})\s*(\d+(?:\.\d+)?\s*(?:g|克))")
 
 
-# ---- 取段兜底（2026-12-05，docs/实体抽取改进计划.md 的 T2–T6）----
+# ---------------- 取段兜底（T2–T6）
 # 背景：`RULE_PULSE` / `RULE_TONGUE` 都是整段锚定，段首多一个字（双脉…）或段内混进
 # 另一类要素（舌淡红苔白脉弦细）就整段漏掉。下面三件事各管一段：
 #   T4 同形词前置拦截 → T2 段内「脉」右切 → T6 词典最长匹配（带覆盖率门槛）。
@@ -126,7 +131,14 @@ _TERM_CACHE = {}
 
 
 def _cut_at(text: str, stops: str) -> str:
-    """截到第一个停止字之前；`stops` 按字符集处理，不是正则字符类。"""
+    """截到第一个停止字之前。
+
+    stops 按字符集处理，不是正则字符类 —— 调用方传的是「舌苔证治…」这种字面串。
+
+    :param text: 待截断的段
+    :param stops: 停止字集合，任一字符出现即停
+    :return: 第一个停止字之前的内容；无停止字时原样返回
+    """
     idx = len(text)
     for ch in stops:
         i = text.find(ch)
@@ -135,8 +147,14 @@ def _cut_at(text: str, stops: str) -> str:
     return text[:idx]
 
 
-def _dict_terms(name: str):
-    """词条扁平表（standardTerm + aliases），模块级缓存；读不到时返回空集并告警一次。"""
+def _dict_terms(name: str) -> set:
+    """词条扁平表（standardTerm + aliases），模块级缓存。
+
+    读不到文件时只告警一次并缓存空集，调用方不必判空。
+
+    :param name: 词典文件名（pulses.json / tongues.json）
+    :return: 词条集合；文件缺失时为空集
+    """
     if name not in _TERM_CACHE:
         terms = set()
         try:
@@ -151,8 +169,16 @@ def _dict_terms(name: str):
     return _TERM_CACHE[name]
 
 
-def _dict_match(seg: str, terms):
-    """段内最长词典子串（≥2 字）；覆盖率门槛由调用处判（防「稍欠流利」→「流利」）。"""
+def _dict_match(seg: str, terms: set) -> Optional[str]:
+    """段内最长词典子串匹配。
+
+    只返回命中词，覆盖率门槛由调用处判 —— 门槛是业务取舍（防「稍欠流利」→「流利」），
+    不适合藏在匹配函数里。
+
+    :param seg: 单个分段
+    :param terms: 词条集合
+    :return: 命中的最长子串（≥2 字）；无命中返回 None
+    """
     n = len(seg)
     for L in range(min(n, 20), 1, -1):
         for i in range(n - L + 1):
@@ -162,8 +188,14 @@ def _dict_match(seg: str, terms):
     return None
 
 
-def _pulse_candidate(seg: str):
-    """段内找「脉」右切（≤12 字），或收剥掉方位前缀的脉位段；同形词与舌象段直接拒。"""
+def _pulse_candidate(seg: str) -> Optional[str]:
+    """段内脉象兜底：找「脉」右切，或收剥掉方位前缀的脉位段。
+
+    同形词（脉搏 / 动脉）与舌象段在这里直接拒，不再往下走。
+
+    :param seg: 单个分段
+    :return: 命中时返回原段（保留原文，便于上游按原文归一）；不命中返回 None
+    """
     if not seg:
         return None
     core = _pt_core(seg)
@@ -178,11 +210,14 @@ def _pulse_candidate(seg: str):
     return None
 
 
-def _tongue_split(seg: str):
-    """舌象段：截掉「脉」及其后，剩余部分在「舌/苔」处切子要素。
+def _tongue_split(seg: str) -> List[str]:
+    """舌象段拆分：截掉「脉」及其后，剩余部分在「舌/苔」处切子要素。
 
     切点必须离两端各 ≥2 字，否则不切 —— 这条是为保住 `舌红少苔`：在「苔」处切完
     右段只剩一个字，切了反而丢字；而 `舌淡红苔白` 两端都够长，才切成两条。
+
+    :param seg: 含「脉」的舌象段（其它段不走这里）
+    :return: 子要素列表；拆不动时返回整段
     """
     if "脉" in seg:
         seg = seg[:seg.index("脉")]
@@ -200,7 +235,13 @@ def _tongue_split(seg: str):
 
 
 def _rules(text: str) -> Dict[str, List[Entity]]:
-    """规则兜底：词典 + 正则抽舌象 / 脉象，正则抽治法，病因表按包含匹配；始终基于全文。"""
+    """规则兜底入口：词典 + 正则抽舌象 / 脉象，正则抽治法，病因表按包含匹配。
+
+    始终基于全文，不受模型 510 token 窗口影响。
+
+    :param text: 病历原文
+    :return: 五个字段的实体列表（tongueList / pulseList / causeList / treatmentList / herbs）
+    """
     def ent(s):
         return Entity(content=s, sourceText=s, source="rule")
 
@@ -286,8 +327,9 @@ def _rules(text: str) -> Dict[str, List[Entity]]:
             "treatmentList": treatment, "herbs": herbs}
 
 
-# ---- 舌脉要素判据（与 Java 侧 StandardizationReportServiceImpl.MISROUTED_PREFIX
-#      + tools/reroute-pulse-tongue-stored.py 三处同口径：同一件事不能各写一套）----
+# ---------------- 舌脉要素判据
+# 与 Java 侧 StandardizationReportServiceImpl.MISROUTED_PREFIX 及
+# tools/reroute-pulse-tongue-stored.py 三处同口径：同一件事不能各写一套
 # 模型没有脉象/舌象标签，这两类要素会落进 symptoms。带「脉」「舌」前缀的自不必说，
 # 还有一批**书写时省略了前缀**的：
 #   脉诊三部 —— 尺/寸/关 打头（尺沉、寸浮、关缓）。三部是脉诊专名，症状域不会用，
@@ -306,7 +348,13 @@ _PT_HEADS = _PULSE_HEADS + _TONGUE_HEADS
 
 
 def _seg_cjk(seg: str) -> bool:
-    """整段是否全为汉字（用于无前缀舌脉专名的判定，挡掉 `尺>`、`寸及` 一类抽取噪声）。"""
+    """整段是否全为汉字。
+
+    用于无前缀舌脉专名的判定，挡掉 `尺>`、`寸及` 一类抽取噪声。
+
+    :param seg: 待判定的段
+    :return: 非空且全为汉字返回 True
+    """
     return bool(seg) and all("\u4e00" <= ch <= "\u9fff" for ch in seg)
 # 既无前缀、首字也不属于上述专名的脉象组合词，逐个列（都是「脉象」的固定合称）
 _PT_WHITELIST = ("动惕", "动剔", "弦滑", "浮滑", "浮数")
@@ -325,12 +373,24 @@ _PT_QUALIFIERS = ("左", "右", "双", "两")
 
 
 def _pt_core(content: str) -> str:
-    """剥掉一个可选的方位/数量前缀（左/右/双/两），供首字判据使用。"""
+    """剥掉一个可选的方位 / 数量前缀，供首字判据使用。
+
+    只剥一个字符：既覆盖「双寸关」「两关偏浮」，又不会把「两手手指略自温」剥成症状词。
+
+    :param content: 实体原文
+    :return: 剥掉左/右/双/两后的内容；无前缀时原样返回
+    """
     return content[1:] if content[:1] in _PT_QUALIFIERS else content
 
 
 def _is_pulse_tongue(content: str) -> bool:
-    """该实体是不是脉象/舌象要素（不管带不带「脉」「舌」前缀，允许一个方位前缀）。"""
+    """该实体是不是脉象 / 舌象要素。
+
+    允许一个方位前缀（左脉沉 / 双寸关），黑名单在原字与剥前缀后两处都判。
+
+    :param content: 实体原文
+    :return: 命中脉位 / 舌诊专名 / 白名单返回 True
+    """
     if not content:
         return False
     core = _pt_core(content)
@@ -346,7 +406,11 @@ def _is_pulse_tongue(content: str) -> bool:
 
 
 def _pt_is_tongue(content: str) -> bool:
-    """该舌脉要素属舌象（舌/尖/根/苔 打头，允许一个方位/数量前缀）。"""
+    """该舌脉要素是否归舌象（舌 / 尖 / 根 / 苔 打头，允许一个方位前缀）。
+
+    :param content: 实体原文
+    :return: 属舌象返回 True；其余按脉象处理
+    """
     return _pt_core(content).startswith(("舌", "尖", "根", "苔"))
 
 
@@ -370,6 +434,9 @@ def _reroute_pulse_tongue(resp: ExtractResponse) -> None:
     脉诊三部（尺/寸/关）与舌诊专名（尖/根/苔），且不限于两字 —— 2026-10-15 实测
     这批无前缀的共 3057 条 / 2384 条记录（其中 2 字词 850 条，3 字以上 2207 条），
     只判两字会漏掉三分之二。
+
+    :param resp: 抽取结果（原地修改 symptoms / pulseList / tongueList）
+    :return: 无
     """
     kept: List[Entity] = []
     for e in resp.symptoms:
@@ -384,12 +451,19 @@ def _reroute_pulse_tongue(resp: ExtractResponse) -> None:
 
 
 def _append_unique_by_content(target: List[Entity], entity: Entity, content: str) -> None:
-    """按 `content` 去重追加：规则侧已经抽到的同一个脉/舌要素不再重复登记。"""
+    """按 content 去重追加。
+
+    规则侧已经抽到的同一个舌脉要素不再重复登记；只比 content，不比对象。
+
+    :param target: 目标列表（pulseList / tongueList）
+    :param entity: 待追加的实体
+    :param content: 去重键
+    """
     if any((x.content or x.sourceText or "").strip() == content for x in target):
         return
     target.append(entity)
 
-# ---- 问诊子项归位（任务 8·方案 A）----
+# ---------------- 问诊子项归位（方案 A）
 # 二便/睡眠/饮食/喜好/卧位/精神/面色 是中医「十问」结构化子项，不是症状。NER 无这些标签，
 # 只把它们标成 症状 → 落进 symptoms：①拉低症状归一率分母；②整句无标准词→吃「术语未标准化」扣分。
 # 与 _reroute_pulse_tongue 同思路：命中问诊锚的整句挪进 inquiry（不归一、不计分），不再留在 symptoms。
@@ -407,19 +481,29 @@ _INQUIRY_LEAD = (
 # 命中锚但真属症状的排除（宁不得分不误挪）
 _INQUIRY_EXCLUDE = ("便血", "便脓", "便后", "小便痛", "小便涩")
 
-def _is_inquiry(content):
+def _is_inquiry(content: str) -> bool:
+    """该实体是否属于问诊子项（十问结构化项，不是症状）。
+
+    严格锚开头，且先过排除表：宁可漏移，不许错移。
+
+    :param content: 实体原文
+    :return: 命中问诊锚且不在排除表内返回 True
+    """
     if not content:
         return False
     if content.startswith(_INQUIRY_EXCLUDE):
         return False
     return content.startswith(_INQUIRY_LEAD)
 
-def _reroute_inquiry(resp):
+def _reroute_inquiry(resp) -> None:
     """把 symptoms 里命中间诊锚的整句挪进 inquiry，症状只留真症状。
 
     为什么在这里做而不是规则侧：symptoms 只来自 NER 模型（_rules 不产症状），
     只有在这一步能对「模型给出的 symptoms」做边界修正。挪 move 不是删：
     问诊子项仍保留在 structured_data（inquiry）里可查，只是不再计入症状归一/质控。
+
+    :param resp: 抽取结果（原地修改 symptoms / inquiry）
+    :return: 无
     """
     kept, inquiry = [], getattr(resp, "inquiry", None) or []
     for e in resp.symptoms:
