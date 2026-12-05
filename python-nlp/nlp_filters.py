@@ -6,7 +6,7 @@
 后面的归一、扣分、导出替换全都少背一份噪声。Java 侧的 `dropSingleCharFragments`
 只认识「词典里有没有」，对「细胞角蛋白19」这种不在任何词典里的鬼词无能为力。
 
-五条判据各自独立可测：
+五条判据各自独立可测（文件内按 F 编号分节，最后是统一入口 `drop_noise`）：
     F1 单字残词    len(span) < 2 的无词典字段
     F2 假药名      中药名的形态合理性（全汉字 / 长度 / 机构语素 / 省份开头）
     F3 否定句阳性  span 自带否定词，或同段前文里存在否定辖域
@@ -161,12 +161,12 @@ def is_negated_span(span: str, text: str = "", start: Optional[int] = None,
     return all(_negated_before(text, p) for p in positions)
 
 
-# ---------------- 统一入口
-# F4 否定泄漏的作用范围：**所有**实体类（不只是症状）。舌/脉/治法同样会被「无/不」否定，
+# ---------------- F4 否定泄漏的作用范围
+# **所有**实体类（不只是症状）。舌/脉/治法同样会被「无/不」否定，
 # 疾病尤其常见（「排除肿瘤」「无高血压」）。全出现都在否定语境才丢（见 is_negated_span）。
 _ENTITY_FIELDS = ("diseases", "symptoms", "patternList", "formulaList",
                   "causeList", "treatmentList", "tongueList", "pulseList")
-# F5 症状形态噪声判据
+# ---------------- F5 症状噪声
 _DIGIT_RE = re.compile(r"\d")
 # 纯「常态陈述」：小便可 / 纳可 / 眠可 / 二便可 —— 是「正常」而非症状，进词表只会瞎命中
 _NORMAL_STATE_RE = re.compile(r"^[\u4e00-\u9fff]{1,3}(可|正常)$")
@@ -186,6 +186,7 @@ def _is_noisy_symptom(s: str) -> bool:
 
 
 # ---------------- F2b 中药截断残片
+# 排在 F5 之后是因为执行顺序跟着中药一起走（见 drop_noise），不是编号写错
 # 实测：NER 把「焦神曲6g」抽成「焦神」、「炒白芍10g」抽成「炒白」、「炮附子12g」抽成「炮附」。
 # 判据：该词在原文中**没有任何一处**紧跟剂量（即原文并无这副药），
 #       且存在一个更长的、以它开头、且后面紧跟剂量的药名 → 它是那个更长药名的截断。
@@ -268,11 +269,17 @@ def is_formula_fragment(s: str) -> bool:
     return s in _LIUJING
 
 
+# ---------------- 统一入口
 def drop_noise(resp: ExtractResponse, full_text: str = "") -> Dict[str, int]:
     """就地过滤抽取结果，返回各字段丢弃条数（供日志/报表对账）。
 
-    `full_text` 给了才做「窗口否定」判定（由 is_negated_span 自行定位 span 出现位置）；
-    只给 span 的调用点仍走「span 自带否定」这一半。
+    执行顺序 ≠ 判据编号：先丢单字残词（F1）与否定（F3/F4），再判症状噪声（F5），
+    最后才动中药（F2/F2b）—— 中药形态判据最贵，放在样本最少的一步之后跑。
+
+    :param resp: 抽取结果，原地修改
+    :param full_text: 全文；给了才做否定辖域定位（由 is_negated_span 自行找 span 位置），
+                      只给 span 的调用点仍走「span 自带否定」这一半
+    :return: 各字段丢弃条数
     """
     counts: Dict[str, int] = {}
     # F1 单字残词

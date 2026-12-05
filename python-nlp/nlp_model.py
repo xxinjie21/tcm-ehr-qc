@@ -13,6 +13,8 @@ from schemas import Entity, FIELDS, Herb
 
 logger = logging.getLogger("nlp")
 
+
+# ---------------- 路径与长度配置
 # 模型目录：默认仍是相对路径 "model"，可用 NLP_MODEL_DIR 覆盖。
 # 相对路径按**当前工作目录**解析 —— 在 python-nlp/ 之外启动会静默加载失败
 # （服务照常起、/health 也 ok，只是 modelAvailable=false），所以启动时把解析结果打出来。
@@ -25,6 +27,7 @@ NER_MAX_TOKENS = 510
 # 合并（_merge_runs）时按字符区间重叠复原成完整实体
 NER_WINDOW_OVERLAP = 24
 
+# ---------------- 并发配置
 # 推理并发上限（AI-12）：extract 是同步 def，FastAPI 会把它投进 anyio 线程池（默认上限 40）；
 # torch 推理是 CPU 密集型，40 个线程同时跑只会争抢 GIL 与内存（RSS 峰值翻倍）。
 # 用信号量把「同时在跑的推理」收在本值以内 —— 超出者排队，而不是一起挤。
@@ -44,6 +47,7 @@ _DEFAULT_TORCH_THREADS = max(1, min(4, _CPU // 8))
 _DEFAULT_INFER_CONCURRENCY = max(2, min(12, _CPU // _DEFAULT_TORCH_THREADS))
 
 
+# 生效值要靠它算，所以它插在常量区中间是必须的依赖顺序，不是摆放错误
 def _env_int(name: str, default: int, lo: int, hi: int, allow_non_positive: bool = False) -> int:
     """读整型环境变量并夹到合法区间；非法值退默认并告警（C4）。
 
@@ -80,6 +84,7 @@ _infer_sem = threading.Semaphore(INFER_CONCURRENCY)
 # torch 线程数只需设置一次
 _torch_threads_set = False
 
+# ---------------- 标签映射
 # NER 标签类型 → 结构化字段（来源不映射 9 类，丢弃）。
 # 这只是「模型能输出的标签集」这一维度的 5 个值，是 EntityTypes.ALL 的过滤视图，
 # 不是结构化字段目录本身 —— 不要把它与 Java 侧字段清单对齐长度（批次 25.b 定案）。
@@ -91,11 +96,14 @@ LABEL_FIELD = {
     "本草": "herbs",
 }
 
+# ---------------- 模块级状态
+# 由 _load_model() 在启动时赋值；取当前值必须走 nlp_model._model，不要 from ... import
 _tokenizer = None
 _model = None
 _id2label: Dict[int, str] = {}
 
 
+# ---------------- 模型加载
 def _log_model_fingerprint():
     """启动时把模型指纹打进日志：抽取结果要能溯源到具体权重。
 
@@ -164,6 +172,7 @@ def _load_model():
         logger.exception("[nlp] 模型加载失败（将仅规则兜底）")
 
 
+# ---------------- NER 管线
 def _ner(text: str) -> Tuple[Dict[str, List[dict]], bool]:
     """模型 NER：把长文本按标点切成多个 ≤NER_MAX_TOKENS 的窗口逐段前向，再合并。
 

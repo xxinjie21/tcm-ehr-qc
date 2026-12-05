@@ -6,6 +6,9 @@
 
 词典位置由环境变量 TCM_DICT_DIR 覆盖，缺省指向 java-backend/src/main/resources/dictionaries。
 
+文件内五节，按调用顺序排：
+    正则与形态常量 → 词典与取段 → 规则主入口 → 舌脉要素判据 → 问诊子项归位
+
 ⚠️ 词典读不到时只告警一次并退化为纯正则，不抛异常 —— 单独打包 python-nlp 时服务仍能起，
 但舌脉兜底会静默失效；部署时必须确认词典随包，或者显式设了 TCM_DICT_DIR。
 """
@@ -21,6 +24,8 @@ from schemas import Entity, ExtractResponse, Herb
 # 与 main.py 同名，词典加载一类的基础设施告警走同一个 logging 出口
 logger = logging.getLogger("nlp")
 
+
+# ---------------- 正则与形态常量
 # 舌象 / 脉象：批次 20 起已有 tongues.json / pulses.json 词典（此前只有格式规则）。
 # 下面的正则仍在词典归一之前把子要素切成独立段（舌质/舌苔/齿痕/裂纹），
 # 抽不到或词表未收录的段保留原文，出厂默认不计入未归一扣分
@@ -111,7 +116,7 @@ HERB_DOSE_RE = re.compile(
     r"(?:^|[，,、;；。\s（(])([\u4e00-\u9fff]{2,6})\s*(\d+(?:\.\d+)?\s*(?:g|克))")
 
 
-# ---------------- 取段兜底（T2–T6）
+# ---------------- 词典与取段
 # 背景：`RULE_PULSE` / `RULE_TONGUE` 都是整段锚定，段首多一个字（双脉…）或段内混进
 # 另一类要素（舌淡红苔白脉弦细）就整段漏掉。下面三件事各管一段：
 #   T4 同形词前置拦截 → T2 段内「脉」右切 → T6 词典最长匹配（带覆盖率门槛）。
@@ -234,6 +239,7 @@ def _tongue_split(seg: str) -> List[str]:
     return [x for x in out if len(x) >= 2]
 
 
+# ---------------- 规则主入口
 def _rules(text: str) -> Dict[str, List[Entity]]:
     """规则兜底入口：词典 + 正则抽舌象 / 脉象，正则抽治法，病因表按包含匹配。
 
@@ -345,17 +351,6 @@ _TONGUE_HEADS = ("尖", "根", "苔")
 #    基础上只补「边 / 齿痕」（原常量只含 尖/根/苔）。同一件事两套常量就是漂移的起点。
 _TONGUE_HEADS_EX = _TONGUE_HEADS + ("边", "齿痕")
 _PT_HEADS = _PULSE_HEADS + _TONGUE_HEADS
-
-
-def _seg_cjk(seg: str) -> bool:
-    """整段是否全为汉字。
-
-    用于无前缀舌脉专名的判定，挡掉 `尺>`、`寸及` 一类抽取噪声。
-
-    :param seg: 待判定的段
-    :return: 非空且全为汉字返回 True
-    """
-    return bool(seg) and all("\u4e00" <= ch <= "\u9fff" for ch in seg)
 # 既无前缀、首字也不属于上述专名的脉象组合词，逐个列（都是「脉象」的固定合称）
 _PT_WHITELIST = ("动惕", "动剔", "弦滑", "浮滑", "浮数")
 # 首字撞上专名但**语义不是舌脉**的前缀，一律排除（踩过的坑，均为症状域真词）：
@@ -370,6 +365,17 @@ _PT_BLACKLIST = ("关节", "尺肤", "苔藓", "尖锐", "脉下")
 # 只剥**一个**字符：既覆盖上述写法，又不会把「两手手指略自温」「左侧肩颈痠痛」
 # 这类症状误收（剥掉首字后仍不以舌脉专名开头）。
 _PT_QUALIFIERS = ("左", "右", "双", "两")
+
+
+def _seg_cjk(seg: str) -> bool:
+    """整段是否全为汉字。
+
+    用于无前缀舌脉专名的判定，挡掉 `尺>`、`寸及` 一类抽取噪声。
+
+    :param seg: 待判定的段
+    :return: 非空且全为汉字返回 True
+    """
+    return bool(seg) and all("\u4e00" <= ch <= "\u9fff" for ch in seg)
 
 
 def _pt_core(content: str) -> str:
