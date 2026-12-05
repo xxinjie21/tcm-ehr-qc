@@ -1,6 +1,7 @@
 """NLP 规则兜底与舌脉要素归位（纯规则，不 import torch）。
 
-只依赖 schemas。三层里的中间层：正则抽取舌象 / 脉象 / 治法 / 病因，
+只依赖 schemas 与 Java 侧词典 JSON（pulses / tongues，位置可用 TCM_DICT_DIR 覆盖）。
+三层里的中间层：词典 + 正则抽取舌象 / 脉象 / 治法 / 病因，
 以及把误落进 symptoms 的脉舌要素移回 pulseList / tongueList。
 """
 import json
@@ -12,6 +13,7 @@ from typing import Dict, List
 from nlp_filters import is_plausible_herb
 from schemas import Entity, ExtractResponse, Herb
 
+# 与 main.py 同名，词典加载一类的基础设施告警走同一个 logging 出口
 logger = logging.getLogger("nlp")
 
 # 舌象 / 脉象：批次 20 起已有 tongues.json / pulses.json 词典（此前只有格式规则）。
@@ -109,6 +111,9 @@ HERB_DOSE_RE = re.compile(
 # 另一类要素（舌淡红苔白脉弦细）就整段漏掉。下面三件事各管一段：
 #   T4 同形词前置拦截 → T2 段内「脉」右切 → T6 词典最长匹配（带覆盖率门槛）。
 # 词典优先于正则：词典命中一次同时完成抽取与归一；正则硬切出来的串往往查不到。
+# T4 同形词：前四个是生命体征或检验项（脉搏80次/分），中间四个是血管名
+# （动脉硬化 / 静脉曲张），末四个是脉相关术语与解剖词（脉象 / 脉案 / 脉管 / 脉道）。
+# 它们都以「脉」起头，不挡就会被 RULE_PULSE 的 ^脉 先收走，走到兜底时已经晚了。
 _PULSE_NOISE = ("脉搏", "脉率", "脉压", "脉氧", "血脉", "动脉", "静脉", "脉络",
                 "脉管", "脉道", "脉象", "脉案")
 # 右切停止字：舌/苔属下一类要素，证治方药属别类，标点是段边界
@@ -121,6 +126,7 @@ _TERM_CACHE = {}
 
 
 def _cut_at(text: str, stops: str) -> str:
+    """截到第一个停止字之前；`stops` 按字符集处理，不是正则字符类。"""
     idx = len(text)
     for ch in stops:
         i = text.find(ch)
@@ -194,11 +200,11 @@ def _tongue_split(seg: str):
 
 
 def _rules(text: str) -> Dict[str, List[Entity]]:
-    """规则兜底：正则抽舌象 / 脉象 / 治法，病因表按包含匹配；始终基于全文。"""
+    """规则兜底：词典 + 正则抽舌象 / 脉象，正则抽治法，病因表按包含匹配；始终基于全文。"""
     def ent(s):
         return Entity(content=s, sourceText=s, source="rule")
 
-    # 1. 舌象 / 脉象 / 治法走正则：按标点分段逐段判定。
+    # 1. 舌象 / 脉象 / 治法走规则层（词典 + 正则）：按标点分段逐段判定。
     #    分段而不是整段 finditer 的原因：形态词「或」在原文里自带连接作用
     #    （「舌红少苔，或有裂纹」），只有按段判定才知道它是一段独立描述；
     #    而脉位要独立成段，也依赖段边界。
@@ -265,10 +271,10 @@ def _rules(text: str) -> Dict[str, List[Entity]]:
             pulse.append(ent(hit))
             seen_pulse.add(hit)
     # 脉位排在脉象之后：阅读顺序是「先读脉象，再看哪一部位异常」
-    # 2. 病因走词表包含匹配；dict.fromkeys 的去重作用对此处是冗余的（RULE_CAUSE_WORDS 本身无重复项），只保证顺序与控制去重即可
+    # 3. 病因走词表包含匹配；dict.fromkeys 的去重作用对此处是冗余的（RULE_CAUSE_WORDS 本身无重复项），只保证顺序与控制去重即可
     cause = [ent(w) for w in dict.fromkeys(RULE_CAUSE_WORDS) if w in text]
     treatment = [ent(m.group(0)) for m in RULE_TREATMENT.finditer(text)]
-    # 3. 处方吃药名兜底：模型漏抽的药名在这里按「药名+剂量」补回（重复项在 Java 侧按术语去重）
+    # 4. 处方吃药名兜底：模型漏抽的药名在这里按「药名+剂量」补回（重复项在 Java 侧按术语去重）
     herbs, seen = [], set()
     for m in HERB_DOSE_RE.finditer(text):
         name = m.group(1)
