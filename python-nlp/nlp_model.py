@@ -28,17 +28,17 @@ NER_MAX_TOKENS = 510
 NER_WINDOW_OVERLAP = 24
 
 # ---------------- 并发配置
-# 推理并发上限（AI-12）：extract 是同步 def，FastAPI 会把它投进 anyio 线程池（默认上限 40）；
+# extract 是同步 def，FastAPI 会把它投进 anyio 线程池（默认上限 40）；
 # torch 推理是 CPU 密集型，40 个线程同时跑只会争抢 GIL 与内存（RSS 峰值翻倍）。
 # 用信号量把「同时在跑的推理」收在本值以内 —— 超出者排队，而不是一起挤。
 #
-# 2026-10-12 实测（32 逻辑核、263 字病历、每档 24 个请求）：
-#   torch 沿用默认 16 线程 + 信号量 4 → 吞吐恒定 ~7 条/s，加并发只涨延迟
+# 实测（32 逻辑核、263 字病历、每档 24 个请求）：
+#   torch 默认 16 线程 × 信号量 4 → 吞吐恒定 ~7 条/s，加并发只涨延迟
 #     （单条一次就吃掉 16 个核，CPU 当场满，多发请求只是排队）
-#   torch 4 线程 + 信号量 8          → 峰值 10.3 条/s（并发 8），+45%
-#   torch 8 线程 + 信号量 8          → 峰值 9.6 条/s
-# 结论：小模型单条推理（batch=1）不该开大线程数 —— 线程多了全是同步开销；
-# 正确姿势是「少线程 × 多并发」。默认值据此按核数自适应，换机器不会退化；
+#   torch 4 线程 × 信号量 8      → 峰值 10.3 条/s，+45%
+#   torch 8 线程 × 信号量 8      → 峰值 9.6 条/s
+# 结论：batch=1 的小模型不该开大线程数 —— 线程多了全是同步开销，
+# 正确姿势是「少线程 × 多并发」。默认值按核数自适应，换机器不会退化；
 # 仍可用 NLP_TORCH_THREADS / NLP_INFER_CONCURRENCY 覆盖。
 _CPU = os.cpu_count() or 4
 # 单条推理的 torch 线程数：按 1/8 核数取，上限 4（实测超过 4 反而更慢）
@@ -49,9 +49,9 @@ _DEFAULT_INFER_CONCURRENCY = max(2, min(12, _CPU // _DEFAULT_TORCH_THREADS))
 
 # 生效值要靠它算，所以它插在常量区中间是必须的依赖顺序，不是摆放错误
 def _env_int(name: str, default: int, lo: int, hi: int, allow_non_positive: bool = False) -> int:
-    """读整型环境变量并夹到合法区间；非法值退默认并告警（C4）。
+    """读整型环境变量并夹到合法区间；非法值退默认并告警。
 
-    C4 之前是 `int(os.environ.get(...))` 直读，两个问题：
+    直读 `int(os.environ.get(...))` 有两个问题：
     1) 非数字在 **import 期** 抛 ValueError —— 服务直接起不来，报错只有一行栈、看不出是哪个变量；
     2) 0 / 负数 / 超大值静默生效 —— `NLP_INFER_CONCURRENCY=0` 会让 Semaphore 永久阻塞（服务假死），
        超大值把 CPU 打满反而掉吞吐（实测 16 并发开始掉）。
@@ -87,7 +87,7 @@ _torch_threads_set = False
 # ---------------- 标签映射
 # NER 标签类型 → 结构化字段（来源不映射 9 类，丢弃）。
 # 这只是「模型能输出的标签集」这一维度的 5 个值，是 EntityTypes.ALL 的过滤视图，
-# 不是结构化字段目录本身 —— 不要把它与 Java 侧字段清单对齐长度（批次 25.b 定案）。
+# 不是结构化字段目录本身 —— 不要把它与 Java 侧字段清单对齐长度。
 LABEL_FIELD = {
     "病名": "diseases",
     "症状": "symptoms",
@@ -108,7 +108,7 @@ def _log_model_fingerprint():
     """启动时把模型指纹打进日志：抽取结果要能溯源到具体权重。
 
     为什么要记：NER 结果直接进 structured_data 并参与质控评分。若本地权重被
-    换过而没人在意，同一份病历的抽取结果就会变，历史数据不可复现、批次之间
+    换过而没人在意，同一份病历的抽取结果就会变，历史数据不可复现、不同批任务之间
     也不能比较。记录 revision 与权重 sha256，出问题时能立刻判断「是数据变了
     还是模型变了」。
 
@@ -142,7 +142,7 @@ def _log_model_fingerprint():
             "        期望 revision=%s weights=%s\n"
             "        实际 weights=%s\n"
             "        若确实要换版本，请同步更新 download_model.py 的 MODEL_REVISION 与 "
-            "WEIGHTS_SHA256，并在《多批次实施计划》登记。",
+            "WEIGHTS_SHA256，并在部署记录里登记。",
             MODEL_REVISION[:12], WEIGHTS_SHA256, actual)
 
 
@@ -163,7 +163,7 @@ def _load_model():
         _model.eval()
         _id2label = {int(k): v for k, v in _model.config.id2label.items()}
         logger.info("[nlp] 模型加载成功: %s, labels=%d", MODEL_DIR, len(_id2label))
-        # 3. 记录权重指纹（批次 23）：抽取结果要能溯源到具体权重
+        # 3. 记录权重指纹：抽取结果要能溯源到具体权重
         _log_model_fingerprint()
     except Exception:  # 模型缺失/异常 → 仅规则兜底
         _tokenizer = None
@@ -189,7 +189,7 @@ def _ner(text: str) -> Tuple[Dict[str, List[dict]], bool]:
     if not text:
         return out, False
 
-    # 1. 进程内 torch 线程数只设一次（AI-12）：避免「请求并发 × 进程内线程」双重 oversubscribe
+    # 1. 进程内 torch 线程数只设一次：避免「请求并发 × 进程内线程」双重 oversubscribe
     _apply_torch_threads(torch)
 
     # 2. 全部窗口的前向放在同一个信号量内：一次请求算一个并发单位
@@ -320,7 +320,7 @@ def _merge_runs(runs: List[Tuple[str, int, int, List[float]]]) -> List[Tuple[str
 
 
 def _apply_torch_threads(torch) -> None:
-    """把进程内 torch 线程数固定下来（AI-12）；只生效一次，0 = 沿用默认。"""
+    """把进程内 torch 线程数固定下来；只生效一次，0 = 沿用默认。"""
     global _torch_threads_set
     if TORCH_NUM_THREADS <= 0 or _torch_threads_set:
         return
