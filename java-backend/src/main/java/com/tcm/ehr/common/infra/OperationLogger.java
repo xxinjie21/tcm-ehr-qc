@@ -28,6 +28,15 @@ import java.time.LocalDateTime;
  * 操作人 / 角色取自 JwtInterceptor 写入的 request 属性（见 {@link RequestUtils}）。
  * ⚠️ 后台线程（异步任务）读不到线程绑定的 request 属性，会取到 {@code "unknown"}；
  * 异步任务须用 {@link #log(String, String, String, String, String)} 显式传提交时捕获的操作人与角色。
+ *
+ * <p>为什么不做成 {@code @OperationLog} 注解 + 切面（审计日志的常见做法）：三处硬约束，
+ * 注解在本项目覆盖不了，强行改会丢审计语义——
+ * <ul>
+ *   <li>被拒路径也要留痕：导出被拒时先写日志再抛异常，{@code @AfterReturning} 不会执行；</li>
+ *   <li>明细来自局部量："共 N 条，去重 M 条"是业务算出来的，不在入参也不总在返回值里；</li>
+ *   <li>本类在 Service 内部被自调用（词典归档、批量重算），Spring 代理不拦截自调用。</li>
+ * </ul>
+ * 因此保持显式调用：写法只有一种，日志点与业务判断同一处，改业务就能看到日志要不要跟着改。
  */
 @Slf4j
 @Component

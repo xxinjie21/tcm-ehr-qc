@@ -81,3 +81,10 @@ frontend/.verify-dist*/
 
 # 真实病历导出的评估集（含患者信息，不入库）
 python-nlp/tests/fixtures/
+
+# ai-flow 工作流过程文件：只在本机留档，不入库
+# （requirement.md 是项目级锚点，历史已在库，不在此列）
+decision-log.md
+task_plan.md
+findings.md
+progress.md
