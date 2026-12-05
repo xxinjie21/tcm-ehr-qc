@@ -78,3 +78,6 @@ frontend/.verify-dist*/
 # 本轮审查的临时脚本目录（ego-browser 走查脚本、导出中间文件）；
 # 规则是「临时物写 .tmp，用完连目录删」，这里兜底防止误入库
 .tmp/
+
+# 真实病历导出的评估集（含患者信息，不入库）
+python-nlp/tests/fixtures/
