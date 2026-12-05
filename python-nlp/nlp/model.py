@@ -8,8 +8,8 @@ import os
 import threading
 from typing import Dict, List, Optional, Tuple
 
-from nlp_rules import DOSAGE_RE
-from schemas import Entity, FIELDS, Herb
+from .rules import DOSAGE_RE
+from .schemas import Entity, FIELDS, Herb
 
 logger = logging.getLogger("nlp")
 
@@ -28,17 +28,11 @@ NER_MAX_TOKENS = 510
 NER_WINDOW_OVERLAP = 24
 
 # ---------------- 并发配置
-# extract 是同步 def，FastAPI 会把它投进 anyio 线程池（默认上限 40）；
-# torch 推理是 CPU 密集型，40 个线程同时跑只会争抢 GIL 与内存（RSS 峰值翻倍）。
-# 用信号量把「同时在跑的推理」收在本值以内 —— 超出者排队，而不是一起挤。
-#
-# 实测（32 逻辑核、263 字病历、每档 24 个请求）：
-#   torch 默认 16 线程 × 信号量 4 → 吞吐恒定 ~7 条/s，加并发只涨延迟
-#     （单条一次就吃掉 16 个核，CPU 当场满，多发请求只是排队）
-#   torch 4 线程 × 信号量 8      → 峰值 10.3 条/s，+45%
-#   torch 8 线程 × 信号量 8      → 峰值 9.6 条/s
-# 结论：batch=1 的小模型不该开大线程数 —— 线程多了全是同步开销，
-# 正确姿势是「少线程 × 多并发」。默认值按核数自适应，换机器不会退化；
+# extract 是同步 def，会被投进 anyio 线程池（默认 40 线程）；torch 推理是 CPU 密集型，
+# 一起跑只争抢 GIL 与内存。用信号量把同时在跑的推理收住，超出排队。
+# 实测（32 核、263 字病历、每档 24 请求）：16 线程 × 信号量 4 恒定 ~7 条/s；
+# 4 线程 × 信号量 8 峰值 10.3 条/s（+45%）；8 线程 × 信号量 8 为 9.6 条/s。
+# 结论：batch=1 的小模型不开大线程数，「少线程 × 多并发」才对；默认值按核数自适应，
 # 仍可用 NLP_TORCH_THREADS / NLP_INFER_CONCURRENCY 覆盖。
 _CPU = os.cpu_count() or 4
 # 单条推理的 torch 线程数：按 1/8 核数取，上限 4（实测超过 4 反而更慢）

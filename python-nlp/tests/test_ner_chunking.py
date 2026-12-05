@@ -1,4 +1,4 @@
-﻿# test_ner_chunking.py
+# test_ner_chunking.py
 import sys, os
 ROOT = os.path.join(os.path.dirname(__file__), '..')
 sys.path.insert(0, ROOT)
@@ -6,7 +6,7 @@ sys.path.insert(0, ROOT)
 # _pieces / _ntokens / _ner_windows 自拆分后位于 nlp_model（main 只留 HTTP 层）。
 # monkeypatch 必须打在 nlp_model 上：_ner_windows 内部按模块全局查 _ntokens，
 # 改 main._ntokens 不会生效（main 只是 re-export 了函数对象本身）。
-import nlp_model
+import nlp.model as nlp_model
 
 # test _pieces
 text = '舌质淡胖，边有齿痕，苔白腻。脉细数，左尺无力'

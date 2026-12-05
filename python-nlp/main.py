@@ -23,13 +23,13 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-import nlp_model
+import nlp.model as nlp_model
 # 以下三个 import 同时起 re-export 作用：既有的 `from main import xxx`（test_batch20_rules /
 # test_extract 等）继续可用，不必跟着改。
-from nlp_filters import drop_noise  # noqa: F401
-from nlp_model import _load_model, _ner  # noqa: F401
-from nlp_rules import _reroute_inquiry, _reroute_pulse_tongue, _rules  # noqa: F401
-from schemas import Entity, ExtractRequest, ExtractResponse, FIELDS  # noqa: F401
+from nlp.filters import drop_noise  # noqa: F401
+from nlp.model import _load_model, _ner  # noqa: F401
+from nlp.rules import _reroute_inquiry, _reroute_pulse_tongue, _rules  # noqa: F401
+from nlp.schemas import Entity, ExtractRequest, ExtractResponse, FIELDS  # noqa: F401
 
 logger = logging.getLogger("nlp")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")

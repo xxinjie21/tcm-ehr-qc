@@ -21,8 +21,8 @@ import sys
 # 本文件在 python-nlp/tests/ 下，上溯两层是 python-nlp/
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from nlp_filters import drop_noise, is_negated_span, is_plausible_herb  # noqa: E402
-from schemas import Entity, ExtractResponse  # noqa: E402
+from nlp.filters import drop_noise, is_negated_span, is_plausible_herb  # noqa: E402
+from nlp.schemas import Entity, ExtractResponse  # noqa: E402
 
 failures = []
 

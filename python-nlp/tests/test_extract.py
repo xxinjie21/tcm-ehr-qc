@@ -1,4 +1,4 @@
-﻿import os
+import os
 os.environ['TRANSFORMERS_OFFLINE']='1'
 os.environ['HF_HUB_OFFLINE']='1'
 from main import _load_model, extract, ExtractRequest

@@ -9,7 +9,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
-from nlp_rules import _rules  # noqa: E402
+from nlp.rules import _rules  # noqa: E402
 
 CASES = [
     "双脉沉细乏力滑", "脉偏涩略弦（左甚）",
