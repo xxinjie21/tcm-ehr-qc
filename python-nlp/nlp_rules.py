@@ -3,11 +3,16 @@
 只依赖 schemas。三层里的中间层：正则抽取舌象 / 脉象 / 治法 / 病因，
 以及把误落进 symptoms 的脉舌要素移回 pulseList / tongueList。
 """
+import json
+import logging
+import os
 import re
 from typing import Dict, List
 
 from nlp_filters import is_plausible_herb
 from schemas import Entity, ExtractResponse, Herb
+
+logger = logging.getLogger("nlp")
 
 # 舌象 / 脉象：批次 20 起已有 tongues.json / pulses.json 词典（此前只有格式规则）。
 # 下面的正则仍在词典归一之前把子要素切成独立段（舌质/舌苔/齿痕/裂纹），
@@ -54,7 +59,9 @@ RULE_PULSE_POSITION = re.compile(r"(?:左|右)(?:寸|关|尺)[^，。、；;\s]{
 #    的后缀是「无力」「尤甚」，两个词都不在那 16 个字里，实测脉象会从 144 条次掉到 120
 #    条次（-16.7%）。本正则允许任意非标点后缀，正是为了收住这类非脉质描述。
 # 按标点分段的统一切分：舌象/脉象的子要素判定依赖段边界（见 _rules 注释）
-SEG_SPLIT = re.compile(r"[，。、；;\s]+")
+# 2026-12-05（计划 T5）：补全角/半角括号、方括号与冒号 —— `脉偏涩略弦（左甚）` 原来
+# 把括号连同「左甚」一起算进脉象，超过 6 字上限直接漏抽。
+SEG_SPLIT = re.compile(r"[，。、；;：:\s（）()\[\]【】]+")
 # ⚠️ 不要再补 `法宜` / `当予` 一类的引导词（2026-10-17 加过又撤回）。
 #    撤回理由与病因表那次同源：**在词典里找不到落点**。
 #      · `treatments.json` 的 1186 条里没有任何条目以 `法宜` / `当予` 为 standardTerm 或 alias；
@@ -97,6 +104,95 @@ HERB_DOSE_RE = re.compile(
     r"(?:^|[，,、;；。\s（(])([\u4e00-\u9fff]{2,6})\s*(\d+(?:\.\d+)?\s*(?:g|克))")
 
 
+# ---- 取段兜底（2026-12-05，docs/实体抽取改进计划.md 的 T2–T6）----
+# 背景：`RULE_PULSE` / `RULE_TONGUE` 都是整段锚定，段首多一个字（双脉…）或段内混进
+# 另一类要素（舌淡红苔白脉弦细）就整段漏掉。下面三件事各管一段：
+#   T4 同形词前置拦截 → T2 段内「脉」右切 → T6 词典最长匹配（带覆盖率门槛）。
+# 词典优先于正则：词典命中一次同时完成抽取与归一；正则硬切出来的串往往查不到。
+_PULSE_NOISE = ("脉搏", "脉率", "脉压", "脉氧", "血脉", "动脉", "静脉", "脉络",
+                "脉管", "脉道", "脉象", "脉案")
+# 右切停止字：舌/苔属下一类要素，证治方药属别类，标点是段边界
+_PULSE_STOP = "舌苔证治症方药，。、；;：:（）()[]【】 \t\r\n"
+# 词典权威位置在 Java resources 下；部署时可用 TCM_DICT_DIR 覆盖，读不到只降级为纯正则
+_DICT_ROOT = os.environ.get("TCM_DICT_DIR") or os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "java-backend", "src", "main", "resources", "dictionaries")
+_TERM_CACHE = {}
+
+
+def _cut_at(text: str, stops: str) -> str:
+    idx = len(text)
+    for ch in stops:
+        i = text.find(ch)
+        if 0 <= i < idx:
+            idx = i
+    return text[:idx]
+
+
+def _dict_terms(name: str):
+    """词条扁平表（standardTerm + aliases），模块级缓存；读不到时返回空集并告警一次。"""
+    if name not in _TERM_CACHE:
+        terms = set()
+        try:
+            with open(os.path.join(_DICT_ROOT, name), encoding="utf-8") as f:
+                for it in json.load(f):
+                    if it.get("standardTerm"):
+                        terms.add(it["standardTerm"])
+                    terms.update(it.get("aliases") or [])
+        except OSError:
+            logger.warning("[nlp] 词典未加载：%s（词典兜底退化为仅正则）", _DICT_ROOT)
+        _TERM_CACHE[name] = terms
+    return _TERM_CACHE[name]
+
+
+def _dict_match(seg: str, terms):
+    """段内最长词典子串（≥2 字）；覆盖率门槛由调用处判（防「稍欠流利」→「流利」）。"""
+    n = len(seg)
+    for L in range(min(n, 20), 1, -1):
+        for i in range(n - L + 1):
+            sub = seg[i:i + L]
+            if sub in terms:
+                return sub
+    return None
+
+
+def _pulse_candidate(seg: str):
+    """段内找「脉」右切（≤12 字），或收剥掉方位前缀的脉位段；同形词与舌象段直接拒。"""
+    if not seg:
+        return None
+    core = _pt_core(seg)
+    if core.startswith(_PULSE_NOISE) or core.startswith(_PT_BLACKLIST) \
+            or core.startswith(("舌", "苔")) or not _seg_cjk(seg):
+        return None
+    if "脉" in core:
+        right = _cut_at(core[core.index("脉") + 1:], _PULSE_STOP)
+        return seg if 1 <= len(right) <= 12 else None
+    if core.startswith(_PULSE_HEADS) and 2 <= len(core) <= 12:
+        return seg
+    return None
+
+
+def _tongue_split(seg: str):
+    """舌象段：截掉「脉」及其后，剩余部分在「舌/苔」处切子要素。
+
+    切点必须离两端各 ≥2 字，否则不切 —— 这条是为保住 `舌红少苔`：在「苔」处切完
+    右段只剩一个字，切了反而丢字；而 `舌淡红苔白` 两端都够长，才切成两条。
+    """
+    if "脉" in seg:
+        seg = seg[:seg.index("脉")]
+    if not seg:
+        return []
+    cuts = [i for i, ch in enumerate(seg) if ch in "舌苔" and i >= 2 and len(seg) - i >= 2]
+    if not cuts:
+        return [seg]
+    out, prev = [], 0
+    for c in cuts:
+        out.append(seg[prev:c])
+        prev = c
+    out.append(seg[prev:])
+    return [x for x in out if len(x) >= 2]
+
+
 def _rules(text: str) -> Dict[str, List[Entity]]:
     """规则兜底：正则抽舌象 / 脉象 / 治法，病因表按包含匹配；始终基于全文。"""
     def ent(s):
@@ -110,29 +206,59 @@ def _rules(text: str) -> Dict[str, List[Entity]]:
     for seg in SEG_SPLIT.split(text):
         if not seg:
             continue
+        # T3：舌象段里混进「脉…」（舌淡红苔白脉弦细）→ 截断后按舌/苔拆子要素；
+        # 右半由下面脉象循环在「脉」处接着收，两边各归各类。
+        if "脉" in seg and _pt_core(seg).startswith(("舌", "苔")):
+            for c in _tongue_split(seg):
+                tongue.append(ent(c))
+            continue
         if RULE_TONGUE.match(seg) or RULE_TONGUE_MORPH.match(seg):
             # 输出时去掉「或」连接词：它是原文的连词，不是子要素的一部分
             tongue.append(ent(seg[1:] if seg.startswith("或") else seg))
-        # 无「舌/苔」前缀的舌诊专名（边/尖/根/齿痕 打头，全汉字，≤8 字）
-        elif _seg_cjk(seg) and len(seg) <= 8 and seg.startswith(_TONGUE_HEADS_EX) \
+        # 无「舌/苔」前缀的舌诊专名（边/尖/根/齿痕 打头，全汉字，≤12 字）
+        elif _seg_cjk(seg) and len(seg) <= 12 and seg.startswith(_TONGUE_HEADS_EX) \
                 and not seg.startswith(_PT_BLACKLIST):
             tongue.append(ent(seg))
+        else:
+            # T6 词典兜底：`红舌` / `苔薄白润` 一类倒装或术语写法正则抽不到，词典里有
+            m = _dict_match(seg, _dict_terms("tongues.json"))
+            if m and len(m) * 10 >= len(seg) * 6 \
+                    and not any(m in e.content or e.content in m for e in tongue):
+                tongue.append(ent(m))
     # 2. 脉象：脉象本体与脉位分开成段（批次 20）。
     #    脉位（左/右 + 寸关尺）是独立于脉象的标准维度，合在一段就分不出
     #    「脉细数」与「左尺无力」两个语义。按标点分段后天然独立，无需额外剥离。
-    pulse = [ent(seg) for seg in SEG_SPLIT.split(text)
-             if seg and RULE_PULSE.match(seg)]
-    # 无「左/右」前缀的脉位（寸/关/尺 打头，全汉字，2~6 字），如「寸略旺」「尺较沉」
-    # 去重改用 set 维护（2026-10-23）：原实现每评估一个候选都重建
-    # [p.content for p in pulse]，脉象多段长文本时是 O(n²)；set 查找 O(1)。
-    # 顺序与判据完全不变：先按标点段收，再收正则命中的脉位。
-    seen_pulse = {p.content for p in pulse}
+    pulse = []
+    seen_pulse = set()
     for seg in SEG_SPLIT.split(text):
-        if _seg_cjk(seg) and 2 <= len(seg) <= 6 \
-                and seg.startswith(_PULSE_HEADS) and not seg.startswith(_PT_BLACKLIST) \
-                and seg not in seen_pulse:
-            pulse.append(ent(seg))
-            seen_pulse.add(seg)
+        if not seg:
+            continue
+        core = _pt_core(seg)
+        # 舌象段里带「脉」的，取「脉」起的右半（舌淡红苔白脉弦细 → 脉弦细）；
+        # 纯舌象段直接跳过，避免整段被当脉象（T3 的配对动作）。
+        if core.startswith(("舌", "苔")):
+            if "脉" not in core:
+                continue
+            seg = core[core.index("脉"):]
+            core = seg
+        # T4：同形词前置拦截必须在 RULE_PULSE 之前 —— 否则「脉搏80次/分」会被
+        # ^脉 + 5 字窗口直接收走，后面的兜底根本没机会。
+        if seg in seen_pulse or core.startswith(_PULSE_NOISE) or core.startswith(_PT_BLACKLIST):
+            continue
+        if RULE_PULSE.match(seg):
+            hit = seg
+        else:
+            # T2：段内「脉」右切 / 无前缀脉位（上限 12 字，覆盖「双寸关略浮尺略沉」）
+            hit = _pulse_candidate(seg)
+        if not hit:
+            # T6 词典兜底：倒装（浮脉）与术语写法（举之有余）；覆盖率 <60% 视为词根误抽
+            hit = _dict_match(seg, _dict_terms("pulses.json"))
+            if hit and len(hit) * 10 < len(seg) * 6:
+                hit = None
+        if hit and hit not in seen_pulse \
+                and not any(hit in p.content or p.content in hit for p in pulse):
+            pulse.append(ent(hit))
+            seen_pulse.add(hit)
     for m in RULE_PULSE_POSITION.finditer(text):
         hit = m.group(0)
         if hit not in seen_pulse:

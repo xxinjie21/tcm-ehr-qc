@@ -320,6 +320,44 @@ check('剂量按克识别',
       ['茯苓', '白术'])
 
 print()
+print('⑨ 计划 T1–T6：段边界 / 词典兜底 / 脉象叠加 / 舌象截断 / 排除词（2026-12-05）')
+# 这组用例来自 docs/实体抽取改进计划.md 的 0.2 抽测：当时 8 条里 5 条异常。
+# 先红后绿是刻意的 —— 它们钉的是"漏 / 吞并 / 误抽"三类，不是既有行为。
+check('双脉沉细乏力滑（段首「双」，叠加兜底/词典命中）',
+      [e.content for e in _rules('双脉沉细乏力滑')['pulseList']],
+      ['双脉沉细乏力滑'])
+check('脉偏涩略弦（左甚）（全角括号必须切段，否则超 6 字上限）',
+      [e.content for e in _rules('脉偏涩略弦（左甚）')['pulseList']],
+      ['脉偏涩略弦'])
+check('双寸关略浮尺略沉，双脉细无力（两条都要收）',
+      [e.content for e in _rules('双寸关略浮尺略沉，双脉细无力')['pulseList']],
+      ['双寸关略浮尺略沉', '双脉细无力'])
+check('舌淡红苔白脉弦细 → 舌象拆两条',
+      [e.content for e in _rules('舌淡红苔白脉弦细')['tongueList']],
+      ['舌淡红', '苔白'])
+check('舌淡红苔白脉弦细 → 脉象一条（截断后的右半要交回脉象管线）',
+      [e.content for e in _rules('舌淡红苔白脉弦细')['pulseList']],
+      ['脉弦细'])
+check('脉搏80次/分（检验同形词，不得进脉象）',
+      [e.content for e in _rules('脉搏80次/分')['pulseList']],
+      [])
+check('脉率 / 脉压 / 动脉硬化 / 静脉曲张（同形词全挡）',
+      [e.content for e in _rules('脉率90次，脉压差大，动脉硬化，静脉曲张')['pulseList']],
+      [])
+check('浮脉（倒装写法，只可能靠词典兜底）',
+      [e.content for e in _rules('浮脉')['pulseList']],
+      ['浮脉'])
+check('举之有余（术语写法，只可能靠词典兜底）',
+      [e.content for e in _rules('举之有余')['pulseList']],
+      ['举之有余'])
+check('脉较细弦，稍欠流利（词根「流利」不得单独成条，覆盖率门槛）',
+      [e.content for e in _rules('脉较细弦，稍欠流利')['pulseList']],
+      ['脉较细弦'])
+check('舌红少苔（单段舌象不得被拆碎）',
+      [e.content for e in _rules('舌红少苔')['tongueList']],
+      ['舌红少苔'])
+
+print()
 if failures:
     print(f'=== 失败 {len(failures)} 项：{failures}')
     sys.exit(1)
