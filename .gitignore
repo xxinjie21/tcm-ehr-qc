@@ -88,3 +88,6 @@ decision-log.md
 task_plan.md
 findings.md
 progress.md
+
+# 本地 Redis 快照：容器工作目录落在仓库根时自动生成，纯缓存（锁/限流/统计/token 版本），可再生
+dump.rdb
