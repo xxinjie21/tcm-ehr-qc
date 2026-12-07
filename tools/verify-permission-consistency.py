@@ -152,10 +152,43 @@ def collapse_annotations(lines):
     return out
 
 
-# 方法体判权的标志：显式抛 403，或调 Controller 自己的 requireXxx() helper。
-# 这两者是本仓库「三档写权限」的唯一实现方式（见 QcController.requireRuleWrite /
+# 方法体判权的标志：显式抛 403，或调 Controller 自己的「判权型」requireXxx() helper。
+# 后者是本仓库「三档写权限」的唯一实现方式（见 QcController.requireRuleWrite /
 # DictionaryController.requireDictWrite —— 它们要查 DB 里的授权列，注解表达不了）。
+#
+# ⚠️ 不能把「任何 requireXxx( 调用」都当判权：`requireText` / `requireKnownType` /
+# `requireReadOrg` 是入参整形（取文本、查类型合法、收敛组织参数），不拒绝任何人。
+# 早先按名字前缀一刀切，GET /api/dictionary/terms、POST /api/nlp/extract 这类
+# 只读端点被误报成「管理员 / 所有者 / 授权成员」，契约里写「登录即可」反而被报差异。
+# 现在按**helper 的方法体**判定：体里真的抛 ForbiddenException 才算判权（见
+# permission_guard_names）。
 BODY_PERMISSION_GUARD = re.compile(r"\brequire[A-Z]\w*\s*\(|throw\s+new\s+ForbiddenException\b")
+REQUIRE_CALL = re.compile(r"\b(require[A-Z]\w*)\s*\(")
+
+
+def permission_guard_names(lines):
+    """同一文件里「真的会拒绝」的 requireXxx helper 名集合。
+
+    判据只有一个：helper 自己的方法体里出现 `ForbiddenException`。
+    只看名字前缀会把入参整形 helper 误算成判权，比漏检更糟 —— 它会让契约被迫
+    把只读接口写成写权限，才能凑出 0 差异。
+    """
+    text = "\n".join(lines)
+    names = set()
+    for m in re.finditer(r"\b(require[A-Z]\w*)\s*\([^)]*\)\s*(?:throws[^{]*)?\{", text):
+        name = m.group(1)
+        depth = 1
+        i = m.end()
+        while i < len(text) and depth > 0:
+            ch = text[i]
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+            i += 1
+        if "ForbiddenException" in text[m.end():i]:
+            names.add(name)
+    return names
 
 # 计数 {} 前先剥掉字符串字面量与行注释：方法体里会出现 "{}"（如 pairsJson 的返回值）
 # 这类内容，直接数字符会把括号配平算错、提前收尾。
@@ -207,7 +240,7 @@ def service_level_permission(perm, path, method):
     return "管理员 / 所有者 / 授权成员"
 
 
-def backend_method_body_permission(lines, i):
+def backend_method_body_permission(lines, i, guards=frozenset()):
     """@Mapping 行 i 所属方法的体里有没有判权；有则返回三档档位，否则 None。
 
     ⚠️ 为什么要单独扫方法体：本仓库的「管理员 / 所有者 / 授权成员」三档判权
@@ -230,7 +263,10 @@ def backend_method_body_permission(lines, i):
             if "{" not in _LITERALS.sub("", line):
                 continue
             started = True
-        if BODY_PERMISSION_GUARD.search(_LITERALS.sub("", line)):
+        code = _LITERALS.sub("", line)
+        if "throw new ForbiddenException" in code:
+            return "管理员 / 所有者 / 授权成员"
+        if any(name in guards for name in REQUIRE_CALL.findall(code)):
             return "管理员 / 所有者 / 授权成员"
         depth += _brace_delta(line)
         if depth <= 0:
@@ -243,6 +279,7 @@ def collect_backend():
     out = {}
     for p in BACKEND.rglob("*.java"):
         lines = collapse_annotations(io.open(p, encoding="utf-8").read().split("\n"))
+        guards = permission_guard_names(lines)
         for i, line in enumerate(lines):
             method, raw_paths = paths_of(line)
             if not method or not raw_paths:
@@ -253,7 +290,7 @@ def collect_backend():
                 # 三档写权限的唯一落点就在方法体里（requireRuleWrite / requireDictWrite）。
                 # 只在「登录即可」时才看：@RequireRole / @RequireOrgRole 是拦截器层、
                 # 先于方法体执行，档位更高，不能被方法体结论覆盖。
-                body_perm = backend_method_body_permission(lines, i)
+                body_perm = backend_method_body_permission(lines, i, guards)
                 if body_perm:
                     perm = body_perm
             for raw in raw_paths:

@@ -9,8 +9,8 @@ info:
     - **公开**：用户登录、用户注册。
     - **登录即可**：只读查询与业务计算（术语查询/归一、统计看板、NLP 抽取、原始病历查看、复核、日志审计）。
     - **本人**：只能读写自己的配置（LLM 通道与密钥）。
-    - **分层配置写入**：系统默认词典（base 层，影响全部组织）只认管理员；组内词典与质控规则按组织归属，只认**该组组长**（owner）—— 管理员在本组不是组长时同样不能写，历史授权位不参与判定。
-    - **仅管理员**：组织治理（组织列表、停用/恢复/归档、改派所有者）。
+    - **管理员 / 所有者 / 授权成员**：配置类写入（词典与质控规则）。基础层（base，影响全部组织）只认系统管理员；组织层只认本组织所有者（owner）与显式授权成员 —— 管理员不在本组织时同样不能写，历史授权位不参与判定。
+    - **仅管理员**：组织治理（组织列表、停用/恢复/归档、改派所有者）与基础词典重建。
     数据可见范围按**组织**隔离：管理员看全部（受 auth.admin-can-view-data 开关控制），其余身份只看本组织。
     执行顺序固定为「先数据域、后用户筛选」取交集，用户筛选条件不得绕过数据域。
     权限不足统一返回 HTTP 403（code=403）。
@@ -26,15 +26,10 @@ info:
     - 实体识别无结果统一返回空数组 []，禁止返回 null。
     - 分页统一参数：page（从1开始）、pageSize（单页上限 500，超出按 500 截断，避免一次拉全表）。注意 POST /api/records/search 的入参 body.pageSize 另限 200（见 SearchDTO），超限直接 400 —— 两处上限不同是有意为之。
     - 错误响应统一结构见 ErrorVO（code/msg/data，非 200 时 data 为 null）。
-    ## 实现覆盖说明（2026-12-01）
-    本契约只收录**对外稳定接口**。以下 11 个接口已在后端实现、但按内部/辅助性质未纳入契约本体，调用方式以代码为准：
-    - 清洗批处理：`GET|POST /api/governance/clean/batch`、`GET /api/governance/clean/batch/{id}`、`POST /api/governance/clean/batch/{id}/cancel`
-    - LLM：`GET /api/llm/config/api-key`（只返回本人的密钥）
-    - NLP 批处理：`POST /api/nlp/extract/batch/normalize-only`、`POST /api/nlp/extract/batch/{id}/retry-failed`
-    - 质控批处理：`POST /api/qc/score/batch/{id}/retry-failed`
-    - 病历：`POST /api/records/import-rows`、`POST /api/records/{recordId}/reject`
-    - 词典：`POST /api/dictionary/archives/from-draft`、`POST /api/dictionary/terms/batch`、`GET /api/dictionary/terms/export`、`DELETE|PUT /api/dictionary/terms/{standardTerm}`
-    同日已从本契约删除 8 个**后端从未实现**的接口：提案域 5 个（`GET|POST /api/dictionary/proposals`、`/{id}/diff`、`/{id}/terms`、`/{id}/audit`）、`GET /api/dictionary/baseline/export`、`GET /api/metrics`、`GET /api/stats/standardization-report/export`。这些是历史规划残留，不代表现有能力；词典侧现存的导出接口是 `GET /api/dictionary/terms/export`。
+    ## 实现覆盖说明（2026-12-07）
+    本契约覆盖后端**全部对外接口**，包括批任务（清洗 / 解析 / 质控）、词典维护、组织治理；此前按内部性质未收录的 19 个端点已全部补齐。
+    权限比对：`pwsh -File tools\check.ps1 -Pick 1`，要求后端 102 个映射方法与契约 0 差异。
+    2026-12-01 已从本契约删除 8 个**后端从未实现**的接口：提案域 5 个（`GET|POST /api/dictionary/proposals`、`/{id}/diff`、`/{id}/terms`、`/{id}/audit`）、`GET /api/dictionary/baseline/export`、`GET /api/metrics`、`GET /api/stats/standardization-report/export`。这些是历史规划残留，不代表现有能力。
   version: 1.0.0
 servers:
   - url: http://localhost:8080
@@ -429,6 +424,54 @@ components:
                 type: string
               reason:
                 type: string
+    ImportPreviewVO:
+      type: object
+      description: 导入预演结果（出参，只读不落库）
+      properties:
+        files:
+          type: integer
+          description: 本次上传的文件数
+        total:
+          type: integer
+          description: 解析出的数据行数（登记号非空）
+        ok:
+          type: integer
+          description: 可直接入库的行数
+        dup:
+          type: integer
+          description: 重复行数（库内已有或本批内重复）
+        invalid:
+          type: integer
+          description: 解析失败行数（含文件级失败）
+        truncated:
+          type: boolean
+          description: 明细是否被截断（只返回前 200 行）
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              filename:
+                type: string
+              registrationNo:
+                type: string
+              outpatientNo:
+                type: string
+              gender:
+                type: string
+              age:
+                type: string
+              visitTime:
+                type: string
+                description: yyyy-MM-dd HH:mm，解析不出时为 null
+              department:
+                type: string
+              status:
+                type: string
+                enum: [ok, dup, invalid]
+              reason:
+                type: string
+                description: 重复原因或失败原因
     ImportTaskVO:
       type: object
       description: 导入任务（出参）
@@ -1169,6 +1212,48 @@ components:
               type: integer
             fuzzy:
               type: integer
+    CleanTaskVO:
+      type: object
+      description: 数据清洗任务（提交 / 轮询 / 取消 / 列表共用，出参）
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          description: QUEUED / RUNNING / COMPLETED / CANCELLED / INTERRUPTED / FAILED
+        total:
+          type: integer
+          description: 计划处理条数
+        done:
+          type: integer
+        success:
+          type: integer
+        failed:
+          type: integer
+        skipNormalize:
+          type: boolean
+          description: 是否跳过术语归一
+        deduped:
+          type: integer
+          description: 去重条数
+        repaired:
+          type: integer
+          description: 字段修复条数
+        cleared:
+          type: integer
+          description: 空值整理条数
+        isolated:
+          type: integer
+          description: 脏数据隔离条数
+        normalized:
+          type: integer
+          description: 术语归一命中条数
+        createTime:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
     ExportDatasetDTO:
       type: object
       description: 数据集导出请求（入参）
@@ -2044,6 +2129,93 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/ServerError'
+  /api/records/import/preview:
+    post:
+      tags:
+        - 病历管理
+      summary: 导入预览（只解析不落库）
+      description: 【权限：登录即可】把上传的 Excel 解析一遍，逐行给出 ok / dup / invalid 状态（重复判定与正式导入完全同一套 text_hash 规则），确认无误再调 `POST /api/records/import`。最多 20 个文件，单文件/请求 50MB；明细超过 200 行时 truncated=true。
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - files
+              properties:
+                files:
+                  type: array
+                  items:
+                    type: string
+                    format: binary
+      responses:
+        '200':
+          description: 预览结果
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/ImportPreviewVO'
+        '400':
+          description: 超过 20 个文件、缺少必需列等参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorVO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/records/import-rows:
+    post:
+      tags:
+        - 病历管理
+      summary: 直接写入前端已解析好的行
+      description: 【权限：登录即可】前端已把 Excel 解析成键值行时走这里，不再上传文件。字段解析与去重规则同 `POST /api/records/import`；逐行报告成功/失败，并记「病历重传失败行」审计日志。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              description: 每行是「表头 → 单元格文本」的映射，键为 21 个原始字段名
+              items:
+                type: object
+                additionalProperties:
+                  type: string
+      responses:
+        '200':
+          description: 导入摘要
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/ImportSummaryVO'
+        '400':
+          description: 行内容非法
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorVO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
   /api/records:
     post:
       tags:
@@ -2241,7 +2413,7 @@ paths:
       tags:
         - 病历管理
       summary: 病历修改（原文 / 结构化数据）
-      description: 【权限：登录即可 + 数据域】部分更新：提交 21 个原始字段中的任意几项与/或 structuredData。
+      description: 【权限：登录即可】部分更新：提交 21 个原始字段中的任意几项与/或 structuredData。数据域：只能改本组织病历，别组按 403 拒绝。
         orgId / score / grade 等派生或权限列不在白名单内，提交即 400。改原文会重算去重哈希并记操作日志，
         且不会自动重跑解析与质控（需在「结构化解析」重新解析后再质控）。
       parameters:
@@ -2580,6 +2752,93 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/ServerError'
+  /api/nlp/extract/batch/normalize-only:
+    post:
+      tags:
+        - NLP抽取
+      summary: 提交「仅归一」批量任务
+      description: 【权限：登录即可】只做 ES 术语归一、不跑模型抽取（模型耗时主要在这里省掉）。入参与 `POST /api/nlp/extract/batch` 相同，mode 由服务端强制成 normalize-only，前端无需传。异步执行，立即返回任务号。
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NlpBatchDTO'
+      responses:
+        '200':
+          description: 已提交，返回任务（含计划条数 total）
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/NlpTaskVO'
+        '400':
+          description: 参数非法（如 NLP 总开关关闭）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorVO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: 同一组织已有提交/运行中的任务
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorVO'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/nlp/extract/batch/{id}/retry-failed:
+    post:
+      tags:
+        - NLP抽取
+      summary: 重试任务里的失败记录
+      description: 【权限：登录即可】只把原任务 failure_list 里的病历重新提交成新任务，已成功的不重跑。原任务不存在或不属于本组织时按 404 处理。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: 原任务 ID
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 已提交重试任务
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/NlpTaskVO'
+        '400':
+          description: 原任务没有失败记录，或状态不允许重试
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorVO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 任务不存在或不属于本组织
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorVO'
+        '500':
+          $ref: '#/components/responses/ServerError'
   /api/nlp/health:
     get:
       tags:
@@ -2878,6 +3137,63 @@ paths:
                 $ref: '#/components/schemas/ErrorVO'
         '500':
           $ref: '#/components/responses/ServerError'
+  /api/records/{recordId}/reject:
+    post:
+      tags:
+        - 复核
+      summary: 复核不通过（按无效隔离）
+      description: 【权限：登录即可】把病历判为无效：作废未办结的复核任务、保留原始数据不动。comment 可选，写了会记入审计日志。与「复核通过」同一套并发校验，传 fingerprint 时指纹不一致返回 409。
+      parameters:
+        - name: recordId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewDTO'
+      responses:
+        '200':
+          description: 裁定结果
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/ReviewResultVO'
+        '400':
+          description: 参数非法
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorVO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: 无权操作别组病历
+        '404':
+          description: 病历不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorVO'
+        '409':
+          description: 指纹不一致（读后被他人改过）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorVO'
+        '500':
+          $ref: '#/components/responses/ServerError'
   /api/export/dataset:
     post:
       tags:
@@ -2945,6 +3261,149 @@ paths:
                           type: object
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/governance/clean/batch:
+    post:
+      tags:
+        - 清洗与导出
+      summary: 提交数据清洗任务（异步）
+      description: 【权限：登录即可】按 recordIds 或 filters 圈定范围，后台异步清洗；只处理质控合格病历（filters.grade 会被服务端强制收窄为「合格」）。同一组织同时只允许一个清洗任务。提交后立即返回任务状态，用 `GET /api/governance/clean/batch/{id}` 轮询。
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CleanDTO'
+      responses:
+        '200':
+          description: 已提交，返回任务状态
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/CleanTaskVO'
+        '400':
+          description: 范围为空、超出单次上限，或本组织已有排队/运行中的清洗任务
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorVO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: 并发互斥未获锁
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorVO'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    get:
+      tags:
+        - 清洗与导出
+      summary: 清洗任务列表
+      description: 【权限：登录即可】只返回当前组织的任务，按提交时间倒序，最近 50 条。
+      responses:
+        '200':
+          description: 任务列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CleanTaskVO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/governance/clean/batch/{id}:
+    get:
+      tags:
+        - 清洗与导出
+      summary: 查询清洗任务进度
+      description: 【权限：登录即可】数据域：只能查本组织的任务，别组任务按 404 处理。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 任务状态
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/CleanTaskVO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 任务不存在或不属于本组织
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorVO'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/governance/clean/batch/{id}/cancel:
+    post:
+      tags:
+        - 清洗与导出
+      summary: 取消清洗任务
+      description: 【权限：登录即可】只能取消本组织尚未跑完的任务；已结束的任务返回其终态，不报错。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 已取消（或已是终态）
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/CleanTaskVO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 任务不存在或不属于本组织
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorVO'
         '500':
           $ref: '#/components/responses/ServerError'
   /api/governance/clean:
@@ -3222,6 +3681,50 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorVO'
+  /api/qc/score/batch/{id}/retry-failed:
+    post:
+      tags:
+        - 质控
+      summary: 重试质控任务里的失败记录
+      description: 【权限：登录即可】只把原任务失败清单里的病历重新提交成新任务，已成功的记录不重算。任务必须属于本组织。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: 原质控任务 ID
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 已提交重试任务
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/QcTaskVO'
+        '400':
+          description: 原任务没有失败记录，或状态不允许重试
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorVO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 任务不存在或不属于本组织
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorVO'
+        '500':
+          $ref: '#/components/responses/ServerError'
   /api/qc/rules:
     get:
       tags:
@@ -3274,7 +3777,7 @@ paths:
       tags:
         - 质控
       summary: 保存质控规则
-      description: 【权限：本组组长】保存<b>当前组织</b>的质控规则（写入 qc_rules 表，立即生效；其他组织不受影响）。缺失字段以默认补齐，关键项非法回默认并告警
+      description: 【权限：管理员 / 所有者 / 授权成员】保存<b>当前组织</b>的质控规则（写入 qc_rules 表，立即生效；其他组织不受影响）。组织层只认本组织所有者与授权成员，管理员不在本组织时不生效。缺失字段以默认补齐，关键项非法回默认并告警
       requestBody:
         required: true
         content:
@@ -3308,7 +3811,7 @@ paths:
       tags:
         - 质控
       summary: 恢复默认质控规则
-      description: 【权限：本组组长】恢复<b>当前组织</b>的内置默认质控规则
+      description: 【权限：管理员 / 所有者 / 授权成员】恢复<b>当前组织</b>的内置默认质控规则
       responses:
         '200':
           description: 默认规则集
@@ -3416,7 +3919,7 @@ paths:
       tags:
         - 词典管理
       summary: 术语库导入
-      description: 【权限：分层写入】上传术语文件（Excel .xlsx/.xls、CSV、JSON），解析校验后写入术语库，写入前自动备份旧文件。组织层（缺省或 target=org）只认本组组长并生成归档版本；target=base 写基础层、影响所有组织，只认管理员
+      description: 【权限：管理员 / 所有者 / 授权成员】上传术语文件（Excel .xlsx/.xls、CSV、JSON），解析校验后写入术语库，写入前自动备份旧文件。组织层（缺省或 target=org）只认本组织所有者与授权成员并生成归档版本；target=base 写基础层、影响所有组织，只认管理员
       requestBody:
         required: true
         content:
@@ -3460,7 +3963,7 @@ paths:
       tags:
         - 词典管理
       summary: 术语查询/自动补全
-      description: 【权限：登录即可】从内存术语库按类型与关键词过滤，只读查询
+      description: 【权限：登录即可】按类型/关键词/作用域查词典，只读。scope 缺省 effective（组织层叠加基础层）；orgId 只有管理员能指定，其他身份强制收敛为本组织
       parameters:
         - name: type
           in: query
@@ -3495,6 +3998,18 @@ paths:
             default: 100
             minimum: 1
           description: 每页条数，仅 page>0 时生效
+        - name: scope
+          in: query
+          schema:
+            type: string
+            enum: [effective, base, org]
+            default: effective
+          description: effective=组织层叠加基础层（实际生效的词典）；base=只看基础层；org=只看本组织层
+        - name: orgId
+          in: query
+          schema:
+            type: string
+          description: 管理员可指定组织；其他身份只能查本组织（传别的值会被忽略）
       responses:
         '200':
           description: 术语列表（分页时为本页；不分页时为全部命中）
@@ -3516,6 +4031,344 @@ paths:
                 $ref: '#/components/schemas/ErrorVO'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags:
+        - 词典管理
+      summary: 新增词条（单条）
+      description: 【权限：管理员 / 所有者 / 授权成员】基础层（layer=base）只认系统管理员；组织层只认本组织所有者与授权成员。body 走宽松解析（容忍缺字段、空串，别名去空），校验落在 service 层。带 expectedVersion 做版本校验，版本不一致返回 409。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - type
+              properties:
+                type:
+                  type: string
+                  enum: [disease, symptom, pattern, herb, formula, tongue, pulse, treatment]
+                layer:
+                  type: string
+                  enum: [base, org]
+                  default: org
+                orgId:
+                  type: string
+                  description: 组织层可省略，缺省为本组织
+                standardTerm:
+                  type: string
+                aliases:
+                  type: array
+                  items:
+                    type: string
+                expectedVersion:
+                  type: string
+                  description: 词典版本号（防覆盖他人刚提交的修改）
+      responses:
+        '200':
+          description: 写入结果（含新版本号）
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                  data:
+                    type: object
+                    additionalProperties: true
+        '400':
+          description: 类型非法 / 标准词为空等
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorVO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: 无权维护该层词典
+        '409':
+          description: 版本不一致（词典已被他人修改）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorVO'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/dictionary/terms/batch:
+    post:
+      tags:
+        - 词典管理
+      summary: 批量提交词条（新增+修改）
+      description: 【权限：管理员 / 所有者 / 授权成员】一次提交多条，新增与修改都走这里；整批在一个事务里写，写后自动归档一个版本。entries 为空时 400。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, entries]
+              properties:
+                type:
+                  type: string
+                  enum: [disease, symptom, pattern, herb, formula, tongue, pulse, treatment]
+                layer:
+                  type: string
+                  enum: [base, org]
+                  default: org
+                orgId:
+                  type: string
+                expectedVersion:
+                  type: string
+                entries:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      standardTerm:
+                        type: string
+                      aliases:
+                        type: array
+                        items:
+                          type: string
+      responses:
+        '200':
+          description: 写入结果（含新版本号与条数）
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                  data:
+                    type: object
+                    additionalProperties: true
+        '400':
+          description: 类型非法 / 条目为空 / 批内自检失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorVO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: 无权维护该层词典
+        '409':
+          description: 版本不一致
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorVO'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/dictionary/terms/export:
+    get:
+      tags:
+        - 词典管理
+      summary: 导出某层词典词条
+      description: 【权限：管理员 / 所有者 / 授权成员】导出的是**词条数据**（JSON 数组），不是文件流；写权限才能导出，避免只读成员批量拉走全量词表。scope 缺省按 layer 推导：base 导基础层、org 导本组织层（不含基础层）。
+      parameters:
+        - name: type
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [disease, symptom, pattern, herb, formula, tongue, pulse, treatment]
+        - name: layer
+          in: query
+          schema:
+            type: string
+            enum: [base, org]
+            default: org
+        - name: scope
+          in: query
+          schema:
+            type: string
+            description: effective / base / org；缺省按 layer 推导
+        - name: orgId
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 词条列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DictionaryTermVO'
+        '400':
+          description: 类型或作用域非法
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorVO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: 无权导出该层词典
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/dictionary/terms/{standardTerm}:
+    put:
+      tags:
+        - 词典管理
+      summary: 修改词条（标准词与别名都可改）
+      description: 【权限：管理员 / 所有者 / 授权成员】body 同新增；路径里的 standardTerm 是**改前**的标准词。带 expectedVersion 做版本校验。
+      parameters:
+        - name: standardTerm
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type]
+              properties:
+                type:
+                  type: string
+                  enum: [disease, symptom, pattern, herb, formula, tongue, pulse, treatment]
+                layer:
+                  type: string
+                  enum: [base, org]
+                  default: org
+                orgId:
+                  type: string
+                standardTerm:
+                  type: string
+                  description: 改后的标准词
+                aliases:
+                  type: array
+                  items:
+                    type: string
+                expectedVersion:
+                  type: string
+      responses:
+        '200':
+          description: 写入结果（含新版本号）
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                  data:
+                    type: object
+                    additionalProperties: true
+        '400':
+          description: 类型非法 / 字段非法
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorVO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: 无权维护该层词典
+        '404':
+          description: 原标准词不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorVO'
+        '409':
+          description: 版本不一致
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorVO'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      tags:
+        - 词典管理
+      summary: 删除词条
+      description: 【权限：管理员 / 所有者 / 授权成员】必须带 expectedVersion：防止把别人刚改过的内容按旧视图删掉，版本不一致返回 409。
+      parameters:
+        - name: standardTerm
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: type
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [disease, symptom, pattern, herb, formula, tongue, pulse, treatment]
+        - name: layer
+          in: query
+          schema:
+            type: string
+            enum: [base, org]
+            default: org
+        - name: orgId
+          in: query
+          schema:
+            type: string
+        - name: expectedVersion
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 删除结果（含新版本号）
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                  data:
+                    type: object
+                    additionalProperties: true
+        '400':
+          description: 类型非法 / 缺 expectedVersion
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorVO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: 无权维护该层词典
+        '409':
+          description: 版本不一致
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorVO'
         '500':
           $ref: '#/components/responses/ServerError'
   /api/dictionary/parse:
@@ -3632,6 +4485,77 @@ paths:
                           type: boolean
                         termCount:
                           type: integer
+  /api/dictionary/archives/from-draft:
+    post:
+      tags:
+        - 词典管理
+      summary: 把本地草稿迁移成一个归档版本
+      description: 【权限：管理员 / 所有者 / 授权成员】前端个人词典（localStorage 草稿）要推广给小组时走这里：提交整份草稿，直接落成一个归档版本，不覆盖当前正在用的词表。草稿为空返回 400。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, entries]
+              properties:
+                type:
+                  type: string
+                  enum: [disease, symptom, pattern, herb, formula, tongue, pulse, treatment]
+                layer:
+                  type: string
+                  enum: [base, org]
+                  default: org
+                orgId:
+                  type: string
+                entries:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      standardTerm:
+                        type: string
+                      aliases:
+                        type: array
+                        items:
+                          type: string
+                note:
+                  type: string
+                  description: 归档备注，缺省「本地草稿迁移」
+      responses:
+        '200':
+          description: 归档结果 {versionNo, warning, count}
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      versionNo:
+                        type: integer
+                      warning:
+                        type: string
+                      count:
+                        type: integer
+        '400':
+          description: 草稿为空 / 类型非法
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorVO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: 无权维护该层词典
+        '500':
+          $ref: '#/components/responses/ServerError'
   /api/dictionary/archives/{versionNo}/rollback:
     post:
       tags:
@@ -3671,6 +4595,47 @@ paths:
                 $ref: '#/components/schemas/ErrorVO'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/dictionary/reset-from-file:
+    post:
+      tags:
+        - 词典管理
+      summary: 用打包文件重建基础层词典
+      description: 【权限：仅管理员】按类型从 classpath 的内置 JSON 重建 base 层（影响全部组织）。每类一个独立事务并先归档：某类读取/写入失败只跳过该类继续，不会清空它。type 省略时重建全部 8 类。响应 {done, skipped}，skipped 带跳过原因。
+      parameters:
+        - name: type
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [disease, symptom, pattern, herb, formula, tongue, pulse, treatment]
+      responses:
+        '200':
+          description: 各类重建结果（类型 → 归档版本/条数）
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                  data:
+                    type: object
+                    additionalProperties: true
+        '400':
+          description: 类型非法
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorVO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: 非管理员
         '500':
           $ref: '#/components/responses/ServerError'
   /api/dictionary/reindex:
@@ -4228,6 +5193,37 @@ paths:
                 $ref: '#/components/schemas/ErrorVO'
         '500':
           $ref: '#/components/responses/ServerError'
+  /api/llm/config/api-key:
+    get:
+      tags:
+        - LLM配置
+      summary: 读取本人的 LLM API Key（解密后返回）
+      description: 【权限：登录即可】只返回**当前登录用户**自己的密钥，密钥在库里 AES-256-GCM 加密存储。响应含敏感凭据，禁止写日志或缓存；未配置时返回空串。
+      responses:
+        '200':
+          description: 明文密钥（未配置为空串）
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                  data:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          description: 服务未就绪（未配置 TCM_LLM_ENC_KEY / TCM_LLM_ENC_SALT，解不开密文）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorVO'
+        '500':
+          $ref: '#/components/responses/ServerError'
   /api/llm/test:
     post:
       tags:
@@ -4642,6 +5638,59 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  /api/orgs/{id}/member-candidates:
+    get:
+      tags:
+        - 组织
+      summary: 改派所有者的候选人列表
+      description: 【权限：仅管理员】只读。管理员通常不在被治理组织里，走不了「本组成员列表」的 403，故单开此口：返回该组织全部成员（含 owner），供「改派所有者」下拉使用。查不到组织返回 404。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: 组织 ID
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 成员列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        userId:
+                          type: string
+                        username:
+                          type: string
+                        role:
+                          type: string
+                          description: owner / member
+                        joinTime:
+                          type: string
+                          format: date-time
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: 非管理员
+        '404':
+          description: 组织不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorVO'
+        '500':
+          $ref: '#/components/responses/ServerError'
   /api/orgs/{id}/members/{userId}:
     delete:
       tags:
