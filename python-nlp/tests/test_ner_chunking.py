@@ -1,4 +1,7 @@
-# test_ner_chunking.py
+"""分词与分窗回归：_pieces 拼接无损、_ner_windows 短文本单窗。
+
+不加载模型；monkeypatch 必须打在 app.services.ner 上。
+"""
 import sys, os
 ROOT = os.path.join(os.path.dirname(__file__), '..')
 sys.path.insert(0, ROOT)

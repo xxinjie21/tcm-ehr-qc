@@ -1,3 +1,4 @@
+<!-- 登录 / 注册共用外壳：左侧品牌区，右侧默认插槽承载表单；窄屏折叠品牌区。 -->
 <template>
   <div class="auth-page">
     <div class="auth-shell">

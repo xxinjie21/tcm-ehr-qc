@@ -1,3 +1,7 @@
+"""手动调试脚本：加载模型，对一段文本执行抽取并打印各字段数量。
+
+不是自动化测试：依赖本机临时文件和模型权重，scripts/run_tests.py 故意不收录。
+"""
 import os
 os.environ['TRANSFORMERS_OFFLINE']='1'
 os.environ['HF_HUB_OFFLINE']='1'
