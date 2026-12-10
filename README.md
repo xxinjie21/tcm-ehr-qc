@@ -81,12 +81,15 @@ cd frontend && node node_modules/vite/bin/vite.js build
 python-nlp/.venv/Scripts/python.exe python-nlp/scripts/run_tests.py
 ```
 
-### 7. 一键体检（选编号，不用记参数）
+### 7. 一键体检（双击或一条命令，结果汇总成一张表）
 
 ```bash
-pwsh -File tools/check.ps1        # 菜单：1 权限一致性 / 2 词典体检 / 3 未归一自洽 / 4 归一链路验收 / 0 全跑
-pwsh -File tools/check.ps1 -Pick 1
+tools\一键体检.bat                 # 双击即可；跑完自动打开 体检报告.html
+pwsh -File tools\run-all.ps1       # 等价命令行；加 -Full 连后端测试与前端构建
+pwsh -File tools\check.ps1 -Pick 0 # 旧菜单入口，仍然可用
 ```
+
+服务没起时不会硬跑：MySQL（3306）、后端（8080）、ES（9200）哪个不通，对应项直接标「跳过」并写明原因，结果和完整日志分别写进 `体检报告.html` 与 `logs\体检\`。
 
 ## 目录结构
 
@@ -100,7 +103,7 @@ tcm-ehr-qc/
 │       ├── db/migration/        # Flyway V2~V12（存量库升级）
 │       └── dictionaries/        # 8 本术语词典（基础层播种源）
 ├── python-nlp/                  # FastAPI NLP 服务（:8001）
-└── tools/                       # 校验与运维脚本（一键入口 check.ps1）
+└── tools/                       # 校验与运维脚本（一键入口 run-all.ps1 / 一键体检.bat）
 ```
 
 ## 权威文件
