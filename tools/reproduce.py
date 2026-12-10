@@ -189,7 +189,7 @@ code{{font-family:Consolas,monospace;font-size:12px}}
 </style>
 <h1>数据复现结果</h1>
 <p>运行时间：{datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}　项目根目录：{html.escape(root)}</p>
-<p>一致 {ok_count} / {len(rows)} 项。口径与边界见《数据口径与复现说明》。</p>
+<p>一致 {ok_count} / {len(rows)} 项。口径与边界见 tools/reproduce.py 顶部说明与项目文档。</p>
 <table><tr><th>指标</th><th>材料值</th><th>实测值</th><th>出处 / 说明</th></tr>{tr}</table>
 <h2>需要模型或服务的指标（本程序不自动跑）</h2>
 <table><tr><th>指标</th><th>材料值</th><th>状态</th><th>复现命令</th></tr>{tr_slow}</table>
