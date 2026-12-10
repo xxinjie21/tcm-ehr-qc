@@ -81,15 +81,14 @@ cd frontend && node node_modules/vite/bin/vite.js build
 python-nlp/.venv/Scripts/python.exe python-nlp/scripts/run_tests.py
 ```
 
-### 7. 一键体检（双击或一条命令，结果汇总成一张表）
+### 7. 一键入口（所有校验脚本共用一个面板）
 
 ```bash
-tools\一键体检.bat                 # 双击即可；跑完自动打开 体检报告.html
-pwsh -File tools\run-all.ps1       # 等价命令行；加 -Full 连后端测试与前端构建
-pwsh -File tools\check.ps1 -Pick 0 # 旧菜单入口，仍然可用
+tools\一键体检.bat                 # 双击出菜单：1 日常体检 / 2 材料数字复现 / 3 全量
+pwsh -File tools\run-all.ps1 -Pick 1   # 等价命令行；-Pick 3 加后端测试与前端构建
 ```
 
-服务没起时不会硬跑：MySQL（3306）、后端（8080）、ES（9200）哪个不通，对应项直接标「跳过」并写明原因，结果和完整日志分别写进 `体检报告.html` 与 `logs\体检\`。
+服务没起时不会硬跑：MySQL（3306）、后端（8080）、ES（9200）哪个不通，对应项直接标「跳过」并写明原因。结果写进 `体检报告.html`，每项保留最后 30 行输出；材料数字另出 `复现结果.html`。仓库不落运行日志。
 
 ## 目录结构
 
