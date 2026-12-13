@@ -36,13 +36,13 @@ public class NlpExtractServiceImpl implements INlpExtractService {
     public NlpExtractVO extract(String text) {
         // 1. 转发 Python 抽取服务
         NlpExtractVO vo = nlpClient.extract(text);
-        // 2. 上游不可用 → 退回空的 9 类并标注原因，供页面显示「已退回简单处理」横幅
+        // 2. 上游不可用 → 退回空的 8 类并标注原因，供页面显示「已退回简单处理」横幅
         if (vo == null) {
             // 3. 具体原因见 PythonNlpClient 的启动/调用日志，这里只记规模与判定结果，便于对账
             String reason = nlpEnabled
                     ? NlpExtractVO.REASON_UNREACHABLE
                     : NlpExtractVO.REASON_DISABLED;
-            log.debug("[NLP] 抽取降级为空 9 类（textLength={}，reason={}），术语归一无可归内容",
+            log.debug("[NLP] 抽取降级为空 8 类（textLength={}，reason={}），术语归一无可归内容",
                     text.length(), reason);
             NlpExtractVO empty = NlpExtractVO.empty();
             empty.setUnavailableReason(reason);

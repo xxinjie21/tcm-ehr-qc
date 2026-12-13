@@ -15,7 +15,7 @@ public interface INlpExtractService {
     /**
      * 对一段文本做抽取与归一。
      *
-     * <p>上游不可用时不抛异常，返回空 9 类并带 unavailableReason
+     * <p>上游不可用时不抛异常，返回空 8 类并带 unavailableReason
      * （REASON_DISABLED / REASON_UNREACHABLE / REASON_MODEL_MISSING），
      * 让页面显示「已退回简单处理」而不是报错。</p>
      *

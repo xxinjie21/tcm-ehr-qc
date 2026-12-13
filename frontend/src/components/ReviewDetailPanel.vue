@@ -275,8 +275,8 @@ const FIELD_BY_ITEM = {
 const CORE_KEYS = new Set(Object.values(FIELD_BY_ITEM))
 
 /**
- * 对照区的字段（功能设计附录A 的 9 类实体）。
- * termType 指向词典类型；9 类实体现均有独立词典（病因自本批次起有 causes.json），
+ * 对照区的字段（功能设计附录A 的 8 类实体）。
+ * termType 指向词典类型；8 类实体现均有独立词典（病因自本批次起有 causes.json），
  * 故病因此处也用词典候选输入框（termType 留给未建词典的类型用空串回退普通输入框）。
  */
 const COMPARE_FIELDS = [

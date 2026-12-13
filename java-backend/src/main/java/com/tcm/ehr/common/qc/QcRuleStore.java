@@ -288,7 +288,7 @@ public class QcRuleStore implements NormalizationScope {
             r.getStandardization().setElementTypes(
                     new ArrayList<>(QcRuleSet.defaultStandardization().getElementTypes()));
         }
-        // 7. 归一范围缺失 → 回默认 9 类（空列表是用户「一个都不勾」的合法选择，保留为空、不回填）。
+        // 7. 归一范围缺失 → 回默认 8 类（空列表是用户「一个都不勾」的合法选择，保留为空、不回填）。
         // 与 standardization 同法：老行没有 normalization 字段（新加），回填默认即维持旧行为。
         if (r.getNormalization() == null) {
             r.setNormalization(QcRuleSet.defaultNormalization());

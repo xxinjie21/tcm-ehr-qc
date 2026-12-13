@@ -284,7 +284,7 @@ const fmtMap = computed(() => {
 const fmtOf = (field) => fmtMap.value.get(field)
 // 非模板格式规则（历史遗留或手工添加）：不在 catalogFormats 目录里的项，单独列出供编辑
 const customFormats = computed(() => form.format.filter((f) => !props.catalogFormats.some((t) => t.field === f.field)))
-  // 术语标准化/归一可勾选类型：目录里的全部 9 类（病因已有词典、可勾选；
+  // 术语标准化/归一可勾选类型：目录里的全部 8 类（病因已有词典、可勾选；
   // 是否真正参与归一并计分由用户选择，未开归一的类型另有交集口径在计算时兜底）
   const catalogTypes = computed(() => props.catalogElements)
 const toggleFormat = (t, on) => {

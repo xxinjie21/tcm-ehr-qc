@@ -90,7 +90,7 @@ public class DictionaryServiceImpl implements IDictionaryService {
         // 这里直接把 index.entries 当词条真源 —— 不再单独取一次。
         // 三档与前端滑动按钮一一对应：
         // effective = 基础层 ∪ 本组织（默认约定，归一实际用的就是它）
-        // base      = 仅基础层（系统默认词典，由 data/dictionaries/*.json 播种）
+        // base      = 仅基础层（系统默认词典，由 classpath:dictionaries/*.json 播种）
         // org       = 仅本组织自有词条（组内词典，叠加层，不含基础层）
         String orgId = resolveOrg(orgIdParam);
         String scopeKey = normalizeScope(scope);

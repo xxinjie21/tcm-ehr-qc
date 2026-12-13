@@ -184,7 +184,7 @@ public class QcRuleSet {
      */
     @Data
     public static class Normalization {
-        /** 参与归一的术语类型：9 类有词典者（可在「规则配置」里增删；是否计分另由 standardization 决定） */
+        /** 参与归一的术语类型：8 类有词典者（可在「规则配置」里增删；是否计分另由 standardization 决定） */
         private List<String> elementTypes = new ArrayList<>();
 
         /**
@@ -270,7 +270,7 @@ public class QcRuleSet {
      * 每次返回新对象）。
      *
      * elementTypes 默认取 {@code 疾病/证候/症状/中药/方剂} 5 类，每处 1 分、
-     * 封顶 5 分（分段累加）。可勾选范围是 {@link EntityTypes#dictKeys} 的 9 类，
+     * 封顶 5 分（分段累加）。可勾选范围是 {@link EntityTypes#dictKeys} 的 8 类，
      * 用户在「规则配置」里可把舌象/脉象/病因也加入（勾上即计分，但需该类型同时在
      * {@link Normalization#getElementTypes} 的归一范围内）。
      *

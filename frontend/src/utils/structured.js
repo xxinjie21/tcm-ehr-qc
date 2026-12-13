@@ -101,7 +101,7 @@ export function summarizeNorm(vo, normalizedSections = DEFAULT_NORMALIZED_SECTIO
     miss: 0,       // 未命中词典
     noDict: 0      // 未参与归一（无词典 / 未纳入归一范围）的实体数
   }
-  // 3. 遍历 9 类分区，按「有无词典 + 是否参与归一」分流累计
+  // 3. 遍历 8 类分区，按「有无词典 + 是否参与归一」分流累计
   for (const sec of ENTITY_SECTIONS) {
     const arr = Array.isArray(vo[sec.key]) ? vo[sec.key] : []
     if (!sec.dict || !normalizedSections.has(sec.key)) {
@@ -137,7 +137,7 @@ export function summarizeNorm(vo, normalizedSections = DEFAULT_NORMALIZED_SECTIO
  *
  * <p><b>口径与后端 {@code QcScorer.countUnnormalized} 对齐</b>：同一份
  * {@code ENTITY_SECTIONS}，同一判据（{@code normLevel} 为 null/undefined 即算未命中），
- * 并只列<b>参与归一</b>的分区（{@code normalizedSections}，默认 9 类、含病因）。
+ * 并只列<b>参与归一</b>的分区（{@code normalizedSections}，默认 8 类、含病因）。
  * 若用户在规则配置里改了范围，后端按组织配置计、此处按传入/默认范围列，可能略有出入。</p>
  *
  * @param vo structuredData 对象

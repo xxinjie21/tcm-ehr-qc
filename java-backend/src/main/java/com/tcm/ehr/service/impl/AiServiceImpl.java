@@ -42,7 +42,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class AiServiceImpl implements IAiService {
 
-    /** structuredData 的 9 类实体（含 herbs） */
+    /** structuredData 的 8 类实体（含 herbs） */
     private static final List<String> LIST_KEYS = List.of(
             "diseases", "symptoms", "tongueList", "pulseList", "patternList",
             "causeList", "formulaList", "herbs");
@@ -230,7 +230,7 @@ public class AiServiceImpl implements IAiService {
         return QcScorer.missingElements(data, r, qcRuleStore.getFor(RequestUtils.currentOrgId()));
     }
 
-    /** 统计 9 类实体的归一命中数，按精确/包含/模糊分档 */
+    /** 统计 8 类实体的归一命中数，按精确/包含/模糊分档 */
     private AiReplyVO.NormHits normHits(Map<String, Object> data) {
         AiReplyVO.NormHits n = new AiReplyVO.NormHits();
         // 1. 只数带 normLevel 的实体（未归一/未命中词典的不计）

@@ -22,7 +22,7 @@ import static org.mockito.Mockito.when;
  *
  * <p>锁的是「三种降级原因不能混」：前端横幅文案按原因分三种，
  * 混成一种就会出现「服务没开」被显示成「模型加载失败」这类误导。
- * 另外锁住「上游挂了也要回 200 + 空 9 类」，不能把抽取失败变成 500。</p>
+ * 另外锁住「上游挂了也要回 200 + 空 8 类」，不能把抽取失败变成 500。</p>
  */
 class NlpExtractServiceImplTest {
 
@@ -44,7 +44,7 @@ class NlpExtractServiceImplTest {
     }
 
     @Test
-    @DisplayName("没开 NLP（enabled=false）→ 空 9 类 + REASON_DISABLED")
+    @DisplayName("没开 NLP（enabled=false）→ 空 8 类 + REASON_DISABLED")
     void disabledNlpDegradesWithDisabledReason() {
         when(client.extract(anyString())).thenReturn(null);
 

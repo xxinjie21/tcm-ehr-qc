@@ -35,7 +35,7 @@ import java.util.Map;
  * NLP 接口：单条文本抽取 + 批量异步解析任务。
  *
  * 抽取转发到 Python 服务（:8001）。上游未启动、模型不可用或 {@code nlp.enabled=false} 时
- * 退回简单处理返回空 9 类并带 unavailableReason，不阻塞主流程。
+ * 退回简单处理返回空 8 类并带 unavailableReason，不阻塞主流程。
  *
  * 返回前统一做术语归一：content=标准词、sourceText=归一前原文，命中层级随实体返回；
  * 无词典的类型只保留原文。清洗链路仍保留一次后备补归一，两者重复执行不会产生重复记录不会重复计数。

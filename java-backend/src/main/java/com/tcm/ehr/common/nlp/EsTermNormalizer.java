@@ -36,7 +36,7 @@ import java.util.Set;
  * 宁可明确报「归一不可用」，也不要把「服务挂了」表现成「词典里没收录这个词」。
  *
  * 取舍代价（已知并接受）：归一现在硬依赖 ES；ES 不可用时解析与清洗链路会失败而不是退回简单处理。
- * 词典仍然是 {@code data/dictionaries/*.json}（启动与导入时 rebuild 进 ES），
+ * 词典仍然是 {@code classpath:dictionaries/*.json}（启动与导入时 rebuild 进 ES），
  * 所以恢复办法就是让 ES 恢复 —— 不需要再往内存里塞第二份。
  */
 @Slf4j

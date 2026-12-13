@@ -139,10 +139,10 @@ public final class QcRuleDescriber {
         return r.getConsistency().size() + " 条（" + String.join(" / ", parts) + "）";
     }
 
-    /** 可选要素目录：取自实体类型目录（9 类，中文名 ↔ 类型 key / structuredKey / 回退列），用户只选中文。 */
+    /** 可选要素目录：取自实体类型目录（8 类，中文名 ↔ 类型 key / structuredKey / 回退列），用户只选中文。 */
     public static List<QcRuleSet.Element> catalogElements() {
         // 1. 逐类转成可选项；带上 typeKey，配置弹窗提交时才知道对应哪个类型
-        // 遍历 9 类实体，每类产出一个可勾选项（组装走 QcRuleSet.el，与默认规则同构）
+        // 遍历 8 类实体，每类产出一个可勾选项（组装走 QcRuleSet.el，与默认规则同构）
         List<QcRuleSet.Element> list = new ArrayList<>();
         for (EntityTypes.EntityType t : EntityTypes.all()) {
             QcRuleSet.Element e = QcRuleSet.el(t.label(), t.structuredKey(), t.fallback());

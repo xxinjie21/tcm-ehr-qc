@@ -26,7 +26,7 @@
     <template v-if="hasAny">
       <div v-for="sec in sections" :key="sec.key" class="sd-section">
         <div v-if="list(sec.key).length" class="sd-sec">
-          <!-- 分区标题带上「这个字段走不走词典归一」：9 类均有词典，默认 9 类全部参与归一
+          <!-- 分区标题带上「这个字段走不走词典归一」：8 类均有词典，默认 8 类全部参与归一
                （病因也纳入；但病因不在默认计分范围，只归一不扣分），
                是否归一由组织规则配置决定；此处按默认范围给一次提示，实体上只留真正有信息量的标签 -->
           <div class="sd-sec-title">
@@ -82,7 +82,7 @@
     <!-- 空态必须分清两件事（「把没做说成没问题」同类问题已修 3 处，这是第 4 处）：
          ① 压根没抽过 —— structuredData 为 null / 空串 / 解析不出来，库里就是没有；
          ② 抽过了、只是没识别出要素 —— 后端 extractAndStore 只要 NLP 返回非 null 就写库，
-            **哪怕 9 类全空**，所以「有对象但 9 类都空」明确代表抽取跑过了。
+            **哪怕 8 类全空**，所以「有对象但 8 类都空」明确代表抽取跑过了。
          原先两种都写「无标准化数据」，用户会以为「抽取没问题、只是没东西」，
          而实际可能是一次都没抽过 —— 两者的下一步动作完全不同。 -->
     <div v-else class="sd-empty">
@@ -149,7 +149,7 @@ const list = (key) => {
   return d[key]
 }
 
-// 9 类要素是否至少有一类非空 —— 决定渲染实体列表还是空态
+// 8 类要素是否至少有一类非空 —— 决定渲染实体列表还是空态
 const hasAny = computed(() => sections.some((s) => list(s.key).length > 0))
 
 // 词典版本元信息（落库时打点，见 StructuredDataMeta）；旧数据没有则为空、不展示
@@ -167,7 +167,7 @@ const dictCapturedAt = computed(() => parsed.value?._meta?.dictCapturedAt || '')
  * 空态的两种含义（见模板注释）。
  *
  * <p>{@code parsed === null} 表示压根没有数据：{@code data} 为 null/空串，或 JSON 解析失败。
- * 反之为「有数据但 9 类都空」，即抽取执行过、只是没识别出要素。</p>
+ * 反之为「有数据但 8 类都空」，即抽取执行过、只是没识别出要素。</p>
  */
 const neverParsed = computed(() => parsed.value === null)
 // 空态标题：按 neverParsed 区分「尚未抽取」与「已抽取但无要素」
@@ -201,7 +201,7 @@ const REASON_TEXT = {
 const degradeText = computed(() => REASON_TEXT[storedDegrade.value] || '')
 
 /**
- * 「已抽取、9 类全空、且数据里没写降级原因」这一含糊情形，才值得多问一句服务状态：
+ * 「已抽取、8 类全空、且数据里没写降级原因」这一含糊情形，才值得多问一句服务状态：
  * 空结果既可能是原文确实没写，也可能来自一次降级抽取。其余情形不问 ——
  * 压根没抽过（下一步是去抽取，与服务状态无关），或数据自带原因（以抽取时刻为准）。
  */

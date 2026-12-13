@@ -10,7 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 
         /**
-         * NLP 抽取结果。9 类实体 + modelAvailable（服务/模型是否可用，false 表示退回简单处理结果）
+         * NLP 抽取结果。8 类实体 + modelAvailable（服务/模型是否可用，false 表示退回简单处理结果）
          * + unavailableReason（退回简单处理原因）。
          */
 @Data

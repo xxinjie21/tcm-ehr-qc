@@ -22,7 +22,7 @@ import java.util.Map;
  *
  * 调用 {@code POST {nlp.service-url}/api/nlp/extract} 并映射为 {@link NlpExtractVO}；
  * 服务未启动 / 调用异常 / {@code nlp.enabled=false} 时返回 {@code null}，
- * 由调用方退回简单处理为空 9 类（{@code modelAvailable=false}），不阻塞主流程。
+ * 由调用方退回简单处理为空 8 类（{@code modelAvailable=false}），不阻塞主流程。
  *
  * HTTP 走 Spring {@link RestClient}（见 docs/开发指南.md 第十一章）：原实现直接用
  * java.net.http 手拼 HttpRequest/HttpResponse，属重复实现通用能力。
@@ -89,7 +89,7 @@ public class PythonNlpClient {
             log.info("[NLP] 抽取服务已启用，目标实例：{}", url);
             return;
         }
-        log.warn("[NLP] 抽取服务未启用（nlp.enabled=false）：本次抽取将返回空 9 类、"
+        log.warn("[NLP] 抽取服务未启用（nlp.enabled=false）：本次抽取将返回空 8 类、"
                 + "modelAvailable=false。术语归一仍在执行（NlpController.extract 内调 "
                 + "EntityNormalizer.normalize），但上游无实体可归。启用方式：application.yml "
                 + "置 nlp.enabled: true 并启动 python-nlp（{}）后重试。", url);
@@ -99,11 +99,11 @@ public class PythonNlpClient {
     public NlpExtractVO extract(String text) {
         // 1. 未启用直接返回 null：省掉一次注定失败的 HTTP
         if (!enabled) {
-            log.debug("[NLP] 已禁用（nlp.enabled=false），跳过调用；本次降级为空 9 类，术语归一无可归内容");
+            log.debug("[NLP] 已禁用（nlp.enabled=false），跳过调用；本次降级为空 8 类，术语归一无可归内容");
             return null;
         }
         if (serviceUrl == null || serviceUrl.isBlank()) {
-            log.warn("[NLP] 未配置实例地址（nlp.service-url），降级为空 9 类");
+            log.warn("[NLP] 未配置实例地址（nlp.service-url），降级为空 8 类");
             return null;
         }
         String body;
@@ -126,13 +126,13 @@ public class PythonNlpClient {
             int code = e.getStatusCode().value();
             // 2. 4xx 是请求本身的问题（如文本超长 422），重试也没用 —— 立即退回简单处理
             if (code >= 400 && code < 500) {
-                log.warn("[NLP] 调用失败: HTTP {}（{}），请求本身有问题，降级为空 9 类", code, url);
+                log.warn("[NLP] 调用失败: HTTP {}（{}），请求本身有问题，降级为空 8 类", code, url);
             } else {
-                log.warn("[NLP] 实例 {} 返回 HTTP {}，降级为空 9 类", url, code);
+                log.warn("[NLP] 实例 {} 返回 HTTP {}，降级为空 8 类", url, code);
             }
             return null;
         } catch (Exception e) {
-            log.warn("[NLP] 实例 {} 调用失败（{}），降级为空 9 类", url, e.getMessage());
+            log.warn("[NLP] 实例 {} 调用失败（{}），降级为空 8 类", url, e.getMessage());
             return null;
         }
     }

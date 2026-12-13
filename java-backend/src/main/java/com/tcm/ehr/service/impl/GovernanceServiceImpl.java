@@ -79,7 +79,7 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.tcm.ehr.common.qc.QcRuleStore qcRuleStore;
 
-    /** 本组织参与归一的类型集合；无 store（单测）时退回出厂默认（9 类，含病因） */
+    /** 本组织参与归一的类型集合；无 store（单测）时退回出厂默认（8 类，含病因） */
     private Set<String> normScope() {
         return qcRuleStore == null
                 ? Set.copyOf(com.tcm.ehr.common.qc.QcRuleSet.DEFAULT_NORMALIZATION_TYPES)

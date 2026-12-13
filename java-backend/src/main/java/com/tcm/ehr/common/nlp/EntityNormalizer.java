@@ -19,7 +19,7 @@ import java.util.Set;
 import java.util.function.Function;
 
 /**
- * 术语归一：把抽取出的 9 类实体就地转成标准术语，解析页当场看「原文 → 标准词」。
+ * 术语归一：把抽取出的 8 类实体就地转成标准术语，解析页当场看「原文 → 标准词」。
  *
  * 与清洗链路的分工：本类服务于解析链路（`POST /api/nlp/extract` 返回前即时归一），
  * 目的是让用户在解析页当场看到「原文 → 标准词」的对照，而不是等到清洗阶段才知道术语是否规范。
@@ -62,7 +62,7 @@ public class EntityNormalizer {
     private static final java.util.Set<String> FALLBACK_NORM_SCOPE =
             java.util.Set.copyOf(com.tcm.ehr.common.entity.EntityTypes.DEFAULT_NORMALIZATION_TYPES);
 
-    /** 本组织参与归一的类型集合；无 store 时退回出厂默认（9 类，含病因） */
+    /** 本组织参与归一的类型集合；无 store 时退回出厂默认（8 类，含病因） */
     private java.util.Set<String> normScope(String orgId) {
         return ruleStore == null ? FALLBACK_NORM_SCOPE : ruleStore.normalizationTypes(orgId);
     }
@@ -739,7 +739,7 @@ public class EntityNormalizer {
         if (entities == null) {
             return null;
         }
-        // 2. 该字段对应哪类词典（9 类均有词典
+        // 2. 该字段对应哪类词典（8 类均有词典
         // 现返回的是字典类型 key；未纳入归一范围的类型由下方 scope 判定跳过）
         String type = dictionaryType(fieldKey);
         // 3. 逐个实体归一。拆解会一拆多，故另建结果表（不在遍历中改原表）

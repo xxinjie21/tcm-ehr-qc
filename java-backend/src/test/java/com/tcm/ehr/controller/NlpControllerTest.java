@@ -37,7 +37,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 /**
- * 批G·8.1：NlpController 契约 —— 空文本 400；服务不可用降级为空 9 类（modelAvailable=false）；
+ * 批G·8.1：NlpController 契约 —— 空文本 400；服务不可用降级为空 8 类（modelAvailable=false）；
  * UX-63：返回前对实体做术语归一（content=标准词、sourceText=原文、normLevel=命中层级）。
  */
 class NlpControllerTest {
