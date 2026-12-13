@@ -44,10 +44,10 @@ FIELD_TO_FILE = {
         'patternList': 'patterns.json',
         'herbs': 'herbs.json',
         'formulaList': 'formulas.json',
-        # 批次 20 新增：舌象/脉象/治法三本词典
+        # 批次 20/21：舌象/脉象/病因三本词典（与 EntityTypes 的 8 类目录一致，「治法」已移除）
         'tongueList': 'tongues.json',
         'pulseList': 'pulses.json',
-        'treatmentList': 'treatments.json',
+        'causeList': 'causes.json',
     }
 # herbs 的归一目标取 name，其余取 content
 NAME_FIELD = {'herbs': 'name'}

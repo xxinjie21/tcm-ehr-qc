@@ -36,6 +36,32 @@ function Test-Port([int]$Port) {
     } catch { return $false } finally { $c.Dispose() }
 }
 
+# 8080 上跑的到底是不是本项目：端口通只说明「有服务」，别的项目也可能占着这个端口。
+# 沿监听进程往上找 3 层父进程的完整命令行，命中本项目根目录才算自己的。
+function Get-BackendOwner {
+    try {
+        $listener = Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction Stop |
+            Select-Object -First 1 -ExpandProperty OwningProcess
+    } catch { return $null }
+    if (-not $listener) { return $null }
+
+    $cur = $listener
+    $lines = @()
+    for ($i = 0; $i -lt 4 -and $cur; $i++) {
+        $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$cur" -ErrorAction SilentlyContinue
+        if (-not $proc) { break }
+        if ($proc.CommandLine) { $lines += $proc.CommandLine }
+        $cur = $proc.ParentProcessId
+    }
+    $joined = ($lines -join ' ')
+    $own = $joined -match [regex]::Escape($root)
+    $other = $null
+    if (-not $own -and $joined -match '([A-Za-z]:\\[^"]*?)\\java-backend') {
+        $other = $Matches[1]
+    }
+    return [pscustomobject]@{ Pid = $listener; Own = [bool]$own; Other = $other }
+}
+
 if (-not $Pick -and -not $Full) {
     Write-Host ''
     Write-Host '  tcm-ehr-qc 一键面板' -ForegroundColor Cyan
@@ -58,9 +84,17 @@ $has8080 = Test-Port 8080
 $has9200 = Test-Port 9200
 $hasMvn = [bool](Get-Command mvn -ErrorAction SilentlyContinue)
 $hasNpm = [bool](Get-Command npm -ErrorAction SilentlyContinue)
+
+$backend = if ($has8080) { Get-BackendOwner } else { $null }
+$own8080 = [bool]($backend -and $backend.Own)
+if (-not $has8080) { $backendText = '未启动' }
+elseif ($own8080) { $backendText = '在线（本项目）' }
+elseif ($backend -and $backend.Other) { $backendText = '被占用（非本项目：' + $backend.Other + '）' }
+elseif ($has8080) { $backendText = '在线（来源未识别）' }
+
 $envLine = ('MySQL {0} · 后端 {1} · ES {2} · Maven {3} · npm {4}' -f `
     $(if ($has3306) { '在线' } else { '未启动' }), `
-    $(if ($has8080) { '在线' } else { '未启动' }), `
+    $backendText, `
     $(if ($has9200) { '在线' } else { '未启动' }), `
     $(if ($hasMvn) { '可用' } else { '缺' }), `
     $(if ($hasNpm) { '可用' } else { '缺' }))
@@ -93,7 +127,7 @@ $steps += @{ Name = '未归一分类自洽'; Skip = $(if (-not $has3306) { 'MySQ
         param($p) & $p (Join-Path $root 'tools\verify-unmatched-sql.py') 2>&1 | Out-String
     } }
 
-$steps += @{ Name = '归一链路验收'; Skip = $(if (-not $has3306) { 'MySQL 未启动' } elseif (-not $has8080) { '后端未启动（8080 不通）' }); Run = {
+$steps += @{ Name = '归一链路验收'; Skip = $(if (-not $has3306) { 'MySQL 未启动' } elseif (-not $has8080) { '后端未启动（8080 不通）' } elseif (-not $own8080) { '8080 上的服务不是本项目：' + $backendText }); Run = {
         param($p) & $p (Join-Path $root 'tools\verify-normalize-pipeline.py') 2>&1 | Out-String
     } }
 

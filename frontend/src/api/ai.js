@@ -9,12 +9,6 @@ import request from '@/utils/request'
 import { pollAsyncTask } from '@/utils/asyncPoll'
 import { getAiCache, setAiCache } from '@/utils/aiCache'
 
-// AI 质控解读：规则出结论 + LLM 叙述；LLM 不可用降级模板
-/** aiInterpret：后端 POST /ai/interpret；入参 data */
-export function aiInterpret(data) {
-  return request.post('/ai/interpret', data)
-}
-
 // ---- 异步（批次 15 · 15.1）----
 // 同步接口那条路会让请求线程等 LLM 几十秒。异步路：提交拿任务号，再轮询结果。
 // 好处不只是「不占线程」：提交后请求线程立即释放、LLM 在后台跑，页面不必卡着等。
