@@ -144,7 +144,7 @@ def main():
         ('脉象标注召回', '81.5%', 'python-nlp/tools/eval_labeled.py（新旧两版各跑一次，约 10 分钟）'),
         ('脉象整条全覆盖', '66.2%', '同上，按病历计数'),
         ('含脉病历零抽取', '1 条', '同上，统计零抽取病历数'),
-        ('可疑映射条数', '19 条', 'tools/eval-dictionary-impact.py（需 MySQL + Elasticsearch + 后端）'),
+        ('可疑映射条数', '19 条', '历史实验值（护栏收紧前 1601）：材料正文记录，脚本不复算；改词典后需按同样口径重跑实验'),
     ]
 
     ok_count = sum(1 for r in rows if r[2] == r[1])
