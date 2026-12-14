@@ -147,7 +147,7 @@ def main():
         ('脉象标注召回', '81.5%', 'python-nlp/tools/eval_labeled.py（新旧两版各跑一次，约 10 分钟）'),
         ('脉象整条全覆盖', '66.2%', '同上，按病历计数'),
         ('含脉病历零抽取', '1 条', '同上，统计零抽取病历数'),
-        ('可疑映射条数', '19 条', '历史实验值（护栏收紧前 1601）：材料正文记录，脚本不复算；改词典后需按同样口径重跑实验'),
+        ('可疑映射条数', '19 条', '历史实验值（未加护栏时 1601 条）：材料正文记录，脚本不复算；改词典后按同样口径重跑实验'),
     ]
 
     ok_count = sum(1 for r in rows if r[2] == r[1])
@@ -197,7 +197,7 @@ code{{font-family:Consolas,monospace;font-size:12px}}
 <h2>需要模型或服务的指标（本程序不自动跑）</h2>
 <table><tr><th>指标</th><th>材料值</th><th>状态</th><th>复现命令</th></tr>{tr_slow}</table>
 """
-    with open(report, 'w', encoding='utf-8') as f:
+    with open(report, 'w', encoding='utf-8', newline='\n') as f:
         f.write(doc)
     print('  报告已写入：' + report)
     if not args.no_open:
