@@ -9,6 +9,6 @@ from main import _load_model, extract, ExtractRequest
 _load_model()
 text = open(r'C:\Users\xxinj\AppData\Local\Temp\composed.txt', encoding='utf-8').read().strip()
 resp = extract(ExtractRequest(text=text))
-for k in ['diseases','symptoms','tongueList','pulseList','patternList','causeList','treatmentList','formulaList','herbs']:
+for k in ['diseases','symptoms','tongueList','pulseList','patternList','causeList','formulaList','herbs']:
     print(k, len(getattr(resp,k)))
 print(resp.truncated)

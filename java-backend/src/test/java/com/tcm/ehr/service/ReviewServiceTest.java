@@ -136,7 +136,6 @@ class ReviewServiceTest {
         return "{\"diseases\":[{\"content\":\"水肿\"}],\"symptoms\":[{\"content\":\"双下肢水肿\"}],"
                 + "\"tongueList\":[{\"content\":\"舌淡\"}],\"pulseList\":[{\"content\":\"脉沉细\"}],"
                 + "\"patternList\":[{\"content\":\"脾肾阳虚\"}],\"causeList\":[],"
-                + "\"treatmentList\":[{\"content\":\"温补脾肾\"}],"
                 + "\"formulaList\":" + formula + ",\"herbs\":[{\"name\":\"" + herbName + "\",\"dosage\":\"10g\"}]}";
     }
 

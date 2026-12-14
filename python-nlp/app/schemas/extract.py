@@ -15,7 +15,7 @@ MAX_TEXT_CHARS = 20000
 
 # 9 类结构化字段的固定顺序（响应组装与前端展示都按它走）
 FIELDS = ["diseases", "symptoms", "tongueList", "pulseList", "patternList",
-          "causeList", "treatmentList", "formulaList", "herbs", "inquiry"]
+          "causeList", "formulaList", "herbs", "inquiry"]
 
 
 class ExtractRequest(BaseModel):
@@ -85,8 +85,6 @@ class ExtractResponse(BaseModel):
     patternList: List[Entity] = []
     # 病因
     causeList: List[Entity] = []
-    # 治法
-    treatmentList: List[Entity] = []
     # 方剂
     formulaList: List[Entity] = []
     # 中药（带剂量）

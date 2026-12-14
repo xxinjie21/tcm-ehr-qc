@@ -1,7 +1,7 @@
 # python-nlp —— 中医病历 NLP 结构化抽取服务（成员B）
 
 FastAPI 服务，加载开源中医 NER 模型 `Monor/hwtcmner`（RoBERTa，13 标签 BIO）做实体识别，
-叠加规则兜底（舌象 / 脉象 / 病因 / 治法）与中药剂量正则，输出 9 类结构化结果，
+叠加规则兜底（舌象 / 脉象 / 病因）与中药剂量正则，输出 9 类结构化结果，
 供 Java 后端 `PythonNlpClient` 经 `POST /api/nlp/extract` 转发调用（端口 **8001**）。
 
 ## 0. 代码结构
@@ -86,7 +86,7 @@ uvicorn app.main:app --host 127.0.0.1 --port 8001
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | GET | `/health` | 健康检查：`{status, modelAvailable}` |
-| POST | `/api/nlp/extract` | 入参 `{text}`；出参 9 类（`diseases/symptoms/tongueList/pulseList/patternList/causeList/treatmentList/formulaList/herbs`）+ `modelAvailable` |
+| POST | `/api/nlp/extract` | 入参 `{text}`；出参 9 类（`diseases/symptoms/tongueList/pulseList/patternList/causeList/formulaList/herbs/inquiry`）+ `modelAvailable` |
 
 - NER 6 类标签：来源 / 方剂 / 证型 / 病名 / 症状 / 本草（**「来源」不映射 9 类**）；
 - 实体带 `confidence` 与 `source`（`model` / `rule`）；中药 `herbs` 含 `dosage`；

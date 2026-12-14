@@ -21,9 +21,9 @@ from typing import Dict, List, Optional
 from app.schemas import ExtractResponse
 
 # ---------------- F1 单字
-# 只对无独立词典的字段（病因/治法）与长度判据；舌/脉/症状/疾病/中药/方剂的单字
+# 只对无独立词典的字段（病因）与长度判据；舌/脉/症状/疾病/中药/方剂的单字
 # 交给 Java 侧按「是否精确命中词典」处理（词典里确有单字标准词，一刀切会误删）。
-_SINGLE_CHAR_FIELDS = ("symptoms", "diseases", "patternList", "causeList", "treatmentList")
+_SINGLE_CHAR_FIELDS = ("symptoms", "diseases", "patternList", "causeList")
 
 # ---------------- F2 中药形态
 # 机构/检验语素：出现即不是药名（院名、化验项被抽成中药的主因）
@@ -176,10 +176,10 @@ def is_negated_span(span: str, text: str = "", start: Optional[int] = None,
 
 
 # ---------------- F4 否定泄漏的作用范围
-# **所有**实体类（不只是症状）。舌/脉/治法同样会被「无/不」否定，
+# **所有**实体类（不只是症状）。舌/脉同样会被「无/不」否定，
 # 疾病尤其常见（「排除肿瘤」「无高血压」）。全出现都在否定语境才丢（见 is_negated_span）。
 _ENTITY_FIELDS = ("diseases", "symptoms", "patternList", "formulaList",
-                  "causeList", "treatmentList", "tongueList", "pulseList")
+                  "causeList", "tongueList", "pulseList")
 # ---------------- F5 症状噪声
 _DIGIT_RE = re.compile(r"\d")
 # 纯「常态陈述」：小便可 / 纳可 / 眠可 / 二便可 —— 是「正常」而非症状，进词表只会瞎命中

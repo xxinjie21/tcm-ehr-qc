@@ -29,7 +29,7 @@ def extract(req: ExtractRequest):
             getattr(resp, f).extend(result.get(f, []))
     # 3. 规则兜底叠加（模型缺失时这里是唯一来源）
     rules = _rules(text)
-    for f in ("tongueList", "pulseList", "causeList", "treatmentList", "herbs"):
+    for f in ("tongueList", "pulseList", "causeList", "herbs"):
         getattr(resp, f).extend(rules[f])
     # 4. 症状去脉/舌：把误落进 symptoms 的脉象 / 舌象要素归位
     _reroute_pulse_tongue(resp)

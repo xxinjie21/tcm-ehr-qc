@@ -1,4 +1,4 @@
-"""规则主入口：词典 + 正则抽舌象 / 脉象 / 治法 / 病因 / 药名，始终基于全文。"""
+"""规则主入口：词典 + 正则抽舌象 / 脉象 / 病因 / 药名，始终基于全文。"""
 import logging
 from typing import Dict, List
 
@@ -7,7 +7,7 @@ from app.services.filters import is_plausible_herb
 from app.services.rules.matching import _dict_match, _dict_terms, _pt_core, _seg_cjk
 from app.services.rules.patterns import (
     HERB_DOSE_RE, RULE_CAUSE_WORDS, RULE_PULSE, RULE_PULSE_POSITION,
-    RULE_TONGUE, RULE_TONGUE_MORPH, RULE_TREATMENT, SEG_SPLIT,
+    RULE_TONGUE, RULE_TONGUE_MORPH, SEG_SPLIT,
     _PT_BLACKLIST, _PULSE_NOISE, _TONGUE_HEADS_EX,
 )
 from app.services.rules.segment import _pulse_candidate, _tongue_split
@@ -23,14 +23,14 @@ def _rule_entity(s: str) -> Entity:
 
 # ---------------- 规则主入口
 def _rules(text: str) -> Dict[str, List[Entity]]:
-    """规则兜底入口：词典 + 正则抽舌象 / 脉象，正则抽治法，病因表按包含匹配。
+    """规则兜底入口：词典 + 正则抽舌象 / 脉象，病因表按包含匹配，药名按「药名+剂量」补。
 
     始终基于全文，不受模型 510 token 窗口影响。
 
     :param text: 病历原文
-    :return: 五个字段的实体列表（tongueList / pulseList / causeList / treatmentList / herbs）
+    :return: 四个字段的实体列表（tongueList / pulseList / causeList / herbs）
     """
-    # 1. 舌象 / 脉象 / 治法走规则层（词典 + 正则）：按标点分段逐段判定。
+    # 1. 舌象 / 脉象走规则层（词典 + 正则）：按标点分段逐段判定。
     #    分段而不是整段 finditer 的原因：形态词「或」在原文里自带连接作用
     #    （「舌红少苔，或有裂纹」），只有按段判定才知道它是一段独立描述；
     #    而脉位要独立成段，也依赖段边界。
@@ -97,9 +97,8 @@ def _rules(text: str) -> Dict[str, List[Entity]]:
             pulse.append(_rule_entity(hit))
             seen_pulse.add(hit)
     # 脉位排在脉象之后：阅读顺序是「先读脉象，再看哪一部位异常」
-    # 3. 治法走正则（治以…），病因走词表包含匹配（w in text）
+    # 3. 病因走词表包含匹配（w in text）；治法不属术语体系的 8 类，这里不抽
     cause = [_rule_entity(w) for w in dict.fromkeys(RULE_CAUSE_WORDS) if w in text]
-    treatment = [_rule_entity(m.group(0)) for m in RULE_TREATMENT.finditer(text)]
     # 4. 处方吃药名兜底：模型漏抽的药名在这里按「药名+剂量」补回（重复项在 Java 侧按术语去重）
     herbs, seen = [], set()
     for m in HERB_DOSE_RE.finditer(text):
@@ -108,5 +107,4 @@ def _rules(text: str) -> Dict[str, List[Entity]]:
             continue
         seen.add(name)
         herbs.append(Herb(name=name, dosage=m.group(2), sourceText=name, source="rule"))
-    return {"tongueList": tongue, "pulseList": pulse, "causeList": cause,
-            "treatmentList": treatment, "herbs": herbs}
+    return {"tongueList": tongue, "pulseList": pulse, "causeList": cause, "herbs": herbs}

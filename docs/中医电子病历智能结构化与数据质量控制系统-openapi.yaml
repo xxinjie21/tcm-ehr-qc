@@ -347,10 +347,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Entity'
-        treatmentList:
-          type: array
-          items:
-            $ref: '#/components/schemas/Entity'
         formulaList:
           type: array
           items:
@@ -1029,10 +1025,6 @@ components:
           items:
             $ref: '#/components/schemas/Entity'
         causeList:
-          type: array
-          items:
-            $ref: '#/components/schemas/Entity'
-        treatmentList:
           type: array
           items:
             $ref: '#/components/schemas/Entity'

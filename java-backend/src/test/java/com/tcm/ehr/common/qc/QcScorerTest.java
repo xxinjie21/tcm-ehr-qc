@@ -43,8 +43,8 @@ class QcScorerTest {
                 "pulseList", List.of(entity("脉浮")),
                 "tongueList", List.of(entity("舌淡红")),
                 "patternList", List.of(entity("风寒感冒")),
-                // 治法不在出厂默认的术语标准化类型内（默认只勾 5 类：疾病/证候/症状/中药/方剂）
-                "treatmentList", List.of(entity("辛温解表")),
+                // 病因不在出厂默认的术语标准化类型内（默认只勾 5 类：疾病/证候/症状/中药/方剂）
+                "causeList", List.of(entity("风寒")),
                 "formulaList", List.of(entity("麻黄汤")),
                 "herbs", List.of(herb("麻黄")),
                 "symptoms", List.of(entity("发热")),
@@ -57,7 +57,7 @@ class QcScorerTest {
                 "pulseList", List.of(Map.of("content", "脉浮")),
                 "tongueList", List.of(Map.of("content", "舌淡红")),
                 "patternList", List.of(Map.of("content", "风寒感冒")),
-                "treatmentList", List.of(Map.of("content", "辛温解表")),
+                "causeList", List.of(Map.of("content", "风寒")),
                 "formulaList", List.of(Map.of("content", "麻黄汤")),
                 "herbs", List.of(Map.of("name", "麻黄", "dosage", "6g")),
                 "symptoms", List.of(Map.of("content", "发热")),

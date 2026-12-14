@@ -30,7 +30,7 @@ CHECKS = [
     "symptoms 不含 反酸/嗳气/打嗝/恶寒/心慌/脚气 与任何单字",
     # 2  规则补漏（Task 3）
     "tongueList 含 边尖略红、边齿痕；pulseList 含 寸略旺、尺较沉",
-    "treatmentList 不含 治疗5次 / 治疗过程中…",
+    "treatmentList 已不在输出里（治法不属 8 类）",
     # 3  判定护栏（Task 4）
     "脚气/血/治疗/反复发作/经期小腹痛/腹痛后便稀 保持未命中（normLevel 缺失）",
     "心悸 与 知饥 不被更长的别名条目抢走",
@@ -99,9 +99,9 @@ def check_rules_backfill(vo):
     log(any(("寸略旺" in p or "寸旺" in p) for p in pulse) and any(("尺较沉" in p or "尺脉沉" in p) for p in pulse),
         "pulseList 含 寸略旺/寸旺、尺较沉/尺脉沉", "pulse=" + ",".join(pulse))
 
-    treat = [str(t.get("content") or "") for t in (vo.get("treatmentList") or [])]
-    bad = [t for t in treat if "治疗5次" in t or t.startswith("治疗过程中")]
-    log(not bad, "treatmentList 不含 治疗5次 / 治疗过程中…", ",".join(bad) if bad else "treat=" + str(len(treat)))
+    # 治法不属实体目录 8 类，抽取结果里不再有该字段
+    log("treatmentList" not in vo, "treatmentList 已不在输出里（治法不属 8 类）",
+        "keys=" + ",".join(sorted(vo.keys())))
 
 
 def check_judge_guard(vo):
