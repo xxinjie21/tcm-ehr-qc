@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
          * 操作日志：审计页（{@code GET /api/logs}）的唯一数据源，读 operation_log 表做分页 / 筛选 / 导出。
          * 字段与 database-init.sql 的 operation_log 表一一对应。
          *
-         * 不记 IP（PIPL 最小必要，消费方仅 2 处且都不依赖 IP）：原先的 ip 列已从表中移除，
+         * 不记 IP（PIPL 最小必要，消费方仅 2 处且都不依赖 IP）。
          * 唯一权威建表脚本是 {@code database-init.sql}。
          *
          * 对应表：operation_log（操作日志表（操作人、动作、对象、结果摘要））
@@ -46,15 +46,14 @@ public class OperationLog {
     private String target;
     /** 操作明细 */
     private String detail;
-    /** 操作时所属组织快照（三档可见范围：成员只见本组织自己的）；无组织为 null */
+    /** 操作时所属组织快照（可见范围按操作人划定，此列用于展示与按组排查）；无组织为 null */
     private String orgId;
 
     /**
      * 所属组织名称（不写入数据库）：由 LogServiceImpl 按 orgId 批量解析后回填。
      *
      * 日志表只存 org_id。直接把这个 UUID 显示给用户没有意义，
-     * 而「这条日志该不该被我看」又正是三档可见范围要回答的问题，
-     * 所以列表里补一列组织名。
+     * 而「这条日志属于哪个组」又需要一眼看出，所以列表里补一列组织名。
      */
     @TableField(exist = false)
     /** 组织名称（展示用，由服务端回填，不落业务外键） */

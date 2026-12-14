@@ -6,6 +6,7 @@ import com.tcm.ehr.common.api.Result;
 import com.tcm.ehr.service.ILogService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -82,7 +83,7 @@ public class LogController {
         byte[] content = logService.exportCsv(action, keyword, operator, startTime, endTime);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=audit-logs.csv")
-                .contentType(org.springframework.http.MediaType.parseMediaType("text/csv;charset=UTF-8"))
+                .contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
                 .body(content);
     }
 }

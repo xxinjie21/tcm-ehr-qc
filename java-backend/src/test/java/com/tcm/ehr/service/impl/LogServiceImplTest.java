@@ -4,8 +4,12 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.tcm.ehr.domain.po.OperationLog;
 import com.tcm.ehr.domain.po.Organization;
+import com.tcm.ehr.domain.po.OrganizationMember;
+import com.tcm.ehr.domain.po.User;
 import com.tcm.ehr.mapper.OperationLogMapper;
 import com.tcm.ehr.mapper.OrgMapper;
+import com.tcm.ehr.mapper.OrgMemberMapper;
+import com.tcm.ehr.mapper.UserMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,6 +18,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -25,17 +30,17 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * 日志三档可见范围（批次 7 收口）。
+ * 日志可见范围：管理员看全部 / 组长看本组成员与自己 / 其余人只看自己。
  *
  * <p>这属于<b>数据可见性</b>而非展示逻辑：判错一档就是越权读别人的操作记录，
  * 必须逐档锁死，不能靠「前端本来就看不到」兜底。</p>
- *
- * <p>三档：管理员看全部 / 所有者看本组织 / 成员只看本组织内自己 / 无组织只看自己。</p>
  */
 class LogServiceImplTest {
 
     private OperationLogMapper logMapper;
     private OrgMapper orgMapper;
+    private OrgMemberMapper memberMapper;
+    private UserMapper userMapper;
     private LogServiceImpl service;
 
     /** 捕获 page() 实际下发的 wrapper —— 可见范围就藏在这个对象里 */
@@ -45,7 +50,9 @@ class LogServiceImplTest {
     void setUp() {
         logMapper = mock(OperationLogMapper.class);
         orgMapper = mock(OrgMapper.class);
-        service = new LogServiceImpl(logMapper, orgMapper);
+        memberMapper = mock(OrgMemberMapper.class);
+        userMapper = mock(UserMapper.class);
+        service = new LogServiceImpl(logMapper, orgMapper, memberMapper, userMapper);
 
         capturedWrapper = null;
         // selectPage 默认返回 null 会让 page() NPE，这里统一给一个空页。
@@ -56,6 +63,8 @@ class LogServiceImplTest {
             return new Page<>(1, 10);
         });
         when(orgMapper.selectBatchIds(any())).thenReturn(List.of());
+        when(memberMapper.selectList(any())).thenReturn(List.of());
+        when(userMapper.selectBatchIds(any())).thenReturn(List.of());
     }
 
     @AfterEach
@@ -82,7 +91,26 @@ class LogServiceImplTest {
         return w;
     }
 
-    // ------------------------------------------------------------------ 三档可见范围
+    /** 造一个组内成员：organization_members 一行 + users 一行 */
+    private void orgHasMembers(String orgId, String... usernames) {
+        List<OrganizationMember> rows = new ArrayList<>();
+        List<User> users = new ArrayList<>();
+        for (int i = 0; i < usernames.length; i++) {
+            OrganizationMember m = new OrganizationMember();
+            m.setOrgId(orgId);
+            m.setUserId("u-" + i);
+            rows.add(m);
+
+            User u = new User();
+            u.setId("u-" + i);
+            u.setUsername(usernames[i]);
+            users.add(u);
+        }
+        when(memberMapper.selectList(any())).thenReturn(rows);
+        when(userMapper.selectBatchIds(any())).thenReturn(users);
+    }
+
+    // ------------------------------------------------------------------ 可见范围
 
     /** 管理员：无条件，能看到全部组织的日志 */
     @Test
@@ -93,27 +121,31 @@ class LogServiceImplTest {
         assertFalse(sql.contains("operator"), "管理员不应带操作人过滤：" + sql);
     }
 
-    /** 所有者：本组织全员，但不收窄到个人 */
+    /** 组长：本组成员 + 自己，看不到组外账号（如管理员）的记录 */
     @Test
-    void ownerSeesWholeOrg() {
+    void ownerSeesGroupMembersAndSelf() {
         loginAs("用户", "g1", "owner", "owner1");
+        orgHasMembers("g1", "member1", "member2");
+
         QueryWrapper<OperationLog> w = wrapperAfterPage();
         String sql = w.getSqlSegment();
-        assertTrue(sql.contains("org_id"), "所有者应按组织过滤：" + sql);
-        assertTrue(w.getParamNameValuePairs().containsValue("g1"), w.getParamNameValuePairs().toString());
-        assertFalse(sql.contains("operator"), "所有者不应只看自己：" + sql);
+        Map<String, Object> vals = w.getParamNameValuePairs();
+        assertTrue(sql.contains("operator"), "组长应按操作人集合过滤：" + sql);
+        assertFalse(sql.contains("org_id"), "按人取范围后不再叠加组织条件：" + sql);
+        assertTrue(vals.containsValue("member1"), vals.toString());
+        assertTrue(vals.containsValue("member2"), vals.toString());
+        assertTrue(vals.containsValue("owner1"), "组长本人的记录也要能看到：" + vals);
     }
 
-    /** 成员：本组织 + 只看自己（两道条件缺一即越权） */
+    /** 组员：只看自己，且不按组织放宽 */
     @Test
-    void memberSeesOnlySelfInOrg() {
+    void memberSeesOnlySelf() {
         loginAs("用户", "g1", "member", "member1");
         QueryWrapper<OperationLog> w = wrapperAfterPage();
         String sql = w.getSqlSegment();
         Map<String, Object> vals = w.getParamNameValuePairs();
-        assertTrue(sql.contains("org_id"), "成员应按组织过滤：" + sql);
-        assertTrue(sql.contains("operator"), "成员必须再按操作人收窄：" + sql);
-        assertTrue(vals.containsValue("g1"), vals.toString());
+        assertFalse(sql.contains("org_id"), "组员不应按组织过滤（换组后旧记录仍要可见）：" + sql);
+        assertTrue(sql.contains("operator"), "组员只能看自己：" + sql);
         assertTrue(vals.containsValue("member1"), vals.toString());
     }
 
@@ -128,7 +160,7 @@ class LogServiceImplTest {
         assertTrue(w.getParamNameValuePairs().containsValue("nobody"), w.getParamNameValuePairs().toString());
     }
 
-    /** 28.8：独立操作人与时间范围筛选真实下发到 SQL（管理员无三档收窄，只看这两项） */
+    /** 独立操作人与时间范围筛选真实下发到 SQL（管理员无范围收窄，只看这两项） */
     @Test
     void operatorAndTimeRangeFiltersAreApplied() {
         loginAs("管理员", "", null, "admin");
@@ -142,6 +174,27 @@ class LogServiceImplTest {
         assertTrue(vals.containsValue("alice"), vals.toString());
         assertTrue(vals.containsValue("2026-01-01 00:00:00"), vals.toString());
         assertTrue(vals.containsValue("2026-01-31 23:59:59"), vals.toString());
+    }
+
+    // ------------------------------------------------------------------ 类型下拉
+
+    /** 类型下拉与列表同一套范围：组员只统计自己的操作类型 */
+    @Test
+    void actionsFollowSameVisibilityForMember() {
+        loginAs("用户", "g1", "member", "member1");
+        when(logMapper.selectObjs(any())).thenAnswer(inv -> {
+            capturedWrapper = inv.getArgument(0);
+            return List.of("词典导入");
+        });
+
+        List<String> actions = service.actions();
+
+        assertEquals(List.of("词典导入"), actions);
+        QueryWrapper<OperationLog> w = capturedWrapper;
+        assertTrue(w != null, "selectObjs 未被调用");
+        w.getSqlSegment();
+        assertTrue(w.getSqlSelect().toUpperCase().contains("DISTINCT"), "应去重：" + w.getSqlSelect());
+        assertTrue(w.getParamNameValuePairs().containsValue("member1"), w.getParamNameValuePairs().toString());
     }
 
     // ------------------------------------------------------------------ 所属组织列

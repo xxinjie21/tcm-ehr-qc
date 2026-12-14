@@ -9,22 +9,29 @@ import com.tcm.ehr.domain.po.OrganizationMember;
 import com.tcm.ehr.domain.po.OperationLog;
 import com.tcm.ehr.common.web.RequestUtils;
 import com.tcm.ehr.mapper.OrgMapper;
+import com.tcm.ehr.mapper.OrgMemberMapper;
 import com.tcm.ehr.mapper.OperationLogMapper;
+import com.tcm.ehr.mapper.UserMapper;
 import com.tcm.ehr.service.ILogService;
+import com.tcm.ehr.domain.po.User;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import com.tcm.ehr.domain.po.Organization;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
         /**
-         * 操作日志审计实现：读 operation_log 做分页筛选与导出。规则调整后：归档文件与 purge 均已删，
-         * 现在只剩「读库 + 导 CSV」。
+         * 操作日志审计实现：读 operation_log 做分页筛选与导出。
+         * 可见范围三档 —— 管理员全部 / 组长（本组成员 + 自己）/ 其余人只有自己。
          */
 @Slf4j
 @Service
@@ -37,6 +44,8 @@ public class LogServiceImpl implements ILogService {
     /** 本实体的 Mapper，统一命名为 baseMapper（附录 A.1 #21） */
     private final OperationLogMapper baseMapper;
     private final OrgMapper orgMapper;
+    private final OrgMemberMapper memberMapper;
+    private final UserMapper userMapper;
 
     /** 分页查询操作日志。 */
     @Override
@@ -74,18 +83,19 @@ public class LogServiceImpl implements ILogService {
     /** 取全部操作类型，供筛选下拉框使用。 */
     @Override
     public List<String> actions() {
-        // 1. 成员不能从下拉看到别人的操作类型。
-        // 三档可见范围见 buildWrapper；这里要单独传给硬编码 SQL（不能复用 wrapper）。
-        String orgId = RequestUtils.currentOrgId();
-        String operator = RequestUtils.currentUsername();
-        if (RequestUtils.isAdmin()) {
-            return baseMapper.selectDistinctActions(null, null);
+        // 1. 与列表同一套可见范围：下拉里出现的类型只能是「列表里真能看到」的那些，
+        //    否则「存在 X 操作」本身就是泄漏
+        QueryWrapper<OperationLog> w = new QueryWrapper<>();
+        applyVisibility(w);
+        // 2. 去重后按字典序，前端直接渲染
+        w.select("DISTINCT action").isNotNull("action").orderByAsc("action");
+        List<String> out = new ArrayList<>();
+        for (Object v : baseMapper.selectObjs(w)) {
+            if (v != null) {
+                out.add(String.valueOf(v));
+            }
         }
-        if (orgId != null && !orgId.isBlank()
-                && RequestUtils.currentOrgRole().equals(OrganizationMember.ROLE_OWNER)) {
-            return baseMapper.selectDistinctActions(orgId, null);
-        }
-        return baseMapper.selectDistinctActions(orgId, operator);
+        return out;
     }
 
     /** 按条件取全部日志（不分页），供导出使用。 */
@@ -136,7 +146,7 @@ public class LogServiceImpl implements ILogService {
             return;
         }
         // 1. 去重收集本页出现过的组织 ID
-        java.util.Set<String> ids = new java.util.LinkedHashSet<>();
+        Set<String> ids = new LinkedHashSet<>();
         for (OperationLog l : rows) {
             if (l.getOrgId() != null && !l.getOrgId().isBlank()) {
                 ids.add(l.getOrgId());
@@ -150,7 +160,7 @@ public class LogServiceImpl implements ILogService {
         }
         // 2. 一次性取回 id -> 名称
         Map<String, String> nameById = new HashMap<>();
-        for (com.tcm.ehr.domain.po.Organization o
+        for (Organization o
                 : orgMapper.selectBatchIds(ids)) {
             nameById.put(o.getId(), o.getName());
         }
@@ -161,43 +171,28 @@ public class LogServiceImpl implements ILogService {
         }
     }
 
-    /** 组装筛选条件：类型 / 关键字 / 操作人 / 时间范围 + 规则调整后的三档可见性范围 */
+    /** 组装筛选条件：可见范围 + 类型 / 关键字 / 操作人 / 时间范围 */
     private QueryWrapper<OperationLog> buildWrapper(String action, String keyword,
                                                     String operator, String startTime,
                                                     String endTime) {
         QueryWrapper<OperationLog> w = new QueryWrapper<>();
-        // 1. 规则调整后四档范围：管理员全部 / 组长本组 /
-        // 成员本组织自己 / 无组织自己（一次覆盖 page、listForExport、exportCsv）
-        String orgId = RequestUtils.currentOrgId();
-        String self = RequestUtils.currentUsername();
-        if (RequestUtils.isAdmin()) {
-            // 2. 管理员：无条件（看全部）
-        } else if (orgId != null && !orgId.isBlank()) {
-            w.eq("org_id", orgId);
-            if (OrganizationMember.ROLE_MEMBER.equals(RequestUtils.currentOrgRole())) {
-                // 3. 成员：只看自己在本组织内的操作
-                w.eq("operator", self);
-            }
-            // 4. 所有者：本组织全员操作
-        } else {
-            // 5. 无组织：只能看自己
-            w.eq("operator", self);
-        }
-        // 6. 操作类型精确匹配
+        // 1. 先按身份圈定可见范围（page / listForExport / exportCsv 共用这一处）
+        applyVisibility(w);
+        // 2. 操作类型精确匹配
         if (action != null && !action.isBlank()) {
             w.eq("action", action.trim());
         }
-        // 7. 关键字三列任一命中
+        // 3. 关键字三列任一命中
         if (keyword != null && !keyword.isBlank()) {
             String k = keyword.trim();
             w.and(q -> q.like("operator", k).or().like("target", k).or().like("detail", k));
         }
-        // 8. 独立操作人：与三档范围叠加。成员传别人的名字不会越权 ——
+        // 4. 独立操作人：与可见范围叠加。成员传别人的名字不会越权 ——
         // 上面已按 operator=自己收窄，这里再 eq 只会得到空集。
         if (operator != null && !operator.isBlank()) {
             w.eq("operator", operator.trim());
         }
-        // 9. 时间范围闭区间。入参是 'YYYY-MM-DD HH:mm:ss'，与 MySQL datetime 可直接比较；
+        // 5. 时间范围闭区间。入参是 'YYYY-MM-DD HH:mm:ss'，与 MySQL datetime 可直接比较；
         // 只给一端也生效（排查「某天之后」这类问题）。
         if (startTime != null && !startTime.isBlank()) {
             w.ge("log_time", startTime.trim());
@@ -205,9 +200,53 @@ public class LogServiceImpl implements ILogService {
         if (endTime != null && !endTime.isBlank()) {
             w.le("log_time", endTime.trim());
         }
-        // 10. 时间倒序
+        // 6. 时间倒序
         w.orderByDesc("log_time");
         return w;
+    }
+
+    /**
+     * 按当前身份圈定日志可见范围：管理员全部 / 组长看本组成员与自己 / 其余人只看自己。
+     * 列表、导出、类型下拉都调用本方法，避免三处口径各写一遍而漂移。
+     */
+    private void applyVisibility(QueryWrapper<OperationLog> w) {
+        // 1. 管理员不受限
+        if (RequestUtils.isAdmin()) {
+            return;
+        }
+        String self = RequestUtils.currentUsername();
+        // 2. 组长：本组织全部成员的用户名 + 自己
+        String orgId = RequestUtils.currentOrgId();
+        if (orgId != null && !orgId.isBlank() && RequestUtils.isOrgOwner()) {
+            Set<String> operators = memberUsernames(orgId);
+            operators.add(self);
+            w.in("operator", operators);
+            return;
+        }
+        // 3. 组员与无组织账号：只有自己的记录
+        w.eq("operator", self);
+    }
+
+    /** 取某组织的成员用户名集合（organization_members → users，两次查询） */
+    private Set<String> memberUsernames(String orgId) {
+        // 1. 组织成员表只有 user_id，先收 id
+        Set<String> userIds = new LinkedHashSet<>();
+        for (OrganizationMember m : memberMapper.selectList(
+                new QueryWrapper<OrganizationMember>().eq("org_id", orgId))) {
+            if (m.getUserId() != null && !m.getUserId().isBlank()) {
+                userIds.add(m.getUserId());
+            }
+        }
+        // 2. 一次 IN 取回用户名（日志表只存用户名，没有 user_id 列）
+        Set<String> names = new LinkedHashSet<>();
+        if (!userIds.isEmpty()) {
+            for (User u : userMapper.selectBatchIds(userIds)) {
+                if (u.getUsername() != null && !u.getUsername().isBlank()) {
+                    names.add(u.getUsername());
+                }
+            }
+        }
+        return names;
     }
 
     /** CSV 字段转义：含逗号 / 引号 / 换行时用引号包裹，内部引号翻倍 */
