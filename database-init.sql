@@ -1,11 +1,11 @@
 -- =====================================================================
 -- 部署说明（本文件 = 唯一建库脚本）
 -- ---------------------------------------------------------------------
--- 【全新部署】只执行本文件即可，不必手工执行 db/migration/V2~V11：
+-- 【全新部署】只执行本文件即可，不必手工执行 db/migration/V2~V12：
 --   mysql -u root -p --default-character-set=utf8mb4 < database-init.sql
 --   文件首部的 SET NAMES utf8mb4 保证客户端未指定字符集时中文也不乱码。
 --
--- 【本文件即 Flyway V2~V11 全部迁移后的终态】，逐项对应：
+-- 【本文件即 Flyway V2~V12 全部迁移后的终态】，逐项对应：
 --   V2 nlp_task.mode / nlp_task.failed_ids / qc_task.failed_ids
 --   V3 user_llm_config.interpret_enabled / review_enabled / term_suggest_enabled
 --      （同批加入的 chat_enabled 已被 V6 删除，本文件不含该列，不是遗漏）
@@ -33,7 +33,7 @@
 --   records.reviewed 的列注释原为「…置1；自动判定不置位」，与已落库的 V11 不一致，已对齐 V11。
 --
 -- 【应用启动】spring.flyway baseline-version=1，以本文件建的库为基线接管；
---   V2~V11 都是幂等的（V9 用 CREATE TABLE IF NOT EXISTS，其余用 information_schema 守卫），
+--   V2~V12 都是幂等的（V9 用 CREATE TABLE IF NOT EXISTS，其余用 information_schema 守卫），
 --   新库上空操作，不会重复改表。
 --
 -- 【旧库升级】CREATE TABLE IF NOT EXISTS 不变更已存在的表结构，

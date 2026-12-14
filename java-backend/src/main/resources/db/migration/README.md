@@ -38,7 +38,9 @@ V3__create_xxx_table.sql
   `CREATE DATABASE` / `USE` —— 那是连接前提，不是 schema 版本。
 - 单次变更尽量小且可重入判断清晰；跨版本引用只允许引用更早版本已建立的对象。
 - 脚本一旦提交并被环境执行过，**不要再改内容**（校验和会变，Flyway 会拒绝启动）。
-  要修就新增一个更高版本的脚本。
+  要修就新增一个更高版本的脚本；确需修已执行过的脚本时，改完必须对受影响库执行
+  `flyway repair`（同步 `flyway_schema_history.checksum`），否则启动报
+  `Migration checksum mismatch`。
 - 新增/修改实体字段时，别忘了同时更新 `database-init.sql`（全量脚本），
   两者会由 `EntityDdlDriftGuardTest` 等守卫测试协助发现漂移。
 
@@ -58,5 +60,6 @@ Spring Boot 4 把各家技术栈的**自动配置拆成了独立模块**，Flywa
 另外 Flyway 10+ 把各数据库支持拆成独立模块，MySQL 需额外加
 `org.flywaydb:flyway-mysql`（它传递 `flyway-core`）。
 
-首次启动会看到一条 `WARN ... No migrations found. Are your locations set up correctly?`
-—— 基线接管模式下属正常（目录里还没有增量脚本），不是错误。
+当前目录里的增量脚本是 `V2` ~ `V12`，启动日志会逐条打印
+`Migrating schema \`tcm_ehr\` to version X`，已全部执行过的库只打印
+`Schema \`tcm_ehr\` is up to date. No migration necessary.`。
