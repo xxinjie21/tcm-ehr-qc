@@ -1,4 +1,4 @@
--- 数据清洗任务表：清洗由「同步接口」改「异步任务」，支持进度查询与取消
+-- 数据清洗任务表：清洗以异步任务承载，支持进度查询与取消
 -- 结构与 qc_task / nlp_task 同构（复用 AbstractBatchTask 的状态机与进度字段）
 CREATE TABLE IF NOT EXISTS clean_task (
   id VARCHAR(36) PRIMARY KEY COMMENT '任务ID(UUID)',

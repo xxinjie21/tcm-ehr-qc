@@ -86,7 +86,7 @@ public final class RecordFilter {
         // （500 条演示数据只有 1 个不同值），排出来是 UUID 序，对用户等于随机。
         // 次级键 id 不能省：visit_time 大量同值时，LIMIT/OFFSET 分页在页边界会重复取或漏取
         // （批任务据此累加分级计数，重复取到的还会被批内判重扣分）
-        //                                      
+        //
         // 用户可排序：白名单三列，未命中/未传一律回落上面的默认序。
         // 注入串（sortBy=id); DROP...）会被白名单挡掉 → 走默认序，不拼接、不报错。
         String sortCol = sortColumn(dto == null ? null : dto.getSortBy());

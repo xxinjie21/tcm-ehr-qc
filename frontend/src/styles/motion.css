@@ -95,7 +95,7 @@
 
 /* ===== 2 表单控件：校验失败抖动 =====
    手册 26（错误反馈 shake）。
-   聚焦态已整段移交给 theme.css 的「三处死交互补齐 ①」（2026-12-02 工单 3.16①）：
+   聚焦态已整段移交给 theme.css 的「三处死交互补齐 ①」：
    别再补 `.is-focus { box-shadow: 0 0 0 3px rgba(61,90,76,.12), inset 0 0 0 1px ink-mid }` 这条，
    与 theme.css 那条 `:root:root` 同权、且本文件后加载 → 两套双环叠着生效，颜色互相盖。
    同一个控件只留一处定义，焦点环现在只有 theme.css 那一条（1px 墨 + 3px 9% 光晕）。 */
@@ -329,8 +329,7 @@ main .el-button.is-link:not(.is-disabled)::after {
   background: currentColor;
   transform: scaleX(0);
   transform-origin: right center;
-  /* 2026-12-02（工单 3.17）：240ms 收进令牌，改 --t-tap（160ms）。
-     下划线属「触摸级」反馈，240ms 比按钮还慢，读起来像在等它长完。 */
+  /* 下划线用 --t-tap（160ms）：属「触摸级」反馈，240ms 读起来像在等它长完。 */
   transition: transform var(--t-tap) var(--ease-out);
   pointer-events: none;
 }

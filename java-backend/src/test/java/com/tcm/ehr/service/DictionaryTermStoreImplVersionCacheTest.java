@@ -222,7 +222,7 @@ class DictionaryTermStoreImplVersionCacheTest {
     }
 
     @Test
-    @DisplayName("事务内写路径把缓存失效推迟到提交后：提交前不暴露未提交词条，提交后必刷新（批次 26.8）")
+    @DisplayName("事务内写路径把缓存失效推迟到提交后：提交前不暴露未提交词条，提交后必刷新")
     void replaceDefersInvalidationUntilAfterCommit() {
         DictionaryTermMapper termMapper = mock(DictionaryTermMapper.class);
         DictionaryVersionMapper versionMapper = mock(DictionaryVersionMapper.class);

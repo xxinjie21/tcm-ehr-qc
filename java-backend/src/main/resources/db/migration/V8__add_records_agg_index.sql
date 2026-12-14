@@ -1,10 +1,10 @@
--- V8：为 records 补一条「看板聚合覆盖索引」，消除两个大聚合的全表扫。
+-- 为 records 补一条「看板聚合覆盖索引」，消除两个大聚合的全表扫。
 --
--- 背景（性能审查 P0-2 / P1-5 的实测根因）：
---   GET /stats/extra 冷路径由两条聚合主导（真实库 34182 行实测）：
+-- 背景：
+--   GET /stats/extra 冷路径由两条聚合主导（真实库 34182 行）：
 --     1) 趋势  GROUP BY DATE_FORMAT(visit_time,'%Y-%m')  → 2306ms
 --     2) 科室  GROUP BY department                        → 2287ms
---   二者 EXPLAIN ANALYZE 均为 `Table scan on records`。根因不是行数（3.4 万行不多），
+--   二者 EXPLAIN ANALYZE 均为 `Table scan on records`。瓶颈不是行数（3.4 万行不多），
 --   而是 records 行极宽（avg_row_length≈12KB：structured_data / qc_results 两个 TEXT），
 --   整表 ≈290MB；聚合只需 visit_time / department / grade 三列，却被迫读整行。
 --
@@ -15,7 +15,7 @@
 --   - 无 org 前缀也可用：管理员「看全部」（不带 org_id）时退化为整条索引的覆盖扫描，
 --     索引条目仅 ~60B × 3.4 万 ≈ 2MB，代价可忽略 —— 故**不必**再建 admin 变体。
 --
--- 实测（34182 行，加本条索引后）：
+-- 加本条索引后（34182 行）：
 --   admin 趋势 2306→50ms、admin 科室 2287→16ms；
 --   org 趋势 17ms、org 科室 16ms；
 --   org 趋势 + 就诊区间过滤仍走 idx_records_org_vt_id 范围扫（0.23ms）。

@@ -123,7 +123,7 @@ class DictArchiveServiceImplTest {
     }
 
     @Test
-    @DisplayName("超过 5 份：只删最老版本的【快照】，元信息一条不删")
+    @DisplayName("超过 5 份：只删最旧版本的【快照】，元信息一条不删")
     void prunesOnlySnapshotsBeyondLimit() {
         setUp();
         // 第 1 次 MAX=5；第 2 次 prune 重查已含新版本 → 共 6 个，超限应清理最老 1 份

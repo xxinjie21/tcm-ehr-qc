@@ -78,7 +78,7 @@ CREATE TABLE IF NOT EXISTS nlp_task_items (
   update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
--- 词典提案 / 归档四张表：P2-7 把「列表里逐条 selectCount」改成一次 GROUP BY 计数，
+-- 词典提案 / 归档四张表：「列表里逐条 selectCount」用一次 GROUP BY 计数，
 -- 计数取值必须钉住（取错键会让 snapshotPresent 全为 false、界面显示「快照已清理」且拒绝回滚）。
 CREATE TABLE IF NOT EXISTS dict_proposal (
   id             VARCHAR(36) PRIMARY KEY,

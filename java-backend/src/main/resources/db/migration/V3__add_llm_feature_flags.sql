@@ -1,6 +1,6 @@
--- V3：user_llm_config 增加四个「分 AI 功能」的局部开关。
--- 总开关（enabled）原本决定所有 AI 功能是否走 LLM；这四个列让每项功能单独控制，
--- 总开关保持不动。默认值 1 —— 未单独设置的用户行为与升级前完全一致。
+-- user_llm_config 增加四个「分 AI 功能」的局部开关。
+-- 总开关（enabled）决定所有 AI 功能是否走 LLM；这四个列让每项功能单独控制，
+-- 总开关保持不动。默认值 1 —— 未单独设置的用户与总开关行为一致。
 
 -- user_llm_config.interpret_enabled
 SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS

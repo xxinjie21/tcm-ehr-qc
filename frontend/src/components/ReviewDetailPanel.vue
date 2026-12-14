@@ -176,7 +176,7 @@
       <section v-if="result" class="result-bar">
         <span class="rk">提交反馈：</span>
         <span class="rv">
-          状态：<b>{{ result.status }}</b><span v-if="result.savedOnly" class="tip">（仅保存，任务未结案）</span>　·　重新评分：<b>{{ result.score }} 分</b>　·　
+          状态：<b>{{ result.status }}</b><span v-if="result.savedOnly" class="tip">（仅保存，任务未结案）</span>　·　重新评分：<b>{{ result.score }} 分</b>　·
           {{ result.errors && result.errors.length ? '剩余问题：' : '剩余问题：无' }}
           <template v-if="result.errors && result.errors.length">
             <span v-for="(e, i) in result.errors" :key="i">{{ i ? '；' : '' }}{{ e.type }}：{{ e.msg }}</span>

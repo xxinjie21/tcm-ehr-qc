@@ -226,7 +226,7 @@ class DistLockTest {
     }
 
     @Test
-    @DisplayName("在线写路径传 0：只尝试一次、不把等待时间加到响应上（P2-22）")
+    @DisplayName("在线写路径传 0：只尝试一次、不把等待时间加到响应上")
     void onlinePathDoesNotWait() throws Exception {
         RedissonClient client = redisson(true);
         RLock lock = lockOf(client);
@@ -237,7 +237,7 @@ class DistLockTest {
     }
 
     @Test
-    @DisplayName("批任务路径用默认等待 3 秒：等不到即回「已有任务在跑」（P2-22）")
+    @DisplayName("批任务路径用默认等待 3 秒：等不到即回「已有任务在跑」")
     void batchPathKeepsDefaultWait() throws Exception {
         RedissonClient client = redisson(true);
         RLock lock = lockOf(client);
@@ -248,7 +248,7 @@ class DistLockTest {
     }
 
     @Test
-    @DisplayName("传 0 且锁被占：立刻抛 409，不重试、不等待（P2-22）")
+    @DisplayName("传 0 且锁被占：立刻抛 409，不重试、不等待")
     void zeroWaitFailsFastWhenContended() throws Exception {
         RedissonClient client = redisson(false);
         RLock lock = lockOf(client);

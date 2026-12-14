@@ -23,7 +23,7 @@ import java.time.LocalDateTime;
  *
  * 规则调整后不记 IP（PIPL 最小必要）。
  *
- * 已知代价（用户已同意）：入库失败时没有文件后备，仅打 WARN。该条操作在审计页缺失。
+ * 已知代价：入库失败时没有文件后备，仅打 WARN。该条操作在审计页缺失。
  *
  * 操作人 / 角色取自 JwtInterceptor 写入的 request 属性（见 {@link RequestUtils}）。
  * ⚠️ 后台线程（异步任务）读不到线程绑定的 request 属性，会取到 {@code "unknown"}；

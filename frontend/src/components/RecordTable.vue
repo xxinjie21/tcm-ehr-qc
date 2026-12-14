@@ -240,7 +240,7 @@ const tableRef = ref(null)
      · 只动 opacity，不碰高度与位置；结束时 cancel 掉自己那两段动画，不留 fill。
    ⚠️ 容器是 el-table 本体，里面有 el-tooltip（行内提示）。它们只在悬停时出现，
       而本动画 250ms 内不会有人去悬停，且动画结束即 cancel（opacity 回到 1，
-      不再创建包含块）—— 按工单红线评估后判定可用。操作列里没有 el-select / el-dialog。 */
+      不再创建包含块）—— 动画窗口内不会有 tooltip 展开，判定可用。操作列里没有 el-select / el-dialog。 */
 watch(
   () => props.rows,
   (next, prev) => {

@@ -1,6 +1,6 @@
 """现状快照：8 条抽测的纯规则输出（不加载模型，秒级）。
 
-用于改前改后对比，口径见 docs/项目设计文档.md 9.1 的抽取效果基线。
+用于对比不同规则快照下的抽取结果，口径见 docs/项目设计文档.md 9.1 的抽取效果基线。
 运行：python-nlp/.venv/Scripts/python.exe python-nlp/tools/snapshot_rules.py
 """
 import os

@@ -147,8 +147,8 @@ export function smoothHeight(el) {
  * First-Last-Invert-Play：记录旧位置 → 改 DOM → 反推位移 → 播回去。
  * 只动 transform，不碰 width/height/top，因此不触发重排。
  *
- * <p>与工单原稿的差别：原稿在 mutate() 之后立刻量「Last」，那是 DOM 版思路；
- * Vue 的 DOM 更新在微任务里，量到的是旧值 —— 这里补一个 nextTick。</p>
+ * <p>mutate() 之后不能立刻量「Last」：Vue 的 DOM 更新在微任务里，此时量到的是旧值，
+ * 所以要补一个 nextTick。</p>
  *
  * @param {HTMLElement} container 列表容器（**直接子元素**参与 FLIP）
  * @param {() => any} mutate 触发数据变化（可以是 setter、也可以是 async 函数）

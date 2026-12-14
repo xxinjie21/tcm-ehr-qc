@@ -1,4 +1,4 @@
--- V2：补齐本批次新增的列（对本批次之前就已存在的库做升级）。
+-- 补齐 nlp_task 与 qc_task 的 mode / failed_ids 列（对已存在的库做升级）。
 -- 全新的库由 database-init.sql 建好、已含这些列，故这里对每列先查 information_schema，
 -- 已存在则空操作 —— MySQL 8 不支持 ADD COLUMN IF NOT EXISTS。
 

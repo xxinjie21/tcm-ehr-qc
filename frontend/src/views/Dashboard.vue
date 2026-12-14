@@ -519,7 +519,7 @@ const resetFilters = () => {
 onMounted(() => {
   loadAll()
   window.addEventListener('resize', handleResize)
-  // 批 3（工单 3.14 B1，按用户逐帧结果返工）：冷启动时数据落地会把页面
+  // 冷启动时数据落地会把页面
   // 一次性撑长（164 / 445 两次硬跳）。挂在本页根节点上：挂载即钉住当前高度，
   // 数据到达后按距离 180/260/320ms 走**一次连续过渡**。
   // ⚠️ 容器里有 ECharts：钳位在 ResizeObserver 回调里同步做（本帧尚未绘制），

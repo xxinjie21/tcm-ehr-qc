@@ -1,9 +1,9 @@
--- V7：为 records.status 补索引。
+-- 为 records.status 补索引。
 --
--- 背景（性能审查 P0-3）：SearchDTO.status 谓词在 records 上没有任何索引。
--- database-init.sql 的「索引治理（2026-10-09）」注释曾误称 idx_status 被
--- 「org 前缀复合索引」覆盖，但实际 8 个二级索引无一含 status —— 于是带 status 的
--- 搜索/清洗/导出退化成全表扫（EXPLAIN 实测：Table scan on records）。
+-- 背景：SearchDTO.status 谓词在 records 上没有任何索引。
+-- database-init.sql 的「索引治理」注释写 idx_status 由
+-- 「org 前缀复合索引」覆盖，但 8 个二级索引无一含 status —— 于是带 status 的
+-- 搜索/清洗/导出退化成全表扫（EXPLAIN：Table scan on records）。
 --
 -- 做法：org 前缀（数据域）+ 无 org（管理员「看全部」）各一条，末级 id 保持稳定序。
 -- 排序键仍是 visit_time DESC，故这两条只服务 WHERE；不为排序而建。
@@ -13,7 +13,7 @@
 -- 版本 DROP 掉。
 --
 -- 幂等：全新库由 database-init.sql 直接建成；MySQL 8 不支持 CREATE INDEX IF NOT EXISTS，
--- 沿用 V2/V4/V5 的 information_schema 守卫写法。
+-- 沿用 information_schema 守卫写法。
 --
 -- 回退：Flyway 已执行版本不可改内容，需另写更高版本 DROP INDEX。
 

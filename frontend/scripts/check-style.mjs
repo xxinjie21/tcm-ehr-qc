@@ -17,22 +17,29 @@ import { fileURLToPath } from 'node:url'
 const FRONTEND_ROOT = fileURLToPath(new URL('..', import.meta.url))
 const PROJECT_ROOT = fileURLToPath(new URL('../..', import.meta.url))
 
-/** 扫哪些目录：前端源码、后端 Java 源码、NLP 与工具脚本 */
+/** 扫哪些目录：前端源码、后端 Java 源码、后端资源（建表脚本与迁移）、NLP 与工具脚本 */
 const SCAN_TARGETS = [
   { dir: join(FRONTEND_ROOT, 'src'), exts: ['.vue', '.js', '.css'] },
-  { dir: join(PROJECT_ROOT, 'java-backend', 'src'), exts: ['.java'] },
+  { dir: join(PROJECT_ROOT, 'java-backend', 'src'), exts: ['.java', '.sql'] },
   { dir: join(PROJECT_ROOT, 'python-nlp', 'app'), exts: ['.py'] },
   { dir: join(PROJECT_ROOT, 'python-nlp', 'tests'), exts: ['.py'] },
   { dir: join(PROJECT_ROOT, 'python-nlp', 'scripts'), exts: ['.py'] },
   { dir: join(PROJECT_ROOT, 'tools'), exts: ['.py'] }
 ]
 
+/** 仓库根目录与模块根目录下的单文件（建库脚本、pom 不在任何源码目录里） */
+const SCAN_FILES = [
+  join(PROJECT_ROOT, 'database-init.sql'),
+  join(PROJECT_ROOT, 'java-backend', 'pom.xml')
+]
+
 /** 注释里不许出现的「对比过去」与「工单编号」 */
 const FORBIDDEN_COMMENT = [
-  { re: /原实现|原写法|原来|原先|原本|此前|早先|当时|先前|改前|旧稿|老版|旧实现/, why: '注释不要写与过去实现的对比' },
-  { re: /改造前|改造后|审查报告|实测|根因|踩坑|之前是|不再是|已改为|改成了|现在改为|会变成/, why: '注释不要写变更史与实测口吻' },
+  { re: /原实现|原写法|原来|原先|原本|此前|早先|先前|改前|旧稿|老版|旧实现/, why: '注释不要写与过去实现的对比' },
+  { re: /改造前|改造后|审查报告|实测|根因|踩坑|之前是|已改为|改成了|现在改为|会变成/, why: '注释不要写变更史与实测口吻' },
   { re: /批次\s*\d|批\s*\d+(?:-\d+)?\s*(?:[：:·]|起)|P[0-9]-[0-9]|方案\s*[A-Da-d]|第[一二三四五六七八九十0-9]+轮|\bV\d+：/, why: '注释不要写工单号 / 批次号 / 版本标签 / 方案代号 / 轮次' },
-  { re: /[（(]\s*用户[：批反截要指「）]|[（(]\s*用户\s*[）)]/, why: '注释不要保留用户批注' },
+  { re: /工单|需求单/, why: '注释不要写工单口吻' },
+  { re: /[（(]\s*用户[：批反截要指「）]|[（(]\s*用户\s*[）)]|[（(]\s*用户已|[（(]\s*用户要求|[（(]\s*用户指出/, why: '注释不要保留用户批注' },
   { re: /已整段删除|整段删掉/, why: '注释不要写「删掉」这类变更史' }
 ]
 
@@ -99,30 +106,35 @@ function walk(dir, exts, out = []) {
 
 const problems = []
 
+/** 待检查文件清单：目录扫描结果 + 根目录单文件 */
+const FILES = []
 for (const target of SCAN_TARGETS) {
-  for (const file of walk(target.dir, target.exts)) {
-    const rel = relative(PROJECT_ROOT, file).replace(/\\/g, '/')
-    const isJava = file.endsWith('.java')
-    const isPy = file.endsWith('.py')
-    const lines = readFileSync(file, 'utf8').split(/\r?\n/)
-    const commentFlags = markCommentLines(lines, isPy)
-    lines.forEach((line, i) => {
-      if (line.includes('style-allow')) return
-      // 1. 注释纪律（只查注释行，代码里的同名字符串不算）
-      if (commentFlags[i]) {
-        for (const rule of FORBIDDEN_COMMENT) {
-          if (rule.re.test(line)) {
-            problems.push({ file: rel, line: i + 1, text: line.trim(), why: rule.why })
-            break
-          }
+  FILES.push(...walk(target.dir, target.exts))
+}
+FILES.push(...SCAN_FILES)
+
+for (const file of FILES) {
+  const rel = relative(PROJECT_ROOT, file).replace(/\\/g, '/')
+  const isJava = file.endsWith('.java')
+  const isPy = file.endsWith('.py')
+  const lines = readFileSync(file, 'utf8').split(/\r?\n/)
+  const commentFlags = markCommentLines(lines, isPy)
+  lines.forEach((line, i) => {
+    if (line.includes('style-allow')) return
+    // 1. 注释纪律（只查注释行，代码里的同名字符串不算）
+    if (commentFlags[i]) {
+      for (const rule of FORBIDDEN_COMMENT) {
+        if (rule.re.test(line)) {
+          problems.push({ file: rel, line: i + 1, text: line.trim(), why: rule.why })
+          break
         }
       }
-      // 2. Java 内联全限定名（import 行本来就该是全限定名）
-      if (isJava && !line.trim().startsWith('import ') && INLINE_FQCN.test(line)) {
-        problems.push({ file: rel, line: i + 1, text: line.trim(), why: 'Java 先 import 再用短名，不内联全限定类名' })
-      }
-    })
-  }
+    }
+    // 2. Java 内联全限定名（import 行本来就该是全限定名）
+    if (isJava && !line.trim().startsWith('import ') && INLINE_FQCN.test(line)) {
+      problems.push({ file: rel, line: i + 1, text: line.trim(), why: 'Java 先 import 再用短名，不内联全限定类名' })
+    }
+  })
 }
 
 if (problems.length === 0) {

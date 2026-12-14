@@ -39,7 +39,7 @@ class EntityColumnMappingTest {
         assertTrue(mapped.contains("aliases"),
                 "DictionaryTerm 应映射到 aliases 列，实际映射到: " + mapped);
         assertTrue(!mapped.contains("aliases_json"),
-                "aliases_json 是批次 8b 的事故列名，表里并不存在");
+                "aliases_json 是历史列名，表里并不存在");
     }
 
     private static void assertNoUnknownColumn(Class<?> type, Set<String> realColumns) {

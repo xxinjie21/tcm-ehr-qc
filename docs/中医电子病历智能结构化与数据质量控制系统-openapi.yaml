@@ -143,7 +143,7 @@ components:
 
     DictionaryLint:
       type: object
-      description: 词表质量体检结果（批次 21）。同名重复等硬错误会导致导入静默少词或播种整批失败，必须入库前发现
+      description: 词表质量体检结果。同名重复等硬错误会导致导入静默少词或播种整批失败，必须入库前发现
       properties:
         total:
           type: integer
@@ -382,8 +382,8 @@ components:
         menus:
           type: array
           description: >-
-            可见菜单（树形）。批次17 起由平铺字符串列表升级为带 children 的结构 ——
-            「术语批量导入」是「术语词典」的子项，平铺列表表达不了父子关系。
+            可见菜单（树形）。每个节点带 children，「术语批量导入」是「术语词典」的子项，
+            父子关系由嵌套表达。
           items:
             $ref: '#/components/schemas/MenuNode'
     MenuNode:
@@ -637,7 +637,7 @@ components:
           description: 状态（pending/reviewing/completed/invalid）
         fingerprint:
           type: string
-          description: 读时指纹（SHA-256）；复核提交时原样回传，用于并发写校验（批次 25.15）
+          description: 读时指纹（SHA-256）；复核提交时原样回传，用于并发写校验
     UpdateRecordDTO:
       type: object
       description: 修改病历请求（入参）。可写 21 个原始字段（registrationNo / outpatientNo / gender / age /
@@ -869,7 +869,7 @@ components:
               manuallyEdited:
                 type: boolean
                 description: 该条结构化数据是否含人工修改（复核提交修正 / PUT 手工改结构化数据时由后端打标）。清洗归一这类自动流程不打，且遇到人工修改过的病历会跳过归一。统计模型抽取准确率时应排除此类数据
-    # ========== 术语词典版本管理（批次 17） ==========
+    # ========== 术语词典版本管理 ==========
     DictProposal:
       type: object
       properties:
@@ -1165,7 +1165,7 @@ components:
             - tongue
             - pulse
             - treatment
-          description: 术语类型；tongue舌象 / pulse脉象 / treatment治法 自批次 20 起纳入词典
+          description: 术语类型；tongue舌象 / pulse脉象 / treatment治法 纳入词典
         term:
           type: string
           description: 口语化/非标准术语
@@ -1369,7 +1369,7 @@ components:
           type: string
         fingerprint:
           type: string
-          description: 读时指纹（批次 25.16）；为空表示不校验，非空且与当前不一致时以 409 拒绝
+          description: 读时指纹；为空表示不校验，非空且与当前不一致时以 409 拒绝
         saveOnly:
           type: boolean
           description: |
@@ -5028,7 +5028,7 @@ paths:
         - AI辅助
       summary: 异步提交 AI 生成
       description: |
-        【权限：登录即可】（批次 15 · 15.1）与同步接口同一套校验，只是把「等 LLM 生成」搬到专用线程池：
+        【权限：登录即可】与同步接口同一套校验，只是把「等 LLM 生成」搬到专用线程池：
         请求线程立即返回 202 + 任务号，前端轮询 GET /api/ai/async/{taskId}，用户可离开页面再回来取结果。
         同步接口保留不动（向后兼容）。kind=interpret/review 需 recordId；kind=termsuggest 需 terms。
       parameters:
@@ -5079,7 +5079,7 @@ paths:
         - AI辅助
       summary: 查异步任务结果
       description: |
-        【权限：登录即可】（批次 15 · 15.1）任务不存在、已过期、或不属于调用者，一律返回同一个 404 ——
+        【权限：登录即可】任务不存在、已过期、或不属于调用者，一律返回同一个 404 ——
         不区分「不存在」与「不是你的」，否则任务号可以被用来探测。超时（超过 120 秒仍在 RUNNING）收敛为 FAILED。
       parameters:
         - name: taskId
@@ -5272,7 +5272,7 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
-  # ⚠️ 批次 5 起 /api/orgs/* 与 /api/groups/* 同时有效（新旧双路径）。
+  # ⚠️ /api/orgs/* 与 /api/groups/* 同时有效（新旧双路径）。
   #    旧路径保留一个发布周期后删除，删除前请先确认无外部调用方。
   /api/my-org:
     get:

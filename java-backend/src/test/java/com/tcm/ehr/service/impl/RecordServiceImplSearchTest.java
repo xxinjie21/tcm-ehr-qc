@@ -159,7 +159,7 @@ class RecordServiceImplSearchTest {
     }
 
     @Test
-    @DisplayName("manuallyEdited 读标量列：列表不再解析 structured_data（P1-2#2）")
+    @DisplayName("manuallyEdited 读标量列：列表不再解析 structured_data")
     void manualFlagComesFromColumn() {
         RecordMapper mapper = mock(RecordMapper.class);
         // 1. 列 = 1 → 标出来（structured_data 为空也要标）

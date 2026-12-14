@@ -58,7 +58,7 @@ class LoginFailureLockTest {
     }
 
     @Test
-    @DisplayName("记一次失败：单次原子脚本调用，key 带统一前缀，TTL 落在 15±3 分钟（P2-21）")
+    @DisplayName("记一次失败：单次原子脚本调用，key 带统一前缀，TTL 落在 15±3 分钟")
     void recordsFailureWithAtomicScriptAndJitteredTtl() {
         AtomicReference<String> keySeen = new AtomicReference<>();
         AtomicReference<String> ttlSeen = new AtomicReference<>();
@@ -78,7 +78,7 @@ class LoginFailureLockTest {
     }
 
     @Test
-    @DisplayName("锁定 TTL 抖动：15 ± 1–3 分钟，且极小基准下也恒 ≥ 1 分钟（P2-21）")
+    @DisplayName("锁定 TTL 抖动：15 ± 1–3 分钟，且极小基准下也恒 ≥ 1 分钟")
     void lockTtlIsJitteredButAlwaysPositive() {
         for (int i = 0; i < 500; i++) {
             Duration ttl = ReflectionTestUtils.invokeMethod(authService, "lockTtl");

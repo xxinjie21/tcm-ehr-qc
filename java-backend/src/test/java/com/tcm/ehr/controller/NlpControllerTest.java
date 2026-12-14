@@ -118,7 +118,7 @@ class NlpControllerTest {
         NlpExtractVO vo = NlpExtractVO.empty();
         vo.setModelAvailable(true);
         vo.getSymptoms().add(entity("咽痛"));
-        vo.getTongueList().add(entity("舌红")); // 批次 20 起舌象有词典，会走归一
+        vo.getTongueList().add(entity("舌红")); // 舌象有词典，会走归一
         vo.getHerbs().add(herb("双花"));
 
         PythonNlpClient client = mock(PythonNlpClient.class);

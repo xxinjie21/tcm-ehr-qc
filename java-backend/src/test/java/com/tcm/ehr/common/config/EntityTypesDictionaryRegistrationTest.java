@@ -44,7 +44,7 @@ class EntityTypesDictionaryRegistrationTest {
         for (String key : NEW_DICT_TYPES) {
             EntityTypes.EntityType t = EntityTypes.byKey(key);
             assertNotNull(t, key + " 必须存在于实体类型目录");
-            assertTrue(t.dict(), key + " 应标记为有词典（批次 20）");
+            assertTrue(t.dict(), key + " 应标记为有词典");
             assertNotNull(t.fileName(), key + " 必须指定词典文件名，否则播种读不到文件");
             assertFalse(t.fileName().isBlank(), key + " 的词典文件名不能为空串");
         }
@@ -94,7 +94,7 @@ class EntityTypesDictionaryRegistrationTest {
     }
 
     @Test
-    @DisplayName("dictKeys() 是 all() 的过滤视图，不是与 ALL 并列的第二份清单（批次 25.b）")
+    @DisplayName("dictKeys() 是 all() 的过滤视图，不是与 ALL 并列的第二份清单")
     void dictKeysIsDerivedFromAll() {
         // 8 与 9 的关系必须是「筛出来的」：若两处各维护一份，新增类型时会静默分叉，
         // 表现为「目录里有、词典播种/未归一判定却看不到」这类无编译错误的漏改。

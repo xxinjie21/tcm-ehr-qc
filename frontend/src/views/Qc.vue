@@ -594,7 +594,7 @@ const maxDeductPoints = computed(
 )
 
 // 条形宽度：按最大扣分点数归一
-const barWidth = (points) => Math.round((points / maxDeductPoints.value) * 100) + '%' 
+const barWidth = (points) => Math.round((points / maxDeductPoints.value) * 100) + '%'
 
 // 组装接口参数：dateRange 是 [起, 止] 两元素数组，缺任一个都视为未选
 const params = () => {

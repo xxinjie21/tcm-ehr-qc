@@ -42,7 +42,7 @@ import static org.mockito.Mockito.when;
  *   <li>随机模糊：小字母表上随机造词典与关键字，逐条比对命中序列与总数。</li>
  * </ul>
  */
-@DisplayName("DictionaryServiceImpl：倒排取候选与全表扫描逐条一致（P2-9）")
+@DisplayName("DictionaryServiceImpl：倒排取候选与全表扫描逐条一致")
 class DictionarySearchTermsTest {
 
     private static final String ORG = "org-A";

@@ -202,7 +202,7 @@ class StatsServiceImplAggregateTest {
     }
 
     @Test
-    @DisplayName("交给 SQL 的条件不带 ORDER BY —— ORDER BY 与 GROUP BY 不能共存（P0-3#3 前提）")
+    @DisplayName("交给 SQL 的条件不带 ORDER BY —— ORDER BY 与 GROUP BY 不能共存")
     void aggregateWrapperHasNoOrderBy() {
         RecordMapper mapper = mock(RecordMapper.class);
         when(mapper.selectTermFreqMulti(any(), eq(10))).thenReturn(List.of());

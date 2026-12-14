@@ -168,7 +168,7 @@ class JwtRevokeTest {
      * —— 也就是「已作废的令牌复活」。</p>
      */
     @Test
-    @DisplayName("从未作废过的用户：签发时落占位版本号 \"0\"，TTL 覆盖令牌寿命（P2-20）")
+    @DisplayName("从未作废过的用户：签发时落占位版本号 \"0\"，TTL 覆盖令牌寿命")
     void anchorWritesPlaceholderForNeverRevokedUser() {
         StringRedisTemplate redis = mock(StringRedisTemplate.class);
         ValueOperations<String, String> v = ops(redis);
@@ -192,7 +192,7 @@ class JwtRevokeTest {
      * 登出线程把版本置 2、登录线程再把 1 写回去 —— 作废被无声撤销。</p>
      */
     @Test
-    @DisplayName("已作废过的用户：只续 TTL、不回写版本值（不覆盖并发作废，P2-20）")
+    @DisplayName("已作废过的用户：只续 TTL、不回写版本值（不覆盖并发作废）")
     void anchorOnlyExtendsTtlWhenKeyExists() {
         StringRedisTemplate redis = mock(StringRedisTemplate.class);
         ValueOperations<String, String> v = ops(redis);
@@ -209,7 +209,7 @@ class JwtRevokeTest {
 
     /** 作废：TTL 同样带抖动，且仍严格长于令牌寿命 */
     @Test
-    @DisplayName("作废令牌：TTL 长于令牌寿命且带抖动（批量登出不同秒过期，P2-20）")
+    @DisplayName("作废令牌：TTL 长于令牌寿命且带抖动（批量登出不同秒过期）")
     void revokeUsesJitteredTtlLongerThanTokenLifetime() {
         StringRedisTemplate redis = mock(StringRedisTemplate.class);
         ops(redis);
@@ -237,7 +237,7 @@ class JwtRevokeTest {
      * 钉住，并断言<b>没有再读当前值</b> —— 那个形状正是竞态的来源。</p>
      */
     @Test
-    @DisplayName("作废令牌：原子自增、不读当前值，两次作废递增到 2（P2-20）")
+    @DisplayName("作废令牌：原子自增、不读当前值，两次作废递增到 2")
     void revokeIncrementsAtomicallyWithoutReadModifyWrite() {
         StringRedisTemplate redis = mock(StringRedisTemplate.class);
         ValueOperations<String, String> v = ops(redis);
@@ -261,7 +261,7 @@ class JwtRevokeTest {
 
     /** 抖动只向上取：多次取值都落在 [24h, 25h10m]，不会低于令牌寿命 */
     @Test
-    @DisplayName("版本号 TTL 抖动只向上：多次取值恒 > 令牌寿命（P2-20 不变式）")
+    @DisplayName("版本号 TTL 抖动只向上：多次取值恒 > 令牌寿命（不变式）")
     void versionTtlNeverShorterThanTokenLifetime() {
         JwtUtil u = newUtil(mock(StringRedisTemplate.class));
         for (int i = 0; i < 200; i++) {
@@ -278,7 +278,7 @@ class JwtRevokeTest {
      * 否则上线瞬间所有升级前签发的令牌会被集体踢下线。</p>
      */
     @Test
-    @DisplayName("占位版本号 \"0\" 存在时：无 ver claim 的老令牌仍可用（P2-20 平滑升级）")
+    @DisplayName("占位版本号 \"0\" 存在时：无 ver claim 的老令牌仍可用（平滑升级）")
     void legacyTokenStillValidWithPlaceholderKey() {
         StringRedisTemplate redis = mock(StringRedisTemplate.class);
         ValueOperations<String, String> v = ops(redis);

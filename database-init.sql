@@ -1,7 +1,7 @@
 -- =====================================================================
 -- 部署说明（本文件 = 唯一建库脚本）
 -- ---------------------------------------------------------------------
--- 【全新部署】只执行本文件即可，不必手工执行 db/migration/V2~V12：
+-- 【全新部署】只执行本文件即可，不必手工执行 db/migration 下的增量脚本：
 --   mysql -u root -p --default-character-set=utf8mb4 < database-init.sql
 --   文件首部的 SET NAMES utf8mb4 保证客户端未指定字符集时中文也不乱码。
 --
@@ -23,14 +23,11 @@
 --   clean_task / operation_log 建表后均为空，按需自行导入。
 --   词典正文（dictionary_terms）由应用启动时从 classpath:dictionaries/*.json 播种。
 --
--- 【结构来源】建表语句整段取自 2026-12-01 开发库 tcm_ehr 的 SHOW CREATE TABLE，
---   不是手抄；同批核对过 18 张表的列名、类型、默认值、索引与列注释。
---   2026-12-02 复查（MySQL 9.7.2）：列、默认值、索引、外键与开发库 tcm_ehr 逐项比对 0 差异。
---   同日新增 V11（records.reviewed），已并入下方 records 建表语句，未单独留 ALTER。
---   2026-12-03 再复查（方法可复现）：本文件导入临时库后，与开发库 tcm_ehr 逐行比对
---   information_schema 的列（类型/可空/默认值/字符集/注释）、索引（含 DESC 与列序）、
---   表选项与约束（376 行指纹），0 差异；期间修掉一处注释漂移 ——
---   records.reviewed 的列注释原为「…置1；自动判定不置位」，与已落库的 V11 不一致，已对齐 V11。
+-- 【结构来源】建表语句整段取自开发库 tcm_ehr 的 SHOW CREATE TABLE，不是手抄；
+--   后续新增的列（records.reviewed、clean_task.cleared、dict_archive_version.archived_count
+--   等）已并入下方对应建表语句，文件里不留单独的 ALTER。
+-- 【核对方法】本文件导入临时库后，与开发库 tcm_ehr 逐行比对 information_schema 的
+--   列（类型/可空/默认值/字符集/注释）、索引（含 DESC 与列序）、表选项与约束（376 行指纹）。
 --
 -- 【应用启动】spring.flyway baseline-version=1，以本文件建的库为基线接管；
 --   V2~V12 都是幂等的（V9 用 CREATE TABLE IF NOT EXISTS，其余用 information_schema 守卫），
@@ -184,7 +181,7 @@ CREATE TABLE IF NOT EXISTS nlp_task (
   failed int NOT NULL DEFAULT '0' COMMENT '失败条数',
   current_label varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '当前处理的病历标识',
   filters_json text COLLATE utf8mb4_unicode_ci COMMENT '筛选范围(JSON)',
-  request_key varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '幂等键（批次5；同组织内唯一，NULL 不参与唯一性）',
+  request_key varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '幂等键（同组织内唯一，NULL 不参与唯一性）',
   created_by varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '提交人用户名',
   failure_list json DEFAULT NULL COMMENT '失败清单(仅存前500条)',
   failure_truncated tinyint NOT NULL DEFAULT '0' COMMENT '失败清单是否被截断',
@@ -202,7 +199,7 @@ CREATE TABLE IF NOT EXISTS nlp_task (
   KEY idx_nlp_task_org (org_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='NLP批量解析任务表';
 
--- 批次 16 #3：NLP 批任务的明细（ID 集合落库，支持重启后从断点续跑）
+-- NLP 批任务的明细（ID 集合落库，支持重启后从断点续跑）
 -- 与 nlp_task 同库；一行一条病历，含 seq 游标与处理状态。
 CREATE TABLE IF NOT EXISTS nlp_task_items (
   id bigint NOT NULL AUTO_INCREMENT COMMENT '自增主键',
@@ -217,7 +214,7 @@ CREATE TABLE IF NOT EXISTS nlp_task_items (
   UNIQUE KEY uk_task_record (task_id,record_id),
   KEY idx_task_status_seq (task_id,status,seq),
   KEY idx_create_time (create_time)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='批量解析任务的记录 ID 集合与逐条状态（批次 16 工作项 3）';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='批量解析任务的记录 ID 集合与逐条状态';
 
 
 CREATE TABLE IF NOT EXISTS qc_task (
@@ -232,7 +229,7 @@ CREATE TABLE IF NOT EXISTS qc_task (
   invalid int NOT NULL DEFAULT '0' COMMENT '无效数',
   current_label varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '当前处理的病历标识',
   filters_json text COLLATE utf8mb4_unicode_ci COMMENT '筛选范围(JSON)',
-  request_key varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '幂等键（批次5；同组织内唯一，NULL 不参与唯一性）',
+  request_key varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '幂等键（同组织内唯一，NULL 不参与唯一性）',
   created_by varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '提交人用户名',
   role varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '提交时角色快照，仅用于审计日志回填',
   org_id varchar(36) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '提交时所属组织快照，供 worker 重建 RecordFilter（数据域）',

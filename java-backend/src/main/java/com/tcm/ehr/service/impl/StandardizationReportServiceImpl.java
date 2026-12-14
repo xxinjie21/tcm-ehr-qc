@@ -217,7 +217,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
 
     /** 有意保留在页面上的声明，防止报告被当成科研级准确率引用 */
     private static final String DISCLAIMER =
-            "本报告基于现有数据的实测统计。乙类（数据集覆盖度）只用于验证词表是否建全，"
+            "本报告基于现有数据的统计。乙类（数据集覆盖度）只用于验证词表是否建全，"
             + "不代表真实病历上的准确率；甲类（标准符合度）才是词表质量的目标口径。";
 
     private final RecordMapper recordMapper;
@@ -275,7 +275,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
         // ④ SWR：时间到期后先秒回旧值、后台重算 —— 那 ~5s 冷算（其中 ~3s 是读 110MB JSON 的
         // 磁盘 I/O，SQL 侧已无优化空间）不再挡在用户前面；而写入走版本号 ⇒ key 变 ⇒
         // 两把 key 都落空 ⇒ 仍阻塞现算新值（正确性优先，绝不端出写前的旧数字）。
-        //                                                      
+        //
         // ⚠️ 后台重算的线程没有请求上下文：必须在**请求线程**先把 orgId / 数据域 / 看全部标记
         // 捕获成快照，否则后台线程里 RequestUtils 读到 "unknown"、RecordFilter 全 fail-closed，
         // 会算出错误（甚至空）的报告并回填缓存。见 ReportContext。
@@ -807,7 +807,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
                 // 旧顺序把长度判定排在「脉诊手法/舌象碎片」之前，导致同一类词被劈成两桶：
                 // 「红点」(2 字) 进 fragment、「红点多」(3 字) 进 misrouted —— 于是
                 // 报告上「脉舌错放」与实际内容对不上，用户看到的描述不真实。
-                //         
+                //
                 // 责任划分（同为抽取侧，但修复方式不同，必须分开说）：
                 // physicalSign  体征（压痛）→ 该进症状但被标成体征词，属命名问题
                 // misrouted     脉/舌要素（脉细数/舌红）→ 该路由到 pulseList/tongueList
@@ -879,7 +879,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
         // 于是分子恒等于分母，该指标永远是 100%，既衡量不了改进也无法据此判断。
         // 原测试的意图是对的（「词表里没有的不该算归一失败」），但落在「排除不在词表的」
         // 这条实现上就跑偏了 —— 词表缺口恰恰是最该被看到的失败。
-        //                                         
+        //
         // 新约定：分母 = 全部症状实体 − 抽取缺陷（脉舌错放 / 问诊整句 / 病程诱因），
         // 分子 = 其中已归一。
         // - 词表为空时：分母 > 0、分子 = 0 ⇒ 0%（真实反映「没词表就归不了」）
