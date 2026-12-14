@@ -127,8 +127,8 @@
       </template>
     </el-table-column>
     <!-- 空态：页面给了就用页面的（各页文案与失败态不同）。没给时：
-         P0-3 起加载中渲染共享骨架屏 —— 表头照常可见、不挂遮罩（原 v-loading 会把
-         表头与上一批行一起盖住）；加载完仍无数据才落回 Element 默认「暂无数据」 -->
+         加载中渲染共享骨架屏 —— 表头照常可见、不挂遮罩，避免把表头与上一批行
+         一起盖住；加载完仍无数据才落回 Element 默认「暂无数据」 -->
     <template #empty>
       <slot name="empty">
         <LoadingSkeleton v-if="loading" variant="table" :rows="5" :label="loadingText" />
@@ -169,8 +169,8 @@ const props = defineProps({
   rows: { type: Array, default: () => [] },
   loading: { type: Boolean, default: false },
   /**
-   * 加载中的说明文案。不再喂给 v-loading 遮罩（遮罩已移除），而是作为
-   * 骨架屏上方那句说明渲染（没传 `empty` 插槽时）。
+   * 加载中的说明文案。作为骨架屏上方那句说明渲染（没传 `empty` 插槽时），
+   * 不喂给 v-loading 遮罩。
    */
   loadingText: { type: String, default: '正在读取病历…' },
   /** 是否显示多选列 */

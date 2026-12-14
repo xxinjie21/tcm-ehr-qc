@@ -57,7 +57,7 @@ export async function runAiAsync(kind, data, onState) {
  *
  * @param {'interpret'|'review'|'termsuggest'} kind
  * @param {object} data 请求体
- * @param {{force?: boolean}} [opts] force=true 时不读缓存（用户明确点「重新生成」时才该这么调）
+ * @param {{force?: boolean}} [opts] force=true 时不读缓存（点「重新生成」时这么调）
  */
 /** runAiCached：本地封装或文件流处理，入参 kind, data, { force = false } = {} */
 export async function runAiCached(kind, data, { force = false } = {}) {

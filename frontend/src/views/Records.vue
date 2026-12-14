@@ -475,7 +475,7 @@ useUrlFilters(query, page, pageSize, { keep: ['tab'] })
 // 查询列表：翻页 / 改筛选 / 重试共用同一入口
 const handleSearch = () => loadList()
 
-// （用户）：筛选条上的「今天」只填导入时间，不自动查 —— 查询统一走「查 询」按钮。
+// 筛选条上的「今天」只填导入时间，不自动查 —— 查询统一走「查 询」按钮。
 
 // B3 列头排序（评分 / 接诊时间）：更新查询并回第 1 页 —— 排序变了，旧页码没有意义。
 // sortBy/sortOrder 随 useUrlFilters 入 URL，刷新/分享可还原；空串不落 URL（默认序）。

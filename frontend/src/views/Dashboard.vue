@@ -23,7 +23,7 @@
 
     <!-- 待办快捷条；无权限的卡片置灰并标注，避免点了才被 403 弹回
          用 button 而非 div：天然可聚焦、支持 Enter/Space
-         V1：内部改横向 —— 数字+标签靠左、箭头贴右缘。
+         内部改横向 —— 数字+标签靠左、箭头贴右缘。
          原竖排在 ~770px 宽的栅格卡里只占 44px，右侧 ~90% 全空；
          只重排既有子元素（数字/标签/箭头），不新增业务文案。 -->
     <section class="todo-bar">
@@ -486,7 +486,7 @@ const loadAll = async () => {
       getExtraStats(params()),
       govTask
     ])
-    // 4. 旧请求（用户已再次查询）晚到：丢弃，避免把上一组筛选的数字盖到新筛选上
+    // 4. 旧请求晚到：丢弃，避免把上一组筛选的数字盖到新筛选上
     if (seq !== loadSeq) return
     // 5. 分别回填指标卡与图表数据；清洗统计失败/非管理员不影响其余看板
     overview.value = ov.data
@@ -594,7 +594,7 @@ onBeforeUnmount(() => {
   font-family: inherit;
   font-size: inherit;
   color: inherit;
-  /* V1：横向排布 —— 数字+标签靠左（竖排关系不变），箭头贴右缘收口，
+  /* 横向排布 —— 数字+标签靠左（竖排关系不变），箭头贴右缘收口，
      把右侧 ~90% 的空白变成两端锚定后的呼吸位 */
   display: flex;
   align-items: center;
@@ -732,8 +732,8 @@ onBeforeUnmount(() => {
   gap: var(--sp-2);
   font-size: var(--fs-xs);
 }
-/* V5：科室名改 min-width + 允许收缩 —— 原固定 width:72px + flex-shrink:0 会把
-   「合格 x / 共 y」挤成 3 行（sub 只有 40px 宽）；现在空间紧时科室名先收缩、
+/* 科室名用 min-width + 允许收缩：定宽 + flex-shrink:0 会把
+   「合格 x / 共 y」挤成 3 行（sub 只有 40px 宽）；空间紧时科室名先收缩、
    过长省略（完整名放 title），右侧口径行保持一行 */
 .rate-name {
   min-width: 72px;
@@ -756,14 +756,14 @@ onBeforeUnmount(() => {
   background: var(--ink-mid);
 }
 .rate-val {
-  /* V5：固定 width → min-width，右对齐保持；46px 足够放下「100%」 */
+  /* 口径行用 min-width + 右对齐；46px 足够放下「100%」 */
   min-width: 46px;
   text-align: right;
   color: var(--ink);
 }
 .rate-sub {
-  /* V5：「合格 500 / 共 500」一行放下（原 40px 宽被折成 3 行、整行高 59px）；
-     nowrap + min-width 保证单行，整行高回到 ~20px */
+  /* 「合格 500 / 共 500」要一行放下：nowrap + min-width 保证单行，
+     不给宽度会折成 3 行、整行高 59px */
   min-width: 96px;
   white-space: nowrap;
   color: var(--text-sub-strong);

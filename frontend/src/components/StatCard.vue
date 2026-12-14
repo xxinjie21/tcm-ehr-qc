@@ -12,7 +12,7 @@
     @keydown.enter="clickable && $emit('click', $event)"
     @keydown.space.prevent="clickable && $emit('click', $event)"
   >
-    <!-- V1：内部改横向布局 —— 数字贴左、标签贴右（flex justify-between + align-end）。
+    <!-- 内部改横向布局 —— 数字贴左、标签贴右（flex justify-between + align-end）。
          宽屏栅格会把卡片拉到 500px+，原竖排时标签右侧 ~80% 全空；
          两端锚定后空白落在数字与标签之间的「呼吸位」，右缘由标签收口。 -->
     <div class="row">
@@ -54,7 +54,7 @@ const props = defineProps({
   icon: { type: String, default: '' },
   /** 是否可点击下钻（对标 E3）。true 时整卡可点、可 Tab 聚焦、支持 Enter/Space */
   clickable: { type: Boolean, default: false },
-  /** V1：口径说明（--fs-xs 一行）。只允许传页面已有数据/文案，不许编造业务数字 */
+  /** 口径说明（--fs-xs 一行）。只允许传页面已有数据/文案，不许编造业务数字 */
   note: { type: String, default: '' },
   /** 数据未就绪：数字与后缀一起显示「—」，避免加载期间露出 0 / 空串 */
   loading: { type: Boolean, default: false }
@@ -155,7 +155,7 @@ const onLeave = () => {
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   padding: var(--sp-4) var(--sp-4);
-  /* V1：纵向排「数字行 + 口径说明行」；数字行内部再横向两端对齐 */
+  /* 纵向排「数字行 + 口径说明行」；数字行内部再横向两端对齐 */
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -182,7 +182,7 @@ const onLeave = () => {
 .stat.clickable:hover::after {
   opacity: 1;
 }
-/* V1：数字贴左、标签贴右。align-items:flex-end 让 13px 标签与 30px 数字的底缘对齐，
+/* 数字贴左、标签贴右。align-items:flex-end 让 13px 标签与 30px 数字的底缘对齐，
    视觉上是「数字托着标签」，而不是两行互不相干的文本。 */
 .stat .row {
   display: flex;
@@ -216,7 +216,7 @@ const onLeave = () => {
   text-overflow: ellipsis;
   min-width: 0;
 }
-/* V1：口径说明 —— --fs-xs 一行，贴在数字行下方；有 note 才渲染，空串不占位 */
+/* 口径说明 —— --fs-xs 一行，贴在数字行下方；有 note 才渲染，空串不占位 */
 .stat .note {
   margin: 6px 0 0;
   font-size: var(--fs-xs);

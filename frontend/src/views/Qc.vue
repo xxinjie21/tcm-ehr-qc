@@ -23,8 +23,8 @@
          它不并进「本范围扣分构成」卡内当工具条（L2：那样会多一张 137px 高的空卡）。
          两张卡吃的都是这一个范围 —— 挂在其中一张卡里，会被读成
          「只作用于那张卡」。所以放在两张卡的共同上方：
-         去卡壳的细工具栏，形态与语义对齐「清洗与导出」页的 .scope-bar。
-         P0-1：壳子改用共享 ScopeBar 组件（外形与位置全站一份定义）。 -->
+         去卡壳的细工具栏，形态与语义对齐「清洗与导出」页的 .scope-bar；
+         壳子是共享的 ScopeBar 组件，外形与位置全站一份定义。 -->
     <ScopeBar class="qc-scope">
       <RangeFilter v-model="filters" />
       <!-- F7：与同排 RangeFilter 的输入框同一中线，按钮 default 档；
@@ -42,7 +42,7 @@
       <div class="bar-actions">
              <!-- 「质控评分计算」的口径说明从可见文案改成按钮 title ——
              那句话 + 按钮共 ~390px，宽屏下也放不进同一个筛选行，整条被折成两行
-             （用户要求「两行合一」）。信息不丢：悬停按钮即见，页首 tip 已说明范围口径。 -->
+             。信息不丢：悬停按钮即见，页首 tip 已说明范围口径。 -->
         <el-button
           type="warning"
           size="default"
@@ -88,7 +88,7 @@
         已失败 {{ recomputeProgress.failed }} 条 · 任务结束后显示清单并支持重试
       </div>
     </div>
-    <!-- 失败清单 + 仅重试失败：终态且确有失败时显示（用户要看到失败的是哪条、为什么、并可只重试失败） -->
+    <!-- 失败清单 + 仅重试失败：终态且确有失败时显示（能看到失败的是哪条、为什么，并可只重试失败） -->
     <div
       v-if="!isActiveTask(recomputeProgress) && recomputeProgress && recomputeProgress.failures && recomputeProgress.failures.length"
       class="recompute-failures"
@@ -195,8 +195,8 @@
 
         <!-- 并排后本表只有半幅宽（约 660px），固定列合计 716px 必然横向滚动 ——
              theme.css 已放开 EP 横向滚动条，滚动是可达的；操作列仍 fixed 在右侧。
-             P0-2：高度改由 CSS 决定（外层 .fill-table 吃满卡内剩余高度、表格 height:100%），
-             左栏扣分构成高时右栏跟着长、左栏矮时右栏也不再缩在卡顶，两栏底边始终齐平；
+             高度由 CSS 决定（外层 .fill-table 吃满卡内剩余高度、表格 height:100%），
+             左栏扣分构成高时右栏跟着长、左栏矮时右栏也不缩在卡顶，两栏底边始终齐平；
              min-height 420 与固定档位一致，不会更矮 -->
         <div class="fill-table fill-table--right">
           <RecordTable
@@ -1369,7 +1369,7 @@ onMounted(() => {
 }
 .fill-table--right {
  /* 改回吃满卡内剩余高度 —— 定 max-height 时表格在分页上方留一大块空白，
-     与左卡内容底边对不齐（用户截图指出）。表格 height="100%"、分页贴卡底。
+     与左卡内容底边对不齐。表格 height="100%"、分页贴卡底。
      contain:size 让这张表不再参与「卡该多高」的计算，卡片高度由左卡内容决定，
      否则 height:100% 会与网格自动行高互相撑高（整行涨到 966）。 */
   flex: 1 1 auto;

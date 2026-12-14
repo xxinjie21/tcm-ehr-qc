@@ -117,10 +117,10 @@
           </el-select>
           含
           <!-- 用 el-select-v2（虚拟滚动）：证候词典已 2080 条，普通 el-select 一次挂载
-               2000+ 个 el-option 会卡。allow-create 已移除 —— 候选表完整后从列表选即可，
+               2000+ 个 el-option 会卡。不开放 allow-create —— 候选表完整后从列表选即可，
                避免敲入词典外的错词导致一致性规则永不匹配。
-               候选走**远程检索**（remote + remote-method）：本地喂一个下拉时
-               一次性把五类词典全量拉进内存（≈3589 个 option），现在展开才取前 50 条。 -->
+               候选走**远程检索**（remote + remote-method）：本地喂一个下拉
+               会一次性把五类词典全量拉进内存（≈3589 个 option），展开才取前 50 条。 -->
           <el-select-v2
             v-model="c.triggerValues"
             :options="termOptionsOf(c.triggerType).options.value"

@@ -17,26 +17,32 @@ import { fileURLToPath } from 'node:url'
 const FRONTEND_ROOT = fileURLToPath(new URL('..', import.meta.url))
 const PROJECT_ROOT = fileURLToPath(new URL('../..', import.meta.url))
 
-/** 扫哪些目录：前端自身源码 + 后端 Java 源码（后端规则只查 Java） */
+/** 扫哪些目录：前端源码、后端 Java 源码、NLP 与工具脚本 */
 const SCAN_TARGETS = [
   { dir: join(FRONTEND_ROOT, 'src'), exts: ['.vue', '.js', '.css'] },
-  { dir: join(PROJECT_ROOT, 'java-backend', 'src'), exts: ['.java'] }
+  { dir: join(PROJECT_ROOT, 'java-backend', 'src'), exts: ['.java'] },
+  { dir: join(PROJECT_ROOT, 'python-nlp', 'app'), exts: ['.py'] },
+  { dir: join(PROJECT_ROOT, 'python-nlp', 'tests'), exts: ['.py'] },
+  { dir: join(PROJECT_ROOT, 'python-nlp', 'scripts'), exts: ['.py'] },
+  { dir: join(PROJECT_ROOT, 'tools'), exts: ['.py'] }
 ]
 
 /** 注释里不许出现的「对比过去」与「工单编号」 */
 const FORBIDDEN_COMMENT = [
   { re: /原实现|原写法|原来|原先|原本|此前|早先|当时|先前|改前|旧稿|老版|旧实现/, why: '注释不要写与过去实现的对比' },
   { re: /改造前|改造后|审查报告|实测|根因|踩坑|之前是|不再是|已改为|改成了|现在改为|会变成/, why: '注释不要写变更史与实测口吻' },
-  { re: /批次\s*\d|批\s*\d+-?\d*：|P[0-9]-[0-9]|方案\s*[A-Da-d]|第[一二三四五六七八九十0-9]+轮/, why: '注释不要写工单号 / 批次号 / 方案代号 / 轮次' },
-  { re: /[（(]\s*用户：/, why: '注释不要保留用户批注' }
+  { re: /批次\s*\d|批\s*\d+(?:-\d+)?\s*(?:[：:·]|起)|P[0-9]-[0-9]|方案\s*[A-Da-d]|第[一二三四五六七八九十0-9]+轮|\bV\d+：/, why: '注释不要写工单号 / 批次号 / 版本标签 / 方案代号 / 轮次' },
+  { re: /[（(]\s*用户[：批反截要指「）]|[（(]\s*用户\s*[）)]/, why: '注释不要保留用户批注' },
+  { re: /已整段删除|整段删掉/, why: '注释不要写「删掉」这类变更史' }
 ]
 
 /** Java 里出现这些全限定名前缀视为内联（import 行除外） */
 const INLINE_FQCN = /(?<![\w.])(java\.(?:util|time|io|math|nio)\.[A-Z]|org\.springframework\.[\w.]+\.[A-Z]|com\.baomidou\.[\w.]+\.[A-Z]|com\.tcm\.ehr\.[\w.]+\.[A-Z])/
 
-/** 判断一行是不是注释（Java / Vue / CSS / JS 的四种写法） */
-function isCommentLine(line) {
+/** 判断一行是不是注释行（Java / Vue / CSS / JS / Python 的写法） */
+function isCommentLine(line, isPy) {
   const t = line.trim()
+  if (isPy) return t.startsWith('#')
   return (
     t.startsWith('//') ||
     t.startsWith('/*') ||
@@ -44,6 +50,37 @@ function isCommentLine(line) {
     t.startsWith('<!--') ||
     t.includes('<!--')
   )
+}
+
+/**
+ * 逐行标注「这一行在不在块注释里」。
+ * 块注释的续行不一定以 * 开头（CSS 里常见顶格写文字），只看行首会漏检，
+ * 所以要按 `/* … *\/` 与 `<!-- … -->` 的开合状态判断。
+ */
+function markCommentLines(lines, isPy) {
+  let inBlock = false
+  let inHtml = false
+  return lines.map((line) => {
+    const t = line.trim()
+    const wasInComment = inBlock || inHtml
+    const isLineComment = t.startsWith('//')
+    // 处理块注释的开合：先看本行是否关闭，再决定后续状态
+    if (inBlock) {
+      if (line.includes('*/')) inBlock = false
+      return true
+    }
+    if (inHtml) {
+      if (line.includes('-->')) inHtml = false
+      return true
+    }
+    if (isPy) return t.startsWith('#')
+    if (isLineComment) return true
+    const openC = line.indexOf('/*')
+    const openH = line.indexOf('<!--')
+    if (openC >= 0 && line.indexOf('*/', openC + 2) < 0) inBlock = true
+    if (openH >= 0 && line.indexOf('-->', openH + 4) < 0) inHtml = true
+    return isCommentLine(line) || openC >= 0 || openH >= 0 || wasInComment
+  })
 }
 
 function walk(dir, exts, out = []) {
@@ -66,11 +103,13 @@ for (const target of SCAN_TARGETS) {
   for (const file of walk(target.dir, target.exts)) {
     const rel = relative(PROJECT_ROOT, file).replace(/\\/g, '/')
     const isJava = file.endsWith('.java')
+    const isPy = file.endsWith('.py')
     const lines = readFileSync(file, 'utf8').split(/\r?\n/)
+    const commentFlags = markCommentLines(lines, isPy)
     lines.forEach((line, i) => {
       if (line.includes('style-allow')) return
       // 1. 注释纪律（只查注释行，代码里的同名字符串不算）
-      if (isCommentLine(line)) {
+      if (commentFlags[i]) {
         for (const rule of FORBIDDEN_COMMENT) {
           if (rule.re.test(line)) {
             problems.push({ file: rel, line: i + 1, text: line.trim(), why: rule.why })

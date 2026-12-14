@@ -577,7 +577,7 @@ const openReview = async (row) => {
  *
  * <p>不再由 {@link openReview} 自动触发：进入复核就自动跑一次模型，复核员只是翻一眼也要计费。
  * 现在只有两条入口 —— {@link requestAi}（首次，先读缓存、命中则零请求）与
- * {@link regenerateAi}（用户主动要新结论，force 跳过缓存）。</p>
+ * {@link regenerateAi}（主动要新结论，force 跳过缓存）。</p>
  *
  * <p>写回前校验「当前任务仍是发起时那条」—— 用户可能在生成期间切走或关闭详情，
  * 否则会把上一条病历的建议写到当前面板上。</p>

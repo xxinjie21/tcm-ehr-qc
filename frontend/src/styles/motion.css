@@ -8,7 +8,7 @@
 
    三条底线（沿用 theme.css 的既有约定）：
    1. 只用 transform / opacity / box-shadow / 颜色。不改盒尺寸、不改行盒 ——
-      同一水平线上的文字与控件基线不动（用户反复强调的那条）。
+      同一水平线上的文字与控件基线不动。
    2. 时长与曲线只取 --dur-fast / --dur-base / --dur-slow 与
       --ease-out / --ease-in-out / --ease-spring，不出现新的字面量。
    3. prefers-reduced-motion: reduce 下整体退出（见本文件末尾）。
@@ -16,16 +16,16 @@
    一律不搬，光感只用 box-shadow 与半透明实色。
    ============================================================ */
 
-/* ===== 0 换页转场与首屏分层进入（2026-12-02 动效规范 §2 / §3）=====
-   ⚠️ 2026-12-02 批 2：**换页已不再使用 View Transition**（整页快照在表格页上捕获
-   300–800ms，观感是「点了没反应 → 突然整页换掉」）。下面这两组 ::view-transition-*
+/* ===== 0 换页转场与首屏分层进入（动效规范 §2 / §3）=====
+   ⚠️ 换页不使用 View Transition：整页快照在表格页上要 300–800ms 才捕获完成，
+   观感是「点了没反应 → 突然整页换掉」。下面这两组 ::view-transition-*
    因此处于**休眠状态**：不装 View Transition 时浏览器根本不会产生这两张快照。
-   保留不删，是因为工单 3.11 的 A 方案（共享元素，只捕获小区域）将来要用同一套规则；
+   保留它们，是因为将来做共享元素（只捕获小区域）要用同一套规则，
    到时由 RecordDetailDialog 自己发起转场，不是全局包装。
    现行切页：main 不做任何透明度动画，内容子块走 reveal.js 的 staggerReveal
    （.rv-in：4px + 淡入 200ms，步进 24ms、最多 96ms）+ 顶栏进程线。
-   首屏：不再单独播块级 stagger（2026-12-03：与顶层整屏 page-fade 叠加 = 用户说的
-   「登录进来闪两次」）—— 进外壳只由 App.vue 的 page-fade 淡一次。 */
+   首屏：不播块级 stagger —— 进外壳只由 App.vue 的 page-fade 整屏淡一次，
+   与块级 stagger 叠加会读成闪两下。 */
 ::view-transition-old(root) {
   animation: vt-out 0.22s ease both;
 }
@@ -115,7 +115,7 @@
 
 /* ===== 3 开关 / 复选 / 单选：切换的手感 =====
    手册 42（拟物开关：滑块按下时变宽再回弹）。
-   批 4-2：滑块只往「离开的那一边」的反方向长，锚点跟着 checked 换边；
+   滑块只往「离开的那一边」的反方向长，锚点跟着 checked 换边；
    1.12 在 16px 的 knob 上只有 1px，看不出来，故取 1.28（约 4.5px）。 */
 :root:root .el-switch__action {
   transition: transform var(--dur-base) var(--ease-spring),
@@ -208,7 +208,7 @@
 
 /* ===== 6 表格与分页：点得动的反馈 ===== */
 /* 行底色与首列竖条一起过渡：竖条瞬现时，扫视长表会「跳」。
-批 3：行过渡落在 **td** 上，不是 tr —— EP 自带的
+   行过渡落在 **td** 上，不是 tr —— EP 自带的
    `.el-table--enable-row-transition .el-table__body td.el-table__cell{transition:background-color .25s 1ms}`
    （0.25s + 1ms 延迟，权重 0,4,0）。下面两条：tr 管首列 inset 竖条，td 压掉 EP 的 0.25s。 */
 .el-table__row {
@@ -305,7 +305,7 @@
   border-left-color: var(--line-strong);
 }
 
-/* ===== 10 鼠标光斑：已移除（2026-12-02 动效规范「不做光标跟随光斑」）===== */
+/* ===== 10 鼠标光斑：不做光标跟随光斑（动效规范）===== */
 
 /* ===== 12 悬停下划线：从左长出、向右收走 =====
 
@@ -341,23 +341,17 @@ main .el-button.is-link:not(.is-disabled):hover::after {
 }
 
 /* ===== 13 边框流光：一道光沿卡片边缘跑圈（进行中状态用）=====
-   ；
-   批 4-3（用户：流光换 SVG）：
-   让一个同尺寸的 ::after 沿 offset-path: rect 巡边时，offset-distance 的百分比
-   不按真实路程算 —— 圆角处走得快、四条边按边长分摊，右侧与底部会比左边慢半拍。
-   现在整段 @supports(offset-path) 删除，改成组件 components/RunBeam.vue 里的一条
-   <rect pathLength="100">：周长归一成 100，stroke-dashoffset 100→0 匀速跑一圈。
+   光带由 components/RunBeam.vue 画：<rect pathLength="100"> 把周长归一成 100，
+   stroke-dashoffset 100→0 匀速跑一圈，圆角与直边同速。
    这里只留开关：容器带 data-run-beam 就 position:relative 给光带当定位参考。 */
 [data-run-beam='true'] {
   position: relative;
 }
-/* 2026-12-03 切到质控页顶栏上方冒出一条棕色条：
-   这里必须 !important —— 光带的「关」是开关语义，不是普通外观规则。
-   只写 display:none 时，被 Qc 的 scoped 规则 `.grid-2 > .panel:first-child .panel-bd > *`
-   （0,4,0 且带 display:flex）压过：那道光带在卡片里没被隐藏，而卡片此刻是
-   position: static，SVG 的 inset:0 就落到**视口**上，于是沿整个窗口描边 ——
-   顶部那条 2px 赭色线段就是它。除了显示，动画也一并摘掉，
-   否则 document.getAnimations() 会一直留一条（/qc-check 静止态）。 */
+/* 关掉流光必须 !important —— 「关」是开关语义，不是普通外观规则。
+   只写 display:none 会被 Qc 的 scoped 规则
+   `.grid-2 > .panel:first-child .panel-bd > *`（0,4,0 且带 display:flex）压过：
+   光带在卡片里没被隐藏，而卡片此刻是 position: static，SVG 的 inset:0 落到**视口**上，
+   于是沿整个窗口描边。动画也一并摘掉，否则 document.getAnimations() 会一直留一条。 */
 [data-run-beam='false'] .run-beam {
   display: none !important;
 }
@@ -569,22 +563,19 @@ main .el-button.is-link:not(.is-disabled):hover::after {
   100% { transform: none; opacity: 1; }
 }
 
-/* ===== 21 换页：顶栏不再有任何"进程线"（2026-12-02 批 3 返工 · 整段删除）=====
-   形态：顶栏底边 2px 赭色线（route-line 400ms），不整块幕布（560ms）。
-   用户逐帧测量：这条线每次切页都在 y=52 整宽闪一道，80ms opacity .95、
-   487ms 才归 0；和「幕布」是同一类"给换页发个信号"的做法。
-   换页的信号已经由内容块自己的 .rv-in（4px 上浮）承担，顶部不需要再加一条线，
-   故 .topbar::before / .topbar.is-routing::before / @keyframes route-line 全部删除，
-   MainLayout 也不再挂 is-routing。**不要再以任何形式把它加回来**（更淡、更窄都不行：
+/* ===== 21 换页：顶栏不放任何「进程线」=====
+   顶栏底边那条 2px 赭色线（route-line 400ms）是一类「给换页发个信号」的装饰：
+   它每次切页都在 y=52 整宽闪一道、近 500ms 才归 0，读起来就是闪。
+   换页的信号由内容块自己的 .rv-in（4px 上浮）承担，顶部不需要再加一条线，
+   所以 .topbar::before / .topbar.is-routing::before / @keyframes route-line 都不存在，
+   MainLayout 也不挂 is-routing。**不要以任何形式加回来**（更淡、更窄都不行：
    只要顶部还有东西出现，就会被读成闪）。
    顶栏自身留下的只有 §8 的滚动进度线（.topbar::after，宽度跟 --scroll-p，不参与换页）。 */
 
-/* ===== 22 共享元素转场 —— **已整段删除**（2026-12-02 批 4-1）=====
-   这里只有一条 `.record-detail-dialog.is-fly { animation: none !important }` 时，
-   配合 RecordDetailDialog 的 WAAPI 飞行入场：从点击行的位置飞 330–340ms、起手 opacity .3、
-   translate(91.5px,-182px)、缩放恒 1，起飞点随行位置变。
-   现在飞行整段删掉，入场完全交回 mo-dialog（220ms / translateY(10px) / scale(.985)），
-   全站弹窗同一套参数；关掉弹窗是一段 160ms 的「收」（WAAPI，在组件里）。
+/* ===== 22 共享元素转场：不做飞行入场 =====
+   飞行入场要按点击行算起手点、落点还随滚动漂，这里一律用 mo-dialog
+   （220ms / translateY(10px) / scale(.985)），全站弹窗同一套参数；
+   关掉弹窗是一段 160ms 的「收」（WAAPI，在组件里）。
 */
 
 /* ===== 11 尊重「减少动效」 =====
@@ -665,6 +656,6 @@ main .el-button.is-link:not(.is-disabled):hover::after {
   .mo-fade-in {
     animation: none;
   }
-  /* 换页进程线已整段删除（§21），这里不再需要 reduce 例外 */
+  /* 换页没有进程线（§21），这里不需要 reduce 例外 */
 }
 

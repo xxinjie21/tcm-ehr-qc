@@ -180,7 +180,7 @@
                       :aria-current="isActive(item) ? 'page' : undefined"
                     >{{ item.title }}</router-link>
                     <!-- 二级：只跟路由走 —— 进了这个模块才摊开子视图，
-                         不响应 hover（用户明确不要「悬停整行就展开、移开收起」）。 -->
+                         不响应 hover（悬停整行就展开、移开收起，读起来是侧栏在抖）。 -->
                     <div v-if="item.children.length" class="nav-kids">
                       <div class="kids-inner">
                         <router-link
@@ -313,7 +313,7 @@ let lastPath = route.path
 //     511ms 内容已完整却又掉回 0.25 —— 第二次淡入，就是用户看到的「闪一下」；
 //   · 内容子块：按文档顺序挂 .rv-in（4px + 淡入，200ms，步进 24ms、最多 96ms），
 //     由 reveal.js 统一编号，全仓唯一一条入场动画；
-//   · 顶部没有任何换页装饰线（顶栏 route-line、页根 page-line-open 均已删除），
+//   · 顶部不放换页装饰线，
 //     换页信号只由内容子块的 .rv-in 承担。
 // 必须在 nextTick 之后编号：flush:'post' 只保证 DOM 补丁完成，子块高度仍要等布局落定。
 const playRouteIn = () => {
@@ -339,8 +339,8 @@ watch(
   },
   { flush: 'post' }
 )
-// 三件事都不再做：幕布、View Transition、main 的整体透明度动画；
-// 加上 批 3 返工删掉的「顶栏进程线」和「页根展开线」——
+// 三件事都不做：幕布、View Transition、main 的整体透明度动画；
+// 顶部也不放顶栏进程线和页根展开线 ——
 // 顶部只要还有东西在换页时出现，就会被读成闪，一律不留。
 
 
@@ -879,10 +879,9 @@ const handleLogout = async () => {
   line-height: 32px;
 }
 /* 导入 LLM 入口：与「退出」同为顶栏次级操作，样式保持一致。
- （第三轮）：文字链接 36×21 / 69×21（padding:2px），命中区只有 21px 高，
-   而同排通知铃铛已修到 32×32 —— 三个操作只修了中间那个。这里补齐：
-   只放大命中区、视觉不变（文字仍 15px）。el-button link 自带 padding:2px 会压低行高，
-   用 min-height + 负 margin 抵消，避免把顶栏撑高。 */
+   文字链接 36×21 / 69×21（padding:2px），命中区只有 21px 高，而同排通知铃铛是 32×32，
+   这里把三个操作补齐：只放大命中区、视觉不变（文字仍 15px）。el-button link 自带
+   padding:2px 会压低行高，用 min-height + 负 margin 抵消，避免把顶栏撑高。 */
 .topbar .llm-entry,
 .topbar .logout {
   display: inline-flex;
@@ -1034,7 +1033,7 @@ const handleLogout = async () => {
   font-size: var(--fs-base);
 }
 /* 顶栏是深色底（.topbar background: var(--ink)），所以这里必须用浅色 ——
-   按浅底习惯写 color: var(--ink) 会变成深绿字压深绿底，用户完全看不清。 */
+   按浅底习惯写 color: var(--ink) 会得到深绿字压深绿底，完全看不清。 */
 .user-name {
   font-weight: 600;
   color: var(--el-color-primary-light-9);          /* 近白：与 --ink 底对比度 ≈ 12:1 */
@@ -1355,7 +1354,7 @@ main {
 /* 内层内容仍限宽居中，但滚动容器保持通宽 */
 main > * {
   /* P4.18：超出横向留白不拉伸数据区；改动此值需两档视口复核。
-  V2：固定 1600px 在宽屏上留白过大 —— 1920 档单侧空 72px、
+  固定 1600px 在宽屏上留白过大 —— 1920 档单侧空 72px、
      2560 档单侧空 392px（占视口 30.6%，两侧近 800px 全是空白）。
      改成 min(100% - 48px, 1760px)：中低视口恒留 24px 单侧呼吸位、上限抬到 1760，
      ≥2200px 再放开到 2000px（见下方媒体查询）——既吃掉宽屏空白，又不让数据区无限拉宽。 */

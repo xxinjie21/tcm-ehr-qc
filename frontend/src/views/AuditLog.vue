@@ -153,7 +153,7 @@
 
 // 操作日志页：管理员查看审计留痕。
 // 对外只提供两个入口 —— 查询/分页（只读）与导出 CSV。
-// 日志只增不删（§七 L3）：日志删除功能已删，清理只能由运维人工归档。
+// 日志只增不删（§七 L3）：界面不提供删除入口，清理只能由运维人工归档。
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'

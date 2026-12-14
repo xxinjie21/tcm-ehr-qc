@@ -605,8 +605,8 @@ onBeforeUnmount(() => {
 }
 .actions { margin-top: var(--sp-3); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 /* 范围卡：上＝筛选哪些病历（RangeFilter），下＝处理多少 + 提交按钮。
-   卡头「筛选范围」已删 —— 右栏顶部可用高度由左表上沿锁死（1536 下 bt-top 131px），
-   卡头光标题就要 27px，去掉后整卡 127px 才装得下，不再被压进内部滚动。 */
+   卡头不放标题 —— 右栏顶部可用高度由左表上沿锁死（1536 下 bt-top 131px），
+   卡头光标题就要 27px，去掉后整卡 127px 才装得下，不会被压进内部滚动。 */
 .scope-card {
  /* 范围卡「被上层遮挡了」：.bt-top 是定高 + overflow:auto 的夹层，
      可用高度由左表上沿反推（当前 91.088px），而卡按 10px 内边距 + 6px 两处缝做出来是

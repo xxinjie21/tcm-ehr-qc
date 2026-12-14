@@ -1624,7 +1624,7 @@ onMounted(async () => {
   margin-right: 2px;
 }
 /* 一行放不下时宁可让说明文字收窄，也不把按钮折到第二行。
-   批 5：只给 min-width: 0 不够，flex-basis 还是 auto，
+   只给 min-width: 0 不够，flex-basis 还是 auto，
    收的是「可收缩的富余」而不是文本本身；补 flex: 1 1 auto 才真的会窄。
    max-width: max-content 是给宽屏用的：有余量时不把说明撑开（撑开会把右侧按钮组顶左）。 */
 .dict-guide > .dg-item {
