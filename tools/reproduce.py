@@ -32,12 +32,15 @@ def find_root(start):
 
 
 def count_tests(root):
+    """按 Maven 默认跑批口径计数：`*IT.java` 需真实库，surefire 已 exclude，不计入。"""
     base = os.path.join(root, 'java-backend', 'src', 'test')
     files, methods = 0, 0
     for dirpath, _, names in os.walk(base):
         for n in names:
             if n.endswith('.java'):
                 files += 1
+                if n.endswith('IT.java'):
+                    continue
                 with open(os.path.join(dirpath, n), encoding='utf-8', errors='ignore') as f:
                     methods += len(re.findall(r'@Test\b', f.read()))
     return files, methods
@@ -126,7 +129,7 @@ def main():
 
     rows = [
         ('后端测试类', '109', str(files), 'java-backend/src/test'),
-        ('后端测试方法', '666', str(methods), '按 @Test 计数'),
+        ('后端测试方法', '665', str(methods), '按 @Test 计数，不含 *IT 类'),
         ('建库表', '18', str(tables), 'database-init.sql'),
         ('接口路径', '91', str(paths), 'docs/*openapi*.yaml'),
         ('接口操作', '102', str(ops), 'get/post/put/delete/patch'),
