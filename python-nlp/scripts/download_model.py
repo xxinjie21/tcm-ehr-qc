@@ -7,7 +7,7 @@
 
 为什么钉死 revision：NER 结果直接进 structured_data 并参与质控评分，
 上游主分支一旦更新，同一份病历的抽取结果就会变 —— 既有数据不可复现、
-批次之间无法比较。批次 23 起 MODEL_REVISION 固定为实测使用的那个 commit。
+批次之间无法比较。MODEL_REVISION 固定为评测所用的那个 commit。
 """
 import argparse
 import hashlib

@@ -20,7 +20,7 @@ import sys
 import urllib.error
 import urllib.request
 
-# 默认用本仓库实测使用的那条真实病历（含 细胞角蛋白19 / 边尖略红 / 寸略旺 等触发词）
+# 默认用本仓库评测时用的那条真实病历（含 细胞角蛋白19 / 边尖略红 / 寸略旺 等触发词）
 DEFAULT_RECORD = "1e86ea91-7961-410c-87e7-ea94e326853b"
 
 # 计划验收清单（每条对应一个 assert；见各 _check_* 函数）
@@ -89,7 +89,7 @@ def check_rules_backfill(vo):
 
     ⚠️ 这里断言的是**整条链路**（模型 + 规则 + 归一去重）的产物，不是 `_rules` 的输出：
     模型可能把「边齿痕」写成「舌齿痕」，去重后保留哪个取决于归一结果 —— 两者语义相同，
-    故用「包含」判定而非逐字相等（`_rules` 的逐字行为由 python-nlp/tests/test_batch20_rules.py 钉住）。
+    故用「包含」判定而非逐字相等（`_rules` 的逐字行为由 python-nlp/tests/test_extract_rules.py 钉住）。
     """
     tongue = [str(t.get("content") or "") for t in (vo.get("tongueList") or [])]
     pulse = [str(p.get("content") or "") for p in (vo.get("pulseList") or [])]

@@ -36,13 +36,13 @@ def perm_of_openapi(path: str, method: str) -> str:
         return "未定义"
     sub = block[m.end():]
     pm = re.search(r"【权限：([^】]+)】", sub)
-    # 批次 5 起档位改名：组长（本组）-> 所有者（本组织）。
+    # 档位命名：组长（本组）即所有者（本组织）。
     # ⚠️ 别用「认不出来就当没差异」的打法：新档位必须显式列进来，
     # 否则 openapi 已改名、后端没改（或反过来）会被静默当成一致。
     text_map = {
         "登录即可": "登录即可", "仅管理员": "仅管理员", "公开": "公开",
         "管理员 / 审核员": "管理员 / 审核员", "所有者（本组织）": "所有者（本组织）",
-        # 批次 8c 起：配置类写入放开为「管理员 / 所有者 / 被授权成员」三档。
+        # 配置类写入放开为「管理员 / 所有者 / 被授权成员」三档。
         # ⚠️ 这里**不做**「压成登录即可」的映射（曾经是这么写的）：那会让这 5 个端点
         # （qc/rules 的 PUT 与 reset、dictionary 的 import / audit / rollback）
         # 的权限校验**整个失效** —— 它们的判权写在方法体里（requireRuleWrite /
@@ -73,9 +73,9 @@ def paths_of(line):
     """一行注解里的全部路径（单值 / 数组都支持）。
 
     ⚠️ 空相对路径与无参注解都算「有一个路径 = 类级前缀本身」，必须返回 [""]：
-    批次 10 把 Controller 统一成「类级前缀 + 方法级相对路径」后，出现了
+    Controller 统一成「类级前缀 + 方法级相对路径」后，会出现
     `@GetMapping("")`（= 前缀根，如 /api/logs）与无参 `@PostMapping`（= /api/stats）。
-    原实现对这两种返回空列表，调用方 `if not raw_paths: continue` 就把端点整个跳过 ——
+    这两种若返回空列表，调用方 `if not raw_paths: continue` 就把端点整个跳过 ——
     校验照样报「0 差异」，而这几个端点从未被比对过。静默漏检比报错糟得多。
     """
     m = ANY_MAPPING.search(line)
@@ -93,7 +93,7 @@ def perm_of_nearby_annotations(lines, i):
 
     ⚠️ 不能只看 lines[i-1]（紧邻的上一行）：方法上方有 javadoc、或是把
     @RequireRole 写在 @Mapping 之下，都会读空，然后默认成「登录即���」而
-    **不报差异** —— 这种静默漏检比报错糟得多：批次 8b 加
+    **不报差异** —— 这种静默漏检比报错糟得多：加
     POST /api/dictionary/reindex 时真实踩到，明明写了 @RequireRole，
     校验却报「登录即可」，差点把管理员接口当登录即可提交。
     做法：跨过空行、注释行、块注释与其它注解，上下各找一条权限标注。
@@ -125,7 +125,7 @@ def perm_of_nearby_annotations(lines, i):
 def collapse_annotations(lines):
     """把跨行写的 @XxxMapping(...) 拼成一行（其余行置空，保持行号对齐）。
 
-    ⚠️ 必须做这一步：原实现逐行匹配 `@XxxMapping(...)`，而 `(.*)` 要求右括号同在该行。
+    ⚠️ 必须做这一步：逐行匹配 `@XxxMapping(...)`，而 `(.*)` 要求右括号同在该行。
     OrgController 的双路径数组就是这么写的：
 
         @PutMapping({"/api/orgs/{id}/members/{userId}/permissions",
@@ -133,7 +133,7 @@ def collapse_annotations(lines):
 
     该行没有右括号 → 可选括号组失配 → 路径取空 → 落成 `[""]` → 拼上类级前缀后
     不以 `/api/` 开头 → **整条端点被静默跳过**，从未参与比对。
-    批次 6 补 openapi 的 permissions 端点时，正是反向检查（openapi 有、后端没有）
+    补 openapi 的 permissions 端点时，正是反向检查（openapi 有、后端没有）
     把这个盲区暴露出来的。
     """
     out = list(lines)
@@ -158,7 +158,7 @@ def collapse_annotations(lines):
 #
 # ⚠️ 不能把「任何 requireXxx( 调用」都当判权：`requireText` / `requireKnownType` /
 # `requireReadOrg` 是入参整形（取文本、查类型合法、收敛组织参数），不拒绝任何人。
-# 早先按名字前缀一刀切，GET /api/dictionary/terms、POST /api/nlp/extract 这类
+# 按名字前缀一刀切时，GET /api/dictionary/terms、POST /api/nlp/extract 这类
 # 只读端点被误报成「管理员 / 所有者 / 授权成员」，契约里写「登录即可」反而被报差异。
 # 现在按**helper 的方法体**判定：体里真的抛 ForbiddenException 才算判权（见
 # permission_guard_names）。
@@ -409,7 +409,7 @@ def main():
 
     # 反向：openapi 声明了、后端却没有的端点。
     # 只做单向比对时，「后端端点被改名/写漏」这类问题永远看不见 ——
-    # 批次 10 改 Controller 路由风格时，端点计数从 74 掉到 71 就是这么藏住的。
+    # 改 Controller 路由风格时，端点计数会从 74 悄悄掉到 71 —— 就是在这里藏住的。
     missing = missing_in_backend(be)
     for path, method in sorted(missing):
         diff.append(f"{method.upper():6} {path:<46} openapi=已声明   backend=缺失")

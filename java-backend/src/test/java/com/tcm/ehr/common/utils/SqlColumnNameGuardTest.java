@@ -61,7 +61,7 @@ class SqlColumnNameGuardTest {
             }
         }
         assertTrue(hits.isEmpty(),
-                "源码里仍有已废弃的组织列名/表名（批次 4 已把 DB 改成 org_id / organizations，"
+                "源码里仍有已废弃的组织列名/表名（组织维度统一写作 org_id / organizations，"
                         + "Java 标识符改名不覆盖 SQL 字符串字面量，运行期会 Unknown column）：\n  "
                         + String.join("\n  ", hits));
     }

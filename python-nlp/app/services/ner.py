@@ -230,7 +230,7 @@ def _ner_forward(chunk: str, base: int, torch, runs: List[Tuple[str, int, int, L
     # 1. 编码：拿 offset_mapping，后面要把 token 位置换算成字符位置
     enc = _tokenizer(chunk, return_offsets_mapping=True, return_tensors="pt")
     offsets = enc.pop("offset_mapping")[0].tolist()
-    # inference_mode 比 no_grad 更彻底（P2-15）：除关闭自动求导外，还跳过版本计数与
+    # inference_mode 比 no_grad 更彻底：除关闭自动求导外，还跳过版本计数与
     # 视图追踪，前向的内存与少量算子开销都更低。本处只做前向 + softmax + argmax，
     # 不产生需要参与自动求导的张量，两者数值完全一致，可放心替换。
     # 2. 前向 + softmax：labels 取 argmax，probs 用于算实体置信度

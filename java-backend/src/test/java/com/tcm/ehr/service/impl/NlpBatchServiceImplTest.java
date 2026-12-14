@@ -48,7 +48,7 @@ import com.tcm.ehr.service.IDictionaryTermStore;
 import java.util.Set;
 
 /**
- * 批量解析「提交期」的序列化契约（批1·B1-3）。
+ * 批量解析「提交期」的序列化契约。
  *
  * <p>锁的是一条静默降级：筛选条件序列化失败若被吞成字符串 {@code "null"}，
  * {@code readFilters} 会把它读成 {@code null}，任务就从「指定范围」变成<b>全库扫描</b>——

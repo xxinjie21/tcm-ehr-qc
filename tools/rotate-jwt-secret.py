@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-JWT secret 轮换工具（批次 17）。
+JWT secret 轮换工具。
 
 ## 为什么需要它
 

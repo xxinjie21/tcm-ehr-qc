@@ -1,6 +1,6 @@
 """标准化数据集体检器：把「抽取质量」与「归一质量」分开量化，并评估词典改动的影响。
 
-分两块能力（批次 19）：
+分两块能力：
 
 ① 体检（默认，无需参数）：一次性报出
    - 甲类 · 标准符合度：各类型词典规模、来源、code 覆盖率、别名质量、跨类重名
@@ -44,7 +44,7 @@ FIELD_TO_FILE = {
         'patternList': 'patterns.json',
         'herbs': 'herbs.json',
         'formulaList': 'formulas.json',
-        # 批次 20/21：舌象/脉象/病因三本词典（与 EntityTypes 的 8 类目录一致，「治法」已移除）
+        # 舌象/脉象/病因三本词典（与 EntityTypes 的 8 类目录一致，「治法」已移除）
         'tongueList': 'tongues.json',
         'pulseList': 'pulses.json',
         'causeList': 'causes.json',
@@ -317,7 +317,7 @@ def check_corpus_quality(corpus, rows, dicts):
         print(f'可归一实体归一率（分母 = 已抽取、非抽取缺陷、且已在症状词表内）: '
               f'{pool_hit}/{len(norm_pool)} = {pct(pool_hit, len(norm_pool))}')
         print('   注：词表里没有的症状（如 神疲乏力）不算进分母 —— 它们是词表缺口本身，')
-        print('       正是批次 21 要补的对象；补进来会让这个指标看不出「补词表能改善多少」。')
+        print('       正是要补的对象；补进来会让这个指标看不出「补词表能改善多少」。')
 
     # 口语占比在 check_dataset_shape 里用 self_report 列反查（更准，这里不重复算）
 

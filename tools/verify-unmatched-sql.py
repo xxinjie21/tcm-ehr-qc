@@ -1,10 +1,10 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-批次 12 · 12d 验收脚本：未归一分类的 SQL 版是否自洽、是否仍与接口一致。
+验收脚本：未归一分类的 SQL 版是否自洽、是否仍与接口一致。
 
 为什么需要它：把 unmatch/coverage/normalizableRate 从「Java 逐条解析」换成「库内 JSON_TABLE」
-之后，原先那个 mock 掉 mapper 的单测就失去意义（被 mock 的正是要被删掉的 Java 分类）。
+之后，mock 掉 mapper 的单测就失去意义（被 mock 的正是 Java 分类）。
 本脚本改从**真实库**出发校验，比 mock 更接近实际：
 
   ① 分项自洽：total = physicalSign + misrouted + fragment + dictionaryGap
