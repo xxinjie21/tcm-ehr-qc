@@ -35,7 +35,7 @@ public final class QcRuleDescriber {
             names.add(e.getName());
         }
         // 3. 扣分档位取自首个要素：出厂默认各要素同权重（见 QcRuleSet.defaults）。
-        // 原实现把 full/partial 写在循环里逐次覆盖，只留最后一个要素的值 —— 同权重下输出无差异，
+        // full/partial 若写在循环里逐次覆盖，只会留最后一个要素的值 —— 同权重下输出无差异，
         // 一旦按要素差异化权重就会给出错误文案。
         int full = elements.isEmpty() ? 0 : elements.get(0).getWeightFull();
         int partial = elements.isEmpty() ? 0 : elements.get(0).getWeightPartial();
@@ -43,7 +43,7 @@ public final class QcRuleDescriber {
                 + " 分，仅有原始记录（未结构化）每项扣 " + partial + " 分。");
 
         // 4. 格式。regex 类型一律输出 human-readable 的 hint，绝不输出正则本身 ——
-        // 这段话是给质控科业务用户看的，正则表达式属于实现细节（审查报告 H3）
+        // 这段话是给质控科业务用户看的，正则表达式属于实现细节
         // 格式：每条规则出一句人话
         List<String> fmts = new ArrayList<>();
         for (QcRuleSet.FormatRule f : r.getFormat()) {
@@ -75,7 +75,7 @@ public final class QcRuleDescriber {
         }
 
         // 7. 标准化：元素类型存的是英文 key（disease/pattern/…），这里换成中文名再拼 ——
-        // 同一条规则在配置弹窗里是中文、在说明里是英文 key，用户会怀疑哪个才算数（审查报告 H3）
+        // 同一条规则在配置弹窗里是中文、在说明里是英文 key，用户会怀疑哪个才算数
         // 术语标准化：类型 key 换中文名
         QcRuleSet.Standardization st = r.getStandardization();
         boolean hasStdTypes = st.getElementTypes() != null && !st.getElementTypes().isEmpty();

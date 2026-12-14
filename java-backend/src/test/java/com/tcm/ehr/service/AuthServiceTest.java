@@ -34,6 +34,10 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * 登录服务层测试（纯 Mockito + 真实 JwtUtil/BCrypt，不加载 Spring 容器）：
@@ -58,7 +62,7 @@ class AuthServiceTest {
         groupMapper = Mockito.mock(OrgMapper.class);
         groupMemberMapper = Mockito.mock(OrgMemberMapper.class);
         groupService = Mockito.mock(IOrgService.class);
-        // JwtUtil / AuthServiceImpl 都要 Redis（令牌版本 + 登录失败计数，批次 15）
+        // JwtUtil / AuthServiceImpl 都要 Redis（令牌版本 + 登录失败计数）
         StringRedisTemplate redis = Mockito.mock(StringRedisTemplate.class);
         ValueOperations<String, String> valueOps = Mockito.mock(ValueOperations.class);
         Mockito.when(redis.opsForValue()).thenReturn(valueOps);
@@ -111,13 +115,13 @@ class AuthServiceTest {
      * （1 + N → 2 次查询），故这里按批量接口打桩。</p>
      */
     private void stubOrgs(Organization... orgs) {
-        java.util.Map<String, Organization> byId = new java.util.HashMap<>();
+        Map<String, Organization> byId = new HashMap<>();
         for (Organization o : orgs) {
             byId.put(o.getId(), o);
         }
         Mockito.when(groupMapper.selectBatchIds(Mockito.anyCollection())).thenAnswer(inv -> {
-            java.util.Collection<?> ids = inv.getArgument(0);
-            java.util.List<Organization> out = new java.util.ArrayList<>();
+            Collection<?> ids = inv.getArgument(0);
+            List<Organization> out = new ArrayList<>();
             for (Object id : ids) {
                 Organization o = byId.get(String.valueOf(id));
                 if (o != null) {
@@ -145,7 +149,7 @@ class AuthServiceTest {
         assertNotNull(vo.getToken());
         assertEquals("管理员", vo.getRole());
         // 阶段2：管理员菜单 = 原 8 项 + 「组织管理」= 9 项；有生效组时再给「我的组织」= 10 项
-        // （批次 28 起「标准化质量报告」并入首页，不再单列菜单）。管理员只要有组就看得到「我的组织」（与组员口径一致），
+        // 「标准化质量报告」并入首页，不单列菜单。管理员只要有组就看得到「我的组织」（与组员口径一致），
         // 该页对管理员/成员是只读视图，写动作仍由后端 @RequireOrgRole 把关。
         List<MenuNode> menus = vo.getMenus();
         assertEquals(10, menus.size(), menus.toString());
@@ -179,7 +183,7 @@ class AuthServiceTest {
         LoginVO vo = authService.login("admin", "123456");
 
         assertEquals("管理员", vo.getRole());
-        // ADMIN_MENUS 9 项 + 「我的组织」= 10（批次 28 起「标准化质量报告」并入首页，不再单列菜单）
+        // ADMIN_MENUS 9 项 + 「我的组织」= 10（「标准化质量报告」并入首页，不单列菜单）
         assertEquals(10, vo.getMenus().size(), vo.getMenus().toString());
         assertTrue(titlesOf(vo.getMenus()).contains("组织管理"), vo.getMenus().toString());
         assertTrue(titlesOf(vo.getMenus()).contains("我的组织"), vo.getMenus().toString());
@@ -247,7 +251,7 @@ class AuthServiceTest {
         User saved = savedRef.get();
         assertNotNull(saved);
         assertEquals("newuser", saved.getUsername());
-        // 批次 6：注册角色固定为「用户」；取消审核后账号一律 active
+        // 注册角色固定为「用户」；账号一律 active
         assertEquals("用户", saved.getRole());
         assertEquals(User.STATUS_ACTIVE, saved.getStatus());
         // 密码必须 BCrypt 加密存储，且与明文匹配
@@ -271,7 +275,7 @@ class AuthServiceTest {
      * 组织不是 active（归档 / 无生效组织）时仍能登录，落引导页。
      *
      * <p>正确语义：只有组织状态为 {@code stopped} 才拒登（403）。
-     * 批次 6 去审核后不再有 pending 状态，本用例改用 archived 覆盖同一分支。</p>
+     * 账号没有 pending 状态，本用例改用 archived 覆盖同一分支。</p>
      */
     @Test
     void nonActiveOrgStillAllowsLogin() {
@@ -360,7 +364,7 @@ class AuthServiceTest {
                 "成员也该看到「术语批量导入」入口（导入本地，不直写基线）: " + vo.getMenus());
     }
 
-    /** 取菜单树的顶层标题集合（批次17：menus 由平铺字符串列表升级为树） */
+    /** 取菜单树的顶层标题集合（menus 是带 children 的树） */
     private static Set<String> titlesOf(List<MenuNode> menus) {
         Set<String> out = new LinkedHashSet<>();
         for (MenuNode m : menus) {

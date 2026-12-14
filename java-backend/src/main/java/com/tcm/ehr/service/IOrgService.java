@@ -37,7 +37,7 @@ public interface IOrgService extends IService<Organization> {
     /**
      * POST /api/orgs —— 自助创建组织，创建者自动成为 owner，无审核。
      *
-     * 创建者同时被写入 {@code users.status=active}（此前他是「无归属」状态）。
+     * 创建者同时被写入 {@code users.status=active}，从「无归属」变为有组织。
      */
     OrgVOs.OrgInfo createOrg(OrgDTOs.CreateOrgRequest body, String creatorUserId);
 

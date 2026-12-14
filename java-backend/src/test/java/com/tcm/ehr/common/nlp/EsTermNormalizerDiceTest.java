@@ -10,10 +10,10 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * P1-16 / S3：模糊级 Dice 的<b>口径等价性</b>。
+ * 模糊级 Dice 的<b>口径等价性</b>。
  *
  * <p>这次只动「怎么算」，不动「算出来是多少」—— 而模糊判定直接决定实体归到哪个标准词，
- * 差一位就可能把「胃脘痛」归成别的证候。所以把<b>改造前的 HashSet 实现</b>原样留作参照，
+ * 差一位就可能把「胃脘痛」归成别的证候。所以把<b>HashSet 实现</b>留作参照，
  * 逐对逐位比对。</p>
  *
  * <p>位图方案在本项目被否掉的原因见 {@code EsTermNormalizer.dice} 的注释：
@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  */
 class EsTermNormalizerDiceTest {
 
-    /** 参照实现：改造前的「两个 HashSet + 装箱」口径 */
+    /** 参照实现：「两个 HashSet + 装箱」口径 */
     private static double byHashSet(String a, String b) {
         if (a == null || b == null || a.isEmpty() || b.isEmpty()) return 0;
         Set<Character> sa = new HashSet<>();
@@ -47,7 +47,7 @@ class EsTermNormalizerDiceTest {
         for (String a : samples) {
             for (String b : samples) {
                 assertEquals(byHashSet(a, b), EsTermNormalizer.dice(a, b),
-                        "dice(" + a + ", " + b + ") 与改造前不一致");
+                        "dice(" + a + ", " + b + ") 与参照实现不一致");
             }
         }
     }
@@ -61,7 +61,7 @@ class EsTermNormalizerDiceTest {
             String a = randomString(rnd, alphabet);
             String b = randomString(rnd, alphabet);
             assertEquals(byHashSet(a, b), EsTermNormalizer.dice(a, b),
-                    "dice(" + a + ", " + b + ") 与改造前不一致");
+                    "dice(" + a + ", " + b + ") 与参照实现不一致");
         }
     }
 

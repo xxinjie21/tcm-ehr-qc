@@ -13,11 +13,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * P1-15 / S1：倒排索引召回的<b>等价性</b>（术语补词建议的第一步）。
+ * 倒排索引召回的<b>等价性</b>（术语补词建议的第一步）。
  *
  * <p>这次改造唯一可能出错的地方是「候选集取窄了」—— 少召回不会报错，只表现为
  * 「词表里明明有字面相近的词，建议里却没列出来」，人工确认时极难察觉。
- * 所以这里把<b>改造前的全表扫描</b>原样留作参照实现（oracle），逐条比对结果集<b>与顺序</b>。</p>
+ * 所以这里把<b>全表扫描</b>留作参照实现（oracle），逐条比对结果集<b>与顺序</b>。</p>
  *
  * <p>判据来自门槛本身：入选要求「与原文重叠 ≥2 个字符」，而重叠只可能发生在
  * 「出现在原文里的字符」上 ⇒ 倒排表取出的候选是<b>超集</b>，过滤阶段零精度损失。</p>
@@ -29,7 +29,7 @@ class AiRecallIndexTest {
     /** 与 {@code AiServiceImpl.RECALL_MIN_OVERLAP} 一致 */
     private static final int MIN_OVERLAP = 2;
 
-    // ---------------------------------------------------------------- 参照实现（改造前的口径）
+    // ---------------------------------------------------------------- 参照实现（全表扫描 + 包含匹配）
 
     private static List<TermEntry> byFullScan(String content, List<TermEntry> all) {
         List<TermEntry> hit = new ArrayList<>();

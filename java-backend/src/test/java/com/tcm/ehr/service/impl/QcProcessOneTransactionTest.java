@@ -20,9 +20,10 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import com.tcm.ehr.common.infra.StatsCache;
 
 /**
- * 批次 3/4：单条质控链路的事务边界。
+ * 单条质控链路的事务边界。
  *
  * <p>{@code processOne} 先写 {@code records}（评分字段 + qc_results）再写
  * {@code review_tasks}，两段写必须同生共死。锁两件事：</p>
@@ -42,8 +43,8 @@ class QcProcessOneTransactionTest {
 
     private QcServiceImpl service(RecordMapper recordMapper, ReviewTaskMapper reviewTaskMapper) {
         QcServiceImpl svc = new QcServiceImpl(reviewTaskMapper, new ObjectMapper(),
-                mock(QcRuleStore.class), mock(com.tcm.ehr.common.infra.StatsCache.class));
-        // QcServiceImpl 继承 ServiceImpl<Record>，写库走 baseMapper（批次 10 才统一成显式注入）
+                mock(QcRuleStore.class), mock(StatsCache.class));
+        // QcServiceImpl 继承 ServiceImpl<Record>，写库走 baseMapper
         ReflectionTestUtils.setField(svc, "baseMapper", recordMapper);
         return svc;
     }

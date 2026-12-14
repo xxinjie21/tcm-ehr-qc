@@ -39,8 +39,8 @@ public class CleanTask extends AbstractBatchTask {
     /** 字段清理数 */
     private Integer repaired;
     /** 空值整理数（只含空白的字段统一记为空的次数）。
-     * 此前任务表只存 deduped/repaired/isolated/normalized，
-     *  同步接口的 {@code CleanResultVO.cleared} 没有写入数据库，前端轮询结果里这一格永远空白。 */
+     * 任务表与同步接口的 {@code CleanResultVO.cleared} 都落这个数，
+     *  否则前端轮询结果里这一格是空白。 */
     private Integer cleared;
     /** 脏数据隔离数 */
     private Integer isolated;

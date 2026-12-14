@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.Objects;
 
         /**
          * 复核服务实现。
@@ -63,7 +64,7 @@ public class ReviewServiceImpl extends ServiceImpl<ReviewTaskMapper, ReviewTask>
             w.eq("status", dbStatus(QcScorer.GRADE_PENDING));
             w.lt("deadline_time", LocalDateTime.now());
         } else if (Boolean.TRUE.equals(excludeOverdue)) {
-        // 2. （用户：点「待复核任务」卡不要展示超时的）：与上面互为正反面 ——
+        // 2. 点「待复核任务」卡只统计未超时的：与上面互为正反面 ——
             // 未到截止时间（含此刻正好到期）的待复核任务。同样必须在 SQL 层过滤，
             // 否则只是把当前页里的超时行藏起来，翻页时总数还是错的。
             w.eq("status", dbStatus(QcScorer.GRADE_PENDING));
@@ -145,8 +146,8 @@ public class ReviewServiceImpl extends ServiceImpl<ReviewTaskMapper, ReviewTask>
         // 4. 组装返回：总数与任务列表项（关联病历缺失的跳过，不占位）
         ReviewTasksVO vo = new ReviewTasksVO();
         vo.setTotal(pg.getTotal());
-        // 5. P5.2：关联病历已删的任务会跳过，计数后告知前端。原先每行 selectById 是 N+1
-        // （每页 20 条 → 21 次查询，且整行拉回 structured_data 大字段）；改为一次批量只取 id 集合。
+        // 5. 关联病历已删的任务会跳过，计数后告知前端。每行 selectById 是 N+1
+        // （每页 20 条 → 21 次查询，且整行拉回 structured_data 大字段）；这里一次批量只取 id 集合。
         Set<String> existingIds = existingRecordIds(pg.getRecords());
         int skippedMissing = 0;
         for (ReviewTask t : pg.getRecords()) {
@@ -164,7 +165,7 @@ public class ReviewServiceImpl extends ServiceImpl<ReviewTaskMapper, ReviewTask>
             rv.setDeadlineTime(t.getDeadlineTime());
             rv.setOverdue(ReviewTaskUtil.isOverdue(t.getDeadlineTime()));
             // 6. P5.3：列表不再内联整份 structuredData（每行一份很胖），详情由 /raw/按需拉；
-            // 前端原本就以详情为准，列表份只是“列表数据可能滞后”的后备，去掉不影响正确性
+            // 前端以详情为准，列表份只是“列表数据可能滞后”的后备，去掉不影响正确性
             vo.getTasks().add(rv);
         }
         vo.setSkippedMissing(skippedMissing);
@@ -185,7 +186,7 @@ public class ReviewServiceImpl extends ServiceImpl<ReviewTaskMapper, ReviewTask>
 
     /** 复核不通过：无 ES 归一（不改结构化数据），直接委托写库段做「无效隔离 + 作废任务」。 */
     @Override
-    public ReviewResultVO reject(String recordId, com.tcm.ehr.domain.dto.ReviewDTO dto) {
+    public ReviewResultVO reject(String recordId, ReviewDTO dto) {
         ReviewResultVO vo = reviewWriteService.reject(recordId, dto);
         StatsCacheInvalidator.invalidateStats();
         return vo;
@@ -195,7 +196,7 @@ public class ReviewServiceImpl extends ServiceImpl<ReviewTaskMapper, ReviewTask>
     private Set<String> existingRecordIds(List<ReviewTask> tasks) {
         List<String> ids = tasks.stream()
                 .map(ReviewTask::getRecordId)
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .distinct()
                 .toList();
         if (ids.isEmpty()) {

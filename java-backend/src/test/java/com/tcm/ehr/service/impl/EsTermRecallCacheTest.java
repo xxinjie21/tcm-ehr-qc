@@ -15,11 +15,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import org.elasticsearch.action.search.MultiSearchRequest;
+import org.elasticsearch.action.search.MultiSearchResponse;
+import org.elasticsearch.search.SearchHit;
 
 /**
- * 召回缓存（批次 12 · 12b「同批 LRU」）的验收测试。
+ * 召回缓存（「同批 LRU」）的验收测试。
  *
- * <p>12b 的验收是「**请求数下降**；结果与改造前逐条一致」。本测试证实前半句：
+ * <p>12b 的验收是「**请求数下降**；结果逐条一致」。本测试证实前半句：
  * 同一术语反复归一，ES 只被请求一次；并且证实**失效挂钩存在** —— 清缓存后再查会重新打到 ES，
  * 而 {@code rebuild}（词表重建）内部调用的正是这个清空动作，所以「改了词表却仍命中旧结果」
  * 的脏读不会发生（12g 担心的那一类）。</p>
@@ -39,7 +42,7 @@ class EsTermRecallCacheTest {
         client = mock(RestHighLevelClient.class);
         SearchResponse response = mock(SearchResponse.class);
         SearchHits hits = mock(SearchHits.class);
-        when(hits.getHits()).thenReturn(new org.elasticsearch.search.SearchHit[0]);
+        when(hits.getHits()).thenReturn(new SearchHit[0]);
         when(response.getHits()).thenReturn(hits);
         when(client.search(any(SearchRequest.class), any(RequestOptions.class))).thenReturn(response);
         svc = new EsTermIndexServiceImpl(client, new tools.jackson.databind.ObjectMapper());
@@ -86,22 +89,22 @@ class EsTermRecallCacheTest {
     @Test
     @DisplayName("批量预取会把结果写进缓存 —— 预取一次后，循环里的逐术语调用不再打 ES")
     void batchWarmsCacheForPerTermCalls() throws Exception {
-        org.elasticsearch.action.search.MultiSearchResponse multi =
-                mock(org.elasticsearch.action.search.MultiSearchResponse.class);
-        org.elasticsearch.action.search.MultiSearchResponse.Item item =
-                mock(org.elasticsearch.action.search.MultiSearchResponse.Item.class);
+        MultiSearchResponse multi =
+                mock(MultiSearchResponse.class);
+        MultiSearchResponse.Item item =
+                mock(MultiSearchResponse.Item.class);
         SearchResponse one = mock(SearchResponse.class);
         SearchHits hits = mock(SearchHits.class);
-        when(hits.getHits()).thenReturn(new org.elasticsearch.search.SearchHit[0]);
+        when(hits.getHits()).thenReturn(new SearchHit[0]);
         when(one.getHits()).thenReturn(hits);
         when(item.isFailure()).thenReturn(false);
         when(item.getResponse()).thenReturn(one);
-        when(multi.getResponses()).thenReturn(new org.elasticsearch.action.search.MultiSearchResponse.Item[]{item, item});
-        when(client.msearch(any(org.elasticsearch.action.search.MultiSearchRequest.class),
+        when(multi.getResponses()).thenReturn(new MultiSearchResponse.Item[]{item, item});
+        when(client.msearch(any(MultiSearchRequest.class),
                 any(RequestOptions.class))).thenReturn(multi);
 
         svc.searchBatch("symptom", "org-A", List.of("失眠", "头晕"), 5);
-        verify(client, times(1)).msearch(any(org.elasticsearch.action.search.MultiSearchRequest.class),
+        verify(client, times(1)).msearch(any(MultiSearchRequest.class),
                 any(RequestOptions.class));
 
         // 预取已把 失眠/头晕 写进缓存 ⇒ 这两次逐术语调用不应再打到 ES

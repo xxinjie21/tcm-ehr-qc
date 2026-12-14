@@ -37,12 +37,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import java.lang.reflect.InvocationTargetException;
 
 /**
- * 看板词频「下沉到 SQL 聚合」（性能审查 P0-3#3）。
+ * 看板词频「下沉到 SQL 聚合」。
  *
- * <p>替代原先那条锁「同一份 JSON 只解析一次」的请求级缓存测试：解析本身已从 JVM 里移走
- * （下沉到 SQL），被测对象不存在了，那条测试随之作废。</p>
+ * <p>以聚合查询取代「同一份 JSON 只解析一次」的请求级缓存：解析本身已从 JVM 里移走
+ * （下沉到 SQL），被测对象已不存在。</p>
  *
  * <p>本测试锁四件事：<b>①</b> 四类实体走一趟 {@code selectTermFreqMulti}（不是四次单类查询）；
  * <b>②</b> 证候走 {@code selectPatternFreq}（带原始列兜底的专用语句）；
@@ -128,7 +129,7 @@ class StatsServiceImplAggregateTest {
         assertEquals("耳鸣", vo.getStatistics().get(0).get("disease"));
         assertEquals(53, vo.getStatistics().get(0).get("count"), "COUNT(*) 的 Long 要收敛成 int");
         assertTrue(vo.getStatistics().get(0).get("count") instanceof Integer,
-                "与改前的 Map<String,Integer> 保持同一类型");
+                "与 Map<String,Integer> 保持同一类型");
     }
 
     @Test
@@ -248,8 +249,8 @@ class StatsServiceImplAggregateTest {
 
         // 白名单外的（含明显的注入形态）必须被拒
         for (String bad : List.of("$.x[*]'; DROP TABLE records; --", "$._meta", "$.unknownList[*]")) {
-            java.lang.reflect.InvocationTargetException ite = assertThrows(
-                    java.lang.reflect.InvocationTargetException.class,
+            InvocationTargetException ite = assertThrows(
+                    InvocationTargetException.class,
                     () -> m.invoke(svc, new QueryWrapper<Record>(), bad, "disease"));
             assertTrue(ite.getCause() instanceof IllegalArgumentException,
                     "非白名单路径必须抛 IllegalArgumentException，实际: " + ite.getCause());

@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 批次 2（2026-10-05）：未归一词表缺口 TOP-N 明细（{@code unmatched.top}）的行为约束。
+ * 未归一词表缺口 TOP-N 明细（{@code unmatched.top}）的行为约束。
  *
  * <p>为什么要有这层测试：{@code top} 是给前端「先补哪几个词」用的输入。若它把
  * 「抽取碎片」「错放的脉象舌象」也混进来，用户照着补就会把噪声写进词典 —— 比没有这个入口更糟。
@@ -113,7 +113,7 @@ class StandardizationUnmatchedTopTest {
     @Test
     void topExcludesInquirySentences() throws Exception {
         // 复现真实数据的频次结构：问诊整句频次远高于真实症状缺口
-        // 实测前 8 名被 大便日一行(469)/大便成形(410)/小便色略黄(216) 占满，
+        // 前 8 名被 大便日一行(469)/大便成形(410)/小便色略黄(216) 占满，
         // 而「上下楼梯特别疼」这类真症状词排在 84 名之后 —— 只取前 8 的待办里永远看不到。
         StandardizationReportServiceImpl svc = Mockito.mock(StandardizationReportServiceImpl.class);
         ObjectMapper mapper = injectObjectMapper(svc);

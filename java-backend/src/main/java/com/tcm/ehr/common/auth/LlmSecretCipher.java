@@ -19,8 +19,8 @@ import org.springframework.stereotype.Component;
  * 而不是悄悄解出一段垃圾明文。
  *
  * 加解密交给 spring-security-crypto 的 {@link Encryptors}（见 docs/开发指南.md 第十一章）：
- * 原实现手写 javax.crypto 的 IV 生成、拼接与 Base64 编解码，属重复实现通用能力。
- * 现在用 {@code Encryptors.delux(password, salt)} —— AES-256-GCM，密钥由 password + salt
+ * 手写 javax.crypto 的 IV 生成、拼接与 Base64 编解码属重复实现通用能力，
+ * 所以用 {@code Encryptors.delux(password, salt)} —— AES-256-GCM，密钥由 password + salt
  * 经 PBKDF2 派生，密文为 {@code hex(IV‖密文‖tag)}（每次加密随机 IV）。
  *
  * 配置形态随之改变（raw key → password + salt）：
@@ -93,8 +93,8 @@ public class LlmSecretCipher {
         try {
             return encryptor.decrypt(cipherText);
         } catch (Exception e) {
-            // 1. 解不开最常见的原因是换过加密密钥（或库里仍是旧实现的 Base64 密文）：告警一次，
-            // 按未配置处理让用户重填，而不是把异常抛给调用方。
+            // 1. 解不开最常见的原因是换过加密密钥（或库里存的是另一套算法的密文）：告警一次，
+            // 按未配置处理让用户重填，不把异常抛给调用方。
             log.warn("[LLM] 密钥解密失败（可能更换过加密密钥），按「未配置密钥」处理：{}", e.getMessage());
             return "";
         }

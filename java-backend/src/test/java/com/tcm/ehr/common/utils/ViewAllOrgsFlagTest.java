@@ -16,12 +16,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * 「管理员看全部」开关的回归测试。
  *
- * <p>事故背景：{@code RequestUtils.viewAllOrgs()} 写成
- * {@code Boolean.TRUE.equals(attr(ATTR_VIEW_ALL_ORGS))}，而 {@code attr()} 是给
- * 角色 / 用户名这类<b>文本</b>属性用的 —— 它把值 {@code String.valueOf} 成字符串、
- * 并把空值兜成 {@code "unknown"}。于是比较的是 {@code Boolean.TRUE.equals("true")}，
- * <b>恒为 false</b>：{@code auth.admin-can-view-data} 这个配置项从来就没生效过，
- * 管理员被永久限定在自己所属组织里（实测：库里 1000 条、两个组织各 500，
+ * <p>要守住的写法：{@code RequestUtils.viewAllOrgs()} 直接读布尔属性，不能写成
+ * {@code Boolean.TRUE.equals(attr(ATTR_VIEW_ALL_ORGS))} —— {@code attr()} 是给
+ * 角色 / 用户名这类<b>文本</b>属性用的，它把值 {@code String.valueOf} 成字符串、
+ * 并把空值兜成 {@code "unknown"}。那样比较的是 {@code Boolean.TRUE.equals("true")}，
+ * <b>恒为 false</b>：{@code auth.admin-can-view-data} 这个配置项等于没生效，
+ * 管理员被限定在自己所属组织里（库里 1000 条、两个组织各 500，
  * 管理员只能看到自己那 500 条）。</p>
  *
  * <p>这类 bug 不会报错、不会抛异常，只是让一个权限开关静默失效 ——

@@ -13,12 +13,15 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
+import com.tcm.ehr.mapper.ReviewTaskMapper;
+import com.tcm.ehr.service.IDictionaryTermStore;
+import com.tcm.ehr.service.INlpBatchService;
 
 /**
- * 按条件删除的**防误删守卫**（批次 13 第一阶段的第一个测试）。
+ * 按条件删除的**防误删守卫**。
  *
- * <p>为什么先补它：`deleteByFilter` 是破坏性最强的入口，而它原先**一个测试都没有**
- * （批次 13 的覆盖表已随该批次完成归档，见 git 历史）。守卫恰好写在所有 mapper 调用之前，
+ * <p>为什么先补它：`deleteByFilter` 是破坏性最强的入口，必须**逐条钉死**。
+ * 守卫恰好写在所有 mapper 调用之前，
  * 因此这些用例不需要任何映射替身 —— 没有替身，也就没有 flakiness。</p>
  *
  * <p>三条被锁住的规则：
@@ -37,9 +40,9 @@ class RecordServiceImplDeleteGuardTest {
     private static RecordServiceImpl svc() {
         return new RecordServiceImpl(
                 mock(tools.jackson.databind.ObjectMapper.class),
-                mock(com.tcm.ehr.service.INlpBatchService.class),
-                mock(com.tcm.ehr.mapper.ReviewTaskMapper.class),
-                mock(com.tcm.ehr.service.IDictionaryTermStore.class));
+                mock(INlpBatchService.class),
+                mock(ReviewTaskMapper.class),
+                mock(IDictionaryTermStore.class));
     }
 
     @Test

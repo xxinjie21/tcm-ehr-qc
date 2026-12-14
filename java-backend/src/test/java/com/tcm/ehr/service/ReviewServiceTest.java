@@ -41,6 +41,10 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
  * 复核服务层测试（批D·5.1，纯 Mockito + 真实 QcScorer/ObjectMapper，不加载 Spring 容器）：
@@ -57,15 +61,15 @@ class ReviewServiceTest {
     private static final String GROUP = "grp-review";
 
     private void loginAsGroup() {
-        org.springframework.mock.web.MockHttpServletRequest req =
-                new org.springframework.mock.web.MockHttpServletRequest();
+        MockHttpServletRequest req =
+                new MockHttpServletRequest();
         req.setAttribute("currentUserId", "u-1");
         req.setAttribute("currentUsername", "reviewer");
         req.setAttribute("currentRole", "用户");
         req.setAttribute("currentOrgId", GROUP);
         req.setAttribute("currentOrgRole", "member");
-        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
-                new org.springframework.web.context.request.ServletRequestAttributes(req));
+        RequestContextHolder.setRequestAttributes(
+                new ServletRequestAttributes(req));
     }
 
     @BeforeEach
@@ -81,15 +85,15 @@ class ReviewServiceTest {
         // 会被 QcScorer 当成未标准化而扣分）。mock 的 EsTermNormalizer 必须
         // 像真实实现一样返回非 null 的结果 —— 契约上它就不返回 null，
         // 之前直接 mock 返回 null 导致 normEntities NPE。
-        EsTermNormalizer termNormalizer = org.mockito.Mockito.mock(EsTermNormalizer.class);
+        EsTermNormalizer termNormalizer = Mockito.mock(EsTermNormalizer.class);
         Mockito.when(termNormalizer.normalize(Mockito.anyString(), Mockito.anyString(),
                         Mockito.anyString()))
                 .thenAnswer(inv -> new EsTermNormalizer.NormalizeResult(
                         inv.getArgument(2), 1));
         ruleStore = new QcRuleStore(new ObjectMapper(),
-                org.mockito.Mockito.mock(QcRuleMapper.class));
+                Mockito.mock(QcRuleMapper.class));
         ReflectionTestUtils.setField(ruleStore, "current", rulesWithPatternHerbRule());
-        // 复核写库段自批次 26.4 起是独立 Bean（事务落点），入口只做归一后委托
+        // 复核写库段是独立 Bean（事务落点），入口只做归一后委托
         IReviewWriteService writeService = new ReviewWriteServiceImpl(recordMapper, reviewTaskMapper,
                 new ObjectMapper(), ruleStore);
         service = new ReviewServiceImpl(recordMapper,
@@ -100,7 +104,7 @@ class ReviewServiceTest {
 
     @AfterEach
     void tearDown() {
-        org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        RequestContextHolder.resetRequestAttributes();
     }
 
     /** 注入给 ruleStore 的最小规则集：一条「脾肾阳虚 → 中药（附子/肉桂）」，用于造逻辑冲突 */
@@ -216,6 +220,36 @@ class ReviewServiceTest {
         assertNotNull(t.getCompletedTime());
     }
 
+    /**
+     * 只保存不裁定（saveOnly）：任务必须仍是 pending，病历状态不能写成 completed。
+     *
+     * <p>review() 若先按评分分级推导病历状态、再进 saveOnly 分支，「保存修改」就会把
+     * 合格病历写成 status=completed，而复核任务还是 pending —— 列表说「已复核」、
+     * 复核队列说「待复核」。这里把两个结论钉在同一处：任务 pending、病历 reviewing。</p>
+     */
+    @Test
+    void saveOnlyKeepsTaskPendingAndRecordReviewing() {
+        Record r = record("rec-7", false, "附子");
+        ReviewTask t = task("task-7", "rec-7");
+        when(recordMapper.selectById("rec-7")).thenReturn(r);
+        when(reviewTaskMapper.selectList(ArgumentMatchers.any())).thenReturn(List.of(t));
+
+        // 修正后已是合格分数，但不是「裁定通过」—— 只是保存
+        ReviewDTO dto = new ReviewDTO();
+        dto.setCorrectedData(new ObjectMapper().readValue(structured(false, "附子"), Map.class));
+        dto.setSaveOnly(true);
+
+        ReviewResultVO vo = service.review("rec-7", dto);
+
+        assertEquals("待复核", vo.getStatus());
+        assertTrue(vo.isSavedOnly());
+        assertEquals("pending", t.getStatus(), "只保存不结案：任务保持待复核");
+        // 病历状态写 reviewing，不能跟分级走成 completed
+        Mockito.verify(recordMapper).updateScoreFields(
+                Mockito.eq("rec-7"), ArgumentMatchers.any(),
+                Mockito.eq("合格"), Mockito.eq("reviewing"), ArgumentMatchers.any());
+    }
+
     /** 无待复核任务时抛统一错误码，而不是返回 null 让前端拿到 data:null（B8-4） */
     @Test
     void noActiveTaskThrowsUnifiedErrorCode() {
@@ -233,7 +267,7 @@ class ReviewServiceTest {
         t.setDeadlineTime(LocalDateTime.now().minusDays(1));
         when(reviewTaskMapper.selectPage(ArgumentMatchers.any(), ArgumentMatchers.any()))
                 .thenAnswer(inv -> {
-                    com.baomidou.mybatisplus.extension.plugins.pagination.Page<ReviewTask> page = inv.getArgument(0);
+                    Page<ReviewTask> page = inv.getArgument(0);
                     page.setRecords(List.of(t));
                     page.setTotal(1);
                     return page;
@@ -249,7 +283,7 @@ class ReviewServiceTest {
         assertTrue(first.isOverdue());
     }
 
-    /** 读时指纹对不上：说明有人先改过 → 409，且一个字节都不许写（批次 25.15） */
+    /** 读时指纹对不上：说明有人先改过 → 409，且一个字节都不许写 */
     @Test
     void staleFingerprintIsRejectedWithConflict() {
         Record r = record("rec-5", false, "桂枝");
@@ -291,7 +325,7 @@ class ReviewServiceTest {
     }
 
     /**
-     * 批次 26.e 定案 A：归一在事务外，ES 失败时写库段一步都不进 —— 零写入。
+     * 归一在事务外，ES 失败时写库段一步都不进 —— 零写入。
      *
      * <p>这条同时钉住「归一没有被挪进事务」：只有入口先调归一、后委托，
      * 才会在抛异常时连一次 DB 读都没发生。</p>

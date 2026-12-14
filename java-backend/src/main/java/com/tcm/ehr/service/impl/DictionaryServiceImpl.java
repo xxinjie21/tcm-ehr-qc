@@ -34,6 +34,11 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import com.tcm.ehr.domain.po.DictArchiveVersion;
+import com.tcm.ehr.domain.po.DictionaryVersion;
+import java.io.UncheckedIOException;
+import java.util.Arrays;
+import org.springframework.beans.factory.annotation.Autowired;
 
         /** 词典服务实现：导入（Excel/CSV/JSON -> JSON -> 内存+ES）、查询、回滚、备份列表 */
 @Slf4j
@@ -57,8 +62,8 @@ public class DictionaryServiceImpl implements IDictionaryService {
 
 
     private final IEsTermIndexService esTermIndexService;
-    private final com.tcm.ehr.common.concurrency.DistLock distLock;
-    private final com.tcm.ehr.service.IDictionaryTermStore termStore;
+    private final DistLock distLock;
+    private final IDictionaryTermStore termStore;
     private final ObjectMapper objectMapper;
 
     /**
@@ -68,7 +73,7 @@ public class DictionaryServiceImpl implements IDictionaryService {
     private IDictArchiveService archiveService;
 
     /** 注入归档服务 */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @Autowired(required = false)
     public void setArchiveService(IDictArchiveService archiveService) {
         this.archiveService = archiveService;
     }
@@ -107,7 +112,7 @@ public class DictionaryServiceImpl implements IDictionaryService {
             // 3. 逐条比对标准术语与别名，任一命中即算命中。：先用倒排表把「要跑 contains 的词条」
             // 缩到候选超集 —— contains(kw) ⇒ kw 的每个不同字符都出现在该串里，故
             // 「出现在 kw 各字符倒排表的交集里」是命中的**必要条件**，据此取出的候选是超集，
-            // 再在候选上跑原来的 contains 过滤 ⇒ 结果集与全表扫描逐条一致（零精度损失）。
+            // 再在候选上跑 contains 过滤 ⇒ 结果集与全表扫描逐条一致（零精度损失）。
             // 候选下标天然升序（stringOwner 按「词条序 → 串序」分配），命中顺序也随之不变。
             int prev = -1;
             for (int idx : candidateEntries(index, kw)) {
@@ -133,16 +138,16 @@ public class DictionaryServiceImpl implements IDictionaryService {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("terms", terms);
         out.put("total", hit.size());
-        // 6. 版本对账（改造后新增）：前端切页回来时用 size=1 取这两项，不一致才重拉列表。
+        // 6. 版本对账：前端切页回来时用 size=1 取这两项，不一致才重拉列表。
         // 这里取的是"目标组织这一层"的版本，不是 effective 并集指纹 —— 后者要读全部 8 类，
         // 每页都算会把一次列表查询变成十几次读。
-        // 但「层」要跟 scope 对齐。原先不管 scope 一律取本组层，本组层为空时
-        // 返回的是「空内容哈希」（e3b0c442…），而页面上明明列着系统层的 1303 条词 ——
-        // 显示出来的版本号因此指向一份空词表，说不通。改为：
+        // 「层」要跟 scope 对齐：不管 scope 一律取本组层时，本组层为空会返回
+        // 「空内容哈希」（e3b0c442…），而页面上明明列着系统层的 1303 条词，
+        // 版本号就指向一份空词表。故按 scope 分三类：
         // org      → 本组层版本（本组层为空也照实返回空层哈希）
         // base     → 系统层版本
         // effective→ 本组层有词就用本组层，本组层为空则回落系统层
-        com.tcm.ehr.domain.po.DictionaryVersion v = termStore.findVersion(orgId, type);
+        DictionaryVersion v = termStore.findVersion(orgId, type);
         // 版本行属于哪一层：effective 回落基础层时，归档版本号也必须取基础层的
         String verOrg = orgId;
         if (IDictionaryTermStore.SCOPE_BASE.equals(scopeKey)) {
@@ -152,7 +157,7 @@ public class DictionaryServiceImpl implements IDictionaryService {
             boolean orgLayerEmpty = v == null || v.getVersion() == null
                     || v.getVersion().startsWith(EMPTY_CONTENT_VERSION);
             if (orgLayerEmpty) {
-                com.tcm.ehr.domain.po.DictionaryVersion baseV = termStore.findVersion("", type);
+                DictionaryVersion baseV = termStore.findVersion("", type);
                 if (baseV != null) {
                     v = baseV;
                     verOrg = "";
@@ -165,7 +170,7 @@ public class DictionaryServiceImpl implements IDictionaryService {
         // 7. 页头「版本 vN」：指纹末 8 位对用户没有信息量，改成归档版本号 ——
         // 它和「归档版本」页签里的 vN 是同一套编号，点进去能看到被标成「当前」的那一行。
         // 没归档过就如实返回 null，前端显示「未归档」（此时也确实没有可回滚的点）。
-        com.tcm.ehr.domain.po.DictArchiveVersion latest = archiveService == null
+        DictArchiveVersion latest = archiveService == null
                 ? null : archiveService.latest(verOrg, type);
         out.put("archiveLayer", verOrg.isEmpty() ? "base" : "org");
         out.put("archiveVersionNo", latest == null ? null : latest.getVersionNo());
@@ -190,7 +195,7 @@ public class DictionaryServiceImpl implements IDictionaryService {
     /** 查询当前词典版本号 */
     @Override
     public String currentVersion(String orgId, String type) {
-        com.tcm.ehr.domain.po.DictionaryVersion v =
+        DictionaryVersion v =
                 termStore.findVersion(resolveOrg(orgId), type);
         return v == null ? null : v.getVersion();
     }
@@ -271,13 +276,13 @@ public class DictionaryServiceImpl implements IDictionaryService {
         List<TermEntry> previous = termStore.read(org, type);
         String version = termStore.replace(org, type, next);
         try {
-            distLock.runLocked(com.tcm.ehr.common.concurrency.DistLock.dictRebuildLock(type, org),
-                    com.tcm.ehr.common.concurrency.DistLock.NO_WAIT,
+            distLock.runLocked(DistLock.dictRebuildLock(type, org),
+                    DistLock.NO_WAIT,
                     () -> {
                         try {
                             esTermIndexService.rebuild(type, org, next, version);
                         } catch (IOException io) {
-                            throw new java.io.UncheckedIOException(io);
+                            throw new UncheckedIOException(io);
                         }
                         return null;
                     });
@@ -301,7 +306,7 @@ public class DictionaryServiceImpl implements IDictionaryService {
             try {
                 esTermIndexService.upsertTerm(type, org, entry);
             } catch (IOException io) {
-                throw new java.io.UncheckedIOException(io);
+                throw new UncheckedIOException(io);
             }
         });
     }
@@ -333,7 +338,7 @@ public class DictionaryServiceImpl implements IDictionaryService {
             try {
                 esTermIndexService.upsertTerm(type, org, entry);
             } catch (IOException io) {
-                throw new java.io.UncheckedIOException(io);
+                throw new UncheckedIOException(io);
             }
         });
     }
@@ -359,7 +364,7 @@ public class DictionaryServiceImpl implements IDictionaryService {
             try {
                 esTermIndexService.deleteTerm(type, org, standardTerm);
             } catch (IOException io) {
-                throw new java.io.UncheckedIOException(io);
+                throw new UncheckedIOException(io);
             }
         });
     }
@@ -374,7 +379,7 @@ public class DictionaryServiceImpl implements IDictionaryService {
         } catch (Exception e) {
             log.error("[词典] {} (org={}) 单条写入后同步 ES 失败，回退: {}", type, org, e.getMessage());
             compensateFailedRebuild(type, org, previous, version);
-            if (e instanceof java.io.UncheckedIOException uio) {
+            if (e instanceof UncheckedIOException uio) {
                 throw uio.getCause();
             }
             throw new IOException("词典已回滚到修改前（ES 同步失败：" + e.getMessage() + "）", e);
@@ -392,7 +397,7 @@ public class DictionaryServiceImpl implements IDictionaryService {
         }
     }
 
-    /** 命中词条的对外形态；与改造前逐字一致 */
+    /** 命中词条的对外形态（字段名与顺序即对外契约） */
     private static Map<String, Object> termView(TermEntry e) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("standardTerm", e.getStandardTerm());
@@ -475,7 +480,7 @@ public class DictionaryServiceImpl implements IDictionaryService {
                 j++;
             }
         }
-        return k == tmp.length ? tmp : java.util.Arrays.copyOf(tmp, k);
+        return k == tmp.length ? tmp : Arrays.copyOf(tmp, k);
     }
 
     /** scope 归一：只认 base / org，其余（含 null、空白、写错的值）。 */
@@ -497,7 +502,7 @@ public class DictionaryServiceImpl implements IDictionaryService {
 
     /** 读取当前词典全部词条 */
     @Override
-    public java.util.List<TermEntry> currentTerms(String orgId, String type) {
+    public List<TermEntry> currentTerms(String orgId, String type) {
         return termStore.read(orgId, type);
     }
 
@@ -522,9 +527,8 @@ public class DictionaryServiceImpl implements IDictionaryService {
         List<Map<String, Object>> failures = new ArrayList<>();
         // 1. 大小防护：Excel 走 WorkbookFactory 全量载入，xlsx 解压后可达压缩体积的
         // 数十倍，50MB 文件能把堆撑爆并**拖垮整个进程**（不只是这一个请求失败）。
-        // 病历导入侧早有同款上限（RecordServiceImpl.MAX_FILE_BYTES），词典侧此前只判
-        // isEmpty，是唯一没设防的 POI 入口 —— 这里补齐，两侧约定一致。
-        // 与 Spring 的 multipart.max-file-size 同为 50MB，不额外收紧既有行为。
+        // 病历导入侧有同款上限（RecordServiceImpl.MAX_FILE_BYTES），词典侧同样要设防，
+        // 与 Spring 的 multipart.max-file-size 同为 50MB。
         if (file.getSize() > MAX_FILE_BYTES) {
             throw new IllegalArgumentException(
                     "文件超过 50MB，请拆分后导入（Excel 解析需将整份文件载入内存）");
@@ -548,9 +552,8 @@ public class DictionaryServiceImpl implements IDictionaryService {
 
         List<TermEntry> entries = new ArrayList<>(merged.values());
         // 4. 写入数据库（同一事务里更新内容版本，避免「词条换了、版本没换」而跳过重建）
-        // 原先此处先写一份 dictionary_backups 全量备份；该表已随 废弃
-        // （归档版本是「合并后」的快照而非「写前」备份），ES 重建失败的补偿
-        // 直接用内存里的 previous 回退。
+        // 不写全量备份表：归档版本是「合并后」的快照而非「写前」备份，
+        // ES 重建失败的补偿直接用内存里的 previous 回退。
         // 写入数据库（同一事务里更新内容版本，避免「词条换了、版本没换」而跳过重建）
         // 5. 行数上限 —— 在**写入数据库前**兜住，并把「拆开导入」的下一步直接写给用户
         if (entries.size() > MAX_ROWS) {
@@ -565,13 +568,13 @@ public class DictionaryServiceImpl implements IDictionaryService {
             // 锁按「类型+组织」划分，不做全局单键；拿不到锁直接拒绝，不放行。
             // 等待 0 秒：导入是在线写路径，冲突时立刻回 409，
             // 不把 3 秒等待加到用户的响应时间上 —— 等 3 秒后给的还是同一句「有并发重建」。
-            distLock.runLocked(com.tcm.ehr.common.concurrency.DistLock.dictRebuildLock(type, orgId),
-                    com.tcm.ehr.common.concurrency.DistLock.NO_WAIT,
+            distLock.runLocked(DistLock.dictRebuildLock(type, orgId),
+                    DistLock.NO_WAIT,
                     () -> {
                         try {
                             esTermIndexService.rebuild(type, orgId, entries, contentVersion);
                         } catch (IOException io) {
-                            throw new java.io.UncheckedIOException(io);
+                            throw new UncheckedIOException(io);
                         }
                         return null;
                     });
@@ -612,7 +615,7 @@ public class DictionaryServiceImpl implements IDictionaryService {
         return vo;
     }
 
-    /** ES 重建失败后的补偿：把库内容退回导入前的版本，再尽力把索引也建回旧版本。 */
+    /** ES 重建失败后的补偿：把库内容退回导入前的版本，再尽力把索引也建回导入前的版本。 */
     private void compensateFailedRebuild(String type, String orgId,
                                          List<TermEntry> previous, String failedVersion) {
         // 1. 先把库内容退回导入前（previous 即本次导入开始时读到的原内容；
@@ -626,8 +629,8 @@ public class DictionaryServiceImpl implements IDictionaryService {
                     type, orgId, e.getMessage());
             return;
         }
-        // 3. 再尽力把索引建回旧版本；失败只记日志，不掩盖最初的异常。
-        // 注意不要 markIndexed 那个失败版本 —— 那样启动对账会误判「已同步」。
+        // 3. 再尽力把索引建回导入前的版本；失败只记日志，不掩盖最初的异常。
+        // 注意不要 markIndexed 这次失败的版本 —— 那样启动对账会误判「已同步」。
         try {
             String oldVersion = termStore.contentVersion(previous);
             esTermIndexService.rebuild(type, orgId, previous, oldVersion);
@@ -692,9 +695,9 @@ public class DictionaryServiceImpl implements IDictionaryService {
                     if (!a.isBlank()) aliases.add(a.trim());
                 }
             }
-            // 3. 走 normalize：剔掉「别名里写了标准词本身」的原样入库
-            // #5：表格路径原先直接 new TermEntry，绕过了 normalize ——
-            // 于是「别名里写了标准词本身」会原样入库，归一时自己命中自己（词表数据缺陷的入口）。
+            // 3. 走 normalize：剔掉「别名里写了标准词本身」这类原样入库
+            // 直接 new TermEntry 会绕过 normalize，「别名里写了标准词本身」就原样入库，
+            // 归一时自己命中自己（词表数据缺陷的入口）。
             ok.add(normalize(new TermEntry(standard, aliases)));
         }
         return ok;
@@ -837,13 +840,13 @@ public class DictionaryServiceImpl implements IDictionaryService {
         // 等待 0 秒：这是 POST /api/dictionary/reindex 的在线路径，
         // 且外层会对多个 (type, org) 逐个重建 —— 每个都等 3 秒会成倍放大响应时间；
         // 拿不到锁的 (type, org) 由外层记进 failures，立即返回、可重试。
-        distLock.runLocked(com.tcm.ehr.common.concurrency.DistLock.dictRebuildLock(type, orgId),
-                com.tcm.ehr.common.concurrency.DistLock.NO_WAIT,
+        distLock.runLocked(DistLock.dictRebuildLock(type, orgId),
+                DistLock.NO_WAIT,
                 () -> {
                     try {
                         esTermIndexService.rebuild(type, orgId, entries, version);
                     } catch (IOException io) {
-                        throw new java.io.UncheckedIOException(io);
+                        throw new UncheckedIOException(io);
                     }
                     return null;
                 });

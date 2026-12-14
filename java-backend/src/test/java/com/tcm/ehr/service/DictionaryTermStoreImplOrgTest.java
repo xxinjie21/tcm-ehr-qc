@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import com.tcm.ehr.domain.po.DictionaryVersion;
 
 /**
  * 词典存储的版本语义契约。
@@ -77,7 +78,7 @@ class DictionaryTermStoreImplOrgTest {
     @DisplayName("isSynced：indexedVersion 落后 version = 未同步（ES 灌失败必须看得出来）")
     void staleIndexedVersionMeansNotSynced() {
         DictionaryVersionMapper vm = mock(DictionaryVersionMapper.class);
-        com.tcm.ehr.domain.po.DictionaryVersion row = new com.tcm.ehr.domain.po.DictionaryVersion();
+        DictionaryVersion row = new DictionaryVersion();
         row.setOrgId("");
         row.setType("herb");
         row.setVersion("v2");

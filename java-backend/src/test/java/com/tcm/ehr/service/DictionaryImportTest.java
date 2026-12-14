@@ -34,6 +34,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Assertions;
+import org.redisson.api.RedissonClient;
+import org.redisson.api.RLock;
 
 /**
  * 词典导入链路测试（批A·1.4）：JSON 直传 / Excel(.xlsx,.xls) / CSV 两列（标准术语/别名），
@@ -49,32 +53,32 @@ class DictionaryImportTest {
     private IDictionaryFileService fileService;
     private IEsTermIndexService esIndex;
     private IDictionaryTermStore termStore;
-    private com.tcm.ehr.common.concurrency.DistLock distLock;
+    private DistLock distLock;
     private DictionaryServiceImpl service;
 
     /**
      * 锁桩：{@code true}=能拿到锁（直接执行临界区），{@code false}=拿不到（提交路径必须拒绝）。
      * Lock 自身行为由 {@code DistLockTest} 负责，这里只要一个能进/不能进临界区的 DistLock。
      */
-    private static com.tcm.ehr.common.concurrency.DistLock lockStub(boolean locked) {
-        org.redisson.api.RedissonClient client = Mockito.mock(org.redisson.api.RedissonClient.class);
-        org.redisson.api.RLock lock = Mockito.mock(org.redisson.api.RLock.class);
+    private static DistLock lockStub(boolean locked) {
+        RedissonClient client = Mockito.mock(RedissonClient.class);
+        RLock lock = Mockito.mock(RLock.class);
         Mockito.when(client.getLock(Mockito.anyString())).thenReturn(lock);
         try {
-            Mockito.when(lock.tryLock(Mockito.anyLong(), Mockito.any(java.util.concurrent.TimeUnit.class)))
+            Mockito.when(lock.tryLock(Mockito.anyLong(), Mockito.any(TimeUnit.class)))
                     .thenReturn(locked);
         } catch (InterruptedException e) {
             throw new IllegalStateException(e);
         }
         Mockito.when(lock.isHeldByCurrentThread()).thenReturn(true);
-        return new com.tcm.ehr.common.concurrency.DistLock(client);
+        return new DistLock(client);
     }
 
     @BeforeEach
     void setUp() throws IOException {
         fileService = Mockito.mock(IDictionaryFileService.class);
         esIndex = Mockito.mock(IEsTermIndexService.class);
-        // 跨实例互斥（批次16/16.1）：桩成「拿到锁并直接执行临界区」，
+        // 跨实例互斥：桩成「拿到锁并直接执行临界区」，
         // 让本测试聚焦在导入逻辑本身，不受锁影响
         distLock = lockStub(true);
         termStore = Mockito.mock(IDictionaryTermStore.class);
@@ -268,8 +272,8 @@ class DictionaryImportTest {
     /**
      * #5（2026-10-05）：表格导入的「别名里写了标准词本身」必须被剔除。
      *
-     * <p>原先 {@code parseTabularEntries} 直接 {@code new TermEntry(...)}，<b>绕过了
-     * {@code normalize}</b>（JSON 路径是过的），于是 CSV/Excel 导入能把自命中别名写进库，
+     * <p>{@code parseTabularEntries} 不能直接 {@code new TermEntry(...)} 跳过
+     * {@code normalize}</b>（JSON 路径要走它），否则 CSV/Excel 导入能把自命中别名写进库，
      * 归一时自己命中自己。这条测试就是钉住那个入口。</p>
      */
     @Test
@@ -277,18 +281,18 @@ class DictionaryImportTest {
         // CSV：别名列同时写了标准词本身与一个正常别名；首行以「标准术语」开头会被跳过
         String csv = "\u6807\u51c6\u672f\u8bed,\u522b\u540d,\u56fd\u6807\u4ee3\u7801\n"
                 + "\u9ad8\u8840\u538b,\u9ad8\u8840\u538b\u3001\u8840\u538b\u9ad8,A01\n";
-        org.springframework.mock.web.MockMultipartFile f =
-                new org.springframework.mock.web.MockMultipartFile("file", "d.csv", "text/csv",
-                        csv.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        MockMultipartFile f =
+                new MockMultipartFile("file", "d.csv", "text/csv",
+                        csv.getBytes(StandardCharsets.UTF_8));
 
         service.importDictionary(TYPE, f);
 
         TermEntry written = capturedWritten().stream()
                 .filter(e -> "\u9ad8\u8840\u538b".equals(e.getStandardTerm()))
                 .findFirst().orElseThrow();
-        org.junit.jupiter.api.Assertions.assertFalse(written.getAliases().contains("\u9ad8\u8840\u538b"),
+        Assertions.assertFalse(written.getAliases().contains("\u9ad8\u8840\u538b"),
                 "别名里不能含标准词本身：归一时会自己命中自己");
-        org.junit.jupiter.api.Assertions.assertTrue(written.getAliases().contains("\u8840\u538b\u9ad8"),
+        Assertions.assertTrue(written.getAliases().contains("\u8840\u538b\u9ad8"),
                 "正常别名必须保留");
     }
 
@@ -298,8 +302,8 @@ class DictionaryImportTest {
      * 导入时拿不到跨实例锁：不得走 compensateFailedRebuild 里那把无锁 rebuild，
      * 只把库内容退回导入前，并把 409 语义的 ConcurrentOperationException 原样抛出。
      *
-     * 背景：原实现 catch (Exception) 会把锁冲突一并吞掉，改抛 IOException
-     * （文案还误称「ES 重建失败」，HTTP 500），25.1 想要的 409 从未到达使用者。
+     * 背景：catch (Exception) 会把锁冲突一并吞掉、当成 IOException 抛出
+     * （文案还误称「ES 重建失败」，HTTP 500），25.1 想要的 409 就到达不了使用者。
      */
     @Test
     void import_lockConflict_shouldRollBackLibraryAndRethrow() {
@@ -307,7 +311,7 @@ class DictionaryImportTest {
         DictionaryServiceImpl locked = new DictionaryServiceImpl(esIndex,
                 lockStub(false), termStore, new ObjectMapper());
 
-        assertThrows(com.tcm.ehr.common.api.ConcurrentOperationException.class,
+        assertThrows(ConcurrentOperationException.class,
                 () -> locked.importDictionary(TYPE, json("d.json", "[{\"standardTerm\":\"喉痹\"}]")));
 
         // 库内容退回导入前（previous 为空列表），ES 一次都不能碰，也不得记已同步

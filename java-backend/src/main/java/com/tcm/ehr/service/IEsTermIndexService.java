@@ -7,6 +7,7 @@ import com.tcm.ehr.domain.po.TermEntry;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 
         /**
          * ES 术语索引服务：构建 term_{type} 索引并检索候选。
@@ -39,11 +40,10 @@ public interface IEsTermIndexService {
      * 索引的映射是否与当前代码兼容。
      *
      * 判据：org_id 必须是 keyword。索引不存在、或 org_id 被动态映射成
-     * text（旧版本升级会这样）都返回 {@code false}。
+     * text（索引被动态映射时）都返回 {@code false}。
      *
-     * 为什么启动对账要用它：dictionary_versions 只记「内容版本对不对得上」，
-     * 记不了「索引结构对不对」。旧版本升级后内容版本可能已标为同步，但索引结构是坏的 ——
-     * 只信版本号会跳过重建，坏索引就永远修不好。
+     * 启动对账要用它：dictionary_versions 只记「内容版本对不对得上」，记不了「索引结构对不对」；
+     * 内容版本已标同步、索引结构却是坏的，只信版本号就会跳过重建。
      *
      * @param type 术语类型
      * @return 兼容返回 true；索引不存在或不兼容返回 false
@@ -149,11 +149,11 @@ public interface IEsTermIndexService {
      * @param scope         取词层，同 {@link #search}
      * @return 输入 → 候选词条（按 ES 相关度排序）；无命中为空列表
      */
-    java.util.Map<String, List<TermEntry>> searchBatch(String type, String orgId, List<String> inputs,
+    Map<String, List<TermEntry>> searchBatch(String type, String orgId, List<String> inputs,
                                                        int maxCandidates, String scope) throws IOException;
 
     /** 默认约定（effective） */
-    default java.util.Map<String, List<TermEntry>> searchBatch(String type, String orgId,
+    default Map<String, List<TermEntry>> searchBatch(String type, String orgId,
                                                                List<String> inputs, int maxCandidates)
             throws IOException {
         return searchBatch(type, orgId, inputs, maxCandidates, "effective");

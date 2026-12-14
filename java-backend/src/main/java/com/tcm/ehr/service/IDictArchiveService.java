@@ -4,11 +4,12 @@ import com.tcm.ehr.domain.po.DictArchiveVersion;
 import com.tcm.ehr.domain.po.TermEntry;
 
 import java.util.List;
+import com.tcm.ehr.service.impl.DictArchiveServiceImpl;
 
         /**
          * 基线归档的接口契约：每次基线被改动后存一份合并后的快照，供历史查看与回滚。
          *
-         * 实现见 com.tcm.ehr.service.impl.DictArchiveServiceImpl。
+         * 实现见 DictArchiveServiceImpl。
          */
 public interface IDictArchiveService {
 
@@ -22,9 +23,8 @@ public interface IDictArchiveService {
     /**
      * 取某层最新一条归档版本元信息（页头「版本 vN」用）；该层从未归档时返回 null。
      *
-     * <p> 页头原来显示内容指纹末 8 位（{@code 版本 079f8492}），
-     * 对用户没有信息量、也没法和「归档版本」页签里的 vN 对应。版本号取自这里 ——
-     * 与归档列表同源，所以页头写 v12，点进去看到的就是被标成「当前」的那一行。</p>
+     * <p>页头显示的版本号取自这里 —— 与归档列表同源：页头写 vN，点进去看到的就是
+     * 被标成「当前」的那一行；若显示内容指纹末 8 位，对用户没有信息量、也对不上 vN。</p>
      */
     DictArchiveVersion latest(String orgId, String type);
 

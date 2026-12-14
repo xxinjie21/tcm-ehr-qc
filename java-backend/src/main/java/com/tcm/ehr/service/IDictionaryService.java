@@ -6,6 +6,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import com.tcm.ehr.domain.po.TermEntry;
 
         /**
          * 术语库业务：查询、导入、回滚、版本列表。
@@ -45,7 +46,7 @@ public interface IDictionaryService {
                                     String scope, String orgId) throws IOException;
 
     /** 导出某一层（或生效并集）的整份词条，供备份与交接 */
-    List<com.tcm.ehr.domain.po.TermEntry> exportTerms(String type, String orgId, String scope);
+    List<TermEntry> exportTerms(String type, String orgId, String scope);
 
     /** 某组织某类型当前的词条版本；无记录返回 null */
     String currentVersion(String orgId, String type);
@@ -54,11 +55,11 @@ public interface IDictionaryService {
      * 整层替换（回滚用）：把 entries 覆盖写入指定层并整层重建 ES。
      *
      * 与 {@link #importDictionary(String, MultipartFile, String)} 的差别是后者带"合并"语义，
-     * 这里是无条件覆盖 —— 回滚要的正是"把当时那份快照原样放回去"。
+     * 这里是无条件覆盖 —— 回滚要的正是"把那份快照原样放回去"。
      *
      * @return 写入后的新版本号
      */
-    String applyTerms(String type, String orgId, List<com.tcm.ehr.domain.po.TermEntry> entries)
+    String applyTerms(String type, String orgId, List<TermEntry> entries)
             throws IOException;
 
     /**
@@ -66,7 +67,7 @@ public interface IDictionaryService {
      *
      * @return 写入后的新版本号
      */
-    String createTerm(String type, String orgId, com.tcm.ehr.domain.po.TermEntry entry)
+    String createTerm(String type, String orgId, TermEntry entry)
             throws IOException;
 
     /**
@@ -75,7 +76,7 @@ public interface IDictionaryService {
      * @return 写入后的新版本号
      */
     String updateTerm(String type, String orgId, String oldStandardTerm,
-                      com.tcm.ehr.domain.po.TermEntry entry) throws IOException;
+                      TermEntry entry) throws IOException;
 
     /** 单条删除（含它的全部别名） */
     String deleteTerm(String type, String orgId, String standardTerm) throws IOException;
@@ -88,7 +89,7 @@ public interface IDictionaryService {
      *
      * @param ignoreTerm 被改动的标准词本身（新增时传 null）
      */
-    String findConflict(String type, String orgId, com.tcm.ehr.domain.po.TermEntry entry,
+    String findConflict(String type, String orgId, TermEntry entry,
                         String ignoreTerm);
 
     /**
@@ -119,7 +120,7 @@ public interface IDictionaryService {
      * @param orgId 组织；{@code ""} = 基础层
      * @param type  术语类型
      */
-    java.util.List<com.tcm.ehr.domain.po.TermEntry> currentTerms(String orgId, String type);
+    List<TermEntry> currentTerms(String orgId, String type);
 
     /**
      * 只解析文件、不写入数据库（供「成员上传词典文件 → 生成提案」用）。
@@ -138,11 +139,11 @@ public interface IDictionaryService {
     /** 只解析不写入数据库的结果（terms + 逐行失败明细） */
     class ParseResult {
         /** 成功解析并整理后的词条 */
-        public final List<com.tcm.ehr.domain.po.TermEntry> terms;
+        public final List<TermEntry> terms;
         /** 失败明细（行号 + 原因），与导入接口同构 */
         public final List<Map<String, Object>> failures;
 
-        public ParseResult(List<com.tcm.ehr.domain.po.TermEntry> terms,
+        public ParseResult(List<TermEntry> terms,
                            List<Map<String, Object>> failures) {
             this.terms = terms;
             this.failures = failures;

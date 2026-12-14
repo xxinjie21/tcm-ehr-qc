@@ -31,6 +31,12 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import java.security.NoSuchAlgorithmException;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.TreeSet;
 
         /**
          * 组织级词典存储：词条落 dictionary_terms，版本对账落 dictionary_versions，
@@ -75,7 +81,7 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
 
     /**
      * 批写通道。可选组装：单测直接 {@code new} 时为 {@code null} → 退化为逐条写，
-     * 语义与改造前一致，不改既有测试的构造调用。
+     * 写入结果与逐条写一致，不改既有测试的构造调用。
      */
     private SqlSessionFactory sqlSessionFactory;
 
@@ -119,9 +125,9 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
             return base;
         }
         // 1. 基础层 + 本组织：同一标准词以本组织为准（组织层是叠加，不是替换）。
-        // 必须与 ES 侧的 org_id IN ('', 本组织) 同一约定 —— 原来「有自有层就不回落」
+        // 必须与 ES 侧的 org_id IN ('', 本组织) 同一约定 —— 「有自有层就不回落」
         // 会让词典页、报告与归一实际用到的不是同一份数据
-        java.util.Map<String, TermEntry> merged = new java.util.LinkedHashMap<>();
+        Map<String, TermEntry> merged = new LinkedHashMap<>();
         for (TermEntry e : base) {
             merged.put(termKey(e), e);
         }
@@ -140,9 +146,9 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
     @Override
     public Map<String, List<TermEntry>> readEffectiveAll(String orgId) {
         String org = norm(orgId);
-        java.util.Set<String> orgs = org.isEmpty()
-                ? java.util.Set.of(BASE_ORG)
-                : java.util.Set.of(BASE_ORG, org);
+        Set<String> orgs = org.isEmpty()
+                ? Set.of(BASE_ORG)
+                : Set.of(BASE_ORG, org);
         Map<String, List<TermEntry>> base = new HashMap<>();
         Map<String, List<TermEntry>> own = new HashMap<>();
         for (DictionaryTerm r : termMapper.selectList(new QueryWrapper<DictionaryTerm>()
@@ -151,7 +157,7 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
             bucket.computeIfAbsent(r.getType(), k -> new ArrayList<>()).add(toEntry(r));
         }
         Map<String, List<TermEntry>> out = new HashMap<>();
-        java.util.Set<String> types = new java.util.LinkedHashSet<>();
+        Set<String> types = new LinkedHashSet<>();
         types.addAll(base.keySet());
         types.addAll(own.keySet());
         for (String type : types) {
@@ -163,7 +169,7 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
                 out.put(type, new ArrayList<>(b));
             } else {
                 // 1. 与 readEffective 同一合并约定：基础层先入，本组织同标准词覆盖
-                java.util.Map<String, TermEntry> merged = new java.util.LinkedHashMap<>();
+                Map<String, TermEntry> merged = new LinkedHashMap<>();
                 for (TermEntry e : b) {
                     merged.put(termKey(e), e);
                 }
@@ -390,7 +396,7 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
 
     /** 词典里出现过的全部组织号（含基础层空串），按字典序稳定输出。 */
     public List<String> listOrgs() {
-        java.util.TreeSet<String> set = new java.util.TreeSet<>();
+        TreeSet<String> set = new TreeSet<>();
         for (DictionaryTerm t : termMapper.selectList(
                 new QueryWrapper<DictionaryTerm>().select("DISTINCT org_id"))) {
             set.add(t.getOrgId() == null ? BASE_ORG : t.getOrgId());
@@ -443,7 +449,7 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
                 sb.append(String.format("%02x", digest[i]));
             }
             return sb.toString();
-        } catch (java.security.NoSuchAlgorithmException e) {
+        } catch (NoSuchAlgorithmException e) {
             // 2. SHA-256 不可用不该发生；退化成内容长度+首词，至少不抛异常中断启动
             return "len" + keys.size() + "_" + (keys.isEmpty() ? "" : keys.get(0));
         }
@@ -531,7 +537,7 @@ public class DictionaryTermStoreImpl implements IDictionaryTermStore {
             // 1. ⚠️ 必须用显式条件更新，不能用 updateById：
             // dictionary_versions 是复合主键 (org_id, type)，实体上没有单一 @TableId，
             // updateById 在这种表上拼不出 WHERE，编译期不报错、运行即挂。
-            versionMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<DictionaryVersion>()
+            versionMapper.update(null, new UpdateWrapper<DictionaryVersion>()
                     .eq("org_id", v.getOrgId())
                     .eq("type", v.getType())
                     .set("version", v.getVersion())

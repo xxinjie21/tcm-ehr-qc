@@ -20,10 +20,13 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import com.tcm.ehr.mapper.ReviewTaskMapper;
+import com.tcm.ehr.service.IDictionaryTermStore;
+import com.tcm.ehr.service.INlpBatchService;
 
 /**
  * 原始病历详情：**不可访问时归「不存在」** 与 **26 个字段的完整映射**
- * （批次 13 第一阶段，续删除相关用例之后）。
+ * 两类断言各自对应一组用例。
  *
  * <p>两类断言都不是形式主义：</p>
  * <ol>
@@ -42,9 +45,9 @@ class RecordServiceImplRawDetailTest {
     private static RecordServiceImpl svc(RecordMapper mapper) {
         RecordServiceImpl s = new RecordServiceImpl(
                 mock(tools.jackson.databind.ObjectMapper.class),
-                mock(com.tcm.ehr.service.INlpBatchService.class),
-                mock(com.tcm.ehr.mapper.ReviewTaskMapper.class),
-                mock(com.tcm.ehr.service.IDictionaryTermStore.class));
+                mock(INlpBatchService.class),
+                mock(ReviewTaskMapper.class),
+                mock(IDictionaryTermStore.class));
         for (Class<?> c = s.getClass(); c != null; c = c.getSuperclass()) {
             try {
                 Field f = c.getDeclaredField("baseMapper");

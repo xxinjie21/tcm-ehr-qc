@@ -18,7 +18,10 @@ import com.tcm.ehr.domain.vo.RawRecordVO;
 import com.tcm.ehr.domain.vo.SearchVO;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.List;
 import java.util.Map;
+import com.tcm.ehr.domain.vo.ImportPreviewVO;
+import com.tcm.ehr.domain.vo.ImportSummaryVO;
 
         /**
          * 病历数据服务：导入、新增、查看、修改、删除、多条件查询。
@@ -45,7 +48,7 @@ public interface IRecordService extends IService<Record> {
      * @param files .xlsx / .xls 文件，单次 ≤20 个、单文件 ≤50MB
      * @return 有效 / 重复 / 失败三项计数与前若干行明细（问题行优先）
      */
-    com.tcm.ehr.domain.vo.ImportPreviewVO previewImport(MultipartFile[] files);
+    ImportPreviewVO previewImport(MultipartFile[] files);
 
     /**
      * 仅重传失败行：把前端（可能已编辑）回传的字段键值表当作病历重新入库。
@@ -56,7 +59,7 @@ public interface IRecordService extends IService<Record> {
      * @param rows 每行的「字段名 → 文本」表（字段名与前端失败明细的 row 一致）
      * @return 成功/失败条数与失败明细
      */
-    com.tcm.ehr.domain.vo.ImportSummaryVO importRows(java.util.List<java.util.Map<String, String>> rows);
+    ImportSummaryVO importRows(List<Map<String, String>> rows);
 
     /**
      * 单条新增病历。
@@ -81,8 +84,9 @@ public interface IRecordService extends IService<Record> {
      *
      * @param recordId 病历ID
      * @param body     structuredData 与（或）要改的原始字段
+     * @return 真正落库的字段名（含 {@code structuredData}）；没变的字段不返回，供审计写「改了什么」
      */
-    void updateRecord(String recordId, Map<String, Object> body);
+    List<String> updateRecord(String recordId, Map<String, Object> body);
 
     /**
      * 按 ID 批量删除病历。

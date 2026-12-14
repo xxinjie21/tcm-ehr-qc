@@ -23,9 +23,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import com.tcm.ehr.service.IDictionaryTermStore;
+import com.tcm.ehr.service.INlpBatchService;
+import org.mockito.ArgumentCaptor;
 
 /**
- * 按 ID 删除的**执行**行为（批次 13 第一阶段，续守卫用例之后）。
+ * 按 ID 删除的**执行**行为。
  *
  * <p>锁两条从代码注释读出来、却在拆分时最容易走样的规则：</p>
  * <ol>
@@ -43,9 +46,9 @@ class RecordServiceImplDeleteExecutionTest {
     private static RecordServiceImpl svc(RecordMapper mapper, ReviewTaskMapper reviewTaskMapper) {
         RecordServiceImpl s = new RecordServiceImpl(
                 mock(tools.jackson.databind.ObjectMapper.class),
-                mock(com.tcm.ehr.service.INlpBatchService.class),
+                mock(INlpBatchService.class),
                 reviewTaskMapper,
-                mock(com.tcm.ehr.service.IDictionaryTermStore.class));
+                mock(IDictionaryTermStore.class));
         for (Class<?> c = s.getClass(); c != null; c = c.getSuperclass()) {
             try {
                 Field f = c.getDeclaredField("baseMapper");
@@ -93,8 +96,8 @@ class RecordServiceImplDeleteExecutionTest {
             order.verify(mapper).deleteBatchIds(anyList());
 
             @SuppressWarnings("unchecked")
-            org.mockito.ArgumentCaptor<List<String>> captor =
-                    org.mockito.ArgumentCaptor.forClass(List.class);
+            ArgumentCaptor<List<String>> captor =
+                    ArgumentCaptor.forClass(List.class);
             verify(mapper).deleteBatchIds(captor.capture());
             assertEquals(List.of("r1", "r2"), captor.getValue(),
                     "传给主表删除的必须只是数据域过滤后的 id，不含不可达项");

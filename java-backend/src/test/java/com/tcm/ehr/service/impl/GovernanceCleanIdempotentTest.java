@@ -23,7 +23,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * 清洗侧兜底归一的三个口径：以 sourceText 为输入（幂等）、否定不归一、命中即写 normLevel。
- * 三个反例都来自 2026-10-18 实测（心慌→心悸手抖 / 无黄汗→黄汗 / 词形相同不写 normLevel）。
+ * 三个反例取自 2026-10-18 的存量数据（心慌→心悸手抖 / 无黄汗→黄汗 / 词形相同不写 normLevel）。
  */
 class GovernanceCleanIdempotentTest {
 
@@ -34,7 +34,7 @@ class GovernanceCleanIdempotentTest {
     @Test
     void normalizesBySourceTextSoSecondPassIsIdempotent() {
         // 已归一过的实体：content=心悸（标准词）、sourceText=心慌。
-        // 模拟 ES：对「心悸」召回 [心悸手抖(别名含心悸), 心悸]（这正是实测的召回顺序）
+        // 模拟 ES：对「心悸」召回 [心悸手抖(别名含心悸), 心悸]（返回顺序即判定顺序）
         EsTermNormalizer norm = mock(EsTermNormalizer.class);
         when(norm.normalize(anyString(), anyString(), anyString())).thenAnswer(inv -> {
             String term = inv.getArgument(2);
@@ -90,7 +90,7 @@ class GovernanceCleanIdempotentTest {
     void missBackfillsRawContentAndClearsStaleNormLevel() {
         // 库里残留的旧映射：content=流清涕（旧标准词）、sourceText=反复发作，且带着旧 normLevel=2。
         // 现行规则未命中 → content 必须回填原文、normLevel 清空；
-        // 否则导出的「标准化对照」会拿这个失效映射去改正文（实测 32 处坏替换的来源之一）。
+        // 否则导出的「标准化对照」会拿这个失效映射去改正文（32 处坏替换的来源之一）。
         EsTermNormalizer norm = mock(EsTermNormalizer.class);
         when(norm.normalize(anyString(), anyString(), anyString()))
                 .thenReturn(new EsTermNormalizer.NormalizeResult("反复发作", 0));

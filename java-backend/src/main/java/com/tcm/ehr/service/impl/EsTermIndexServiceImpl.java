@@ -36,6 +36,11 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.elasticsearch.action.admin.indices.delete.DeleteIndexRequest;
+import org.elasticsearch.action.delete.DeleteRequest;
+import org.elasticsearch.action.search.MultiSearchRequest;
+import org.elasticsearch.action.search.MultiSearchResponse;
+import org.elasticsearch.client.Request;
 
         /**
          * ES术语索引服务实现：term_{type} 索引的构建与检索（组织级）
@@ -134,8 +139,8 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
         // 若放在最后，并发读有可能在清空之后又把旧结果写回来。
         clearRecallCache();
 
-        // 2. ⚠️ 不能只判「索引存在」就复用：从旧版本升级时，索引是旧代码建的 ——
-        // 它的 mapping 里没有 org_id（或 org_id 被动态映射成了 text）。
+        // 2. ⚠️ 不能只判「索引存在」就复用：索引可能是旧 mapping 建的 ——
+        // 里面没有 org_id（或 org_id 被动态映射成了 text）。
         // 复用会导致两个后果，且都不报错：
         // 1) delete_by_query(org_id) 删不掉任何东西（旧文档没这个字段）；
         // 2) bulk 写入的 org_id 被 ES 动态映射成 text（分词），于是空串
@@ -147,7 +152,7 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
             log.info("[ES] 索引 {} 不存在，创建", index);
         } else if (recreate) {
             log.warn("[ES] 索引 {} 的 mapping 不兼容（org_id 不是 keyword），删除重建", index);
-            client.indices().delete(new org.elasticsearch.action.admin.indices.delete.DeleteIndexRequest(index),
+            client.indices().delete(new DeleteIndexRequest(index),
                     RequestOptions.DEFAULT);
         }
 
@@ -161,7 +166,7 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
         } else {
             // 3. 先把该组织的旧文档删掉：不删整索引，避免误伤其它组织
             try {
-                org.elasticsearch.client.Request r = new org.elasticsearch.client.Request("POST", index + "/_delete_by_query");
+                Request r = new Request("POST", index + "/_delete_by_query");
                 r.setJsonEntity("{\"query\":{\"term\":{\"org_id\":\"" + escapeJson(org) + "\"}}}");
                 client.getLowLevelClient().performRequest(r);
             } catch (Exception e) {
@@ -218,7 +223,7 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
         String org = normalizeOrg(orgId);
         clearRecallCache();
         try {
-            client.delete(new org.elasticsearch.action.delete.DeleteRequest(index,
+            client.delete(new DeleteRequest(index,
                     hashId(org, standardTerm)), RequestOptions.DEFAULT);
         } catch (IOException e) {
             // 1. 文档本来就不在（库已删、索引落后）：404 按成功处理，别为了"删一个不存在的文档"
@@ -272,9 +277,9 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
 
     /** 批量召回，返回输入到候选的映射 */
     @Override
-    public java.util.Map<String, List<TermEntry>> searchBatch(String type, String orgId, List<String> inputs,
+    public Map<String, List<TermEntry>> searchBatch(String type, String orgId, List<String> inputs,
                                                               int maxCandidates, String scope) throws IOException {
-        java.util.Map<String, List<TermEntry>> out = new LinkedHashMap<>();
+        Map<String, List<TermEntry>> out = new LinkedHashMap<>();
         if (inputs == null || inputs.isEmpty()) {
             return out;
         }
@@ -295,8 +300,8 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
             return out;
         }
         // 2. 一次 _msearch：子查询与单条 search 逐字相同 ⇒ 结果与逐个查一致（结构上成立，非对账）
-        org.elasticsearch.action.search.MultiSearchRequest req =
-                new org.elasticsearch.action.search.MultiSearchRequest();
+        MultiSearchRequest req =
+                new MultiSearchRequest();
         for (String in : asked) {
             SearchSourceBuilder source = new SearchSourceBuilder()
                     .size(maxCandidates)
@@ -304,8 +309,8 @@ public class EsTermIndexServiceImpl implements IEsTermIndexService {
                     .fetchSource(new String[]{"standard_term", "aliases", "org_id"}, null);
             req.add(new SearchRequest(indexName(type)).source(source));
         }
-        org.elasticsearch.action.search.MultiSearchResponse resp = client.msearch(req, RequestOptions.DEFAULT);
-        org.elasticsearch.action.search.MultiSearchResponse.Item[] items = resp.getResponses();
+        MultiSearchResponse resp = client.msearch(req, RequestOptions.DEFAULT);
+        MultiSearchResponse.Item[] items = resp.getResponses();
         for (int i = 0; i < asked.size(); i++) {
             List<TermEntry> candidates = new ArrayList<>();
             if (i < items.length && !items[i].isFailure() && items[i].getResponse() != null) {
@@ -454,9 +459,9 @@ private TermEntry toEntry(Map<String, Object> src) {
         String key = (orgId == null ? "" : orgId) + "|" + (standardTerm == null ? "" : standardTerm);
         try {
             // 1. 摘要约定统一到 RecordUtil.md5Hex（见 docs/开发指南.md 第十一章）。
-            // 外层 try 仍必须留且必须接 RuntimeException：md5Hex 取不到 MD5 时抛的是
-            // IllegalStateException（不是原来手写版的 NoSuchAlgorithmException），
-            // 这里要把它退回简单处理成 hashCode —— 与 StatsCache.keyOf 退空串是两套有意的取舍，不能统一。
+            // 外层 try 必须留且必须接 RuntimeException：md5Hex 取不到 MD5 时抛的是
+            // IllegalStateException，这里把它兜成 hashCode —— 与 StatsCache.keyOf 兜空串
+            // 是两套有意的取舍，不能统一。
             return RecordUtil.md5Hex(key);
         } catch (RuntimeException e) {
             return Integer.toHexString(key.hashCode());

@@ -24,13 +24,14 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import com.tcm.ehr.common.infra.StatsCache;
 
 /**
  * 复核时限的口径（M11）。
  *
- * 时限过去写死在 Mapper 的 SQL 里（{@code DATE_ADD(now, INTERVAL 7 DAY)}）—— 那是**自然日**，
- * 而 DDL 注释、seed 脚本与设计文档都写「7 个工作日」，{@code addWorkdays} 一直是死代码。
- * 现在改为 Java 侧算好再传，本用例把「传进 mapper 的必须是跳周末的 7 个工作日」钉住。
+ * 时限不能写死在 Mapper 的 SQL 里（{@code DATE_ADD(now, INTERVAL 7 DAY)} 是**自然日**），
+ * 而 DDL 注释、seed 脚本与设计文档都写「7 个工作日」。由 Java 侧算好再传，
+ * 本用例把「传进 mapper 的必须是跳周末的 7 个工作日」钉住。
  */
 class QcReviewDeadlineTest {
 
@@ -39,7 +40,7 @@ class QcReviewDeadlineTest {
         RecordMapper recordMapper = mock(RecordMapper.class);
         ReviewTaskMapper reviewTaskMapper = mock(ReviewTaskMapper.class);
         QcServiceImpl svc = new QcServiceImpl(reviewTaskMapper, new ObjectMapper(),
-                mock(QcRuleStore.class), mock(com.tcm.ehr.common.infra.StatsCache.class));
+                mock(QcRuleStore.class), mock(StatsCache.class));
         // QcServiceImpl 继承 ServiceImpl<Record>，写库走 baseMapper
         ReflectionTestUtils.setField(svc, "baseMapper", recordMapper);
 

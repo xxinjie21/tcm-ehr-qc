@@ -33,6 +33,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import com.tcm.ehr.service.IDictionaryLintService;
 
 /**
  * 术语词典：查询、单条维护、批量导入、归档与回滚。
@@ -69,7 +70,7 @@ public class DictionaryController {
 
     private final IDictionaryService dictionaryService;
     private final IDictArchiveService archiveService;
-    private final com.tcm.ehr.service.IDictionaryLintService lintService;
+    private final IDictionaryLintService lintService;
     /** 写入编排：版本校验、冲突校验、批内自检、写后归档都在这一层 */
     private final IDictionaryWriteService writeService;
     private final OperationLogger operationLogger;

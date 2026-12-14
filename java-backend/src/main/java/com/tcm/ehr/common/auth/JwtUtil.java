@@ -16,6 +16,7 @@ import java.security.Key;
 import java.time.Duration;
 import java.util.Date;
 import java.util.concurrent.ThreadLocalRandom;
+import org.slf4j.LoggerFactory;
 
 /**
  * JWT 令牌工具：登录时签发，请求校验时解析出用户身份与角色。
@@ -154,7 +155,7 @@ public class JwtUtil {
             redis.opsForValue().setIfAbsent(key, "0", versionTtl());
         } catch (Exception e) {
             // 3. 退回简单处理：不写占位不影响本次登录，校验仍按「无 key = 未作废」处理
-            org.slf4j.LoggerFactory.getLogger(JwtUtil.class)
+            LoggerFactory.getLogger(JwtUtil.class)
                     .debug("[Auth] 令牌版本号占位写入失败 userId={}: {}", userId, e.getMessage());
         }
     }
@@ -169,14 +170,13 @@ public class JwtUtil {
     public void revokeAll(String userId) {
         try {
             String key = VER_KEY + userId;
-            // 1. 原子自增 + 续期（INCR + PEXPIRE 一段脚本），key 不存在时 INCR 直接建成 1，
-            // 与原来的「null + 1」语义一致。
+            // 1. 原子自增 + 续期（INCR + PEXPIRE 一段脚本），key 不存在时 INCR 直接建成 1。
             // 2. TTL 与签发路径同约定（含抖动）：作废同样会把 key 的存活时间推到
             // 「覆盖此刻所有在飞的令牌」之后，批量登出时也不会一批 key 同时过期。
             RedisLua.incrWithTtl(redis, key, versionTtl());
         } catch (Exception e) {
             // 3. Redis 不可用时无法作废；令牌仍在有效期内可继续用。退回简单处理记录，不抛异常阻断登出。
-            org.slf4j.LoggerFactory.getLogger(JwtUtil.class)
+            LoggerFactory.getLogger(JwtUtil.class)
                     .warn("[Auth] Redis 不可用，令牌作废失败 userId={}: {}", userId, e.getMessage());
         }
     }

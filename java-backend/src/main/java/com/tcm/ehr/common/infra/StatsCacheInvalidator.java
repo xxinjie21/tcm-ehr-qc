@@ -2,6 +2,7 @@ package com.tcm.ehr.common.infra;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import org.slf4j.LoggerFactory;
 
 /**
  * 统计缓存主动失效的静态门面。
@@ -65,7 +66,7 @@ public final class StatsCacheInvalidator {
             hook.run();
         } catch (Exception e) {
             // 1. 钩子内部已自行吞异常；这里再兜一层，确保写入路径零影响
-            org.slf4j.LoggerFactory.getLogger(StatsCacheInvalidator.class)
+            LoggerFactory.getLogger(StatsCacheInvalidator.class)
                     .debug("[统计缓存] 预热钩子异常（忽略）: {}", e.getMessage());
         }
     }

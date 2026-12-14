@@ -2,6 +2,7 @@ package com.tcm.ehr.domain.po;
 
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
+import java.time.LocalDateTime;
 
         /**
          * 组织级词典索引版本（dictionary_versions，主键 {@code (org_id, type)}）。
@@ -33,5 +34,5 @@ public class DictionaryVersion {
     private String indexedVersion;
 
     /** 实际灌入 ES 的时间；null = 从没成功灌过 */
-    private java.time.LocalDateTime indexedAt;
+    private LocalDateTime indexedAt;
 }

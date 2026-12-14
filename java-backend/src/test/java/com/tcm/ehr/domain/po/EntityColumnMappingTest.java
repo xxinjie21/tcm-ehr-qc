@@ -10,12 +10,14 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import com.baomidou.mybatisplus.annotation.TableField;
+import java.lang.reflect.Modifier;
 
 /**
  * 实体字段 → 列名的映射守卫。
  *
- * <p>批次 8b 出过一次真实事故：{@code DictionaryTerm} 把别名列写成
- * {@code aliasesJson}，而批次 4 建的列叫 {@code aliases}。后果不是编译失败，
+ * <p>这里出过一次真实事故：{@code DictionaryTerm} 把别名列写成
+ * {@code aliasesJson}，而建表时列名叫 {@code aliases}。后果不是编译失败，
  * 而是<b>服务照常启动</b>（启动器按类型逐个 catch）、只有词典加载抛
  * {@code Unknown column}、术语归一整体落空 —— 报错出现在离改动很远的地方。</p>
  *
@@ -25,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
  */
 class EntityColumnMappingTest {
 
-    /** dictionary_terms 的真实列（批次 4 建表；code/source 已随「国标/来源」一并移除） */
+    /** dictionary_terms 的真实列（code/source 已随「国标/来源」一并移除） */
     private static final Set<String> DICTIONARY_TERMS_COLUMNS = Set.of(
             "id", "org_id", "type", "standard_term", "aliases",
             "create_time", "update_time");
@@ -54,12 +56,12 @@ class EntityColumnMappingTest {
     private static Set<String> mappedColumns(Class<?> type) {
         Set<String> out = new HashSet<>();
         for (Field f : type.getDeclaredFields()) {
-            if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) {
+            if (Modifier.isStatic(f.getModifiers())) {
                 continue;
             }
             // 显式 @TableField 优先
-            com.baomidou.mybatisplus.annotation.TableField tf =
-                    f.getAnnotation(com.baomidou.mybatisplus.annotation.TableField.class);
+            TableField tf =
+                    f.getAnnotation(TableField.class);
             if (tf != null && !tf.value().isEmpty()) {
                 out.add(tf.value());
                 continue;

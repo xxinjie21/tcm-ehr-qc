@@ -7,6 +7,8 @@ import com.tcm.ehr.domain.po.ReviewTask;
 import com.tcm.ehr.domain.vo.ReviewResultVO;
 import com.tcm.ehr.domain.vo.ReviewStatsVO;
 import com.tcm.ehr.domain.vo.ReviewTasksVO;
+import com.tcm.ehr.common.api.ConcurrentOperationException;
+import com.tcm.ehr.common.api.ResourceNotFoundException;
 
         /** 人工复核：任务列表与复核提交。 */
 public interface IReviewService extends IService<ReviewTask> {
@@ -33,8 +35,8 @@ public interface IReviewService extends IService<ReviewTask> {
      * 一次返回复核概览的三个数：待复核 / 已完成 / 待复核超期。
      *
      * 统计约定与 {@link #listTasks} 同一 wrapper 组装（未失效任务 + 数据域 + 范围），
-     * 只 COUNT 不 SELECT —— 替代原先三次 {@code pageSize=1} 列表查询
-     * （性能审查 ，每次都会附带一次全表排序）。三个数随范围联动：
+     * 只 COUNT 不 SELECT：三次 {@code pageSize=1} 列表查询每次都会附带一次全表排序。
+     * 三个数随范围联动：
      * 卡片是「点进去看到的那个队列」的入口，数字必须与点击后的列表一致。
      *
      * @param scope 范围过滤，与 {@link #listTasks} 同约定；可空表示不限
@@ -48,8 +50,8 @@ public interface IReviewService extends IService<ReviewTask> {
      * @param recordId 病历ID
      * @param dto      correctedData=校正后的结构化数据；remark=意见
      * @return status=复核后状态；score=重算得分
-     * @throws com.tcm.ehr.common.api.ResourceNotFoundException 病历或复核任务不存在
-     * @throws com.tcm.ehr.common.api.ConcurrentOperationException 读时指纹与服务端当前不一致
+     * @throws ResourceNotFoundException 病历或复核任务不存在
+     * @throws ConcurrentOperationException 读时指纹与服务端当前不一致
      */
     ReviewResultVO review(String recordId, ReviewDTO dto);
 

@@ -50,6 +50,20 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
+import com.tcm.ehr.common.concurrency.DistLock;
+import com.tcm.ehr.common.entity.EntityTypes;
+import com.tcm.ehr.common.infra.StatsCacheInvalidator;
+import com.tcm.ehr.common.qc.QcRuleSet;
+import com.tcm.ehr.mapper.ReviewTaskMapper;
+import com.tcm.ehr.service.IDictionaryTermStore;
+import java.time.format.DateTimeFormatter;
+import java.util.Collections;
+import java.util.function.IntConsumer;
+import java.util.function.IntPredicate;
+import java.util.function.Supplier;
+import java.util.Iterator;
+import java.util.NoSuchElementException;
+import org.springframework.beans.factory.annotation.Autowired;
 
         /** 数据清洗服务实现：术语归一、数据清洗、标准数据集导出 */
 @Slf4j
@@ -65,9 +79,9 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
 
     private final EsTermNormalizer termNormalizer;
     private final ObjectMapper objectMapper;
-    private final com.tcm.ehr.service.IDictionaryTermStore termStore;
+    private final IDictionaryTermStore termStore;
     /** 隔离病历时要同步作废它的待复核任务，否则它会继续挂在复核页待办里 */
-    private final com.tcm.ehr.mapper.ReviewTaskMapper reviewTaskMapper;
+    private final ReviewTaskMapper reviewTaskMapper;
 
     /**
      * 组织级「归一范围」来源（normalization.elementTypes）。
@@ -76,13 +90,13 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
      * 直接用 4 参构造 {@code new GovernanceServiceImpl(norm, mapper, store, taskMapper)}，把本依赖加成
      * final 字段会改变构造签名、破坏它们。{@code required=false}：单测无此 bean 时退回出厂默认范围。
      */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.tcm.ehr.common.qc.QcRuleStore qcRuleStore;
+    @Autowired(required = false)
+    private QcRuleStore qcRuleStore;
 
     /** 本组织参与归一的类型集合；无 store（单测）时退回出厂默认（8 类，含病因） */
     private Set<String> normScope() {
         return qcRuleStore == null
-                ? Set.copyOf(com.tcm.ehr.common.qc.QcRuleSet.DEFAULT_NORMALIZATION_TYPES)
+                ? Set.copyOf(QcRuleSet.DEFAULT_NORMALIZATION_TYPES)
                 : qcRuleStore.normalizationTypes(RequestUtils.currentOrgId());
     }
 
@@ -90,7 +104,7 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
     @Override
     public EsTermNormalizer.NormalizeResult normalize(String type, String term) {
         // 1. 只收有独立词典的类型：没词典的类型归一了也没有权威结果可依
-        if (!com.tcm.ehr.common.entity.EntityTypes.dictKeys().contains(type)) {
+        if (!EntityTypes.dictKeys().contains(type)) {
             throw new IllegalArgumentException("type 必须为有独立词典的类型");
         }
         return termNormalizer.normalize(type, RequestUtils.currentOrgId(), term);
@@ -99,28 +113,28 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
     /** 数据清洗五步流水线：去重 → 字段清理 → 空值整理 → 脏数据隔离 → 术语归一。 */
     @Transactional(rollbackFor = Exception.class)
     @Override
-    public CleanResultVO clean(List<String> recordIds, com.tcm.ehr.domain.dto.FiltersDTO filters) {
+    public CleanResultVO clean(List<String> recordIds, FiltersDTO filters) {
         // 1. 旧签名保持行为不变（执行归一），内部委托新重载
         return clean(recordIds, filters, false);
     }
 
     /** 清洗：按记录 id 列表或范围条件执行标准化清洗。 */
     @Override
-    public CleanResultVO clean(List<String> recordIds, com.tcm.ehr.domain.dto.FiltersDTO filters,
+    public CleanResultVO clean(List<String> recordIds, FiltersDTO filters,
                               boolean skipNormalize) {
         return clean(recordIds, filters, skipNormalize, null, null);
     }
 
     /** 数据清洗（带进度回调，供异步任务上报进度 / 响应取消）。 */
-    public CleanResultVO clean(List<String> recordIds, com.tcm.ehr.domain.dto.FiltersDTO filters,
-                              boolean skipNormalize, java.util.function.IntPredicate progress,
-                              java.util.function.IntConsumer totalSink) {
-        // 1. 由「整批载入」改为惰性分页。
-        // 原实现把 3.5 万行一次读进内存，每行还带 1.3KB 的 structured_data（合计 43.8MB）——
+    public CleanResultVO clean(List<String> recordIds, FiltersDTO filters,
+                              boolean skipNormalize, IntPredicate progress,
+                              IntConsumer totalSink) {
+        // 1. 惰性分页载入。
+        // 整批读进内存时，3.5 万行每行还带 1.3KB 的 structured_data（合计 43.8MB）——
         // 这是清洗的堆占用来源。下面保持 for-each 写法**一行不改**，只把数据源换成按页拉取。
-        // P1-3：wrapper 改为「每页重建」的工厂 —— keyset 锚点必须追加到一份干净的条件上
+        // wrapper 每页重建 —— keyset 锚点必须追加到一份干净的条件上，否则第 2 页会叠加两次锚点
         // （QueryWrapper.and 是原地追加，复用同一份会逐页累积 WHERE）。
-        java.util.function.Supplier<QueryWrapper<Record>> wrapperFactory = () -> {
+        Supplier<QueryWrapper<Record>> wrapperFactory = () -> {
             boolean byIds = recordIds != null && !recordIds.isEmpty();
             // 2. 清洗只作用于「质控合格」：按范围或按病历 ID，都在数据域之上叠加 grade=合格。
             // 按 ID 时不用范围条件（与原行为一致），只保留 ID 收窄。
@@ -128,7 +142,7 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
                     qualifiedScope(byIds ? null : filters));
             return byIds ? wrapper.in("id", recordIds) : wrapper;
         };
-        // 3. P1-17 / T3：本页的 structured_data 解析结果暂存，供「预热」与「逐条清洗」共用 ——
+        // 3. 本页的 structured_data 解析结果暂存，供「预热」与「逐条清洗」共用 ——
         // 预热要读同一份内容，不共用就得为预热再解析一遍（的「只解析一次」不能因预热回退）。
         Map<String, Map<String, Object>> pageParsed = new HashMap<>();
         Iterable<Record> records = pagedRecords(wrapperFactory,
@@ -146,9 +160,8 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
 
         Set<String> seenTextHash = new HashSet<>();
         // 6. T13：词典元数据一批只取一次（惰性 —— 本批没有任何归一需求时一次库都不查）。
-        // 原先 normalizeStructuredData 逐条调 effectiveDictVersion / effectiveTermCount，
-        // 每次又各自查库，4 万条就是约 16 万次 SQL；而 orgId 在整批内恒定，
-        // 同一批也不该盖上两个不同的版本号。
+        // 逐条调 effectiveDictVersion / effectiveTermCount 各自查库，4 万条就是约 16 万次 SQL；
+        // 而 orgId 在整批内恒定，同一批也不该盖上两个不同的版本号。
         DictMeta dictMeta = new DictMeta(termStore, RequestUtils.currentOrgId());
         // 7. 进度回调（异步任务用）：每处理 200 条回调一次，返回值 false = 请求中止。
         // 粒度取 200 而不是每条：回调要写库更新进度，逐条写会把清洗拖慢；
@@ -193,8 +206,8 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
             if (changed(r.getPrescription(), prescription)) repaired++;
             vo.setRepaired(vo.getRepaired() + repaired);
             // 13. 空值整理：非空但仅由空白字符构成（trim 后为空）的字段，计为一次"空值整理"
-            // P2-4：原先这里是 Arrays.asList(...).stream.filter(...).count —— 每条病历都要
-            // 建一个 List 再拉一条 Stream 管线（3.5 万条就是 3.5 万套临时对象），改成直接数。
+            // 直接计数：用 Arrays.asList(...).stream.filter(...).count 时每条病历都要
+            // 建一个 List 再拉一条 Stream 管线（3.5 万条就是 3.5 万套临时对象）。
             int clearedNow = 0;
             if (blankOnly(r.getGender())) clearedNow++;
             if (blankOnly(r.getAge())) clearedNow++;
@@ -207,7 +220,7 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
             // 不再让「校验（readTree）」与「归一（readValue）」各解析同一份 JSON 一遍。
             // structured == null 同时覆盖「没有 structured_data」与「有但解析不了」两种情形。
             boolean hasStructured = r.getStructuredData() != null && !r.getStructuredData().isBlank();
-            // 15. P1-17：走本页暂存的解析结果（预热时已解析过），不再解析第二遍
+            // 15. 走本页暂存的解析结果（预热时已解析过），不重复解析
             Map<String, Object> structured = hasStructured ? structuredOf(pageParsed, r) : null;
             boolean unrecoverable = (TextUtil.isBlank(r.getChiefComplaint()) && TextUtil.isBlank(r.getTcmDiagnosis())
                     && TextUtil.isBlank(r.getPresentIllness()) && TextUtil.isBlank(r.getSelfReport()))
@@ -229,9 +242,9 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
             } else if (repaired > 0) {
                 // 18. 按需写。
                 // repaired 是「四个字段里 trim 后与原值不同」的个数；为 0 说明库里存的就是 trim 后的值，
-                // 这条 UPDATE 什么都不会改。原实现对每一行都发一次 UPDATE —— 3.5 万条实测 443 秒，
-                // 而返回体显示 cleared/deduped/isolated 全为 0，即绝大多数行本来就无需改动。
-                // 跳过它们不改变任何数据（同样不做 trim 之外的填充），只是不再白写。
+                // 这条 UPDATE 什么都不会改。逐行发 UPDATE 时 3.5 万条要 443 秒，
+                // 而返回体里 cleared/deduped/isolated 常为 0，绝大多数行本来就无需改动；
+                // 跳过它们不改变任何数据（同样不做 trim 之外的填充），只省掉白写。
                 baseMapper.updateCleanFieldsWithoutStatus(r.getId(), gender, age, pattern, prescription);
             }
 
@@ -242,7 +255,7 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
             r.setAge(age);
             r.setPattern(pattern);
             r.setPrescription(prescription);
-            // 20. P2-3：四列都没变（repaired == 0）时 r 与进循环时逐字节相同 ⇒ 哈希必然相同，
+            // 20. 四列都没变（repaired == 0）时 r 与进循环时逐字节相同 ⇒ 哈希必然相同，
             // 直接用第 1 步那次的结果，不再重算一遍 MD5。
             // 「未改动 ⇒ 哈希不变」的前提已逐项核对：changed 为假 ⟺ trim 后的值与库里的值
             // 完全相等（含「两者都是 null」），而 textHash 的 21 个字段里只有这四列在本循环被改写。
@@ -261,7 +274,7 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
             }
 
             // 22. 术语归一（后备）：仅对合格病历执行，归一后标记已清洗
-            // ⚠️ 人工修改过的病历**跳过归一**（方案 A）：归一会重跑标准化，把人工改成
+            // ⚠️ 人工修改过的病历**跳过归一**：归一会重跑标准化，把人工改成
             // 非标准词的术语又归一回标准词 —— 等于清洗一次就撤销一次人工修正。
             // 人工成果优先，所以这里直接不碰它的 structured_data。
             // 注意：合格但 structured_data 为空/空白的病历不在此列，它保持「待清洗」，
@@ -276,11 +289,11 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
                 continue;
             }
             if (QcScorer.GRADE_QUALIFIED.equals(grade) && structured != null) {
-                // 25. 人工标记读标量列（性能审查 P1-2#2）：manually_edited 是 STORED 生成列，
+                // 25. 人工标记读标量列：manually_edited 是 STORED 生成列，
                 // 与 _meta.manuallyEdited 同源，无需在这里再解析一遍 JSON
                 if (Boolean.TRUE.equals(r.getManuallyEdited())) {
                     vo.setManualSkipped(vo.getManualSkipped() + 1);
-                    // 26. 人工修正过的按已清洗处理：它的 structured_data 已定案（方案 A 不重跑归一），
+                    // 26. 人工修正过的按已清洗处理：它的 structured_data 已定案（不重跑归一），
                     // 不打标记会让它永远落在「待清洗」，并被导出条件 governed=1 永久排除
                     baseMapper.markGoverned(r.getId());
                 } else {
@@ -299,8 +312,8 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
         // W1：必须落在**事务提交之后** —— 本方法带 @Transactional，提交前清缓存会让并发读
         // 按「未提交的旧数据」现算并回填，事务提交后缓存就持着旧值直到 TTL 到期（最长 60s）。
         // afterCommit 在无活动事务时立即执行，故单测直调路径行为不变。
-        com.tcm.ehr.common.concurrency.DistLock.afterCommit(
-                com.tcm.ehr.common.infra.StatsCacheInvalidator::invalidateStats);
+        DistLock.afterCommit(
+                StatsCacheInvalidator::invalidateStats);
         return vo;
     }
 
@@ -328,14 +341,14 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
     private static final int CLEAN_PAGE_SIZE = 1000;
 
     /** 惰性游标（翻页位置）分页取病历（/ AI-8 / C3）。 */
-    private Iterable<Record> pagedRecords(java.util.function.Supplier<QueryWrapper<Record>> wrapperFactory,
+    private Iterable<Record> pagedRecords(Supplier<QueryWrapper<Record>> wrapperFactory,
                                           Consumer<List<Record>> onPage) {
-        return () -> new java.util.Iterator<Record>() {
+        return () -> new Iterator<Record>() {
             private boolean firstPage = true;
             private boolean exhausted;
             private LocalDateTime cursorVt;
             private String cursorId;
-            private java.util.Iterator<Record> current = java.util.Collections.emptyIterator();
+            private Iterator<Record> current = Collections.emptyIterator();
 
             @Override
             public boolean hasNext() {
@@ -353,7 +366,7 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
                         exhausted = true;
                         return false;
                     }
-                    // 1. P1-17：本页任何一条被消费之前先预热（解析暂存 + 按类型批量问一次 ES）
+                    // 1. 本页任何一条被消费之前先预热（解析暂存 + 按类型批量问一次 ES）
                     onPage.accept(rows);
                     // 2. 不满一页即到末尾：记下锚点后仍要把这一页发完
                     if (rows.size() < CLEAN_PAGE_SIZE) {
@@ -370,7 +383,7 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
             @Override
             public Record next() {
                 if (!hasNext()) {
-                    throw new java.util.NoSuchElementException();
+                    throw new NoSuchElementException();
                 }
                 return current.next();
             }
@@ -399,7 +412,7 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
     private void prefetchPage(List<Record> page, String orgId,
                               Map<String, Map<String, Object>> pageParsed) {
         // 1. 只留本页的解析结果：回调一定发生在上页被消费完之后，这里清掉不会影响上页；
-        // 不清的话整批 4 万条的解析结果会一直挂在内存里 —— 那正是 12c 要消掉的堆占用。
+        // 不清的话整批 4 万条的解析结果会一直挂在内存里。
         pageParsed.clear();
         // 2. 本组织归一范围：范围外的类型不会走归一，预热它们纯属白问 ES
         Set<String> scope = normScope();
@@ -457,11 +470,11 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
         try {
             // 1. 类 entity 与中药归一（拆出；与测试入口 normalizeForTest 同源）
             stat = normalizeForTest(data);
-            // 2. 打上词典版本再写库：归一结果与当时词典版本必须成对
+            // 2. 打上词典版本再写库：归一结果与写库那一刻的词典版本必须成对
             // T16：入参已是解析好的 Map，走 Map 重载，去掉「序列化 → 解析 → 再序列化」的回环。
-            // ⚠️ 版本源是 IDictionaryTermStore：原先用
-            // dictionaryFileService.currentVersion（词典还在文件时代的文件哈希），
-            // 词典入库后文件哈希已冻结 —— 清洗一次就会把正确的版本号覆盖回那个死值。
+            // ⚠️ 版本源是 IDictionaryTermStore：
+            // dictionaryFileService.currentVersion 是词典还在文件时代的文件哈希，入库后已冻结 ——
+            // 用它写库会把正确的版本号覆盖回那个死值。
             String json = StructuredDataMeta.stamp(objectMapper, data,
                     dictMeta.version(), dictMeta.termCount());
             if (json != null) {
@@ -506,8 +519,8 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
                     if (!(item instanceof Map)) continue;
                     Map<String, Object> entity = (Map<String, Object>) item;
                     // 3. D1：归一的输入必须是**原文**（sourceText），不是上一次归一的结果（content）。
-                    // 实测：以 content 为输入会把「心悸」再归成「心悸手抖」、「知饥」再归成「知饥不食」——
-                    // 非重复执行不会产生重复记录，且第二次的结果比第一次更差。没有 sourceText（导入数据）才退回 content。
+                    // 以 content 为输入会把「心悸」再归成「心悸手抖」、「知饥」再归成「知饥不食」：
+                    // 归一次偏一次。只有没有 sourceText（导入数据）时才退回 content。
                     String raw = str(entity.get("sourceText"));
                     if (raw == null || raw.isBlank()) {
                         raw = str(entity.get("content"));
@@ -524,9 +537,9 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
                                  && TermGuard.isNegatedContext(raw));
                     if (!hit) {
                         // 6. D4（Task 6 补丁）：未命中 / 被护栏拦下 → content 回填**原文**，并清掉可能残留的
-                        // normLevel。content 只是归一的产物：库里旧的「标准词」若按现行规则已不再成立，
-                        // 必须被原文覆盖，否则导出的「标准化对照」会拿一个失效映射去改正文 ——
-                        // 实测残留映射造成 32 处坏替换（治疗→食疗、反复发作→流清涕…）。
+                        // normLevel。content 只是归一的产物：库里存的「标准词」若按现行规则已不成立，
+                        // 必须被原文覆盖，否则导出的「标准化对照」会拿一个失效映射去改正文
+                        // （治疗→食疗、反复发作→流清涕…）。
                         entity.put("content", raw);
                         entity.remove("normLevel");
                         continue;
@@ -671,7 +684,7 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
             return new ExportedFile("tcm_ehr_dataset_" + ts() + ".json",
                     mask(sb.toString()).getBytes(StandardCharsets.UTF_8));
         }
-        // 4. CSV：流式拼行，再对字节打码（与旧实现同一脱敏约定）
+        // 4. CSV：流式拼行，再对字节打码（与预览样本同一脱敏约定）
         byte[] csv = toCsvStream(dto);
         if (csv == null) {
             return null;
@@ -691,7 +704,7 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
             sample = baseMapper.selectList(qualifiedWrapper(dto).last("LIMIT " + PREVIEW_SAMPLE_SIZE));
         } else {
             // 3. 带证候筛选：证候在 JSON 里 SQL 筛不了；流式统计 total 与样本，
-            // 不再像原实现那样把全表 selectList 进堆（性能审查 A7）
+            // 不把全表 selectList 进堆（A7）
             final long[] total = {0};
             sample = new ArrayList<>();
             forEachQualified(dto, batch -> {
@@ -704,8 +717,8 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
             });
             result.put("total", total[0]);
         }
-        // 4. 预览样本与导出件走同一套脱敏。此前预览直接塞实体 ——
-        // 于是同一条现病史（可能写着手机号）在导出件里打码、在预览表格里明文。
+        // 4. 预览样本与导出件走同一套脱敏：预览若直接塞实体，同一条现病史
+        // （可能写着手机号）就会在导出件里打码、在预览表格里明文。
         result.put("sample", maskedSample(sample));
         return result;
     }
@@ -725,7 +738,7 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
     @Override
     public Map<String, Object> governanceStats() {
         // 1. viewAllOrgs 一并下推：清洗页的「待清洗/已清洗」必须与 clean 实际会处理的范围同域。
-        // 性能审查 P1-6 / A5：拆成 All/Org 两条 SQL，Java 侧二选一；Org 分支 orgId 取
+        // 拆成 All/Org 两条 SQL，Java 侧二选一；Org 分支 orgId 取
         // domainOrgId（无组=哨兵值），fail-closed 不会统计到别组。
         return RequestUtils.viewAllOrgs()
                 ? baseMapper.selectGovernanceStatsAll()
@@ -753,7 +766,7 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
 
     /** keyset 流式取「范围 + 只含合格」的病历，每批 {@link #EXPORT_PAGE_SIZE} 条交给。 */
     private void forEachQualified(ExportDTO dto, Consumer<List<Record>> batchConsumer) {
-        java.time.LocalDateTime cursorVt = null;
+        LocalDateTime cursorVt = null;
         String cursorId = null;
         boolean firstPage = true;
         while (true) {
@@ -778,18 +791,18 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
         }
     }
 
-    // 原 structuredPatternContains（内存筛）已随 A8 移除：证候筛选下沉到 RecordFilter 的
-    // 「pattern OR structured_data」SQL 并集，列表/导出同一约定，不再需要 JVM 侧二次过滤。
+    // 证候筛选在 RecordFilter 的「pattern OR structured_data」SQL 并集里完成，
+    // 列表/导出同一约定，不需要 JVM 侧二次过滤。
 
     /** 敏感信息脱敏：11位手机号、18位身份证号 → *** */
-    // P2-4：预编译。原先用 String.replaceAll —— 它每次调用内部都要 Pattern.compile 一遍，
+    // 预编译：String.replaceAll 每次调用内部都要 Pattern.compile 一遍，
     // 而这两条表达式是常量（一次导出要对整份 JSON / CSV 各打一次码）。
     private static final Pattern PHONE_RE = Pattern.compile("(?<!\\d)1[3-9]\\d{9}(?!\\d)");
     private static final Pattern ID_RE = Pattern.compile("(?<!\\d)\\d{17}[\\dXx](?!\\d)");
 
     /** 身份证与手机号打码 */
     private String mask(String s) {
-        // 1. 两次替换的先后不能调换：先手机号后身份证，与改造前逐字节一致
+        // 1. 两次替换的先后不能调换：先手机号后身份证，结果与既有导出件一致
         return ID_RE.matcher(PHONE_RE.matcher(s).replaceAll("***")).replaceAll("***");
     }
 
@@ -836,9 +849,9 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
     private void appendCsvRow(ByteArrayOutputStream out, Record r, List<String> cols,
                               List<Map.Entry<String, String>> pairs) {
         // 1. T1：整实体 → Map 的转换**每行只做一次**。
-        // 原先这句在下面的列循环体内，一行 22 列就要做 22 次整实体反射转换
-        // （4 万行 → 数十万次反射 + 等量临时 Map，比每行转一次慢 20 倍以上）。
-        // 转换结果与列名取值约定完全不变，故 CSV 内容逐字节一致。
+        // 放在列循环外：放进列循环的话一行 22 列就要做 22 次整实体反射转换
+        // （4 万行 → 数十万次反射 + 等量临时 Map，慢 20 倍以上）。
+        // 转换结果与列名取值约定不变，故 CSV 内容逐字节一致。
         // 标准化在这一步一起做掉（同一份 Map，不额外多一次转换）。
         Map<?, ?> row = standardizeMap(r, pairs);
         List<String> cells = new ArrayList<>();
@@ -926,7 +939,7 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
      * 「中医中医内科」。漏替换只是少做一步，误替换是污染数据，两者不对等。
      *
      * 顺带也把 structuredData 挡在外面：它里面的 sourceText 正是
-     * 「这条病历原本怎么写」的唯一依据，一起替换掉就等于把溯源信息抹了。
+     * 「这条病历的原始写法」的唯一依据，一起替换掉就等于把溯源信息抹了。
      */
     private static final List<String> STANDARDIZABLE_FIELDS = List.of(
             "westernDiagnosis", "tcmDiagnosis", "presentIllness", "chiefComplaint", "selfReport",
@@ -941,7 +954,7 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
             Object v = row.get(field);
             if (v instanceof String s) {
                 String out = pairs.isEmpty() ? s : standardizeText(s, pairs);
-                // 1. 无论有没有术语替换，标点都要整理（因此不能像原先那样在有 pairs 时才进这个循环）
+                // 1. 无论有没有术语替换，标点都要整理（不能只在有 pairs 时才进这个循环）
                 row.put(field, TextUtil.normalizePunctuation(out));
             }
         }
@@ -955,10 +968,10 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
     /**
      * 否定判定的分句界：否定**不跨分句**作用。
      *
-     * 注意：bug：〈湿热下注，血行不畅；湿热下注…〉里第二个「湿热下注」前
-     * 6 字含「不」（来自上句「血行不畅」），旧实现把它判成否定语境 → 跳过替换，
-     * 于是同一字段里同一个术语**部分替换、部分不替换**，导出件自相矛盾。同因还有
-     * 「脉较弦，欠流利。；脉较弦」被「欠」误伤。修法：回看遇到分句界即截断。
+     * 关键：〈湿热下注，血行不畅；湿热下注…〉里第二个「湿热下注」前 6 字含「不」
+     * （来自上句「血行不畅」），不截断就会被判成否定语境 → 跳过替换，同一字段里
+     * 同一个术语**部分替换、部分不替换**，导出件自相矛盾。同因还有
+     * 「脉较弦，欠流利。；脉较弦」被「欠」误伤。故回看遇到分句界即截断。
      */
     private static final String NEG_STOP = "。；;！？，,：:\n";
     /**
@@ -1099,7 +1112,7 @@ public class GovernanceServiceImpl extends ServiceImpl<RecordMapper, Record> imp
 
     /** 导出文件名用毫秒精度：秒级会让同一秒内的两次导出得到同名文件 */
     private String ts() {
-        return java.time.LocalDateTime.now()
-                .format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss_SSS"));
+        return LocalDateTime.now()
+                .format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss_SSS"));
     }
 }

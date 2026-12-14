@@ -6,6 +6,7 @@ import org.redisson.config.Config;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import com.tcm.ehr.common.concurrency.DistLock;
 
 /**
  * Redisson 客户端组装。
@@ -24,7 +25,7 @@ public class RedissonConfig {
      * 连接与命令超时 3s（不是 yml 里的 5000ms）。
      *
      * 锁路径要快速失败：Redis 不可用时请求线程最多等 3s（与
-     * {@link com.tcm.ehr.common.concurrency.DistLock} 的取锁等待一致）就该拿到明确错误，
+     * {@link DistLock} 的取锁等待一致）就该拿到明确错误，
      * 而不是先等 5s I/O 再报「未知异常」。
      */
     private static final int TIMEOUT_MS = 3000;

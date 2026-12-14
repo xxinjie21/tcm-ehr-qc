@@ -1,12 +1,13 @@
 package com.tcm.ehr.common.api;
 
 import com.tcm.ehr.common.web.GlobalExceptionHandler;
+import com.tcm.ehr.common.concurrency.DistLock;
 
 
 /**
  * 并发互斥未获锁（同一操作正在进行）-> HTTP 409 + code=409。
  *
- * {@link com.tcm.ehr.common.concurrency.DistLock} 拿不到锁时抛本异常。这不是系统故障，
+ * {@link DistLock} 拿不到锁时抛本异常。这不是系统故障，
  * 而是「当前状态不允许该请求」，所以既不该回后备 500（用户会看到「系统异常（追踪码 …）」，
  * 把一句可操作的「请稍后重试」说成故障），也不该悄悄放行。
  *

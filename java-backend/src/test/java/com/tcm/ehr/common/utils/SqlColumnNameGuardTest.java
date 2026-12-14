@@ -15,11 +15,11 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 组织相关列名 / 表名的**全仓**守卫（批次 6 补）。
+ * 组织相关列名 / 表名的**全仓**守卫。
  *
- * <p>为什么需要这条：批次 4 把 DB 列名 {@code group_id → org_id}、表名
+ * <p>为什么需要这条：DB 列名已由 {@code group_id → org_id}、表名
  * {@code research_groups/group_members → organizations/organization_members}，
- * 批次 5 的改名只覆盖了 <b>Java 标识符</b>；而 {@code QueryWrapper.eq("group_id", …)}、
+ * 上一轮改名只覆盖了 <b>Java 标识符</b>；而 {@code QueryWrapper.eq("group_id", …)}、
  * {@code @Select("… WHERE group_id = …")} 这类 <b>SQL 字符串字面量</b>不会被替换 ——
  * 结果每个带组织数据域的查询在运行期都会 {@code Unknown column}，
  * 但单测断言的正是同一个陈旧字面量（{@code sql.contains("group_id")}），

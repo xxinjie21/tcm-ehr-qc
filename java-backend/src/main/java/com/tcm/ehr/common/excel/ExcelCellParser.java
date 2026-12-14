@@ -36,7 +36,7 @@ public final class ExcelCellParser {
 
     private static final Pattern COMPACT_DT = Pattern.compile("\\d{8}|\\d{12}|\\d{14}");
 
-    /** 连续空白 → 单个空格（：原先用 String.replaceAll，每次调用都重编译一遍） */
+    /** 连续空白 → 单个空格（Pattern 预编译成常量，调用时不重复编译正则） */
     private static final Pattern WS = Pattern.compile("\\s+");
 
     private ExcelCellParser() {
@@ -131,10 +131,9 @@ public final class ExcelCellParser {
                 yield String.valueOf(d);
             }
             case BOOLEAN -> String.valueOf(cell.getBooleanCellValue());
-            // 公式取**算出来的值**而不是公式文本：原先这里是 cell.getCellFormula，
-            // 那会把 "=B2&\"室\"" 这类公式原文当成字段值导进去。词典导入的旧实现用的是
-            // cell.toString（POI 的显示值），两相权衡取后者 —— 合并两份实现时一并统一，
-            // 这也是本次唯一一处**行为变化**（公式列的导入值从公式文本变成计算结果）。
+            // 公式列取**算出来的值**而不是公式文本：取公式原文会把 "=B2&\"室\""
+            // 这类表达式当成字段值导进去。这里统一用 cell.toString（POI 的显示值），
+            // 即公式的计算结果；病历导入与词典导入共用这一处取法。
             case FORMULA -> {
                 String v = cell.toString();
                 yield v == null || v.isBlank() ? null : v.trim();

@@ -13,6 +13,14 @@ public class SearchDTO {
 
     private String registrationNo;
     private String outpatientNo;
+    /**
+     * 编号关键字：同时模糊匹配「登记号」或「门诊号」（LIKE）。
+     *
+     * 与 registrationNo / outpatientNo 的区别：那两个各查一列、是「与」关系，
+     * 同一个人工输入框没法同时喂给两列（两个条件一起给等于要求两列都命中）。
+     * 列表页的「登记号/门诊号」输入框走本字段，两列取「或」。
+     */
+    private String keyword;
     private String gender;
     private String department;
     private String doctorId;
@@ -39,7 +47,7 @@ public class SearchDTO {
     private Boolean onlyUnparsed;
 
     /**
-     * 排序列（用户可排序 · 方案 b）。**值永远只进白名单映射**，绝不能拼进 SQL：
+     * 排序列（用户可排序）。**值永远只进白名单映射**，绝不能拼进 SQL：
      * 白名单见 RecordFilter.SORT_WHITELIST（score / visit_time / registration_no）。任意其它值（含注入串）
      * 一律回落默认排序，不报错。
      */
@@ -51,7 +59,7 @@ public class SearchDTO {
      * 每页条数上限 200。
      *
      * 不设上限时 {@code POST /api/records/search {"pageSize":1000000}} 一次拉全表，
-     * 等同绕过导出权限（审查报告 M1）。
+     * 等同绕过导出权限。
      *
      * 刻意不在 PaginationInnerInterceptor 上设全局 setMaxLimit：
      * 那会把 QcServiceImpl 内部批处理的 {@code BATCH_PAGE_SIZE=1000} 也截到 500，

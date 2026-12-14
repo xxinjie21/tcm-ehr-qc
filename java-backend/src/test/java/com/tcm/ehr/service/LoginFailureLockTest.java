@@ -28,12 +28,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * 登录失败锁定（批次 15 / P2-21）的契约。
+ * 登录失败锁定的契约。
  *
- * <p>P2-21 修的是一个<b>只能人工清理</b>的故障：{@code INCR} 与 {@code EXPIRE} 原先分两条命令发，
+ * <p>要防的是一类<b>只能人工清理</b>的故障：{@code INCR} 与 {@code EXPIRE} 分两条命令发时，
  * 若 {@code INCR} 成功而 {@code EXPIRE} 失败（超时 / 连接被回收 / 进程被杀），
  * 计数 key 就永久留在 Redis 里 —— 该账号从此无限期锁死，日志里也看不出发生过什么。
- * 改为一段 Lua 脚本后，两条命令在 Redis 端一次执行完，中间态不存在。</p>
+ * 用一段 Lua 脚本后，两条命令在 Redis 端一次执行完，中间态不存在。</p>
  *
  * <p>本类把三件事钉住：① 记失败走的是<b>单次原子脚本调用</b>且 key 带统一前缀；
  * ② TTL 带抖动（15 ± 1–3 分钟）但恒为正；③ 锁定判定与「Redis 故障不锁」的既有口径不变。</p>

@@ -3,6 +3,7 @@ package com.tcm.ehr.service;
 import com.tcm.ehr.domain.dto.AiQueryDTO;
 
 import java.util.Map;
+import com.tcm.ehr.common.api.ResourceNotFoundException;
 
 /**
  * AI 异步任务的生命周期：提交（校验动作、校验必填、限流、丢后台）与查询任务态。
@@ -30,7 +31,7 @@ public interface IAiTaskService {
      * 查一个 AI 任务的当前状态与结果。
      *
      * @return state / reply / error 三项视图
-     * @throws com.tcm.ehr.common.api.ResourceNotFoundException 任务不存在或已过期
+     * @throws ResourceNotFoundException 任务不存在或已过期
      */
     Map<String, Object> result(String taskId);
 }

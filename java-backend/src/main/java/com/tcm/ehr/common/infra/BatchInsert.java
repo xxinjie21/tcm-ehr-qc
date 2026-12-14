@@ -17,8 +17,7 @@ import java.util.List;
  * 合并成多值 INSERT，往返数从「条数」降到「条数 / 500」。
  *
  * 批写机制已交给 MyBatis-Plus 官方 {@link SqlHelper#executeBatch}
- * （见 docs/开发指南.md 第十一章）：原实现自己 {@code openSession(BATCH, false)}、
- * 手写「每 N 条 flush 一次 + 补尾批 + commit」，属重复实现框架已提供的能力。
+ * （见 docs/开发指南.md 第十一章），「每 N 条 flush 一次 + 补尾批 + commit」由框架完成。
  * 本类只保留两件框架没有的东西 —— ① 统一的 {@value #BATCH_SIZE} 约定与调用签名；
  * ② sqlSessionFactory 为 null 时退化为逐条写（单测直接 {@code new} 服务类、
  * 未走 Spring 组装时的既有契约，BatchInsertTransactionTest 钉着）。
@@ -31,14 +30,14 @@ import java.util.List;
  *       事务连接时直接返回（不真正提交 / 回滚），所以框架内部的 {@code commit} /
  *       {@code rollback} 在事务内都是空操作，在事务外才是真动作 —— 两种上下文都对；
  * - 异常一律向上抛，不做逐条重试：唯一键冲突等错误必须让外层事务回滚，
- *       与改造前「第 k 条插入即抛」的原子性一致，不能被吞掉。
+ *       保持「第 k 条插入失败即整批失败」的原子性，不能被吞掉。
  */
 public final class BatchInsert {
 
     /**
      * 每批攒多少条 flush 一次。
      *
-     * 与 P1-4 的批写约定（NlpBatchServiceImpl.WRITE_BATCH_SIZE）取同一个值：
+     * 与 NlpBatchServiceImpl.WRITE_BATCH_SIZE 取同一个值，两处必须同步改：
      * 500 条一次 flush 在「往返数」与「单批内存 / 语句长度」之间是既有实践验证过的折中。
      */
     public static final int BATCH_SIZE = 500;
@@ -57,7 +56,7 @@ public final class BatchInsert {
         if (rows == null || rows.isEmpty()) {
             return;
         }
-        // 2. 未组装批写通道（单测 new）：逐条写，与改造前行为一致
+        // 2. 未组装批写通道（单测直接 new）：逐条写，插入结果不变
         if (sqlSessionFactory == null) {
             for (T row : rows) {
                 mapper.insert(row);

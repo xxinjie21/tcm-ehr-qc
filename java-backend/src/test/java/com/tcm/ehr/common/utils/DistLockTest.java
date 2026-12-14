@@ -27,9 +27,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import org.mockito.Mockito;
 
 /**
- * 跨实例互斥的契约（批次 16 / 16.1 Redisson）。
+ * 跨实例互斥的契约（Redisson）。
  *
  * <p>最要紧的两条：拿不到锁<b>不放行</b>（写成「拿不到就继续」等于没有锁，且只在高并发时发作），
  * 以及锁服务本身故障时 <b>fail-closed</b>（同样不放行，返回 503 而不是默默跑临界区）。</p>
@@ -83,7 +84,7 @@ class DistLockTest {
                     entered.incrementAndGet();
                     return "x";
                 }));
-        // 文案要能被前端直接展示（批次 25 工作项 1：不再落兜底 500 的「系统异常（追踪码 …）」）
+        // 文案要能被前端直接展示（不落兜底 500 的「系统异常（追踪码 …）」）
         assertTrue(thrown.getMessage().contains("请稍后重试"), "锁冲突文案丢了：前端只会看到追踪码");
 
         assertEquals(0, entered.get(), "没拿到锁却进入了临界区 = 等于没有锁");
@@ -153,7 +154,7 @@ class DistLockTest {
     void releaseFailureDoesNotMaskResult() {
         RedissonClient client = redisson(true);
         RLock lock = lockOf(client);
-        org.mockito.Mockito.doThrow(new RuntimeException("redis-like down")).when(lock).unlock();
+        Mockito.doThrow(new RuntimeException("redis-like down")).when(lock).unlock();
 
         assertEquals("ok", new DistLock(client).runLocked("k", () -> "ok"));
     }
@@ -220,7 +221,7 @@ class DistLockTest {
         assertNotEquals(a, c, "不同类型必须是不同的锁");
         assertEquals(a, DistLock.dictRebuildLock("herb", "org-A"), "同名应稳定");
         assertTrue(a.contains("org-A") && a.contains("herb"), "锁名应含业务 key：" + a);
-        // P2-23：锁名同样走统一前缀，与缓存 key 一起迁到 db1
+        // 锁名同样走统一前缀，与缓存 key 一起迁到 db1
         assertTrue(a.startsWith(RedisKeys.PREFIX), "锁名必须带统一前缀：" + a);
     }
 

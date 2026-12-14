@@ -19,9 +19,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 
 /**
- * 批次 15：保留「类型 + 原始值」的流式读（治 {@code DataFormatter} 科学计数法那个坑）。
+ * 流式读保留「类型 + 原始值」，绕开 {@code DataFormatter} 科学计数法那个坑。
  *
  * <p>这些断言就是接线病历导入的前提条件：紧凑数字日期时间列必须原样给数字串，
  * 真日期列必须能被识别成日期。缺一条，导入就会静默丢接诊时间。</p>
@@ -51,9 +53,9 @@ class ExcelRawStreamReaderTest {
                 // Excel 真日期单元格 = 数值 + 日期样式。
                 // ⚠️ POI 的 setCellValue(LocalDateTime) 不会自动套日期样式（存成普通数值），
                 //    必须显式建一个日期格式的 CellStyle，否则读回来只是「一个数」
-                org.apache.poi.ss.usermodel.CellStyle dateStyle = wb.createCellStyle();
+                CellStyle dateStyle = wb.createCellStyle();
                 dateStyle.setDataFormat(wb.createDataFormat().getFormat("yyyy-mm-dd hh:mm"));
-                org.apache.poi.ss.usermodel.Cell dc = r2.createCell(1);
+                Cell dc = r2.createCell(1);
                 dc.setCellValue(LocalDateTime.of(2024, 1, 5, 9, 30));
                 dc.setCellStyle(dateStyle);
             }
@@ -114,22 +116,22 @@ class ExcelRawStreamReaderTest {
     /**
      * 行号契约：对外必须是 0 基（调用方普遍按「第 0 行是表头」处理）。
      *
-     * <p>补这条的原因很直白：此前只断言了「回调按顺序进列表」，从没断言过 {@code rowNum}
-     * 的值 —— 于是 1 基的行号一路活到接线时，表现为「表头被当成数据行、整份文件 0 行 0 失败」。</p>
+     * <p>只断言「回调按顺序进列表」不够，{@code rowNum} 的值必须单独钉住 ——
+     * 行号一旦按 1 基输出到接线处，表现为「表头被当成数据行、整份文件 0 行 0 失败」。</p>
      */
     /**
      * 内联字符串：SXSSFWorkbook 等流式写入器把字符串写成 {@code <is><t>}。
-     * 这条是压测里实测出来的 —— 只认 {@code <v>} 时整份文件的文本列读成空，
+     * 内联字符串必须单独识别 —— 只认 {@code <v>} 时整份文件的文本列读成空，
      * 表现为「缺少表头」。
      */
     @Test
     void inlineStringsAreResolved() throws Exception {
         byte[] bytes;
-        try (org.apache.poi.xssf.streaming.SXSSFWorkbook wb =
-                     new org.apache.poi.xssf.streaming.SXSSFWorkbook(10);
+        try (SXSSFWorkbook wb =
+                     new SXSSFWorkbook(10);
              ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            org.apache.poi.ss.usermodel.Sheet sheet = wb.createSheet("s");
-            org.apache.poi.ss.usermodel.Row r = sheet.createRow(0);
+            Sheet sheet = wb.createSheet("s");
+            Row r = sheet.createRow(0);
             r.createCell(0).setCellValue("登记号");
             r.createCell(1).setCellValue("接诊时间");
             wb.write(out);

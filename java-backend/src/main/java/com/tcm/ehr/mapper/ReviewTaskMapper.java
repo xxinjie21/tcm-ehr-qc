@@ -5,6 +5,7 @@ import com.tcm.ehr.domain.po.ReviewTask;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Update;
+import java.time.LocalDateTime;
 
         /**
          * 复核任务的数据访问。
@@ -21,16 +22,15 @@ public interface ReviewTaskMapper extends BaseMapper<ReviewTask> {
     /**
      * 重复执行不会产生重复记录：把该病历唯一一条未作废任务刷成「待复核 + 最新评分」。
      *
-     * 为什么必须是 SQL 语义： 给 review_tasks 加了唯一键
-     * uk_record_active，它建在生成列 active_key 上 —— 只对「未作废」的行唯一
-     * （作废行不参与，故同一病历可以留多条历史）。原先的
-     * 「先 selectList 再 update/insert」是 check-then-act，两个并发线程都能查到空、
-     * 都去 insert，其中一个撞唯一键 → 从「悄悄重复」变成「整批 500」。
-     * {@code INSERT ... ON DUPLICATE KEY UPDATE} 由唯一索引直接仲裁，不存在这个窗口。
+     * 为什么必须是 SQL 语义：review_tasks 的唯一键 uk_record_active 建在生成列 active_key 上，
+     * 只对「未作废」的行唯一（作废行不参与，故同一病历可以留多条历史）。
+     * 「先 selectList 再 update/insert」是 check-then-act：两个并发线程都查到空、都去 insert，
+     * 其中一个撞唯一键 → 整批 500。{@code INSERT ... ON DUPLICATE KEY UPDATE} 由唯一索引
+     * 直接仲裁，不存在这个窗口。
      *
-     * 「先作废历史、再插入新的」这条老路（作废而不是删除，保留复核轨迹）仍然需要，
+     * 「先作废历史、再插入新的」这条路仍然需要（作废而不是删除，保留复核轨迹），
      * 所以本方法只覆盖「同一 (record_id, is_obsolete=0) 这唯一一行」的刷新，
-     * 作废动作由 {@link #obsoleteActive(Long, java.time.LocalDateTime)} 单独做。
+     * 作废动作由 {@link #obsoleteActive(Long, LocalDateTime)} 单独做。
      *
      * @param recordId 病历 ID
      * @param score    最新评分
@@ -58,8 +58,8 @@ public interface ReviewTaskMapper extends BaseMapper<ReviewTask> {
                       @Param("orgId") String orgId,
                       @Param("score") Integer score,
                       @Param("issueType") String issueType,
-                      @Param("now") java.time.LocalDateTime now,
-                      @Param("deadline") java.time.LocalDateTime deadline);
+                      @Param("now") LocalDateTime now,
+                      @Param("deadline") LocalDateTime deadline);
 
     /**
      * 把该病历所有未作废任务置为作废（评分已达标时用；作废而不是删除，历史轨迹要留）。
@@ -76,5 +76,5 @@ public interface ReviewTaskMapper extends BaseMapper<ReviewTask> {
              WHERE record_id = #{recordId} AND is_obsolete = 0
             """)
     int obsoleteActive(@Param("recordId") String recordId,
-                       @Param("now") java.time.LocalDateTime now);
+                       @Param("now") LocalDateTime now);
 }

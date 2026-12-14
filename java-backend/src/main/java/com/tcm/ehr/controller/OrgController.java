@@ -56,7 +56,7 @@ public class OrgController {
 
     private final IOrgService orgService;
 
-    // 1.1. 组织 / 权限三条写路径此前完全没有审计日志（全后端 6 个写入方不含它们）
+    // 1.1. 组织 / 权限三条写路径同样写审计日志，与其余写入方保持一致
     private final OperationLogger operationLogger;
 
     /** 当前在哪个组织、我在里面是什么角色 */
@@ -132,6 +132,8 @@ public class OrgController {
     @PostMapping({"/api/orgs/{id}/stop", "/api/groups/{id}/stop"})
     public Result<Void> stop(@PathVariable String id) {
         orgService.stop(id);
+        // 停用会一次性锁掉全组成员的写入口，属于影响面最大的管理动作之一，必须留痕
+        operationLogger.logOnObject("组织停用", id, "停用后该组织成员无法再访问业务数据", "organization", id);
         return Result.ok("已停用", null);
     }
 
@@ -140,6 +142,7 @@ public class OrgController {
     @PostMapping({"/api/orgs/{id}/activate", "/api/groups/{id}/activate"})
     public Result<Void> activate(@PathVariable String id) {
         orgService.activate(id);
+        operationLogger.logOnObject("组织恢复", id, "恢复后该组织成员可重新访问业务数据", "organization", id);
         return Result.ok("已恢复", null);
     }
 

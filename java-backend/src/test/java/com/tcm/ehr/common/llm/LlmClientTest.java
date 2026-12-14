@@ -26,6 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 
 /**
  * LlmClient 降级契约测试（纯对象构造，不加载 Spring 容器、不联网、不需要任何 api-key）。
@@ -67,7 +69,7 @@ class LlmClientTest {
 
     /** 存储层测试替身：按内存 Map 模拟 user_llm_config（不碰数据库） */
     private static UserLlmConfigMapper emptyUserMapper() {
-        return org.mockito.Mockito.mock(UserLlmConfigMapper.class);
+        return Mockito.mock(UserLlmConfigMapper.class);
     }
 
     private static LlmClient clientOf(LlmProperties p) {
@@ -186,7 +188,7 @@ class LlmClientTest {
                 "被单独关闭的功能应降级返回 null");
     }
 
-    // ------------------------------------------------------------------ 失败记录上界（P2-12）
+    // ------------------------------------------------------------------ 失败记录上界
 
     private static void loginAs(String userId) {
         MockHttpServletRequest req = new MockHttpServletRequest();
@@ -196,20 +198,20 @@ class LlmClientTest {
 
     /** 按内存 Map 模拟 user_llm_config 的可写替身 */
     private static UserLlmConfigMapper statefulUserMapper(Map<String, UserLlmConfig> rows) {
-        UserLlmConfigMapper mapper = org.mockito.Mockito.mock(UserLlmConfigMapper.class);
-        org.mockito.Mockito.when(mapper.selectById(org.mockito.ArgumentMatchers.any()))
+        UserLlmConfigMapper mapper = Mockito.mock(UserLlmConfigMapper.class);
+        Mockito.when(mapper.selectById(ArgumentMatchers.any()))
                 .thenAnswer(inv -> {
                     // 显式 Object：String.valueOf 有 char[] 等重载，泛型推断会挑错
                     Object id = inv.getArgument(0);
                     return rows.get(String.valueOf(id));
                 });
-        org.mockito.Mockito.when(mapper.insert(org.mockito.ArgumentMatchers.any(UserLlmConfig.class)))
+        Mockito.when(mapper.insert(ArgumentMatchers.any(UserLlmConfig.class)))
                 .thenAnswer(inv -> {
                     UserLlmConfig r = inv.getArgument(0);
                     rows.put(r.getUserId(), r);
                     return 1;
                 });
-        org.mockito.Mockito.when(mapper.updateById(org.mockito.ArgumentMatchers.any(UserLlmConfig.class)))
+        Mockito.when(mapper.updateById(ArgumentMatchers.any(UserLlmConfig.class)))
                 .thenAnswer(inv -> {
                     UserLlmConfig r = inv.getArgument(0);
                     rows.put(r.getUserId(), r);
@@ -219,10 +221,10 @@ class LlmClientTest {
     }
 
     /**
-     * P2-12：装配失败的记录必须按<b>用户</b>收敛，不随配置保存次数增长。
+     * 装配失败的记录必须按<b>用户</b>收敛，不随配置保存次数增长。
      *
-     * <p>原先用 {@code Set<"userId|版本">}，同一个用户每保存一次坏配置就留一个永不读取的 key，
-     * 是只增不减的慢泄漏。改成 {@code Map<userId, version>} 后，容量上界 = 用户数。</p>
+     * <p>若用 {@code Set<"userId|版本">}，同一个用户每保存一次坏配置就留一个永不读取的 key，
+     * 是只增不减的慢泄漏。用 {@code Map<userId, version>} 收敛后，容量上界 = 用户数。</p>
      */
     @Test
     void failedKeysBoundedByUserNotByConfigVersion() {

@@ -8,6 +8,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.lang.reflect.Method;
 
 /**
  * ES 索引服务组织级的两条纯函数契约。
@@ -22,8 +23,8 @@ class EsOrgKeyTest {
     @DisplayName("同名标准词、不同组织：文档 id 必须不同（否则互相覆盖）")
     void sameTermDifferentOrgGetsDifferentId() throws Exception {
         // 反射调用私有 hashId：它是要守护的核心，且没有更小的可测面
-        java.lang.reflect.Method hashId = null;
-        for (java.lang.reflect.Method m : EsTermIndexServiceImpl.class.getDeclaredMethods()) {
+        Method hashId = null;
+        for (Method m : EsTermIndexServiceImpl.class.getDeclaredMethods()) {
             if (m.getName().equals("hashId") && m.getParameterCount() == 2) {
                 hashId = m;
             }
@@ -45,8 +46,8 @@ class EsOrgKeyTest {
     @DisplayName("召回查询：org_id 过滤为「基础层 + 当前组织」，既不漏基础层也不越界")
     void recallQueryFiltersByOrgScope() throws Exception {
         EsTermIndexServiceImpl svc = new EsTermIndexServiceImpl(null, null);
-        java.lang.reflect.Method m = null;
-        for (java.lang.reflect.Method x : EsTermIndexServiceImpl.class.getDeclaredMethods()) {
+        Method m = null;
+        for (Method x : EsTermIndexServiceImpl.class.getDeclaredMethods()) {
             if (x.getName().equals("recallQuery") && x.getParameterCount() == 3) {
                 m = x;
             }
@@ -64,8 +65,8 @@ class EsOrgKeyTest {
     @DisplayName("mapping 声明 org_id 为 keyword（不加则无法按组织过滤）")
     void mappingDeclaresOrgIdAsKeyword() throws Exception {
         EsTermIndexServiceImpl svc = new EsTermIndexServiceImpl(null, null);
-        java.lang.reflect.Method m = null;
-        for (java.lang.reflect.Method x : EsTermIndexServiceImpl.class.getDeclaredMethods()) {
+        Method m = null;
+        for (Method x : EsTermIndexServiceImpl.class.getDeclaredMethods()) {
             if (x.getName().equals("mappingProperties")) {
                 m = x;
             }

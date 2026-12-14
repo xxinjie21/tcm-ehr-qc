@@ -27,6 +27,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import com.tcm.ehr.service.IDictionaryTermStore;
+import java.time.Duration;
+import java.time.format.DateTimeFormatter;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 
         /**
          * 统计服务实现：指标卡聚合 + 按type统计（500条内内存聚合）+ 看板扩展。
@@ -62,7 +67,7 @@ public class StatsServiceImpl extends ServiceImpl<RecordMapper, Record> implemen
     private static final List<String> DICT_TYPES = List.of("disease", "symptom", "pattern", "herb", "formula");
 
     /** 看板扩展缓存基准 TTL：60 ± 10s（与词频同约定，变更低频、读量大） */
-    private static final java.time.Duration EXTRA_TTL = java.time.Duration.ofSeconds(60);
+    private static final Duration EXTRA_TTL = Duration.ofSeconds(60);
 
     /**
      * 允许下推到 SQL 的实体数组路径白名单。
@@ -76,15 +81,15 @@ public class StatsServiceImpl extends ServiceImpl<RecordMapper, Record> implemen
             "$.diseases[*]", "$.symptoms[*]", "$.formulaList[*]", "$.herbs[*]");
 
     // 词典真源：统计必须与归一读同一处，否则看板数字和实际生效词典对不上
-    private final com.tcm.ehr.service.IDictionaryTermStore termStore;
+    private final IDictionaryTermStore termStore;
     // 词频统计短 TTL 缓存：只缓 /stats/all 的词频分布，按数据域 + 筛选条件隔离
-    private final com.tcm.ehr.common.infra.StatsCache statsCache;
+    private final StatsCache statsCache;
 
     /** 查询可选科室列表，只读。 */
     @Override
     public List<String> departments() {
         // 1. 性能审查  / A5：拆成两条 SQL，Java 侧按 viewAllOrgs 二选一 ——
-        // 原本的 WHERE (#{viewAll}=1 OR org_id=#{orgId}) 会让优化器难按 org_id 收窄。
+        // WHERE (#{viewAll}=1 OR org_id=#{orgId}) 这种写法会让优化器难按 org_id 收窄。
         // Org 分支的 orgId 传 domainOrgId（无组=哨兵值），fail-closed 不会查到别组科室。
         return RequestUtils.viewAllOrgs()
                 ? baseMapper.selectDepartmentsAll()
@@ -118,8 +123,8 @@ public class StatsServiceImpl extends ServiceImpl<RecordMapper, Record> implemen
         vo.setInvalidCount(num(card.get("invalidCount")));
         // 4. 血缘与新鲜度（对标 A5/A3）：数字出自哪一版词典、什么时候算的。
         vo.setSourceVersion(termStore.effectiveDictVersion(domainOrgId()));
-        vo.setGeneratedAt(java.time.LocalDateTime.now()
-                .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")));
+        vo.setGeneratedAt(LocalDateTime.now()
+                .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")));
         return vo;
     }
 
@@ -140,7 +145,7 @@ public class StatsServiceImpl extends ServiceImpl<RecordMapper, Record> implemen
         } else {
             wrapper = RecordFilter.buildForAggregate(orgId, new FiltersDTO());
         }
-        // 4. 词频在 DB 侧聚合，只把 Top10 带回 JVM（原实现把命中的全部病历物化进堆再逐条解析 JSON）
+        // 4. 词频在 DB 侧聚合，只把 Top10 带回 JVM（把命中的全部病历物化进堆再逐条解析 JSON 会撑爆堆）
         return statsFor(wrapper, dto.getType());
     }
 
@@ -189,9 +194,9 @@ public class StatsServiceImpl extends ServiceImpl<RecordMapper, Record> implemen
 
     /** 看板扩展现算主体（不含缓存）。缓存包装见 {@link #extra(FiltersDTO)}。 */
     private StatsVO extraFromDb(FiltersDTO filters) {
-        // 1. 三块统计全部下推到 SQL 侧聚合。原实现是 recordsFor 把命中病历（4 万行 ×
-        // 5 列投影）整份拉进堆，再对同一份 List 独立遍历三遍（月 / 科室 / 分数）。
-        // 现在中间计数留在 DB，回传行数从「病历数」降到「月份数 / 科室数 / 分档数」。
+        // 1. 三块统计全部下推到 SQL 侧聚合。用 recordsFor 把命中病历（4 万行 ×
+        // 5 列投影）整份拉进堆、再对同一份 List 独立遍历三遍（月 / 科室 / 分数）会撑爆堆。
+        // 中间计数留在 DB，回传行数从「病历数」降到「月份数 / 科室数 / 分档数」。
         // 条件由 buildForAggregate 产出：只含 WHERE、**不含 ORDER BY**（与 GROUP BY 不能共存）。
         QueryWrapper<Record> wrapper = RecordFilter.buildForAggregate(
                 RequestUtils.currentOrgId(), filters);
@@ -200,7 +205,7 @@ public class StatsServiceImpl extends ServiceImpl<RecordMapper, Record> implemen
         // 2. 质控趋势：按就诊月份聚合（升序，最多最近 12 个月）
         TreeMap<String, long[]> byMonth = new TreeMap<>();
         for (Map<String, Object> row : baseMapper.selectTrendByMonth(wrapper)) {
-            // 3. 无接诊时间的行是 NULL 分组，与原实现「monthOf 返回 null 就 continue」同约定
+            // 3. 无接诊时间的行是 NULL 分组，沿用「monthOf 返回 null 就 continue」的约定
             Object month = row.get("month");
             if (month == null) continue;
             long[] acc = byMonth.computeIfAbsent(month.toString(), k -> new long[3]);
@@ -208,7 +213,7 @@ public class StatsServiceImpl extends ServiceImpl<RecordMapper, Record> implemen
             acc[1] += num(row.get("qualified"));
             acc[2] += num(row.get("pendingReview"));
         }
-        List<Map.Entry<String, long[]>> months = new java.util.ArrayList<>(byMonth.entrySet());
+        List<Map.Entry<String, long[]>> months = new ArrayList<>(byMonth.entrySet());
         // 4. P5.2：超 12 个月会截断，告知前端（否则“为何只有最近 12 个月”无从判断）
         vo.setTrendTruncated(months.size() > 12);
         if (months.size() > 12) {
@@ -225,7 +230,7 @@ public class StatsServiceImpl extends ServiceImpl<RecordMapper, Record> implemen
         }
 
         // 5. 科室合格率。SQL 按 department 原样分组（含 NULL / 空白 / 带空格），
-        // 这里归一到「未填科室」与 trim 后的键再累加 —— 与改造前「先归一 key 再计数」等价，
+        // 这里归一到「未填科室」与 trim 后的键再累加 ——
         // 因此 NULL / '' / '  ' 会合并成同一个桶而不是各占一行
         Map<String, long[]> byDept = new HashMap<>();
         for (Map<String, Object> row : baseMapper.selectDeptRates(wrapper)) {
@@ -252,7 +257,7 @@ public class StatsServiceImpl extends ServiceImpl<RecordMapper, Record> implemen
         SCORE_BUCKETS.forEach(b -> dist.put(b, 0L));
         for (Map<String, Object> row : baseMapper.selectScoreCounts(wrapper)) {
             Object score = row.get("score");
-            if (score == null) continue; // 无分数不计，与改造前一致
+            if (score == null) continue; // 无分数不计
             dist.merge(bucketOf(((Number) score).intValue()), num(row.get("cnt")), Long::sum);
         }
         dist.forEach((bucket, count) -> {
@@ -263,7 +268,7 @@ public class StatsServiceImpl extends ServiceImpl<RecordMapper, Record> implemen
         });
 
         // 7. 词典规模（5 类术语条数）：**一次读回生效词表**，替代逐类 readEffective
-        // （性能审查 ：原实现 5 类 × (基础层 + 本组织) 最多 10 条 SQL）。
+        // （逐类读是 5 类 × (基础层 + 本组织) 最多 10 条 SQL）。
         // 读库失败时全类给 -1 而不是 0 —— 0 会被读成「词典是空的」，属另一种误导。
         Map<String, List<TermEntry>> dicts = null;
         try {
@@ -290,7 +295,7 @@ public class StatsServiceImpl extends ServiceImpl<RecordMapper, Record> implemen
                 vo.setFormulaStats(termFreq(wrapper, "$.formulaList[*]", "formula"));
                 vo.setHerbStats(termFreq(wrapper, "$.herbs[*]", "herb"));
             }
-            // 2. 同理：原来把四个英文枚举值拼进报错，界面上直接显示给用户
+            // 2. 同理：四个英文枚举值不拼进报错，界面上显示给用户看不懂
             default -> throw new IllegalArgumentException("统计类型不合法，请选择：疾病 / 证型 / 症状 / 处方");
         }
         return vo;
@@ -314,7 +319,7 @@ public class StatsServiceImpl extends ServiceImpl<RecordMapper, Record> implemen
         // 1. SQL 回的是 {kind, term, cnt} 扁平行，先按 kind 分桶
         Map<String, List<Map<String, Object>>> raw = new HashMap<>();
         for (Map<String, Object> row : baseMapper.selectTermFreqMulti(wrapper, TOP_N)) {
-            raw.computeIfAbsent(String.valueOf(row.get("kind")), k -> new java.util.ArrayList<>()).add(row);
+            raw.computeIfAbsent(String.valueOf(row.get("kind")), k -> new ArrayList<>()).add(row);
         }
         // 2. 归位到契约键名（与 statsFor 的单类分支同一套 keyName），缺的补空列表
         Map<String, List<Map<String, Object>>> out = new HashMap<>();
@@ -325,7 +330,7 @@ public class StatsServiceImpl extends ServiceImpl<RecordMapper, Record> implemen
         return out;
     }
 
-    /** 把词频列表装成「按类型统计」档（statistics）—— 契约形状与改前一致 */
+    /** 把词频列表装成「按类型统计」档（statistics）—— 契约形状与单表查询一致 */
     private static StatsVO statisticsOf(List<Map<String, Object>> rows) {
         StatsVO vo = new StatsVO();
         vo.setStatistics(rows);
@@ -341,7 +346,7 @@ public class StatsServiceImpl extends ServiceImpl<RecordMapper, Record> implemen
 
     /** SQL 聚合结果（term / cnt）→ 契约形态 {@code {键名: 词, count: 次数}}。 */
     private static List<Map<String, Object>> toTop(List<Map<String, Object>> rows, String keyName) {
-        List<Map<String, Object>> out = new java.util.ArrayList<>();
+        List<Map<String, Object>> out = new ArrayList<>();
         if (rows == null) {
             return out;
         }

@@ -51,7 +51,7 @@ public class AiServiceImpl implements IAiService {
     private final RecordMapper baseMapper;
     private final LlmClient llmClient;
     private final ObjectMapper objectMapper;
-    private final com.tcm.ehr.common.qc.QcRuleStore qcRuleStore;
+    private final QcRuleStore qcRuleStore;
     /** 词表读取（术语补词建议的召回来源）；与词典页、归一链路同一份 effective 视图 */
     private final IDictionaryTermStore termStore;
 
@@ -441,7 +441,7 @@ public class AiServiceImpl implements IAiService {
     /**
      * 召回门槛：与原文重叠的字符数低于此值即视为噪声，不放进候选。
      *
-     * 实测（72 条症状词典 × 质量报告里的 8 个待补词）：门槛取 1 时会把
+     * 门槛取 1 时会把
      * 「食少纳呆 ← 多饮多食多尿」「面红目赤 ← 目盲」这种只共用一个字的候选塞给模型，
      * 而模型倾向于硬凑给定的上下文 —— 噪声候选反而会诱导它做出错误归类。
      * 取 2 后只剩「心烦易怒 ← 急躁易怒」「头晕头重 ← 头晕头痛」这类真正有用的。
@@ -504,8 +504,8 @@ public class AiServiceImpl implements IAiService {
      * 只做字面、不做语义 —— 语义判断交给 LLM。召回的作用是给它一个
      * 「系统已经认这些词」的约束，避免凭空造词。
      *
-     *  / S1：先用倒排表把候选缩出来，再在候选内按原约定打分。
-     * 原实现对每个待补词全量扫一遍词表（O(T×D×L²)）：证候类 2080 条时单条约两三千次字符比对，
+     *  / S1：先用倒排表把候选缩出来，再在候选内按约定打分。
+     * 对每个待补词全量扫一遍词表是 O(T×D×L²)：证候类 2080 条时单条约两三千次字符比对，
      * 国标全量导入后（D≈3 万）单条约 4.5 万次、T=500 就是千万级。
      *
      * 为什么结果集不变：门槛是「与原文重叠 ≥{@value #RECALL_MIN_OVERLAP} 个字符」，
@@ -547,10 +547,10 @@ public class AiServiceImpl implements IAiService {
             }
         }
         // 8. 候选按下标升序 —— 必须与「全表顺序」一致：后面按重叠数排序是**稳定排序**，
-        // 同分时保持的就是这里的先后，顺序错了会让同分候选的取舍与改造前不同
+        // 同分时保持的就是这里的先后，顺序错了同分候选的取舍就变了
         candidates.sort(null);
         // 9. 候选内按原约定打分，并把分数**预计算**下来
-        // （/A3：原先在排序比较器里现算 2 次 overlap，同一次召回里同一个词条被算好几遍）
+        // （打分只算一次：在排序比较器里现算会让同一个词条被算好几遍）
         List<int[]> hit = new ArrayList<>();
         for (int t : candidates) {
             int ov = overlap(content, all.get(t));

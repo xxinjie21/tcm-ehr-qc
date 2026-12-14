@@ -22,16 +22,17 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import org.mockito.Mockito;
 
 /**
- * 接口限流（P2-31 / R12）的契约。
+ * 接口限流的契约。
  *
  * <p>实现已由「自写 ZSET 滑动窗口 + Lua」换成 Redisson {@code RRateLimiter}
  * （见 docs/开发指南.md 第十一章），本测试随之改为钉住 Redisson 的用法，而不是原脚本的细节。
  * 钉住四件事：① 判定走 {@code RRateLimiter.tryAcquire()}、key 带统一前缀
  * {@code tcm:ehr:rl:}；② <b>每次调用都要重设 rate 与 TTL</b> —— 前者是
  * {@code hsetnx} 语义（不重置已消耗额度，故可幂等重复调用；也正因如此不重设 TTL
- * 就会让「改限额」对老 key 永不生效），后者补上 Redisson 不设而原实现有的窗口回收；
+ * 就会让「改限额」对老 key 永不生效），后者补上 Redisson 不设的窗口回收；
  * ③ <b>降级方向是 fail-open</b> —— Redis 异常一律放行，不让一次抖动把 AI 全打成 429；
  * ④ 身份为空 / 关闭限流时不碰 Redis。</p>
  */
@@ -71,7 +72,7 @@ class RateLimiterTest {
     }
 
     @Test
-    @DisplayName("每次调用都重设 rate 并补 TTL：trySetRate 是 hsetnx（不重置额度），TTL 是原实现有而 Redisson 没有的")
+    @DisplayName("每次调用都重设 rate 并补 TTL：trySetRate 是 hsetnx（不重置额度），TTL 需由本类显式补")
     void setsRateAndTtlOnEveryCall() {
         when(redisLimiter.tryAcquire()).thenReturn(true);
 
@@ -80,10 +81,10 @@ class RateLimiterTest {
 
         // 连续两次都要重设：trySetRate 幂等且不重置已消耗额度，所以重复调用是安全的；
         // 而 TTL 必须每次都补 —— 否则 key 永不过期，改了限额也永远不生效。
-        verify(redisLimiter, org.mockito.Mockito.times(2))
+        verify(redisLimiter, Mockito.times(2))
                 .trySetRate(RateType.OVERALL, 60L, WINDOW);
-        verify(redisLimiter, org.mockito.Mockito.times(2)).expire(WINDOW);
-        verify(redisLimiter, org.mockito.Mockito.times(2)).tryAcquire();
+        verify(redisLimiter, Mockito.times(2)).expire(WINDOW);
+        verify(redisLimiter, Mockito.times(2)).tryAcquire();
     }
 
     @Test

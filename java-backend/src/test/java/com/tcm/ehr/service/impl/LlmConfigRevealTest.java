@@ -19,6 +19,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 
 /** 密钥显隐契约：查看接口只回当前用户自己的明文，不串用户。 */
 class LlmConfigRevealTest {
@@ -33,19 +35,19 @@ class LlmConfigRevealTest {
     @BeforeEach
     void setUp() {
         Map<String, UserLlmConfig> rows = new ConcurrentHashMap<>();
-        UserLlmConfigMapper mapper = org.mockito.Mockito.mock(UserLlmConfigMapper.class);
-        org.mockito.Mockito.when(mapper.selectById(org.mockito.ArgumentMatchers.any()))
+        UserLlmConfigMapper mapper = Mockito.mock(UserLlmConfigMapper.class);
+        Mockito.when(mapper.selectById(ArgumentMatchers.any()))
                 .thenAnswer(inv -> {
                     Object id = inv.getArgument(0);
                     return rows.get(String.valueOf(id));
                 });
-        org.mockito.Mockito.when(mapper.insert(org.mockito.ArgumentMatchers.any(UserLlmConfig.class)))
+        Mockito.when(mapper.insert(ArgumentMatchers.any(UserLlmConfig.class)))
                 .thenAnswer(inv -> {
                     UserLlmConfig r = inv.getArgument(0);
                     rows.put(r.getUserId(), r);
                     return 1;
                 });
-        org.mockito.Mockito.when(mapper.updateById(org.mockito.ArgumentMatchers.any(UserLlmConfig.class)))
+        Mockito.when(mapper.updateById(ArgumentMatchers.any(UserLlmConfig.class)))
                 .thenAnswer(inv -> {
                     UserLlmConfig r = inv.getArgument(0);
                     rows.put(r.getUserId(), r);
@@ -57,7 +59,7 @@ class LlmConfigRevealTest {
         p.setConfigFile(CFG);
         LlmSecretCipher cipher = new LlmSecretCipher(KEY_A, SALT);
         store = new LlmConfigStore(p, new ObjectMapper(), mapper, cipher);
-        service = new LlmConfigServiceImpl(store, org.mockito.Mockito.mock(LlmClient.class));
+        service = new LlmConfigServiceImpl(store, Mockito.mock(LlmClient.class));
     }
 
     private void loginAs(String userId) {

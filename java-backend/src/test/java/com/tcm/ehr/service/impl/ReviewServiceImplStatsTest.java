@@ -27,9 +27,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import org.mockito.Mockito;
 
 /**
- * 复核概览统计（性能审查 P1-5 / A6）：一次三点 COUNT，替代三次 pageSize=1 列表查询。
+ * 复核概览统计：一次三点 COUNT，替代三次 pageSize=1 列表查询。
  *
  * <p>锁两点：① 三个数分别命中「待复核 / 已完成 / 待复核超期」的 COUNT（按调用顺序
  * 5 / 3 / 2）；② 每个 COUNT 都带着与列表相同的兜底条件（is_obsolete=0 + 数据域 org），
@@ -83,7 +84,7 @@ class ReviewServiceImplStatsTest {
         // 记录每次 COUNT 的 wrapper，核对兜底条件与超期桶
         @SuppressWarnings("unchecked")
         ArgumentCaptor<QueryWrapper<ReviewTask>> captor = ArgumentCaptor.forClass(QueryWrapper.class);
-        verify(mapper, org.mockito.Mockito.times(3)).selectCount(captor.capture());
+        verify(mapper, Mockito.times(3)).selectCount(captor.capture());
         List<QueryWrapper<ReviewTask>> wrappers = captor.getAllValues();
         assertEquals(3, wrappers.size());
 
@@ -108,8 +109,8 @@ class ReviewServiceImplStatsTest {
         s.countStats(null);
         // 三个桶各走一次 COUNT（selectCount），不得有任何 selectPage ——
         // 防止回退到「只取 total 也走全表排序」的旧路径
-        org.mockito.Mockito.verify(mapper, org.mockito.Mockito.times(3)).selectCount(any());
-        org.mockito.Mockito.verify(mapper, org.mockito.Mockito.never())
+        Mockito.verify(mapper, Mockito.times(3)).selectCount(any());
+        Mockito.verify(mapper, Mockito.never())
                 .selectPage(any(), any());
     }
 
@@ -137,7 +138,7 @@ class ReviewServiceImplStatsTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<QueryWrapper<ReviewTask>> captor = ArgumentCaptor.forClass(QueryWrapper.class);
-        verify(mapper, org.mockito.Mockito.times(3)).selectCount(captor.capture());
+        verify(mapper, Mockito.times(3)).selectCount(captor.capture());
         List<QueryWrapper<ReviewTask>> wrappers = captor.getAllValues();
         for (QueryWrapper<ReviewTask> w : wrappers) {
             String sql = w.getCustomSqlSegment();
@@ -170,7 +171,7 @@ class ReviewServiceImplStatsTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<QueryWrapper<ReviewTask>> captor = ArgumentCaptor.forClass(QueryWrapper.class);
-        verify(mapper, org.mockito.Mockito.times(3)).selectCount(captor.capture());
+        verify(mapper, Mockito.times(3)).selectCount(captor.capture());
         for (QueryWrapper<ReviewTask> w : captor.getAllValues()) {
             String sql = w.getCustomSqlSegment();
             assertTrue(!sql.contains("record_id IN"), "半区间不得产生子查询: " + sql);

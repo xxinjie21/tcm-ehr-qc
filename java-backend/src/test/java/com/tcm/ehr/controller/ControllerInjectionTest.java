@@ -22,10 +22,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * <p>为什么值得钉住：接口层存在的唯一理由是「调用方只认识契约」。一旦 Controller 直接
  * 注入实现类，换实现、加测试替身都要回改 Controller，接口层就退化成一层空转——
- * 那还不如当初别建（这正是批次 26.c 曾提议删接口、最终决定保留的取舍）。</p>
+ * 那还不如当初别建（这正是「删接口还是留接口」的取舍点）。</p>
  *
  * <p>范围说明：凡字段类型位于 {@code com.tcm.ehr.service} 包（含 {@code service.impl} 子包）者，
- * 都必须是接口。{@code service} 包下已无「无接口的具体工具类」——批次 26 已为
+ * 都必须是接口。{@code service} 包下已无「无接口的具体工具类」——
  * {@code DictProposalService} / {@code DictArchiveService} / {@code DictionaryTermStore} /
  * {@code ReviewWriteService} 补齐 {@code I*Service} 接口。</p>
  */

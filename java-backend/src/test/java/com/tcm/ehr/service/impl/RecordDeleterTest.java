@@ -28,7 +28,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * A4（性能审查 P1-4）：deleteByFilter keyset 分批「边取边删」。
+ * deleteByFilter keyset 分批「边取边删」。
  *
  * <p>锁三点：① 每页只拉 {@code id, visit_time} 两列（不再 selectList 全部 id + 全行），
  * 且每页 LIMIT {@code DELETE_CHUNK}；② 第一页无锚点、第二页带 {@code (visit_time,id)}

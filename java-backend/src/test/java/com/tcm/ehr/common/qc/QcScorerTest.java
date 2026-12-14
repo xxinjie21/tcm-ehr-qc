@@ -16,6 +16,7 @@ import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.ArrayList;
 
 /**
  * QcScorer 三层扣分与分级路由（批B·2.3；批M/批Q/批S 之后按现行口径重写）。
@@ -226,7 +227,7 @@ class QcScorerTest {
      * 反漂移：{@link QcScorer#missingElements} 与 score() 的完整性扣分必须同口径。
      *
      * <p>AI 解读 / 助手现在复用 missingElements。这两者一旦分家，就会重现
-     * 「同一份病历质控说缺、AI 说齐全」（审查报告 H1 / G1）—— 所以用一个用例把
+     * 「同一份病历质控说缺、AI 说齐全」（H1 / G1）—— 所以用一个用例把
      * 「要素清单 + 两档归属」钉死在两侧一致上。</p>
      */
     @Test
@@ -259,8 +260,8 @@ class QcScorerTest {
     /**
      * 未归一扣分必须随数量<b>分段递增</b>（2026-10-05 修的那一处）。
      *
-     * <p>原先实现是 {@code Math.min(cap, miss * weightEach)}：未归一数达到 cap（默认 5）之后
-     * 恒定只扣 5 分，再糟也不多扣 —— 实测 51.6% 的病历都停在这一档，这一项因此失去区分度。</p>
+     * <p>只写 {@code Math.min(cap, miss * weightEach)} 时：未归一数达到 cap（默认 5）之后
+     * 恒定只扣 5 分，再糟也不多扣 —— 51.6% 的病历都停在这一档，这一项因此失去区分度。</p>
      *
      * <p>断言方式刻意用「5 条 vs 10 条的分数差」而不是某个绝对值：两组只差症状条数，
      * 其余扣分完全一致，差值就是这项扣分的变化量，且不依赖扣分明细的类型字符串
@@ -283,8 +284,8 @@ class QcScorerTest {
     /**
      * 年龄格式规则必须接受真实病历的<b>复合单位</b>写法。
      *
-     * <p>原先的正则 {@code ^\d+(\.\d+)?(岁|个月|月|天)?$} 只允许<b>单个</b>单位后缀，
-     * 实测把真实数据里 92.1% 的年龄（32550/35354）判成格式错误 —— 失败形态 100% 是
+     * <p>只允许<b>单个</b>单位后缀的正则 {@code ^\d+(\.\d+)?(岁|个月|月|天)?$} 会把真实数据里
+     * 92.1% 的年龄（32550/35354）判成格式错误 —— 失败形态 100% 是
      * 「32岁6月」这类复合单位。这里把「合法写法一律不判错」钉死。</p>
      */
     @Test
@@ -316,9 +317,9 @@ class QcScorerTest {
 
     /** 造 n 条「无 normLevel」的症状实体（无 normLevel = 未命中词典 = 计未归一） */
     private static List<Map<String, Object>> unmatchedSymptoms(int n) {
-        List<Map<String, Object>> out = new java.util.ArrayList<>();
+        List<Map<String, Object>> out = new ArrayList<>();
         for (int i = 0; i < n; i++) {
-            out.add(java.util.Map.of("content", "未归一症状" + i));
+            out.add(Map.of("content", "未归一症状" + i));
         }
         return out;
     }

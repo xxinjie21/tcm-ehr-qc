@@ -40,6 +40,10 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import org.junit.jupiter.api.Assertions;
+import org.mockito.Mockito;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
  * 批量重算任务（§七 L5）的两条关键契约。
@@ -59,7 +63,7 @@ class QcBatchServiceImplTest {
 
     private final ObjectMapper mapper = new ObjectMapper();
 
-    /** 提交互斥统一走 DistLock → Redisson RLock（批次 16.1）。默认打桩成「拿到锁」 */
+    /** 提交互斥统一走 DistLock → Redisson RLock。默认打桩成「拿到锁」 */
     private RLock submitLock;
 
     private QcBatchServiceImpl newService(QcTaskMapper taskMapper, RecordMapper recordMapper,
@@ -116,7 +120,7 @@ class QcBatchServiceImplTest {
     /**
      * {@code @PreDestroy}：QUEUED 不再补标「已中断」。
      *
-     * 批次 16.2 口径（与 {@code NlpBatchServiceImpl} 统一）：任务行本身就是持久化队列，
+     * 口径（与 {@code NlpBatchServiceImpl} 统一）：任务行本身就是持久化队列，
      * 停机时留在 QUEUED 的任务会由本实例下次启动或另一个实例认领续跑 ——
      * 一刀切标中断会让「提交完就重启」变成任务白提交。
      *
@@ -133,7 +137,7 @@ class QcBatchServiceImplTest {
 
         svc.shutdown();
 
-        org.mockito.Mockito.verify(taskMapper, org.mockito.Mockito.never()).update(any(), any());
+        Mockito.verify(taskMapper, Mockito.never()).update(any(), any());
     }
 
     // ------------------------------------------------------------------ 角色快照（最关键）
@@ -162,18 +166,18 @@ class QcBatchServiceImplTest {
         // @Value 在直接 new 时不生效，手工注入上限（否则 maxRecords=0，5 条就会被判超限）
         ReflectionTestUtils.setField(svc, "maxRecords", 40000);
         // 模拟「提交线程」：RequestContextHolder 里挂着角色
-        org.springframework.mock.web.MockHttpServletRequest req =
-                new org.springframework.mock.web.MockHttpServletRequest();
+        MockHttpServletRequest req =
+                new MockHttpServletRequest();
         req.setAttribute("currentUsername", "admin");
         req.setAttribute("currentRole", "管理员");
         req.setAttribute("currentOrgId", "grp-default-2026");
         req.setAttribute("currentOrgRole", "member");
-        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
-                new org.springframework.web.context.request.ServletRequestAttributes(req));
+        RequestContextHolder.setRequestAttributes(
+                new ServletRequestAttributes(req));
         try {
             svc.submit(null);
         } finally {
-            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+            RequestContextHolder.resetRequestAttributes();
         }
 
         @SuppressWarnings("unchecked")
@@ -195,11 +199,11 @@ class QcBatchServiceImplTest {
 
         QcBatchServiceImpl svc = newService(taskMapper, mock(RecordMapper.class), mock(OperationLogger.class));
 
-        IllegalArgumentException e = org.junit.jupiter.api.Assertions.assertThrows(
+        IllegalArgumentException e = Assertions.assertThrows(
                 IllegalArgumentException.class, () -> svc.submit(null));
         assertTrue(e.getMessage().contains("已有重算任务"), e.getMessage());
         // 拒绝路径不该写库
-        org.mockito.Mockito.verify(taskMapper, org.mockito.Mockito.never()).insert(any(QcTask.class));
+        Mockito.verify(taskMapper, Mockito.never()).insert(any(QcTask.class));
     }
 
     @Test
@@ -215,9 +219,9 @@ class QcBatchServiceImplTest {
                 () -> svc.submit(null));
         assertTrue(ex.getMessage().contains("稍后重试"), ex.getMessage());
         // 关键：没拿到锁就绝不能继续插任务，否则又变回 check-then-act
-        org.mockito.Mockito.verify(taskMapper, org.mockito.Mockito.never()).insert(any(QcTask.class));
+        Mockito.verify(taskMapper, Mockito.never()).insert(any(QcTask.class));
         // 也没拿到锁，自然不该去释放
-        org.mockito.Mockito.verify(submitLock, org.mockito.Mockito.never()).unlock();
+        Mockito.verify(submitLock, Mockito.never()).unlock();
     }
 
     @Test
@@ -233,7 +237,7 @@ class QcBatchServiceImplTest {
         assertTrue(ex.getMessage().contains("排队或运行中"));
         // finally 必须释放，否则这一次异常会把之后所有提交都堵死
         verify(submitLock).unlock();
-        org.mockito.Mockito.verify(taskMapper, org.mockito.Mockito.never()).insert(any(QcTask.class));
+        Mockito.verify(taskMapper, Mockito.never()).insert(any(QcTask.class));
     }
 
     // ------------------------------------------------------------------ 序列化契约
@@ -279,7 +283,7 @@ class QcBatchServiceImplTest {
         assertTrue(bound.contains(QcTask.QUEUED), "条件值应为 QUEUED：" + bound);
         assertTrue(bound.contains(QcTask.CANCELLED), "set 值应为 CANCELLED：" + bound);
         // 无条件按主键整行覆写这条路不能再走
-        org.mockito.Mockito.verify(taskMapper, org.mockito.Mockito.never()).updateById(any(QcTask.class));
+        Mockito.verify(taskMapper, Mockito.never()).updateById(any(QcTask.class));
     }
 
     /**
@@ -314,7 +318,7 @@ class QcBatchServiceImplTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<UpdateWrapper<QcTask>> captor = ArgumentCaptor.forClass(UpdateWrapper.class);
-        verify(taskMapper, org.mockito.Mockito.times(2)).update(any(), captor.capture());
+        verify(taskMapper, Mockito.times(2)).update(any(), captor.capture());
         String secondWhere = captor.getAllValues().get(1).getSqlSegment();
         List<Object> secondBound =
                 new ArrayList<>(captor.getAllValues().get(1).getParamNameValuePairs().values());
@@ -346,26 +350,26 @@ class QcBatchServiceImplTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<UpdateWrapper<QcTask>> captor = ArgumentCaptor.forClass(UpdateWrapper.class);
-        verify(taskMapper, org.mockito.Mockito.times(1)).update(any(), captor.capture());
+        verify(taskMapper, Mockito.times(1)).update(any(), captor.capture());
         String where = captor.getValue().getSqlSegment();
         List<Object> bound = new ArrayList<>(captor.getValue().getParamNameValuePairs().values());
         assertTrue(where.contains("status"), "认领必须带 status 条件：" + where);
         assertTrue(bound.contains(QcTask.QUEUED) && bound.contains(QcTask.RUNNING),
                 "where=QUEUED、set=RUNNING：" + bound);
         // 认领失败就一条病历都不该查、也不该去读规则快照
-        org.mockito.Mockito.verify(recordMapper, org.mockito.Mockito.never()).selectList(any());
+        Mockito.verify(recordMapper, Mockito.never()).selectList(any());
     }
 
     /** 模拟「请求线程」的纯值上下文（只放 cancel 判权要用的组织） */
     private void bindRequestContext() {
-        org.springframework.mock.web.MockHttpServletRequest req =
-                new org.springframework.mock.web.MockHttpServletRequest();
+        MockHttpServletRequest req =
+                new MockHttpServletRequest();
         req.setAttribute("currentUsername", "admin");
         req.setAttribute("currentRole", "管理员");
         req.setAttribute("currentOrgId", "grp-default-2026");
         req.setAttribute("currentOrgRole", "owner");
         RequestContextHolder.setRequestAttributes(
-                new org.springframework.web.context.request.ServletRequestAttributes(req));
+                new ServletRequestAttributes(req));
     }
 
     /** null 不是失败：序列化成 {@code "null"}、读回为 null，语义是「不限范围」 */
@@ -393,7 +397,7 @@ class QcBatchServiceImplTest {
     // ------------------------------------------------- 列表截断信号（与 NLP 列表同构）
 
     /**
-     * 列表原先写死 {@code LIMIT 50} 且回包是裸数组，页面只能自己写一句「最多显示最近 50 条」
+     * 列表若写死 {@code LIMIT 50} 且回包是裸数组，页面只能自己写一句「最多显示最近 50 条」
      * 当标题 —— 不足 50 条时这句话本身就是错的，真被截断时也看不出「还有更早的没返回」。
      * 这里锁两条：恰好到上限**不算**截断（靠多取一条精确判定，不是拿 {@code size == 50} 猜），
      * 超出一条才置 truncated。

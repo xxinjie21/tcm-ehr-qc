@@ -22,6 +22,12 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.tcm.ehr.domain.po.DictionaryTerm;
+import com.tcm.ehr.mapper.DictionaryTermMapper;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.ArrayList;
 
 /**
  * 启动监听器：
@@ -49,18 +55,18 @@ import java.util.List;
 public class DataInitializationListener implements ApplicationRunner {
 
     /**
-     * 等 ES 就绪的总预算。实测一次整体重启：ES 容器 13:05:51 起、13:07:15 才 ready，
-     * 后端 13:06:47 起 —— 也就是说 60s 能覆盖这台机器上的冷启动，再多就是 ES 真挂了。
+     * 等 ES 就绪的总预算。本机冷启动的观测值：ES 容器起后约 85s 才 ready、后端约 30s 起来 ——
+     * 60s 覆盖这段等待，再多视为 ES 真不可用。
      */
     private static final long ES_READY_BUDGET_MS = 60_000L;
 
     private final StringRedisTemplate redisTemplate;
     private final IDictionaryFileService fileService;
     private final IEsTermIndexService esTermIndexService;
-    private final com.tcm.ehr.service.IDictionaryTermStore termStore;
+    private final IDictionaryTermStore termStore;
     /** 词典词条的持久化通道：与全仓一致只走 MyBatis-Plus（不再用 JdbcTemplate 另开一条） */
-    private final com.tcm.ehr.mapper.DictionaryTermMapper termMapper;
-    private final com.tcm.ehr.common.concurrency.DistLock distLock;
+    private final DictionaryTermMapper termMapper;
+    private final DistLock distLock;
     private final RestHighLevelClient esClient;
 
     /** 启动后依次做四件事：探 Redis、探 ES、打印数据源、把词典 JSON 重建进 ES 索引。 */
@@ -69,8 +75,7 @@ public class DataInitializationListener implements ApplicationRunner {
         log.info("========== 系统启动初始化开始 ==========");
 
         // 1. 验证Redis连接：用 PING 而不是「写一个 key」—— 探活不该留下副作用。
-        // 原实现每次启动都往 Redis 写一个 10s TTL 的 tcm:…:startup:ping，
-        // 只为判断「连得上吗」，属无谓写入。
+        // 写一个 10s TTL 的 tcm:…:startup:ping 只为判断「连得上吗」，属无谓写入。
         try {
             String pong = redisTemplate.execute((RedisCallback<String>) RedisConnection::ping);
             log.info("[Redis] 连接成功: ping={}", pong);
@@ -78,14 +83,13 @@ public class DataInitializationListener implements ApplicationRunner {
             log.warn("[Redis] 连接失败: {}", e.getMessage());
         }
 
-        // 2. 等 ES 就绪（有限重试），而不是只探一次
-        // 实测：Docker 整套栈同时重启时，ES 容器 13:05:51 起、13:07:15 才
-        // `started`，而后端 13:06:47 起、13:06:58 就开始灌词典 —— 比 ES 就绪早 17 秒。
+        // 2. 等 ES 就绪（有限重试），不只探一次
+        // Docker 整套栈同时重启时，后端会比 ES 早十几秒开始灌词典。
         // Docker 端口代理会先接下 9200 的 TCP 连接、等容器内进程没在监听时再关掉，
         // 所以拿到的是 ConnectionClosedException（Connection is closed）而不是
         // ConnectException（端口探测 9200 是假阳性，端口开着不等于能查）。
         // 一次探活失败就放弃的话，这一轮 8 类词典全部对账失败（下面 loadDictionaries
-        // 的 catch 只记日志），归一靠旧索引沿用旧数据，直到下次重启才会补 —— 见 awaitEsReady。
+        // 的 catch 只记日志），归一继续用索引里的旧数据，直到下次重启才补 —— 见 awaitEsReady。
         awaitEsReady();
 
         // 3. MySQL数据源
@@ -179,7 +183,7 @@ public class DataInitializationListener implements ApplicationRunner {
         String[] version = new String[1];
         try {
             distLock.runLocked(
-                    com.tcm.ehr.common.concurrency.DistLock.dictRebuildLock(type, IDictionaryTermStore.BASE_ORG),
+                    DistLock.dictRebuildLock(type, IDictionaryTermStore.BASE_ORG),
                     () -> {
                         if (termStore.read(IDictionaryTermStore.BASE_ORG, type).isEmpty()) {
                             version[0] = termStore.replace(IDictionaryTermStore.BASE_ORG, type, fromFile);
@@ -199,7 +203,7 @@ public class DataInitializationListener implements ApplicationRunner {
     }
 
     /** 基础层 + 所有有词条的组织，逐个比对版本对账 */
-    private void reconcileOne(String type) throws java.io.IOException {
+    private void reconcileOne(String type) throws IOException {
         reconcileLayer(type, IDictionaryTermStore.BASE_ORG);
         for (String orgId : orgsWithTerms(type)) {
             if (!IDictionaryTermStore.BASE_ORG.equals(orgId)) {
@@ -209,7 +213,7 @@ public class DataInitializationListener implements ApplicationRunner {
     }
 
     /** 单层对账：已同步且索引结构兼容才跳过（rebuild 是先删后灌，期内归一会 503） */
-    private void reconcileLayer(String type, String orgId) throws java.io.IOException {
+    private void reconcileLayer(String type, String orgId) throws IOException {
         // 1. 内容版本同步 ≠ 索引结构正确：从旧版本升级时索引可能是旧 mapping
         // （org_id 被动态映射成 text，空串基础层查不到 → 全库「未收录」）。
         // 只信 dictionary_versions 会跳过重建，坏索引就永远修不好。
@@ -226,12 +230,12 @@ public class DataInitializationListener implements ApplicationRunner {
         // 这里按「类型+组织」加 Redisson 分布式锁（DistLock）；拿不到锁就让本次跳过（下一实例或下次
         // 启动会补上）—— 启动期抢不到锁不是错误，不该让启动失败。
         try {
-            distLock.runLocked(com.tcm.ehr.common.concurrency.DistLock.dictRebuildLock(type, orgId),
+            distLock.runLocked(DistLock.dictRebuildLock(type, orgId),
                     () -> {
                         try {
                             esTermIndexService.rebuild(type, orgId, entries, version);
-                        } catch (java.io.IOException io) {
-                            throw new java.io.UncheckedIOException(io);
+                        } catch (IOException io) {
+                            throw new UncheckedIOException(io);
                         }
                         return null;
                     });
@@ -255,12 +259,12 @@ public class DataInitializationListener implements ApplicationRunner {
     private List<String> orgsWithTerms(String type) {
         try {
             // 与全仓同一个通道：MyBatis-Plus 的 selectObjs + QueryWrapper，
-            // 不再用 JdbcTemplate 走第二条数据库通道（原实现即此处的 queryForList）。
-            List<Object> rows = termMapper.selectObjs(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<com.tcm.ehr.domain.po.DictionaryTerm>()
+            // 不用 JdbcTemplate 再开第二条数据库通道。
+            List<Object> rows = termMapper.selectObjs(new QueryWrapper<DictionaryTerm>()
                     .select("DISTINCT org_id")
                     .eq("type", type)
                     .ne("org_id", ""));
-            List<String> orgs = new java.util.ArrayList<>(rows.size());
+            List<String> orgs = new ArrayList<>(rows.size());
             for (Object row : rows) {
                 if (row != null) {
                     orgs.add(String.valueOf(row));

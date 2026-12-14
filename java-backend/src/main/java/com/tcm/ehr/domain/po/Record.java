@@ -10,6 +10,7 @@ import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
 import java.time.LocalDateTime;
+import com.tcm.ehr.common.infra.StructuredDataMeta;
 
         /**
          * 病历表：21个原始字段 + NLP/质控结果
@@ -88,11 +89,11 @@ public class Record {
      * 它写进 INSERT/UPDATE（MySQL 对生成列赋值会直接报 3105）。
      *
      * 为什么落列而不是继续解析 JSON：列表每行都要为读这一个布尔值解析一次 ~3.7KB JSON
-     * （性能审查 P1-2#2，收益最大的一步）。落成生成列后与 _meta.manuallyEdited
+     * 的成本，是列表最贵的开销。落成生成列后与 _meta.manuallyEdited
      * 严格同源，六条写入路径（导入 / 单条新增 / 写回结构化数据 / 清洗归一 / NLP 重解析 /
      * 复核）都无需各自维护。
      *
-     * 语义参考实现仍是 {@link com.tcm.ehr.common.infra.StructuredDataMeta#isManuallyEdited}，
+     * 语义参考实现仍是 {@link StructuredDataMeta#isManuallyEdited}，
      * 生成列表达式与它逐例等价（Boolean true / 非零数字 / 字符串 "true" 为真）。
      */
     /** 是否人工修改过结构化数据；数据库生成列，应用侧只读不写 */

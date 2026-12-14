@@ -24,11 +24,12 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.h2.Driver;
 
 /**
- * A5（性能审查 P1-6）：三个视图拆 All/Org 后的**真 SQL 数据域守卫**。
+ * 三个视图拆 All/Org 后的**真 SQL 数据域守卫**。
  *
- * <p>全仓 {@code @Select} 的映射级断言此前只能靠人眼（NlpBatchIntegrationTest 是全仓唯一
+ * <p>{@code @Select} 的映射级断言必须能自动跑（否则只能靠人眼；NlpBatchIntegrationTest 是另一处
  * 真 SQL 集成测试）。这里用 H2 把 {@code selectOverview / selectGovernanceStats /
  * selectDepartments} 的每一条分支钉死，重点是 <b>fail-closed</b>：</p>
  *

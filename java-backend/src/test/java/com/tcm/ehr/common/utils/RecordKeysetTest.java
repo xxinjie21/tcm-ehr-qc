@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * keyset（游标）分页条件与边界正确性（性能审查 P0-2）。
+ * keyset（游标）分页条件与边界正确性。
  *
  * <p>锁两件事：① {@link RecordKeyset#anchorAfter} 生成的 SQL 条件形态正确
  * （{@code visit_time < ? OR (visit_time = ? AND id > ?)}，双键防漏/重）；
@@ -48,6 +48,27 @@ class RecordKeysetTest {
         assertTrue(sql.contains("visit_time <"), "必须有 visit_time < 分支: " + sql);
         assertTrue(sql.contains("visit_time ="), "必须有 visit_time = 分支: " + sql);
         assertTrue(sql.contains("id >"), "同 visit_time 必须用 id > 收口: " + sql);
+    }
+
+    @Test
+    void anchorAfterIncludesNullVisitTimeRows() {
+        // 就诊时间为空的病历：`visit_time < ?` 对它们恒不成立，不显式带上 IS NULL 就整段漏扫
+        // （全库 28 条，质控页「扫描 34154」与全站 34182 的差就是它们）
+        QueryWrapper<Record> w = new QueryWrapper<>();
+        RecordKeyset.anchorAfter(w, T0.plusDays(1), "rec-0003");
+        String sql = w.getCustomSqlSegment();
+        assertTrue(sql.contains("visit_time IS NULL"), "必须带上「就诊时间为空」这一段: " + sql);
+    }
+
+    @Test
+    void nullAnchorContinuesInsideNullSection() {
+        // 锚点已是 NULL：只在 NULL 段内按 id 往后取，不能退回到「全部 NULL」否则同一页反复取
+        QueryWrapper<Record> w = new QueryWrapper<>();
+        RecordKeyset.anchorAfter(w, null, "rec-0009");
+        String sql = w.getCustomSqlSegment();
+        assertTrue(sql.contains("visit_time IS NULL"), "必须限定在 NULL 段: " + sql);
+        assertTrue(sql.contains("id >"), "NULL 段内靠 id 推进: " + sql);
+        assertTrue(!sql.contains("visit_time <"), "已进入 NULL 段后不该再带时间比较: " + sql);
     }
 
     @Test

@@ -19,6 +19,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * {@code EntityNormalizer.normalizeMap}：人工修正写回前先归一。
@@ -130,7 +132,7 @@ class EntityNormalizerMapTest {
     void inquiryPassesThroughUntouched() {
         Map<String, Object> data = new LinkedHashMap<>();
         // 问诊类整句（二便/睡眠/精神），刻意不带 normLevel（模拟裸生成）。
-        // 二者本就不是症状词典标准词（ES 实测 miss），故 mock 让它们返回 level 0 = 未命中，
+        // 二者本就不是症状词典标准词（ES 查不到），故 mock 让它们返回 level 0 = 未命中，
         // 从而不会被 {@code pullExactSymptomBack} 拉走（真实词典行为一致）。
         data.put("inquiry", List.of(entity("大便日一行"), entity("夜寐欠安")));
         // 对照组：一个真症状，应照常被归一
@@ -204,7 +206,7 @@ class EntityNormalizerMapTest {
         List<Map<String, Object>> sym = (List<Map<String, Object>>) data.get("symptoms");
         // 嗜睡 被拉回并归一，连同原有 头痛 一起
         assertEquals(2, sym.size(), "嗜睡 应被拉回 symptoms 参与归一");
-        java.util.Set<String> contents = new java.util.HashSet<>();
+        Set<String> contents = new HashSet<>();
         for (Map<String, Object> e : sym) {
             contents.add((String) e.get("content"));
             assertEquals(Integer.valueOf(1), e.get("normLevel"), "拉回/原有的症状都应被归一为 level=1");

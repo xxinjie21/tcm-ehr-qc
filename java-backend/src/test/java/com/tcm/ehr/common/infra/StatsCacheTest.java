@@ -35,14 +35,16 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import java.util.function.Supplier;
+import org.mockito.Mockito;
 
 /**
  * B1 词频缓存行为：命中不重算 / 未命中回填 / Redis 故障降级 / 写操作失效（按数据域 + ALL）。
  *
- * <p>失效口径已改为<b>版本号前缀</b>（R3-③ / W3）：失效只把 {@code tcm:ehr:cache:stats:ver:{scope}}
- * 自增，数据 key 形如 {@code tcm:ehr:cache:stats:{scope}:v{n}:all:{md5}}；<b>不再调用 {@code KEYS}/{@code DEL}</b>
- * —— 那两条是 O(N) 全库扫描 + Redis 单线程阻塞，生产禁用级。本测试把「不再用 KEYS」与
- * 「失效后旧版本 key 不再被读」都钉住。</p>
+ * <p>失效口径是<b>版本号前缀</b>（R3-③ / W3）：失效只把 {@code tcm:ehr:cache:stats:ver:{scope}}
+ * 自增，数据 key 形如 {@code tcm:ehr:cache:stats:{scope}:v{n}:all:{md5}}；<b>不调用 {@code KEYS}/{@code DEL}</b>
+ * —— 那两条是 O(N) 全库扫描 + Redis 单线程阻塞，生产禁用级。本测试把「不用 KEYS」与
+ * 「失效后旧版本 key 不被读」都钉住。</p>
  */
 @DisplayName("StatsCache：词频缓存命中/失效/降级")
 class StatsCacheTest {
@@ -66,7 +68,7 @@ class StatsCacheTest {
         when(ops.get(anyString())).thenAnswer(inv -> store.get(inv.getArgument(0)));
         // set(K,V,Duration) 是 void：必须用 doAnswer 捕获回填（spring-data 还有
         // set(K,V,SetSpec) 重载，用 Duration.class 精确匹配，否则编译期“调用不明确”）
-        org.mockito.Mockito.doAnswer(inv -> {
+        Mockito.doAnswer(inv -> {
             store.put(inv.getArgument(0), inv.getArgument(1));
             return null;
         }).when(ops).set(anyString(), anyString(), any(Duration.class));
@@ -167,7 +169,7 @@ class StatsCacheTest {
         String key = keyCap.getValue();
 
         // 模拟并发：锁被别的实例占着（跟随者），但缓存里已有领跑者的结果
-        org.mockito.Mockito.clearInvocations(ops);
+        Mockito.clearInvocations(ops);
         when(ops.setIfAbsent(anyString(), anyString(), any(Duration.class))).thenReturn(false);
         store.remove(key); // 让缓存「看起来」还没写
         store.put(key, new ObjectMapper().writeValueAsString(freq()));
@@ -222,7 +224,7 @@ class StatsCacheTest {
     @Test
     @DisplayName("Redis 读故障 → 直接走 loader 现算，不阻塞")
     void redisReadFailureDegradesToCompute() {
-        org.mockito.Mockito.reset(redis);
+        Mockito.reset(redis);
         when(redis.opsForValue()).thenThrow(new RuntimeException("连接拒绝"));
         AtomicInteger calls = new AtomicInteger();
         StatsAllVO vo = cache.wordFreq(new FiltersDTO(), () -> {
@@ -239,7 +241,7 @@ class StatsCacheTest {
         cache.invalidateForWrite();
 
         // 当前域 + ALL + 全局（通用 kind 用）各一次 INCR
-        verify(ops, org.mockito.Mockito.times(3)).increment(anyString());
+        verify(ops, Mockito.times(3)).increment(anyString());
         // 关键：失效路径里不得再出现 KEYS（O(N) 全库扫描 + 单线程阻塞）
         verify(redis, never()).keys(anyString());
         verify(redis, never()).delete(anyCollection());
@@ -250,7 +252,7 @@ class StatsCacheTest {
     }
 
     @Test
-    @DisplayName("版本号自增后旧版本 key 不再命中（W3：旧值写回不再被读）")
+    @DisplayName("版本号自增后旧版本 key 不命中（W3：旧值写回不被读）")
     void bumpVersionMakesOldEntryUnreachable() {
         assertEquals(1, computeOnce(), "首次现算并回填 v0 key");
 
@@ -259,7 +261,7 @@ class StatsCacheTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
-        verify(ops, org.mockito.Mockito.times(2)).set(key.capture(), anyString(), any(Duration.class));
+        verify(ops, Mockito.times(2)).set(key.capture(), anyString(), any(Duration.class));
         String first = key.getAllValues().get(0);
         String second = key.getAllValues().get(1);
         assertNotEquals(first, second, "失效后写的必须是新版本 key，不能复用旧 key");
@@ -273,7 +275,7 @@ class StatsCacheTest {
     @DisplayName("视角进 key：「看全部」与「只看本组」不得共用一条缓存（否则谁先算谁决定另一方看到什么）")
     void getOrLoadIsolatesViewScopes() {
         AtomicInteger calls = new AtomicInteger();
-        java.util.function.Supplier<StatsVO> loader = () -> { calls.incrementAndGet(); return new StatsVO(); };
+        Supplier<StatsVO> loader = () -> { calls.incrementAndGet(); return new StatsVO(); };
 
         // 组员视角（setUp 里的上下文：currentOrgId=org-b1-1、非 admin）
         cache.getOrLoad("report", null, Duration.ofSeconds(180), loader, StatsVO.class);
@@ -288,7 +290,7 @@ class StatsCacheTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
-        verify(ops, org.mockito.Mockito.times(2)).set(key.capture(), anyString(), any(Duration.class));
+        verify(ops, Mockito.times(2)).set(key.capture(), anyString(), any(Duration.class));
         assertTrue(key.getAllValues().get(0).contains(":" + ORG + ":"), "组员视角 key 带组标识");
         assertTrue(key.getAllValues().get(1).contains(":ALL:"), "管理员视角 key 带 ALL");
     }
@@ -297,7 +299,7 @@ class StatsCacheTest {
     @DisplayName("预热视角显式传入：后台线程（无上下文）写 ALL，管理员请求能直接命中同一把 key")
     void explicitAllScopeMatchesAdminRequestKey() {
         AtomicInteger calls = new AtomicInteger();
-        java.util.function.Supplier<StatsVO> loader = () -> { calls.incrementAndGet(); return new StatsVO(); };
+        Supplier<StatsVO> loader = () -> { calls.incrementAndGet(); return new StatsVO(); };
 
         // 预热：后台线程无请求上下文，视角由调用方显式给 ALL（不给就退化成 NONE，白算）
         RequestContextHolder.resetRequestAttributes();
@@ -319,7 +321,7 @@ class StatsCacheTest {
     @DisplayName("预热不串组员：ALL 视角的预热结果不会被组员请求命中")
     void warmUpAllScopeNotServedToMember() {
         AtomicInteger calls = new AtomicInteger();
-        java.util.function.Supplier<StatsVO> loader = () -> { calls.incrementAndGet(); return new StatsVO(); };
+        Supplier<StatsVO> loader = () -> { calls.incrementAndGet(); return new StatsVO(); };
 
         RequestContextHolder.resetRequestAttributes();
         cache.getOrLoadSwr("report", null, "dict-v1", "ALL", Duration.ofSeconds(180),
@@ -439,7 +441,7 @@ class StatsCacheTest {
     @Test
     @DisplayName("SWR：Redis 读故障 → 直接现算返回，不抛异常")
     void swrRedisFailureDegradesToCompute() {
-        org.mockito.Mockito.reset(redis);
+        Mockito.reset(redis);
         when(redis.opsForValue()).thenThrow(new RuntimeException("连接拒绝"));
         AtomicInteger calls = new AtomicInteger();
         StatsVO got = cache.getOrLoadSwr("report", null, null, Duration.ofSeconds(180),

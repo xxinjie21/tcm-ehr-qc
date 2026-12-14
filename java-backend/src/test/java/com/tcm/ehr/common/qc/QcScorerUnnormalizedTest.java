@@ -11,12 +11,13 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.LinkedHashMap;
 
 /** 未归一口径：normLevel=0 也是「未命中」，不能因为写了 0 就免罚。 */
 class QcScorerUnnormalizedTest {
 
     private static Map<String, Object> ent(String content, Integer level) {
-        java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+        Map<String, Object> m = new LinkedHashMap<>();
         m.put("content", content);
         if (level != null) m.put("normLevel", level);
         return m;
@@ -43,7 +44,7 @@ class QcScorerUnnormalizedTest {
 
     @Test
     void reasonBreaksDownByType() {
-        Map<String, Object> data = new java.util.LinkedHashMap<>();
+        Map<String, Object> data = new LinkedHashMap<>();
         data.put("symptoms", List.of(ent("腰酸痛", null)));
         data.put("herbs", List.of(ent("细胞角蛋白", null)));
         // 2026-12-02 起 reason 里带具体词名（只写「症状 1」时复核员还得回原文翻是哪个词），

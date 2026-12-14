@@ -37,6 +37,8 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
+import org.springframework.data.redis.core.StringRedisTemplate;
 
         /**
          * 登录 / 注册服务实现（阶段2：加入课题组维度）。
@@ -59,7 +61,7 @@ public class AuthServiceImpl extends ServiceImpl<UserMapper, User> implements IA
     private final IOrgService orgService;
     // （权限判定直接走 RequestUtils.isAdmin/isOrgOwner）
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
-    private final org.springframework.data.redis.core.StringRedisTemplate redis;
+    private final StringRedisTemplate redis;
 
     /** 登录失败计数的 Redis key 前缀 */
     private static final String LOGIN_FAIL_KEY = RedisKeys.PREFIX + "auth:fail:";
@@ -81,7 +83,7 @@ public class AuthServiceImpl extends ServiceImpl<UserMapper, User> implements IA
         for (String t : titles) {
             if (DICT_TITLE.equals(t) && withDictImport) {
                 // 1. 「术语批量导入」所有身份可见：默认去向是个人本地词典（不写后端），
-                // 管理员在同一页另有「直接生效」选项。故不再是管理员专属入口。
+                // 管理员在同一页另有「直接生效」选项。故不是管理员专属入口。
                 out.add(new MenuNode(DICT_TITLE, "/dictionary",
                         List.of(new MenuNode(DICT_IMPORT_TITLE, "/dictionary/import"))));
             } else {
@@ -245,7 +247,7 @@ public class AuthServiceImpl extends ServiceImpl<UserMapper, User> implements IA
         if (RequestUtils.ROLE_ADMIN.equals(user.getRole())) {
             // 1. 管理员只要有生效组就给「我的组织」（与组员约定一致）：本组成员管理
             // （拉人 / 移除 / 授权 / 转让）后端本就放行（@RequireOrgRole 只认组内 owner，
-            // 不看系统角色），原先只在菜单层被 role 短路掉了，导致管理员拿不到入口、
+            // 不看系统角色），只在菜单层被 role 短路的话，管理员拿不到入口、
             // 无法从 UI 看/管自己那一个组。无组的管理员维持 ADMIN_MENUS（无处可管）。
             if (g.hasGroup()) {
                 List<MenuNode> menus = new ArrayList<>(ADMIN_MENUS);
@@ -282,10 +284,10 @@ public class AuthServiceImpl extends ServiceImpl<UserMapper, User> implements IA
 
     // ---------------------------------------------------------------- 登出
 
-    /** 退出登录：令牌版本 +1，该用户此前签发的所有令牌立即失效。 */
+    /** 退出登录：令牌版本 +1，该用户已签发的所有令牌立即失效。 */
     @Override
     public void logout(String userId) {
-        // 1. 令牌版本 +1：该用户此前签发的所有令牌立即失效（含其它设备上的）
+        // 1. 令牌版本 +1：该用户已签发的所有令牌立即失效（含其它设备上的）
         jwtUtil.revokeAll(userId);
     }
 
@@ -340,7 +342,7 @@ public class AuthServiceImpl extends ServiceImpl<UserMapper, User> implements IA
             if (Integer.parseInt(v) < loginMaxFail) {
                 return 0;
             }
-            Long ttl = redis.getExpire(key, java.util.concurrent.TimeUnit.SECONDS);
+            Long ttl = redis.getExpire(key, TimeUnit.SECONDS);
             // 1. getExpire 返回 -1=无过期、-2=key 不在；两种都按「锁到窗口结束」处理，
             // 否则 Redis 里残留的计数会让账号被无限期锁死。
             if (ttl == null || ttl < 0) {

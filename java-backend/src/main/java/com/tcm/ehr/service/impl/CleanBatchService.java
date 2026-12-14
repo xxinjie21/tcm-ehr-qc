@@ -39,6 +39,10 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.IntPredicate;
+import java.util.HashMap;
+import java.util.Map;
 
         /**
          * 数据清洗的异步任务编排：提交 / 进度 / 取消 / 后台执行。
@@ -57,7 +61,7 @@ public class CleanBatchService implements ICleanBatchService {
     private static final Logger log = LoggerFactory.getLogger(CleanBatchService.class);
 
     /** 提交互斥锁名（与质控/解析分开，互不影响）；必须带项目前缀，见 RedisKeys */
-    private static final String SUBMIT_LOCK = com.tcm.ehr.common.infra.RedisKeys.PREFIX + "clean_batch:submit";
+    private static final String SUBMIT_LOCK = RedisKeys.PREFIX + "clean_batch:submit";
 
     private final CleanTaskMapper taskMapper;
     private final IGovernanceService governanceService;
@@ -79,7 +83,7 @@ public class CleanBatchService implements ICleanBatchService {
     /** 一次取几个候选：多 worker / 多实例下会查到同一批，只是少走几次查询 */
     private static final int CLAIM_BATCH = 8;
 
-    /** 任务列表返回条数上限（原先在 SQL 里写死 LIMIT 20）。 */
+    /** 任务列表返回条数上限（SQL 里只留占位，具体条数由本常量传入）。 */
     private static final int LIST_LIMIT = 20;
 
     /** 运行中任务的取消位（内存快判；权威是 clean_task.cancel_requested 列） */
@@ -313,7 +317,7 @@ public class CleanBatchService implements ICleanBatchService {
         t.setStartedAt(startedAt);
 
         // 2. clean 会把「范围内总条数」写进来，供进度回调写入数据库（否则前端算不出百分比）
-        java.util.concurrent.atomic.AtomicInteger totalHolder = new java.util.concurrent.atomic.AtomicInteger(0);
+        AtomicInteger totalHolder = new AtomicInteger(0);
         boolean cancelled = false;
         boolean failed = false;
         CleanResultVO result = null;
@@ -329,7 +333,7 @@ public class CleanBatchService implements ICleanBatchService {
             // 同时按用户要求把 role 也设为管理员约定（viewAllOrgs），与提交者视角一致。
             bindWorkerContext(t.getOrgId());
             // 4. 进度回调：每 200 条写一次进度；返回 false 表示已请求取消
-            java.util.function.IntPredicate progress = done -> {
+            IntPredicate progress = done -> {
                 CleanTask upd = new CleanTask();
                 upd.setId(tid);
                 upd.setDone(done);
@@ -385,7 +389,7 @@ public class CleanBatchService implements ICleanBatchService {
 
     /** 最小 RequestAttributes 实现：只支持 SCOPE_REQUEST 的存取（worker 只需这三个属性） */
     private static final class SimpleRequestAttributes implements RequestAttributes {
-        private final java.util.Map<String, Object> attrs = new java.util.HashMap<>();
+        private final Map<String, Object> attrs = new HashMap<>();
 
         @Override
         public Object getAttribute(String name, int scope) {

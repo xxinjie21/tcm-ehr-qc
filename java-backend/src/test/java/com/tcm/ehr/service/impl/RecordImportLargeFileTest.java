@@ -30,9 +30,10 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
+import java.io.IOException;
 
 /**
- * 批次 15 的验收压测：导入大 xlsx 不 OOM（原始输出的产出方式见下）。
+ * 导入大 xlsx 不 OOM 的压测（原始输出的产出方式见下）。
  *
  * <p><b>怎么用</b>：默认只造 {@value #DEFAULT_ROWS} 行，随常规 `mvn -o test` 快速跑过；
  * 要出「50MB 级不 OOM」的验收证据时放大行数并**限堆**跑：</p>
@@ -165,7 +166,7 @@ class RecordImportLargeFileTest {
             }
 
             @Override
-            public InputStream getInputStream() throws java.io.IOException {
+            public InputStream getInputStream() throws IOException {
                 return new FileInputStream(file);
             }
 

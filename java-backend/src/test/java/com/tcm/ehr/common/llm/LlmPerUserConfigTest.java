@@ -23,9 +23,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Assertions;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 
 /**
- * LLM 配置「每人一份 + 密钥加密」的契约测试（批次 8a）。
+ * LLM 配置「每人一份 + 密钥加密」的契约测试。
  *
  * <p>锁三件事：①密钥不以明文落库；②A 的配置不会流到 B；③没有自有配置的用户回落到基线。</p>
  */
@@ -45,21 +48,21 @@ class LlmPerUserConfigTest {
     private UserLlmConfigMapper newUserMapper() {
         rows = new ConcurrentHashMap<>();
         writes = new ConcurrentHashMap<>();
-        UserLlmConfigMapper mapper = org.mockito.Mockito.mock(UserLlmConfigMapper.class);
-        org.mockito.Mockito.when(mapper.selectById(org.mockito.ArgumentMatchers.any()))
+        UserLlmConfigMapper mapper = Mockito.mock(UserLlmConfigMapper.class);
+        Mockito.when(mapper.selectById(ArgumentMatchers.any()))
                 .thenAnswer(inv -> {
                     // 显式 Object：String.valueOf 有 char[] 等重载，泛型推断会挑错
                     Object id = inv.getArgument(0);
                     return rows.get(String.valueOf(id));
                 });
-        org.mockito.Mockito.when(mapper.insert(org.mockito.ArgumentMatchers.any(UserLlmConfig.class)))
+        Mockito.when(mapper.insert(ArgumentMatchers.any(UserLlmConfig.class)))
                 .thenAnswer(inv -> {
                     UserLlmConfig r = inv.getArgument(0);
                     writes.merge(r.getUserId(), 1, Integer::sum);
                     rows.put(r.getUserId(), r);
                     return 1;
                 });
-        org.mockito.Mockito.when(mapper.updateById(org.mockito.ArgumentMatchers.any(UserLlmConfig.class)))
+        Mockito.when(mapper.updateById(ArgumentMatchers.any(UserLlmConfig.class)))
                 .thenAnswer(inv -> {
                     UserLlmConfig r = inv.getArgument(0);
                     writes.merge(r.getUserId(), 1, Integer::sum);
@@ -140,8 +143,8 @@ class LlmPerUserConfigTest {
     void withoutKeySavingSecretIsRejectedNotDowngradedToPlain() {
         LlmSecretCipher none = new LlmSecretCipher("", SALT);
         assertFalse(none.available());
-        com.tcm.ehr.common.api.ServiceNotReadyException e = org.junit.jupiter.api.Assertions.assertThrows(
-                com.tcm.ehr.common.api.ServiceNotReadyException.class,
+        ServiceNotReadyException e = Assertions.assertThrows(
+                ServiceNotReadyException.class,
                 () -> none.encrypt("sk-secret"));
         assertTrue(e.getMessage().contains("TCM_LLM_ENC_KEY"), e.getMessage());
     }

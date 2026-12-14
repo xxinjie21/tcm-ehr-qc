@@ -14,9 +14,9 @@ public class NlpBatchDTO {
     /**
      * 处理条数上限；空或 0 表示不限（按筛选范围内全部）。
      *
-     * 上限 40000 = 目标数据集规模。此前无上限，
-     * 一次误传 {@code limit=1000000} 就会建出一个跑几小时的任务；前端虽有 max，
-     * 直调 API 绕得过。0 与负数按「不限」处理，故用 {@code @PositiveOrZero} 而非 {@code @Min(1)}。
+     * 上限 40000 = 目标数据集规模：不设上限时，一次误传 {@code limit=1000000} 就会建出
+     * 一个跑几小时的任务（前端虽有 max，直调 API 绕得过）。
+     * 0 与负数按「不限」处理，故用 {@code @PositiveOrZero} 而非 {@code @Min(1)}。
      */
     @PositiveOrZero(message = "处理条数上限不能为负数")
     @Max(value = 40000, message = "处理条数上限不能超过 40000")

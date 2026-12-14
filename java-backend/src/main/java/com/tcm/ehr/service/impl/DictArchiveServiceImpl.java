@@ -27,6 +27,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
         /**
          * 基线归档。
@@ -69,7 +70,7 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
 
     /**
      * 批写通道。可选组装：单测直接 {@code new} 时为 {@code null} → 退化为逐条写，
-     * 语义与改造前一致，不改既有测试的构造调用。
+     * 写入结果与逐条写一致，不改既有测试的构造调用。
      */
     private SqlSessionFactory sqlSessionFactory;
 
@@ -155,7 +156,7 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
             }
             return ArchiveOutcome.ok(no);
         } catch (Exception e) {
-            // 1. 完整栈入日志：这条路径此前只回一个追踪码，排障时拿不到栈
+            // 1. 完整栈入日志：只回追踪码的话，排障时拿不到栈
             log.error("[词典] {} (org={}) 导入已成功，但归档版本生成失败：{}",
                     type, orgId, e.getMessage(), e);
             return ArchiveOutcome.failed("导入已成功，但归档版本生成失败：" + e.getMessage());
@@ -178,7 +179,7 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
         for (DictArchiveVersion v : rows) {
             int n = countByVersion.getOrDefault(v.getId(), 0);
             v.setTermCount(n);
-            // 0 行有两种含义：当时就是空词典（合法，可回滚成空），或快照被限额清理了（不可回滚）。
+            // 0 行有两种含义：归档那一刻就是空词典（合法，可回滚成空），或快照被限额清理了（不可回滚）。
             // archivedCount 就是为此记的：0 行 + 归档时 0 条 = 空快照；0 行 + 归档时有 N 条 = 已清理。
             Integer archived = v.getArchivedCount();
             v.setSnapshotPresent(archived == null ? n > 0 : (n > 0 || archived == 0));
@@ -385,7 +386,7 @@ public class DictArchiveServiceImpl implements IDictArchiveService {
 
     /** 生成快照主键 */
     private String newId() {
-        return java.util.UUID.randomUUID().toString();
+        return UUID.randomUUID().toString();
     }
 
     /** 字符串列表转 JSON */

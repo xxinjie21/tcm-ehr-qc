@@ -25,13 +25,13 @@ import java.util.List;
 /**
  * Excel 流式读的第二档：保留单元格的「类型 + 原始值」，而不是只给格式化文本。
  *
- * 为什么必须有这一档：DataFormatter 会把大数写成科学计数法。实测证据：
+ * 为什么分两档：DataFormatter 会把大数写成科学计数法，例：
  * 病历导入「接诊时间」列的真实来源是 14 位紧凑数字串（{@code 20221224090613}，类型数值、
  * 格式 General），格式化后变成 {@code 2.02212E+13}，过不了 normalizeDateTime，
  * 接诊时间会整列悄悄变 null（列表接诊时间列 / 就诊月份趋势 / 日期范围筛选 / 去重哈希
- * 一起退化 —— 的事故形态）。
+ * 一起退化）。
  *
- * 做法：自己走 sheet XML 的事件流（不再经过 XSSFSheetXMLHandler）——
+ * 做法：自己走 sheet XML 的事件流（不经 XSSFSheetXMLHandler）：
  * 从 {@code <c>} 取 r（列引用）与 s（样式索引），从 {@code <v>} 取原始值，
  * 共享字符串按索引回表解析；样式索引回表判断是否日期格式。于是每个单元格同时给出
  * 「原始值」与「能不能当日期用」，调用方按列语义自己决定怎么取，与既有 POI 全量读的
@@ -171,7 +171,7 @@ public final class ExcelRawStreamReader {
                     // <v> 是普通单元格的值（共享字符串时是索引），<t> 是内联字符串的文本。
                     // ⚠️ 必须一起收：SXSSFWorkbook 这类流式写入器把字符串写成
                     // <c t="inlineStr"><is><t>文本</t></is></c>，只认 <v> 会把整份文件的
-                    // 文本列读成空 —— 实测表现为「缺少表头」（表头读不到任何文本）。
+                    // 文本列读成空 —— 表现为「缺少表头」（表头读不到任何文本）。
                     inValue = true;
                     value = new StringBuilder();
                 }
@@ -248,7 +248,7 @@ public final class ExcelRawStreamReader {
             } catch (NumberFormatException e) {
                 return new RawCell(col, false, false, 0, raw, null);
             }
-            // 样式索引回表只取一次（原写法在同一表达式里连调两次 getStyleAt）
+            // 样式索引回表只取一次（同一表达式里连调两次 getStyleAt 会多一次回表）
             CellStyle st = styleIdx >= 0 && styles != null ? styles.getStyleAt(styleIdx) : null;
             boolean dateFormatted = st != null && DateUtil.isADateFormat(
                     st.getDataFormat(), st.getDataFormatString());

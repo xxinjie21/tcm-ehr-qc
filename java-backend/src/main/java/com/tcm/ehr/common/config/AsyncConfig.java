@@ -29,13 +29,11 @@ import java.util.concurrent.TimeUnit;
  * 关停策略：刻意不等在跑任务（不设 setWaitForTasksToCompleteOnShutdown /
  * setAwaitTerminationSeconds，两者默认 false）。在跑的可能是 150s 级的长响应，
  * 等它跑完会让关停迟迟不返回；宁可丢弃（前端会收到连接中断，可重试）也不阻塞关停。
- * 这是取舍、不是遗漏 —— 见《common组件审查报告》。
+ * 取舍：宁可丢弃也不阻塞关停。
  *
- * 线程命名与守护位交给 Spring 原生：不再自写
- * ThreadFactory + AtomicInteger。{@link ThreadPoolTaskExecutor} 未显式设
- * ThreadFactory 时以自身为工厂，而它继承 CustomizableThreadFactory →
- * CustomizableThreadCreator，故 setThreadNamePrefix / setDaemon
- * 直接生效，线程名仍是 {@code <prefix><序号>}（序号从 1 起），与原先逐字一致。
+ * 线程命名与守护位交给 Spring 原生：{@link ThreadPoolTaskExecutor} 未显式设 ThreadFactory
+ * 时以自身为工厂（继承 CustomizableThreadFactory → CustomizableThreadCreator），
+ * 故 setThreadNamePrefix / setDaemon 直接生效，线程名是 {@code <prefix><序号>}（序号从 1 起）。
  */
 @Configuration
 public class AsyncConfig {
@@ -99,7 +97,7 @@ public class AsyncConfig {
         return e;
     }
 
-    /** 看板缓存 SWR 的后台重算池（原来由 {@code StatsCache} 自己 new， 收口到这里）。 */
+    /** 看板缓存 SWR 的后台重算池（池在此声明，{@code StatsCache} 只注入使用）。 */
     @Bean(destroyMethod = "shutdownNow")
     public ExecutorService statsRefreshExecutor() {
         return discardablePool(1, 2, 16, "stats-cache-refresh");

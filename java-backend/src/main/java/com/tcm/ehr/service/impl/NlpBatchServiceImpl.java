@@ -59,6 +59,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import com.tcm.ehr.common.infra.RedisKeys;
+import com.tcm.ehr.service.IDictionaryTermStore;
+import org.springframework.dao.DuplicateKeyException;
 
         /**
          * NLP 批量解析任务服务实现。
@@ -70,8 +73,8 @@ import java.util.concurrent.TimeUnit;
          *
          * 并发预算只有一份：nlp.batch.concurrency 既是「可同时跑几个任务」，
          * 也是「单个任务内并行处理几条病历」—— 两者共用同一个并行池（见 recordPool），
-         * 所以同时跑几个任务，打给 Python 的请求总数都恒定。之所以必须有任务内并行：NLP 是这条链路
-         * 唯一的吞吐瓶颈，而原先一个任务只用一个线程串行跑，单任务吞吐被钉死在「1 / 单条耗时」。
+         * 所以同时跑几个任务，打给 Python 的请求总数都恒定。任务内必须有并行：NLP 是这条链路
+         * 唯一的吞吐瓶颈，一个任务只用一个线程串行跑时，单任务吞吐被钉死在「1 / 单条耗时」。
          *
          * - 取数走 {@link RecordFilter}（数据域 + 筛选）与分页循环，绝不一次载入全量；
          * - 每条：{@link NlpTextComposer} 拼文本 → 抽取 → {@link EntityNormalizer} 归一 →
@@ -92,7 +95,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
     /** 「最近任务」列表的上限；超出时回 truncated=true，别让页面把这一页当全部 */
     private static final int LIST_LIMIT = 50;
     /** 提交互斥锁名：跨实例只允许一个「查重 + 入库」同时进行 */
-    private static final String SUBMIT_LOCK = com.tcm.ehr.common.infra.RedisKeys.PREFIX + "nlp_batch:submit";
+    private static final String SUBMIT_LOCK = RedisKeys.PREFIX + "nlp_batch:submit";
     /** 无待认领任务时 worker 的轮询间隔（毫秒）；也就是「提交后最长多久开始跑」 */
     private static final long POLL_INTERVAL_MS = 1000;
     /** 一次认领扫描最多取几个候选：小批即可，避免一次把本实例的 worker 全占满 */
@@ -105,7 +108,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
     private final PythonNlpClient nlpClient;
     private final EntityNormalizer entityNormalizer;
     /** 词典状态（版本 / 词条数）：归一打点要用「真正生效的那版词典」，不是词典还在文件时代留下的冻结哈希 */
-    private final com.tcm.ehr.service.IDictionaryTermStore termStore;
+    private final IDictionaryTermStore termStore;
     private final ObjectMapper objectMapper;
     /** 提交互斥统一走 DistLock（事务感知释放） */
     private final DistLock distLock;
@@ -124,7 +127,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
 
     /**
      * 批写通道。可选组装：单测直接 {@code new} 时为 {@code null} → 退化为逐条写，
-     * 语义与改造前一致，不改既有测试的构造调用。
+     * 写入结果与逐条写一致，不改既有测试的构造调用。
      */
     private SqlSessionFactory sqlSessionFactory;
 
@@ -235,10 +238,8 @@ public class NlpBatchServiceImpl implements INlpBatchService {
                 Thread.currentThread().interrupt();
             }
         }
-        // 5. 停机**不再清理 QUEUED**。它们现在就是「待认领队列」，
-        // 留在库里由本实例下次启动或另一个实例认领续跑；一刀切标中断会让
-        // 「提交完就重启 / 滚动发布」变成任务白提交。
-        // （原先必须补标，是因为任务 ID 只活在内存队列里，进程一走就没人认领了。）
+        // 5. 停机**不清理 QUEUED**：它们就是「待认领队列」，留在库里由本实例下次启动
+        // 或另一个实例认领续跑；一刀切标中断会让「提交完就重启 / 滚动发布」变成任务白提交。
     }
 
     /** 抽取 worker：取队首任务逐条抽取并回写进度 */
@@ -381,7 +382,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
             t.setMode(mode);
             try {
                 taskMapper.insert(t);
-            } catch (org.springframework.dao.DuplicateKeyException dup) {
+            } catch (DuplicateKeyException dup) {
                 // 9. 并发同键：另一线程刚插入成功 ⇒ 查回那条任务返回，绝不重跑
                 NlpTask existed = findTaskByRequestKey(t.getOrgId(), idempotencyKey);
                 if (existed != null) {
@@ -431,7 +432,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
         t.setSuccess(0);
         t.setFailed(0);
         t.setCreatedBy(createdBy);
-        // 4. 组织标记必须在这里打上（根因）：worker 的 runByIds 会再按 org_id 筛一遍
+        // 4. 组织标记必须在这里打上：worker 的 runByIds 会再按 org_id 筛一遍
         // （fail-closed），不打的话 org_id 为 NULL，而「org_id = NULL」恒不成立 →
         // ids 变空集、跑 0 条、且因 running 仍为 true 落成 COMPLETED；列表/get/cancel
         // 又都按 org 过滤，任务在界面上完全不出现。用户视角就是
@@ -444,12 +445,9 @@ public class NlpBatchServiceImpl implements INlpBatchService {
         t.setCreateTime(LocalDateTime.now().withNano(0));
         taskMapper.insert(t);
 
-        // 5. ID 集合只留在内存（重启后任务标中断、不会续跑），再入队
-        // #3：ID 集合写入数据库 —— 原先只放内存，进程重启即丢，
-        // 表现为「任务显示进行中、重启后再也不推进」。这里先把明细写下来；
-        // 读取路径下一轮切到本表（此轮**只写不读**，行为与之前完全一致，便于分步验证）。
-        // 与任务插入同一事务：否则会出现「任务在、ID 丢了」，那正是要修的形态。
-        java.time.LocalDateTime now = java.time.LocalDateTime.now().withNano(0);
+        // 5. ID 集合写入明细表，再入队。与任务插入同一事务 —— 否则会出现「任务在、ID 丢了」，
+        // 之后进程重启就表现为「任务显示进行中、重启后再也不推进」。
+        LocalDateTime now = LocalDateTime.now().withNano(0);
         int seq = 0;
         List<NlpTaskItem> items = new ArrayList<>(ids.size());
         for (String recordId : ids) {
@@ -470,7 +468,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
         // 提交是低频写操作，够用；且按时间清理是重复执行不会产生重复记录的）。任务主表 nlp_task 不动，
         // 历史任务的进度与失败清单仍在，只是明细（用于重启续跑）过期后不再保留。
         try {
-            java.time.LocalDateTime cutoff = java.time.LocalDateTime.now().withNano(0).minusDays(30);
+            LocalDateTime cutoff = LocalDateTime.now().withNano(0).minusDays(30);
             int pruned = nlpTaskItemMapper.delete(new QueryWrapper<NlpTaskItem>()
                     .lt("create_time", cutoff));
             if (pruned > 0) {
@@ -630,7 +628,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
         // 若无条件去读明细，筛选型任务会读回空集合 → 被下面的空集合守卫直接收尾，
         // 表现为「任务 COMPLETED、0 处理 0 成功」——悄悄不干活。
         // 判据用「该任务有没有明细行」：有 → ID 型，读 PENDING 续跑；没有 → 返回 null 走筛选路径。
-        // 这与原实现的语义一致（内存里取不到 id 时为 null → runByFilter）。
+        // 语义不变：内存里取不到 id 时为 null → runByFilter。
         List<String> idSource = hasTaskItems(id) ? pendingIdsFor(id) : null;
 
         // 3. 标记运行中并记录开始时间（此刻起进度才对外可见）
@@ -738,7 +736,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
      *
      * 四种终态互斥且都不许撒谎：
      * - 执行期抛异常 → FAILED
-     * - 一条都没处理（done=0 且 total&gt;0）→ INTERRUPTED：这是 实测到的事故
+     * - 一条都没处理（done=0 且 total&gt;0）→ INTERRUPTED
      *       （500 条筛选型任务 0 处理却 COMPLETED，界面说完成、数据是空的，用户无法自查）
      * - 取消 → CANCELLED
      * - 其余按完成度判定（{@link #endStatus}）
@@ -762,14 +760,14 @@ public class NlpBatchServiceImpl implements INlpBatchService {
                                 List<String> failedIds, boolean[] truncated, int[] processed) {
         // 1. 还原写入数据库时的筛选条件（条件是提交时冻结的，不随数据变化）；filtersJson 只反序列化一次
         int limit = t.getTotal() == null ? 0 : t.getTotal();
-        com.tcm.ehr.domain.dto.FiltersDTO frozenFilters = readFilters(t.getFiltersJson());
+        FiltersDTO frozenFilters = readFilters(t.getFiltersJson());
         // 2. 词典元数据一批只取一次（惰性，见 DictMeta）
         DictMeta dictMeta = new DictMeta(termStore, t.getOrgId());
         // 3. 游标（翻页位置）分页循环取数（ / ）：keyset 锚定上一页末条 (visit_time, id) 而非 offset ——
         // offset 每页都要重排剩余全表（4 万条 200 页，累计扫描量约为实际行数的 20 倍）。
         // id 主键唯一 → (visit_time, id) 严格全序，不漏行不重复。
         // ⚠️ wrapper 每页重建：QueryWrapper.and 原地追加，复用会逐页累积 WHERE。
-        java.time.LocalDateTime cursorVt = null;
+        LocalDateTime cursorVt = null;
         String cursorId = null;
         boolean firstPage = true;
         // 4. 回写走攒批（见 flushStructuredData）。任何出口都要刷掉尾批 ——
@@ -790,7 +788,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
                     break;
                 }
                 // 5. 并行处理本页（取消检查 / limit 截断都在 processPage 内按块完成）。
-                // limit 是硬上限：total=0 的任务必须一条都不处理 —— 那是原来的语义，
+                // limit 是硬上限：total=0 的任务必须一条都不处理，
                 // 「总数 0」不是「不限」，不能反过来跑全库。
                 PageOutcome outcome = processPage(id, list, t, dictMeta, failures, failedIds, truncated,
                         processed, pending, limit);
@@ -798,8 +796,8 @@ public class NlpBatchServiceImpl implements INlpBatchService {
                     return true;
                 }
                 // 6. limit 触顶 / 停机被拒：后面的页一条都不该再处理，直接收尾。
-                // 两者都不是「取消」—— 触顶是正常收尾，停机由 endStatus 依「已停机 + 未跑完」落 INTERRUPTED
-                // （改造前是循环内 return false，processPage 改成多态出口后必须在这里显式 break）
+                // 两者都不是「取消」—— 触顶是正常收尾，停机由 endStatus 依「已停机 + 未跑完」落
+                // INTERRUPTED，故这里显式 break，不看 processPage 的返回值。
                 if (outcome != PageOutcome.CONTINUE) {
                     break;
                 }
@@ -833,11 +831,10 @@ public class NlpBatchServiceImpl implements INlpBatchService {
         // 2. 设计约束 11：导入时的 id 集合是本组的，但 task 里只有
         // 本组快照。为保险再筛一次：重新按 org_id 限定，
         // 避免任何路径把别组 id 混进来。
-        // ⚠️ 空集合绝不能进 IN：MySQL 的 `IN ` 是语法错误（实测报
-        // `SELECT id FROM records WHERE (org_id = ? AND id IN ) LIMIT 0`）。
-        // 走到这里说明该任务当前没有待处理项 ——  #3 之后这一点变得**可达**
-        // worker 从 nlp_task_items 读 PENDING，若明细全部已标 DONE（重跑/重启后再取到同一任务），
-        // 读回来的就是空列表；而先前内存后备取不到时返回 null、会走 runByFilter，于是从没暴露。
+        // ⚠️ 空集合绝不能进 IN：MySQL 的 `IN ` 是语法错误
+        // （`SELECT id FROM records WHERE (org_id = ? AND id IN ) LIMIT 0`）。
+        // 走到这里说明该任务当前没有待处理项：worker 从 nlp_task_items 读 PENDING，
+        // 若明细全部已标 DONE（重跑/重启后再取到同一任务），读回来的就是空列表。
         // 这里直接返回「未被取消」：由调用方按 done/total 落终态，任务优雅收尾而不是报错。
         if (ids == null || ids.isEmpty()) {
             log.info("[批解析] 任务 {} 的明细均已完成，无需重跑（ID 型任务）", id);
@@ -907,7 +904,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
         List<Record> page = list;
         int remain = limit - processed[0];
         if (remain <= 0) {
-            // 2. A2：这里是「已达上限」，不是「未取消」—— 原先返回 false 会被外层当成「继续翻页」，
+            // 2. 这里是「已达上限」，不是「未取消」：只回一个布尔值会让外层当成「继续翻页」，
             // limit 触顶后仍把整个匹配集翻完（total=0 的任务也一样）。
             return PageOutcome.LIMIT_REACHED;
         }
@@ -918,7 +915,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
         int chunk = Math.max(1, concurrency);
         for (int off = 0; off < page.size(); off += chunk) {
             // 4. 块边界查取消：内存位每块都查（廉价），库里的权威位同样每块查一次。
-            // 并行后单块只有 chunk 条，比原先「每 25 条查一次库」更频繁，
+            // 并行后单块只有 chunk 条，比按 25 条查一次库更频繁，
             // 但总量仍可忽略（4 万条约 5000 次主键/索引查询）
             if (cancelFlags.contains(taskId) || isCancelRequested(taskId)) {
                 return PageOutcome.CANCELED;
@@ -926,7 +923,7 @@ public class NlpBatchServiceImpl implements INlpBatchService {
             List<Record> part = page.subList(off, Math.min(off + chunk, page.size()));
             // 5. 并行提交：orgId 取任务快照 —— worker 线程读不到请求上下文。
             // 池未组装（单测直接 new，不走 @PostConstruct）时退化为串行，
-            // 语义与改造前一致，不让构造方式影响行为（同 sqlSessionFactory 的既有范式）。
+            // 语义与并行一致，不让构造方式影响行为（同 sqlSessionFactory 的既有范式）。
             List<Future<StepOutcome>> futures = new ArrayList<>(part.size());
             try {
                 for (Record r : part) {
@@ -1032,9 +1029,9 @@ public class NlpBatchServiceImpl implements INlpBatchService {
     /** 读 DB 判「是否已请求取消」。 */
     private boolean isCancelRequested(String id) {
         try {
-            // 1. C5：只取 cancel_requested 单列。原先 selectById 会把整行读回来 ——
-            // 含 failure_list（可能很长的 JSON）与 filters_json，而本方法每 PROGRESS_EVERY 条
-            // 就调一次，纯属白读。约定与 QcBatchServiceImpl 的  写法一致。
+            // 1. 只取 cancel_requested 单列：selectById 会把整行读回来（含 failure_list 的长 JSON
+            // 与 filters_json），而本方法每 PROGRESS_EVERY 条就调一次，纯属白读。
+            // 约定与 QcBatchServiceImpl 同一写法。
             // ⚠️ 用实体方法引用而不是 .select("cancel_requested") 字面量：列名走实体映射
             // （EntityColumnMappingTest 已钉住）比裸字面量更不容易写错，也与 QC 侧统一。
             NlpTask t = taskMapper.selectOne(new LambdaQueryWrapper<NlpTask>()
@@ -1067,11 +1064,11 @@ public class NlpBatchServiceImpl implements INlpBatchService {
         // 4. 设计约束：抽取器把长词切短（"天麻"→"天"）或整段漏掉（脉位）时，
         // 用处方 / 中医诊断两列原文回补。异常触发，无未归一项就完全不触发。
         entityNormalizer.backfillFromRaw(vo, orgId, r.getPrescription(), r.getTcmDiagnosis(), r.getWesternDiagnosis(), r.getPattern());
-        // 5. 打上词典版本再写库：归一结果与当时词典版本必须成对，否则事后无法判断该不该重算
+        // 5. 打上词典版本再写库：归一结果与写库那一刻的词典版本必须成对，否则事后无法判断该不该重算
         String json = objectMapper.writeValueAsString(vo);
-        // 6. ⚠️ 原先打的是 dictionaryFileService.currentVersion —— 那是词典还在文件时代
-        // 的文件哈希。词典源在b 已入库，文件哈希从此冻结不变，库里 500 条记录
-        // 的 dictVersion 全是同一个值，既无法区分、也不是真正用的那版词典。
+        // 6. ⚠️ dictionaryFileService.currentVersion 是词典还在文件时代的文件哈希，入库后已冻结：
+        // 用它记录时全库 500 条记录的 dictVersion 都是同一个值，既无法区分、
+        // 也不是真正用的那版词典。
         // 这里改用「本组织归一实际覆盖的 5 类词典」的有效版本 + 词条数。
         // 7. 元数据走批级 DictMeta（一批只查一次库），不再逐条查
         json = StructuredDataMeta.stamp(objectMapper, json,

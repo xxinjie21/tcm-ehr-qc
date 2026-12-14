@@ -8,7 +8,7 @@ import com.tcm.ehr.common.infra.StatsCache;
  * 质控分级常量：库里存的值、前端比对的值、导出写进表格的值，全以这三个字面量为准。
  *
  * <p>这三个字符串是**对外契约**，改字就等于改数据语义（历史病历里存的是旧值，前端也按字面量比较）。
- * 所以这里只做「搬家」——把原本住在 {@code QcScorer} 里的三个常量挪到最底层的 entity 包，
+ * 所以三个常量放在最底层的 entity 包而不是 {@code QcScorer} 里，
  * 让缓存层（{@code StatsCache}）也能引用，而不必反向依赖质控打分逻辑。</p>
  *
  * <p>取值来源：{@code QcScorer} 原 {@code GRADE_*} 常量，一个字符都没动。</p>

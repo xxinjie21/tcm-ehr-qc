@@ -40,11 +40,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
- * 病历 Excel 导入的端到端测试（批次 15「改流式读」的硬前置）。
+ * 病历 Excel 导入的端到端测试（流式读的硬前置）。
  *
- * <p><b>为什么先补这条测试</b>：这条路径此前<b>零测试</b> —— {@code importRecords} /
+ * <p><b>为什么要有它</b>：这条路径没有测试打底 —— {@code importRecords} /
  * {@code parseFile} / {@code mapRow} / {@code cellText} 在全仓测试里没有任何引用，
  * 而它承载 21 列映射、日期语义、去重哈希。没有它去改解析路径，等于「看起来跑通」，
  * 真出问题时是在真实导入时才暴露，且不报错（接诊时间整列变 null 就是这么来的）。</p>
@@ -181,16 +183,16 @@ class RecordImportExcelTest {
      */
     @Test
     void importRowsReimportsGoodRowsAndRejectsBadOnes() {
-        java.util.Map<String, String> good = new java.util.LinkedHashMap<>();
+        Map<String, String> good = new LinkedHashMap<>();
         good.put("registrationNo", "REG-R1");
         good.put("outpatientNo", "OP-R1");
         good.put("visitTime", "20221224090613");
-        java.util.Map<String, String> bad = new java.util.LinkedHashMap<>();
+        Map<String, String> bad = new LinkedHashMap<>();
         bad.put("registrationNo", "REG-R2");
         bad.put("outpatientNo", "OP-R2");
         bad.put("visitTime", "不详");
 
-        ImportSummaryVO s = svc.importRows(java.util.List.of(good, bad));
+        ImportSummaryVO s = svc.importRows(List.of(good, bad));
 
         assertEquals(2, s.getTotal());
         assertEquals(1, s.getSuccess(), "可解析的行应入库");

@@ -30,7 +30,7 @@ public interface RecordMapper extends BaseMapper<Record> {
      * 指标卡聚合（管理员「看全部」路径）：按 grade 约定对**全部机构**聚合。
      *
      * 只允许管理员调用（Service 层按 {@code RequestUtils.viewAllOrgs} 分支），
-     * 约定与 {@link com.tcm.ehr.common.infra.RecordFilter} 的「管理员 = 全部」一致。
+     * 约定与 {@link RecordFilter} 的「管理员 = 全部」一致。
      */
     @Select("""
             SELECT
@@ -48,9 +48,9 @@ public interface RecordMapper extends BaseMapper<Record> {
      * ⚠️ fail-closed：这里永远是「org_id 等值过滤」，不存在任何「没传 org → 不限」
      * 的分支 —— orgId 传哨兵值（RecordFilter.NO_GROUP_SENTINEL）、空串或
      * {@code null} 时自然查到 0 行，绝不会退化成全表（那会跨机构泄漏）。
-     * 与 {@link com.tcm.ehr.common.infra.RecordFilter#operatorScope} 同约定。
+     * 与 {@link RecordFilter#operatorScope} 同约定。
      *
-     * orgId 取自 {@link com.tcm.ehr.common.infra.RecordFilter#domainOrgId}。
+     * orgId 取自 {@link RecordFilter#domainOrgId}。
      */
     @Select("""
             SELECT
@@ -72,7 +72,7 @@ public interface RecordMapper extends BaseMapper<Record> {
      * 点击跳到全量复核列表，数字必须与列表一致，不能随筛选漂移。
      *
      * @param wrapper 只含数据域 + 用户筛选的条件，**不含 ORDER BY**
-     *                （由 {@link com.tcm.ehr.common.infra.RecordFilter#buildForAggregate} 产出）
+     *                （由 {@link RecordFilter#buildForAggregate} 产出）
      */
     @Select("""
             SELECT
@@ -190,27 +190,23 @@ public interface RecordMapper extends BaseMapper<Record> {
     List<String> selectDepartmentsOrg(@Param("orgId") String orgId);
 
     /**
-     * 看板质控趋势：按就诊月份聚合（性能审查 ，**SQL 侧聚合**）。
+     * 看板质控趋势：按就诊月份聚合，**聚合在 SQL 侧做**。
      *
-     * 替代了什么：原实现把命中病历（4 万行 × 5 列投影）整份物化进堆，再遍历一遍按
-     * {@code LocalDateTime.toString.substring(0,7)} 分月计数 —— 回传行数 = 病历数。现在
-     * 中间计数留在 DB，回传行数 = 月份数（≤ 记录跨度的月数）。
+     * 中间计数留在 DB，回传行数 = 月份数（≤ 记录跨度的月数）；若把命中病历
+     * （4 万行 × 5 列投影）整份物化进堆再分月计数，回传行数就等于病历数。
      *
-     * 约定与 Java 实现逐条对齐：visit_time 为空的行不进趋势
-     * （{@code DATE_FORMAT(NULL,…)} 产出 NULL 分组，由调用方丢弃，等价于原来的
-     * 「monthOf 返回 null 就 continue」）；合格 / 待复核按 grade 精确等值，
-     * 与 {@code "合格".equals(r.getGrade)} 同约定（grade 为 NULL 时不匹配任何一档）。
+     * 取值约定：visit_time 为空的行不进趋势（{@code DATE_FORMAT(NULL,…)} 产出 NULL 分组，
+     * 由调用方丢弃）；合格 / 待复核按 grade 精确等值，grade 为 NULL 时不匹配任何一档。
      *
      * {@code DATE_FORMAT(visit_time,'%Y-%m')} 与 {@code LocalDateTime.toString} 的前 7 位
      * 同为 {@code yyyy-MM}。
      *
      * 只留已质控的月份：{@code HAVING COUNT(grade) > 0} —— 某月全部病历都还没质控
      * （grade 全 NULL）时该月不出现在趋势里。否则一批刚导入、日期落在更近月份的病历
-     * 会把「最近 12 个月」窗口整体顶到那批未质控的月份上，两条线全压 0、看着像没数据
-     * 。
+     * 会把「最近 12 个月」窗口整体顶到那批未质控的月份上，两条线全压 0、看着像没数据。
      *
      * @param wrapper 只含数据域 + 用户筛选的条件，**不含 ORDER BY**
-     *                （由 {@link com.tcm.ehr.common.infra.RecordFilter#buildForAggregate} 产出）
+     *                （由 {@link RecordFilter#buildForAggregate} 产出）
      * @return 每行 {@code {month, total, qualified, pendingReview}}，按月份升序
      */
     @Select("""
@@ -247,14 +243,13 @@ public interface RecordMapper extends BaseMapper<Record> {
     List<Map<String, Object>> selectDeptRates(@Param(Constants.WRAPPER) Wrapper<Record> wrapper);
 
     /**
-     * 看板评分分布：按分数聚合（性能审查 ，**SQL 侧聚合**）。
+     * 看板评分分布：按分数聚合，**聚合在 SQL 侧做**。
      *
-     * 只回「分数 → 条数」，分档（90+ / 80-89 / …）仍由调用方按原 bucketOf 判定 ——
+     * 只回「分数 → 条数」，分档（90+ / 80-89 / …）仍由调用方按 bucketOf 判定 ——
      * 分档边界写在 SQL 的 CASE 里会在改动分档时形成两处真源。行数上界是
      * 出现过的不同分数个数（≤ 101），远小于病历数。
      *
-     * score 为空的行会形成一个 NULL 分组，由调用方丢弃 ——
-     * 与原来「{@code score == null} 不计」一致。
+     * score 为空的行会形成一个 NULL 分组，由调用方丢弃（{@code score == null} 不计）。
      *
      * @param wrapper 只含数据域 + 用户筛选的条件，**不含 ORDER BY**
      * @return 每行 {@code {score, cnt}}
@@ -272,10 +267,10 @@ public interface RecordMapper extends BaseMapper<Record> {
      *
      * 为什么要在这里撤销 governed：
      * 清洗把 governed 置 1 的前提是「该病历质控合格」。但质控可以在清洗之后重跑，
-     * 把一条原本合格的病历改判为待复核 / 无效 —— 此时 governed 若不撤销，
+     * 把一条合格的病历改判为待复核 / 无效 —— 此时 governed 若不撤销，
      * 这条病历会落进一个「既不可导出、也不在待清洗队列」的黑洞：
      * 导出要求 {@code grade='合格' AND governed=1}，待清洗要求 {@code grade='合格' AND governed=0}，
-     * 两边都不匹配。实测存量有 160 条待复核病历处于该状态。
+     * 两边都不匹配。
      *
      * 故：grade 不是「合格」时把 governed 归零；是「合格」时不动它 ——
      * 不能顺便置 1，否则会绕过清洗流程伪造「已清洗」（清洗才该置 1）。
@@ -293,34 +288,32 @@ public interface RecordMapper extends BaseMapper<Record> {
                           @Param("qcResults") String qcResults);
 
     /**
-     * 单类实体词频 TopN（性能审查 #3）：把 structured_data 里的一个实体数组
+     * 单类实体词频 TopN：把 structured_data 里的一个实体数组
      * 在 DB 侧 用 JSON_TABLE 展开成行、{@code GROUP BY} 计数，只把 TopN 带回 JVM。
      *
-     * 替代了什么：原实现把命中的全部病历（4 万行时含 ~3.7KB/行的 structured_data）
-     * 一次物化进堆，再在 Java 里逐条解析并聚合 —— 4 万行下约 150MB 堆峰值 + 4 万次 JSON 解析，
-     * 且 TopN 之前的中间计数全留在 JVM。现在中间结果留在 DB，返回行数恒为 TopN。
+     * 中间结果留在 DB，返回行数恒为 TopN；若把命中的全部病历（4 万行时含 ~3.7KB/行的
+     * structured_data）物化进堆再逐条解析聚合，会是约 150MB 堆峰值 + 4 万次 JSON 解析。
      *
-     * 取值约定与改造前的 Java 实现一致（原实现已随本次下沉一并删除，其约定即下面三条）：
+     * 取值约定三条：
      * 对象元素取 content（为空回退 name，对应 Entity / Herb 两种形态）；
      * 纯字符串元素（旧格式）取元素自身；其余（数字 / null / 空串）一律不计。
      * 数组缺失、structured_data 为 NULL、根不是对象时该记录不产出任何词
-     * —— 与原实现「解析不出就按没抽到处理」同结论。
+     * —— 解析不出就按没抽到处理。
      *
      * 排序规则显式 utf8mb4_bin：Java 侧 counter.merge 是精确匹配
      * （等价 _bin），而 JSON_TABLE 派生出的字符串与 records 各列的
      * utf8mb4_unicode_ci 不同源，两路混用（见 {@link #selectPatternFreq}）会让
      * UNION 直接报 1712（Illegal mix of collations）。
      *
-     * 同次数的次序为词名升序：原 Java 实现的 Javadoc 早已声明「同次数按名称升序
-     * 保证稳定」，但代码只按次数排、同次数落到 LinkedHashMap 的插入序（即病历顺序）。
-     * 这里真正按词名升序，让实现与既有声明一致 —— 代价是并列词的展示集合可能与改前不同。
+     * 同次数的次序为词名升序：只按次数排会让并列词落到插入序（即病历顺序），展示结果随机；
+     * 这里显式按词名升序，保证稳定。
      *
      * ⚠️ jsonPath 用 {@code ${}} 做文本替换：MySQL 的 JSON_TABLE 要求路径是
      * 字面量（绑定参数直接语法错误），因此只允许传入本仓的编译期常量；
      * 调用方 StatsServiceImpl 另有一层白名单校验，绝不接受外部输入。
      *
      * @param wrapper  只含数据域 + 用户筛选的条件，**不含 ORDER BY**
-     *                 （由 {@link com.tcm.ehr.common.infra.RecordFilter#buildForAggregate} 产出）
+     *                 （由 {@link RecordFilter#buildForAggregate} 产出）
      * @param jsonPath structured_data 里的数组路径，如 {@code $.diseases[*]}
      * @param limit    TopN
      * @return 每行 {@code {term: 词, cnt: 次数}}，按次数降序、词名升序
@@ -352,17 +345,16 @@ public interface RecordMapper extends BaseMapper<Record> {
                                              @Param("limit") int limit);
 
     /**
-     * 看板四类实体（疾病 / 症状 / 方剂 / 中药）词频 TopN，**一趟扫完**（性能审查 #3）。
+     * 看板四类实体（疾病 / 症状 / 方剂 / 中药）词频 TopN，**一趟扫完**。
      *
      * 为什么不复用 {@link #selectTermFreq} 调四次：JSON_TABLE 对每一行都要解析
      * 一次 structured_data，调四次就是四次全表解析。这里用同级 NESTED PATH
      * 一次调用展开 4 个数组 —— MySQL 对同级嵌套路径产出的是各路径行的并集，
      * 于是每条病历的 JSON 只解析一次，靠「哪一列非空」回推 kind。
      *
-     * 实测（4 万行 / structured_data 合计 157MB）：
-     * 本方法 1.05~1.61s；改为四次 {@link #selectTermFreq} 为 3.26~3.83s；
-     * 改为一趟 UNION ALL 五路为 5.07~5.08s（UNION 会把各路结果全物化后才分组）。
-     * 原 Java 实现同场景约 9~10s 且堆峰值约 320MB。
+     * 耗时口径（4 万行 / structured_data 合计 157MB）：本方法 1.05~1.61s；
+     * 调四次 {@link #selectTermFreq} 为 3.26~3.83s；一趟 UNION ALL 五路为 5.07~5.08s
+     * （UNION 会把各路结果全物化后才分组）。
      *
      * 取值约定与 {@link #selectTermFreq} 完全一致；差别只有一处：为兼容旧格式字符串元素，
      * 这里无法按元素类型分派（{@code PATH '$.content'} 对字符串元素直接给 NULL），

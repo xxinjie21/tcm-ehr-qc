@@ -6,6 +6,8 @@ import lombok.Data;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
         /**
          * 标准化质量报告。
@@ -176,8 +178,8 @@ private int termCount;
      * 数据来自服务逐实体分类的同一次遍历，不额外扫库。用 Map 而非自定义内部类：
      * 避免依赖 Lombok 作用到内部类（外层 @Data 不覆盖内部类）。
          */
-        private java.util.Map<String, Integer> top = new java.util.LinkedHashMap<>();
-        public java.util.Map<String, Integer> getTop() { return top; }
+        private Map<String, Integer> top = new LinkedHashMap<>();
+        public Map<String, Integer> getTop() { return top; }
 
         /**
          * 各抽取侧桶的 TOP 词。
@@ -187,40 +189,40 @@ private int termCount;
          * 与 {@link #top} 的区别：top 只收「词表缺口」（补词表可解决）；这四个是抽取侧，
          * 补词表无效，要改的是抽取边界。
          */
-        private java.util.Map<String, Integer> inquiryFragmentTop = new java.util.LinkedHashMap<>();
-        public java.util.Map<String, Integer> getInquiryFragmentTop() { return inquiryFragmentTop; }
-        public void setInquiryFragmentTop(java.util.Map<String, Integer> v) { this.inquiryFragmentTop = v; }
+        private Map<String, Integer> inquiryFragmentTop = new LinkedHashMap<>();
+        public Map<String, Integer> getInquiryFragmentTop() { return inquiryFragmentTop; }
+        public void setInquiryFragmentTop(Map<String, Integer> v) { this.inquiryFragmentTop = v; }
 
         /** 病程 / 诱因桶的 TOP 词 */
-        private java.util.Map<String, Integer> processDescTop = new java.util.LinkedHashMap<>();
-        public java.util.Map<String, Integer> getProcessDescTop() { return processDescTop; }
-        public void setProcessDescTop(java.util.Map<String, Integer> v) { this.processDescTop = v; }
+        private Map<String, Integer> processDescTop = new LinkedHashMap<>();
+        public Map<String, Integer> getProcessDescTop() { return processDescTop; }
+        public void setProcessDescTop(Map<String, Integer> v) { this.processDescTop = v; }
 
         /** 脉诊手法 / 舌象碎片桶的 TOP 词 */
-        private java.util.Map<String, Integer> mistypeMarkerTop = new java.util.LinkedHashMap<>();
-        public java.util.Map<String, Integer> getMistypeMarkerTop() { return mistypeMarkerTop; }
-        public void setMistypeMarkerTop(java.util.Map<String, Integer> v) { this.mistypeMarkerTop = v; }
+        private Map<String, Integer> mistypeMarkerTop = new LinkedHashMap<>();
+        public Map<String, Integer> getMistypeMarkerTop() { return mistypeMarkerTop; }
+        public void setMistypeMarkerTop(Map<String, Integer> v) { this.mistypeMarkerTop = v; }
 
         /** 两字未归一实体桶的 TOP 词 */
-        private java.util.Map<String, Integer> fragmentTop = new java.util.LinkedHashMap<>();
-        public java.util.Map<String, Integer> getFragmentTop() { return fragmentTop; }
-        public void setFragmentTop(java.util.Map<String, Integer> v) { this.fragmentTop = v; }
-        public void setTop(java.util.Map<String, Integer> top) { this.top = top; }
+        private Map<String, Integer> fragmentTop = new LinkedHashMap<>();
+        public Map<String, Integer> getFragmentTop() { return fragmentTop; }
+        public void setFragmentTop(Map<String, Integer> v) { this.fragmentTop = v; }
+        public void setTop(Map<String, Integer> top) { this.top = top; }
         /**
          * 靠 L2（包含）/ L3（模糊）**推断**命中的实体明细：键=实体原文，值=出现次数，按次数降序。
          *
          * 这批不是「词表缺口」（它们已被归一），但归一结论是猜出来的 —— 与 {@link #top} 同型
          * 单列，供前端提示「需登记别名或人工确认」，避免把推断命中混进词表缺口清单。
          */
-        private java.util.Map<String, Integer> inferred = new java.util.LinkedHashMap<>();
-        public java.util.Map<String, Integer> getInferred() { return inferred; }
-        public void setInferred(java.util.Map<String, Integer> inferred) { this.inferred = inferred; }
+        private Map<String, Integer> inferred = new LinkedHashMap<>();
+        public Map<String, Integer> getInferred() { return inferred; }
+        public void setInferred(Map<String, Integer> inferred) { this.inferred = inferred; }
         /** 未归一总数 */
         private int total;
         /**
          * 长度 ≤ 2 的未归一实体。
          *
-         * 不是「抽取残字」的判定结果 —— 实测这批词里单字 0 条、也没有截断痕迹，
+         * 不是「抽取残字」的判定结果 —— 这批词里没有单字、也没有截断痕迹，
          * 主体是词表未收录的完整二字症状词（鼻塞、咽痛…）。归属词表侧，见
          * {@code StandardizationReportServiceImpl.unmatched(...)}。
          */

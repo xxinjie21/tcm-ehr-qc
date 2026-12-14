@@ -16,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import com.tcm.ehr.domain.po.ReviewTask;
 
         /**
          * 病历删除。
@@ -85,7 +86,7 @@ public class RecordDeleter {
             }
             // 4. 本页取到即删：先子表后主表，顺序不能反（review_tasks.record_id 有外键）
             List<String> chunk = rows.stream().map(Record::getId).toList();
-            reviewTaskMapper.delete(new QueryWrapper<com.tcm.ehr.domain.po.ReviewTask>().in("record_id", chunk));
+            reviewTaskMapper.delete(new QueryWrapper<ReviewTask>().in("record_id", chunk));
             deleted += baseMapper.deleteBatchIds(chunk);
             // 5. 不满一页即到末尾
             if (rows.size() < DELETE_CHUNK) {
@@ -130,7 +131,7 @@ public class RecordDeleter {
         for (int i = 0; i < ids.size(); i += DELETE_CHUNK) {
             List<String> chunk = ids.subList(i, Math.min(i + DELETE_CHUNK, ids.size()));
             // 3. 顺序不能反：先删子表再删主表，反了会撞外键
-            reviewTaskMapper.delete(new QueryWrapper<com.tcm.ehr.domain.po.ReviewTask>().in("record_id", chunk));
+            reviewTaskMapper.delete(new QueryWrapper<ReviewTask>().in("record_id", chunk));
             deleted += baseMapper.deleteBatchIds(chunk);
         }
         vo.setDeletedCount(deleted);
@@ -143,10 +144,15 @@ public class RecordDeleter {
         if (f == null) {
             return false;
         }
-        // 2. 时间区间要两端都有才算一个条件，缺一端会变成「从某时到最新」这种误删约定
+        // 2. 时间区间两端都要有才算一个条件，缺一端就成了「从某时到最新」的误删范围
         boolean range = f.getDateRange() != null && f.getDateRange().size() == 2
                 && !TextUtil.isBlank(f.getDateRange().get(0)) && !TextUtil.isBlank(f.getDateRange().get(1));
-        // 3. 任一维度非空即算有筛选
-        return !TextUtil.isBlank(f.getDepartment()) || !TextUtil.isBlank(f.getGrade()) || range;
+        // 2.1 导入时间同上：前端把它当筛选条件（「只删今天导入的这批」），
+        // 后端不认就会出现「筛选条说按范围删、接口回『请至少设置一个筛选条件』」
+        boolean importRange = f.getImportRange() != null && f.getImportRange().size() == 2
+                && !TextUtil.isBlank(f.getImportRange().get(0)) && !TextUtil.isBlank(f.getImportRange().get(1));
+        // 3. 任一维度非空即算有筛选（编号关键字也是筛选条件，且已进 WHERE，见 RecordFilter#andNoKeyword）
+        return !TextUtil.isBlank(f.getDepartment()) || !TextUtil.isBlank(f.getGrade())
+                || !TextUtil.isBlank(f.getKeyword()) || range || importRange;
     }
 }

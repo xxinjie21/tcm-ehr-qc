@@ -28,9 +28,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import java.util.Date;
+import org.mockito.invocation.InvocationOnMock;
 
 /**
- * 令牌作废（批次 15）的契约。
+ * 令牌作废的契约。
  *
  * <p>JWT 无状态：签发后在有效期内一直有效，改密码 / 退出登录都不会让已发出去的
  * 那张令牌立刻失效 —— 复制到别的浏览器照样能调接口。这里用「每用户一个令牌版本号」
@@ -68,7 +70,7 @@ class JwtRevokeTest {
     }
 
     @Test
-    @DisplayName("作废后：该用户此前所有令牌立即失效")
+    @DisplayName("作废后：该用户已签发的令牌立即失效")
     void revokedTokenBecomesInvalid() {
         StringRedisTemplate redis = mock(StringRedisTemplate.class);
         ValueOperations<String, String> v = ops(redis);
@@ -148,21 +150,21 @@ class JwtRevokeTest {
                 .setSubject("u1")
                 .claim("username", "alice")
                 .claim("role", "用户")
-                .setIssuedAt(new java.util.Date())
-                .setExpiration(new java.util.Date(System.currentTimeMillis() + 86400000L))
+                .setIssuedAt(new Date())
+                .setExpiration(new Date(System.currentTimeMillis() + 86400000L))
                 .signWith(ReflectionTestUtils.invokeMethod(u, "getKey"),
                         io.jsonwebtoken.SignatureAlgorithm.HS256)
                 .compact();
         assertNotNull(u.parseAndVerify(legacy), "尚未发生作废时，老令牌应继续可用");
     }
 
-    // ------------------------------------------- P2-20：占位版本号 + TTL 抖动
+    // ------------------------------------------- 占位版本号 + TTL 抖动
 
     /**
      * 从未作废过的用户：签发令牌时必须落一个值为 {@code "0"} 的占位 key。
      *
      * <p>没有这个占位，key 一旦因 TTL 到期消失，计数就从 {@code null + 1 = 1} 重新开始；
-     * 若此前已作废过一次（版本也是 1），那批旧令牌的 {@code ver=1} 会重新匹配上
+     * 若已作废过一次（版本也是 1），那批旧令牌的 {@code ver=1} 会重新匹配上
      * —— 也就是「已作废的令牌复活」。</p>
      */
     @Test
@@ -230,7 +232,7 @@ class JwtRevokeTest {
     /**
      * 作废走<b>原子自增</b>，不再「先读当前值再写回」。
      *
-     * <p>原实现的读-改-写会在两次并发作废时丢掉一次递增量（双设备同时登出）；
+     * <p>读-改-写在两次并发作废时会丢掉一次递增量（双设备同时登出）；
      * 这里用一个 Map 充当 Redis 键空间、按脚本语义做 INCR，把「两次作废必须递增到 2」
      * 钉住，并断言<b>没有再读当前值</b> —— 那个形状正是竞态的来源。</p>
      */
@@ -271,8 +273,8 @@ class JwtRevokeTest {
     /**
      * 占位 key 存在（值 "0"）时，不含 {@code ver} 的老令牌仍应可用。
      *
-     * <p>这是 P2-20 新引入的一个状态：改造前「从未作废」表现为<b>没有 key</b>，
-     * 现在表现为<b>有一个值为 "0" 的 key</b>。老令牌没有 ver claim，按 "0" 比对即可 ——
+     * <p>这里有一个特殊状态：「从未作废」表现为<b>有一个值为 "0" 的 key</b>，
+     * 老令牌没有 ver claim，按 "0" 比对即可 ——
      * 否则上线瞬间所有升级前签发的令牌会被集体踢下线。</p>
      */
     @Test
@@ -288,8 +290,8 @@ class JwtRevokeTest {
                 .setSubject("u1")
                 .claim("username", "alice")
                 .claim("role", "用户")
-                .setIssuedAt(new java.util.Date())
-                .setExpiration(new java.util.Date(System.currentTimeMillis() + 86400000L))
+                .setIssuedAt(new Date())
+                .setExpiration(new Date(System.currentTimeMillis() + 86400000L))
                 .signWith(ReflectionTestUtils.invokeMethod(u, "getKey"),
                         io.jsonwebtoken.SignatureAlgorithm.HS256)
                 .compact();
@@ -305,7 +307,7 @@ class JwtRevokeTest {
      * {@code [script, keys, Object[]{ttl}]}，有的给 {@code [script, keys, ttl]}。
      * 这里两种都认，避免测试因 Mockito 版本而假红（与 {@code LoginFailureLockTest} 同一范式）。</p>
      */
-    private static Object[] flattenVarargs(org.mockito.invocation.InvocationOnMock inv) {
+    private static Object[] flattenVarargs(InvocationOnMock inv) {
         Object[] raw = inv.getArguments();
         if (raw.length >= 3 && raw[2] instanceof Object[] tail) {
             Object[] out = new Object[raw.length - 1 + tail.length];

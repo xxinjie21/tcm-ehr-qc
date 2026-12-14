@@ -14,16 +14,14 @@ import java.time.Duration;
 /**
  * 接口限流 / 防刷（ / R12）。
  *
- * 为什么用 Redisson {@link RRateLimiter} 而不是自己写 Lua：限流是通用能力，
- * Redisson 已提供经过验证的实现，自写 ZSET 滑动窗口只是把同一件事再实现一遍
- * （见 docs/开发指南.md 第十一章）。原实现的 key 前缀、fail-open、空身份放行三条对外契约不变。
+ * 实现用 Redisson {@link RRateLimiter}，不自写 Lua：限流是通用能力，Redisson 已提供
+ * 经过验证的实现（见 docs/开发指南.md 第十一章）。
+ * 对外三条契约：key 前缀、Redis 不可用即放行、身份为空即放行。
  *
- * 语义已实测为「等价」，不是「令牌桶换滑动窗口」：Redisson 的 acquire 脚本
- * 把每次许可记进 ZSET（score = 时刻），下次取用时先 zrangebyscore 淘汰
- * 「早于 now − interval」的许可并把额度加回，因此任意 interval 内最多 rate 次，
- * 与原实现的滑动窗口同约定。实测（rate=3 / interval=5s，Redisson 3.52.0 + 本机 Redis）：
- * 连打 4 次 → {@code true,true,true,false}；t=3s 再打 → {@code false}（令牌桶此时会放行，
- * 因为按 0.6/s 已补 1.8 个）；t=6s → {@code true}。
+ * 语义是滑动窗口，不是令牌桶：acquire 脚本把每次许可记进 ZSET（score = 时刻），
+ * 取用时先 zrangebyscore 淘汰「早于 now − interval」的许可并把额度加回，
+ * 故任意 interval 内最多 rate 次。rate=3 / interval=5s 时连打 4 次得
+ * {@code true,true,true,false}；t=3s 再打仍 {@code false}；t=6s 才 {@code true}。
  *
  * 每次调用都要重设 rate 与 TTL，两件事都不能省：
  * ① trySetRate 内部是 hsetnx，只在配置缺失时写入，
@@ -31,9 +29,9 @@ import java.time.Duration;
  * 反过来它也不会更新已存在的配置，因此若不设 TTL，改了限额（如 60 → 30）
  * 对老 key 永远不生效，必须手工删 key。② Redisson 只在「key 自身有 TTL」时
  * 才把 TTL 传给内部子 key（脚本里的 {@code if ttl > 0}），而 trySetRate
- * 不设 TTL → 实测 key 的 {@code ttlMs = -1}（永不过期）。原实现每次
- * {@code PEXPIRE key window}，故这里补一次 {@link RRateLimiter#expire(Duration)}
- * 保持同样的「窗口内无请求即回收」语义，否则每个 (scope, identity) 都会在 Redis 里永久留痕。
+ * 不设 TTL → key 的 {@code ttlMs = -1}（永不过期）。故这里补一次
+ * {@link RRateLimiter#expire(Duration)}，让「窗口内无请求即回收」成立，
+ * 否则每个 (scope, identity) 都会在 Redis 里永久留痕。
  *
  * 退回简单处理方向：fail-open（Redis 不可用即放行）。限流是「防滥用」的增强项，
  * 不是业务正确性的前提；把它做成 fail-closed 会让一次 Redis 抖动把登录、导入、AI 全打成 429 ——

@@ -23,6 +23,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import org.junit.jupiter.api.Assertions;
 
 /**
  * 清洗的两个口径（M3 / M7）。
@@ -61,7 +62,7 @@ class GovernanceCleanContractTest {
     @Test
     void cleanKeepsGradeAndRewritesTextHash() {
         RecordMapper mapper = mock(RecordMapper.class);
-        // P1-3：clean 由 offset 分页（selectPage）改为 keyset 游标分页（selectList + LIMIT）。
+        // clean 走 keyset 游标分页（selectList + LIMIT），不再用 offset 分页（selectPage）。
         // ⚠️ 游标把「取完」定义为取到空页 / 不满一页 ⇒ 替身要「第一次给一条、第二次给空页」；
         // 若每次都返回同一条非空页，迭代器会一直认为还有数据，测试会死循环。
         when(mapper.selectCount(any())).thenReturn(1L);
@@ -78,7 +79,7 @@ class GovernanceCleanContractTest {
         verify(mapper).updateTextHash(eq("r-1"), anyString());
         verify(mapper, never()).updateTextHash(anyString(), eq("old-hash"));
 
-        org.junit.jupiter.api.Assertions.assertEquals(1, vo.getTotal());
+        Assertions.assertEquals(1, vo.getTotal());
     }
 
     @Test

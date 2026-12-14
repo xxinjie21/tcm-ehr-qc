@@ -35,6 +35,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import com.tcm.ehr.mapper.UserMapper;
+import java.util.regex.Pattern;
 
         /**
          * 组织服务实现。
@@ -58,8 +60,8 @@ public class OrgServiceImpl extends ServiceImpl<OrgMapper, Organization>
     private static final int MAX_ACTIVE_ORGS_PER_USER = 3;
 
     /** 防滥用 2：组织编码白名单（大写字母 / 数字 / 连字符，2~50） */
-    private static final java.util.regex.Pattern CODE_PATTERN =
-            java.util.regex.Pattern.compile("^[A-Z0-9][A-Z0-9-]{1,49}$");
+    private static final Pattern CODE_PATTERN =
+            Pattern.compile("^[A-Z0-9][A-Z0-9-]{1,49}$");
 
     /** 防滥用 3：成员搜索单次返回上限（配合「关键词至少 2 字符」，避免变成扫描器） */
     private static final int USER_SEARCH_LIMIT = 20;
@@ -68,7 +70,7 @@ public class OrgServiceImpl extends ServiceImpl<OrgMapper, Organization>
 
     /** 普通用户的 Mapper（查用户名等）
      * 组表通过 ServiceImpl.baseMapper 拿（extends ServiceImpl<OrgMapper, Organization>） */
-    private final com.tcm.ehr.mapper.UserMapper userMapper;
+    private final UserMapper userMapper;
 
     // ---------------------------------------------------------- R2 身份解析
 
@@ -124,6 +126,16 @@ public class OrgServiceImpl extends ServiceImpl<OrgMapper, Organization>
     @Override
     public List<OrgVOs.MyOrgItem> myOrgs() {
         String userId = RequestUtils.currentUserId();
+        // 1. 「当前组织」与 myOrg() 同一口径：优先 is_primary=1 的 active 成员，没有则回落任一 active 成员。
+        // organization_members.is_primary 允许全 0（单组织用户从未切换过，种子数据也是 0），
+        // 只按 is_primary 单列判会拿不到归属 —— 顶栏取不到组织名（显示「未加载」），
+        // 切换菜单也标不出当前项。故先按上一步算出归属，再逐项标记 current。
+        OrganizationMember primary = memberMapper.findPrimaryActive(userId);
+        if (primary == null) {
+            primary = firstActiveMember(userId);
+        }
+        String currentOrgId = primary == null ? null : primary.getOrgId();
+        // 2. 逐项标记是否当前组织（按上一步算出的归属，不按 is_primary 单列读）
         List<OrganizationMember> mine = memberMapper.selectList(
                 new QueryWrapper<OrganizationMember>().eq("user_id", userId));
         List<OrgVOs.MyOrgItem> out = new ArrayList<>();
@@ -137,7 +149,7 @@ public class OrgServiceImpl extends ServiceImpl<OrgMapper, Organization>
             item.setCode(g.getCode());
             item.setName(g.getName());
             item.setMyRole(m.getRole());
-            item.setCurrent(Integer.valueOf(1).equals(m.getIsPrimary()));
+            item.setCurrent(g.getId().equals(currentOrgId));
             out.add(item);
         }
         return out;
@@ -378,7 +390,7 @@ public class OrgServiceImpl extends ServiceImpl<OrgMapper, Organization>
         }
         g.setStatus(Organization.ACTIVE);
         baseMapper.updateById(g);
-        // 1. 成员状态恢复为 active（此前登录被挡就是因为查不到 active 组织）
+        // 1. 成员状态恢复为 active（查不到 active 组织时登录会被挡）
         List<OrganizationMember> members = memberMapper.selectList(
                 new QueryWrapper<OrganizationMember>().eq("org_id", g.getId()));
         for (OrganizationMember m : members) {

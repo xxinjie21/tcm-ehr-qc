@@ -98,11 +98,10 @@ public class StatsCache {
     private static final Pattern DATE_RE = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
     private static final Pattern TEXT_RE = Pattern.compile("[\\u4e00-\\u9fa5A-Za-z0-9_\\-（）()]{1,40}");
     /**
-     * 分级白名单：直接引用 {@link QcGrades} 的三个常量，不再自维护一份。
+     * 分级白名单：直接引用 {@link QcGrades} 的三个常量，全站只有一份分级取值。
      *
-     * 原先这里独立写死三个中文字面量，与打分侧是两份「事实」—— 若分级取值调整，
-     * 缓存白名单会把新值判为非法而直接绕过缓存（悄悄降低命中率），且不会有人察觉。
-     * 常量定义后来从打分逻辑挪到了最底层 {@code entity} 包，本类因此不必再依赖质控打分类。
+     * 白名单与打分侧同源，分级取值调整时缓存不会把新值判为非法而绕过缓存。
+     * 常量定义在最底层 {@code entity} 包，本类不依赖质控打分类。
      */
     private static final Set<String> GRADES = Set.of(
             QcGrades.QUALIFIED, QcGrades.PENDING, QcGrades.INVALID);
@@ -384,7 +383,7 @@ public class StatsCache {
         }
     }
 
-    /** 失效 = 版本号自增（替代原先的 KEYS + DEL）。 */
+    /** 失效 = 版本号自增（不扫键、不删键）。 */
     private void bumpVersion(String scope) {
         try {
             redis.opsForValue().increment(versionKey(scope));

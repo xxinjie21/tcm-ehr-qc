@@ -12,6 +12,13 @@ import java.util.List;
 public class FiltersDTO {
 
     private String department;
+    /**
+     * 编号关键字：同时模糊匹配「登记号」或「门诊号」（LIKE，两列取或）。
+     *
+     * 按范围删除（delete-by-filter）必须认这个条件 ——
+     * 页面按登记号筛完再点「删除范围内病历」时，条件若被丢弃就等于删掉整个范围。
+     */
+    private String keyword;
     /** [开始日期, 结束日期]（yyyy-MM-dd） */
     private List<String> dateRange;
     /**

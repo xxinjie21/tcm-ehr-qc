@@ -30,6 +30,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 /** 人工复核「复核不通过」：原因选填 + 无效隔离 + 作废任务 + 指纹防并发，全程不物理删除。 */
 class ReviewRejectTest {
@@ -41,15 +44,15 @@ class ReviewRejectTest {
 
     @BeforeEach
     void setUp() {
-        org.springframework.mock.web.MockHttpServletRequest req =
-                new org.springframework.mock.web.MockHttpServletRequest();
+        MockHttpServletRequest req =
+                new MockHttpServletRequest();
         req.setAttribute("currentUserId", "u-1");
         req.setAttribute("currentUsername", "reviewer");
         req.setAttribute("currentRole", "用户");
         req.setAttribute("currentOrgId", GROUP);
         req.setAttribute("currentOrgRole", "member");
-        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
-                new org.springframework.web.context.request.ServletRequestAttributes(req));
+        RequestContextHolder.setRequestAttributes(
+                new ServletRequestAttributes(req));
 
         recordMapper = Mockito.mock(RecordMapper.class);
         reviewTaskMapper = Mockito.mock(ReviewTaskMapper.class);
@@ -61,7 +64,7 @@ class ReviewRejectTest {
 
     @AfterEach
     void tearDown() {
-        org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        RequestContextHolder.resetRequestAttributes();
     }
 
     private Record record(String id) {

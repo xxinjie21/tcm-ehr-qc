@@ -13,6 +13,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 /**
  * 分布式锁：多实例之间互斥，键按任务维度拼，事务提交后才释放。
@@ -40,7 +41,7 @@ public class DistLock {
      * 默认等待秒数：用于批任务提交与启动期对账这类「稍等一下也没关系」的场景。
      *
      * 在线写路径（词典导入 / 提案合并 / 索引重建）应显式传 {@code 0}
-     * —— 见 {@link #runLocked(String, int, java.util.function.Supplier)}。
+     * —— 见 {@link #runLocked(String, int, Supplier)}。
      */
     private static final int WAIT_SECONDS = 3;
 
@@ -59,12 +60,12 @@ public class DistLock {
      * 在锁内执行，使用默认等待时长（3 秒）；拿不到锁抛{@link ConcurrentOperationException}（409 + code=409
      * ，可展示）。
      */
-    public <T> T runLocked(String lockName, java.util.function.Supplier<T> body) {
+    public <T> T runLocked(String lockName, Supplier<T> body) {
         return runLocked(lockName, WAIT_SECONDS, body);
     }
 
     /** 在锁内执行，等待时长由调用方决定。 */
-    public <T> T runLocked(String lockName, int waitSeconds, java.util.function.Supplier<T> body) {
+    public <T> T runLocked(String lockName, int waitSeconds, Supplier<T> body) {
         RLock lock = redisson.getLock(lockName);
         if (!tryLock(lock, lockName, waitSeconds)) {
             // 1. 绝不放行：并发进入临界区会让 ES 索引出现交错删除 + 灌入的混合状态

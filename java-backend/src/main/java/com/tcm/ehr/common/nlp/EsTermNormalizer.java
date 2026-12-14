@@ -19,6 +19,11 @@ import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import com.tcm.ehr.common.entity.NormalizationScope;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * ES 术语归一（精确-包含-模糊三级匹配）。
@@ -28,14 +33,12 @@ import java.util.Set;
  * 判定不下推 ES 的原因：Dice 是字符集合相似度，ES 的 fuzzy 是编辑距离，两者在边界上不等价，
  * 下推会改变既有阈值语义（如「咽喉痛」vs「咽痛」=0.8 命中、vs「腰部冷痛」=0.29 拒绝）。
  *
- * 为什么没有内存后备：原先 ES 未召回时会再对内存全量词典判一次
- * （DictionaryStore），本意是让「ES 漏召回」不至于漏判。但代价是ES 的角色变得不可判定：
- * 谁也不知道某次命中是 ES 给的还是后备给的，ES 到底有没有在工作、需不需要维护，从外部看不出来；
- * 而 ES 挂掉时归一依然「有结果」，故障被悄悄掩盖。现在改成ES 是唯一权威：
- * 没召回就是未命中，ES 不可用则抛 {@link TermIndexUnavailableException} 让上层返回 503 ——
- * 宁可明确报「归一不可用」，也不要把「服务挂了」表现成「词典里没收录这个词」。
+ * ES 是唯一权威：没召回就是未命中，ES 不可用则抛 {@link TermIndexUnavailableException}
+ * 让上层返回 503。不设内存全量词典兜底 —— 否则每次命中是 ES 给的还是兜底给的无法判定，
+ * ES 有没有在工作、要不要维护，从外部看不出来，故障被悄悄掩盖。
  *
- * 取舍代价（已知并接受）：归一现在硬依赖 ES；ES 不可用时解析与清洗链路会失败而不是退回简单处理。
+ * 取舍代价（已知并接受）：归一硬依赖 ES；ES 不可用时解析与清洗链路直接失败，
+ * 而不是退化成「词典里没收录这个词」。
  * 词典仍然是 {@code classpath:dictionaries/*.json}（启动与导入时 rebuild 进 ES），
  * 所以恢复办法就是让 ES 恢复 —— 不需要再往内存里塞第二份。
  */
@@ -48,11 +51,11 @@ public class EsTermNormalizer {
     private static final int RECALL_SIZE = 50;
 
     // ---- 归一命中层级（NormalizeResult.level）----
-    // 抽成具名常量是因为下游要按层级分类计数（AiServiceImpl 的精确/包含/模糊三档统计），
-    // 那里原来写的是裸字面量 1/2/3：改判定顺序时编译不报错、统计会悄悄错位。
+    // 抽成具名常量是因为下游要按层级分类计数（AiServiceImpl 的精确/包含/模糊三档统计）；
+    // 裸字面量 1/2/3 在改判定顺序时编译不报错、统计会悄悄错位。
     // 不新建枚举类 —— level 随 record 一起在 JSON 里流转，改成枚举会动契约字段表示。
-    // 取值定义后来搬到了 entity.NormLevel：打分侧也要按这三档判断，不该反向依赖归一器。
-    // 这里保留同名别名，内部大量引用不必逐个改。
+    // 取值定义在 entity.NormLevel：打分侧也要按这三档判断，不该反向依赖归一器。
+    // 这里保留同名别名，内部引用不必逐个改。
     /** 未命中词典（standardTerm 回填原文） */
     public static final int LEVEL_NONE = NormLevel.NONE;
     /** 一级：标准词或别名精确相等 */
@@ -75,8 +78,8 @@ public class EsTermNormalizer {
      * <p>可选注入：单测里只测归一判定逻辑时不必构造 QcRuleStore，null 时一律按
      * {@code effective}（出厂并集），行为与配置化之前完全一致。</p>
      */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.tcm.ehr.common.entity.NormalizationScope ruleStore;
+    @Autowired(required = false)
+    private NormalizationScope ruleStore;
 
     /** 本次归一该用哪一层词典：组织规则集里该类型配了 base/org 就照办，其余回 effective。 */
     private String dictScope(String type, String orgId) {
@@ -166,7 +169,7 @@ public class EsTermNormalizer {
         return TextUtil.stripPunctuationBoundary(TextUtil.normalizePunctuation(term.trim()));
     }
 
-    /** ES 检索候选。**ES 不可用时直接抛出，不失败时不报错、退回低配处理** —— 归一已改为以 ES 索引为唯一权威。 */
+    /** ES 检索候选。**ES 不可用时直接抛出，不失败时不报错、退回低配处理** —— 归一以 ES 索引为唯一权威。 */
     private List<TermEntry> recall(String type, String orgId, String input) {
         // 1. 检索失败必须抛出：悄悄返回空列表等于把「索引挂了」伪装成「词典没这个词」
         try {
@@ -182,7 +185,7 @@ public class EsTermNormalizer {
     // ---- 组合短语拆解----
     // 抽取器会把两个独立维度写成一个 span：脉象「左关偏浮」= 脉位「左关」+ 脉质「浮」，
     // 舌象「舌淡苔薄」= 舌质「舌淡」+ 苔质「薄苔」。三级判定要求整串命中，因差额 > containDelta
-    // 一律未命中；而把它硬映射到其中一半（旧版宽松子串）会丢另一半语义。
+    // 一律未命中；而把它硬映射到其中一半（宽松子串）会丢另一半语义。
     // 这里的约定相反：**只有整串能被词典项完整覆盖时才拆**，拆出的每一段都是精确命中；
     // 有任何无落点的字（含否定/关系字）就整体放弃，保持未命中。
     /** 可忽略的程度修饰字（偏浮 / 略沉 / 稍弱 / 较弦 / 仍略沉 / 尚应指） */
@@ -206,8 +209,8 @@ public class EsTermNormalizer {
     /**
      * 舌象拆解时允许跳过的程度 / 方位修饰字：
      * 程度（偏略稍较微甚尤）、舌质标记（质）、部位与位置（边有部根尖内外前后中底满布体面）、
-     * 副词（仍尚）。实测（本库 58305 条未归一舌象）：只扩这一串就从 20640 条里救回
-     * 2117 条（≈ +2.8pp），主力是「边有齿痕 / 边有齿印」→ {@code 齿痕舌}（1600+ 条）。
+     * 副词（仍尚）。挪掉这一串即可把「边有齿痕 / 边有齿印」这类（数量最多，1600+ 条）
+     * 归成 {@code 齿痕舌}，其余方位修饰写法也一并落地。
      *
      * 注意：不做语义字的跳过（腻 / 厚 / 红 / 点 / 黄 / 白 …）—— 那些是词条的组成部分，
      * 跳了就变成无落点的"部分拆解"。
@@ -275,13 +278,13 @@ public class EsTermNormalizer {
         // 1. 整串召回只作参考：它按 IK 分词，常召不回拆解所需的部件（「脉偏细」召不回「脉细」）。
         // 真正的判定走逐段定点查词（termNormalizer.normalize 对单术语必然精确召回），
         // 缓存复用 RECALL_CACHE 与本地 map，只在未命中的实体上发生。
-        Set<String> known = new java.util.HashSet<>();
+        Set<String> known = new HashSet<>();
         for (TermEntry e : recall("pulse", orgId, input)) {
             if (e.getStandardTerm() != null && !e.getStandardTerm().isBlank()) {
                 known.add(e.getStandardTerm());
             }
         }
-        java.util.Map<String, Boolean> knownCache = new java.util.HashMap<>();
+        Map<String, Boolean> knownCache = new HashMap<>();
         List<NormalizeResult> out = new ArrayList<>();
         int i = 0;
         while (i < input.length()) {
@@ -346,7 +349,7 @@ public class EsTermNormalizer {
 
     /** std 是否为本组织该类型的标准词：先看整串召回结果，再定点查一次（结果本地缓存）。 */
     private boolean isKnown(String type, String orgId, String std, Set<String> known,
-                            java.util.Map<String, Boolean> cache) {
+                            Map<String, Boolean> cache) {
         Boolean c = cache.get(std);
         if (c != null) {
             return c;
@@ -377,8 +380,8 @@ public class EsTermNormalizer {
     /** 舌象：整串由 ≥2 个词典项覆盖（允许略过程度修饰字），按原文顺序返回标准词。 */
     private List<NormalizeResult> decomposeTongue(String orgId, String input) {
         // 1. surface（标准词或别名）→ 标准词；单字词条不参与拆解（会把「红」拆成独立实体）
-        java.util.Map<String, String> surface = surfaces(recall("tongue", orgId, input));
-        List<String> seg = cover(input, 0, surface, new java.util.HashMap<>(), TONGUE_SKIP);
+        Map<String, String> surface = surfaces(recall("tongue", orgId, input));
+        List<String> seg = cover(input, 0, surface, new HashMap<>(), TONGUE_SKIP);
         if (seg == null) {
             return List.of();
         }
@@ -410,8 +413,8 @@ public class EsTermNormalizer {
         }
         List<TermEntry> entries = recall("symptom", orgId, input);
         // 1. ① 组合：整串覆盖
-        java.util.Map<String, String> surface = surfaces(entries);
-        List<String> seg = cover(input, 0, surface, new java.util.HashMap<>(), "");
+        Map<String, String> surface = surfaces(entries);
+        List<String> seg = cover(input, 0, surface, new HashMap<>(), "");
         if (seg != null) {
             List<NormalizeResult> out = new ArrayList<>(seg.size());
             for (String std : seg) {
@@ -453,12 +456,12 @@ public class EsTermNormalizer {
             }
         }
         List<TermEntry> entries = recall("pattern", orgId, input);
-        java.util.Map<String, String> surface = surfaces(entries);
-        List<String> seg = cover(input, 0, surface, new java.util.HashMap<>(), PATTERN_SKIP);
+        Map<String, String> surface = surfaces(entries);
+        List<String> seg = cover(input, 0, surface, new HashMap<>(), PATTERN_SKIP);
         if (seg == null) {
             // 1. 整串召回按 IK 分词，可能漏掉其中的部件 ⇒ 逐段定点补一次再试
             surface = expandByProbe("pattern", orgId, input, surface);
-            seg = cover(input, 0, surface, new java.util.HashMap<>(), PATTERN_SKIP);
+            seg = cover(input, 0, surface, new HashMap<>(), PATTERN_SKIP);
         }
         if (seg != null) {
             List<NormalizeResult> out = new ArrayList<>(seg.size());
@@ -491,8 +494,8 @@ public class EsTermNormalizer {
     }
 
     /** 候选词条 → {@code surface(标准词/别名) → 标准词}；单字词条一律不收（会把「红」拆成独立实体）。 */
-    private static java.util.Map<String, String> surfaces(List<TermEntry> entries) {
-        java.util.Map<String, String> surface = new java.util.HashMap<>();
+    private static Map<String, String> surfaces(List<TermEntry> entries) {
+        Map<String, String> surface = new HashMap<>();
         for (TermEntry e : entries) {
             String std = e.getStandardTerm();
             if (std == null || std.isBlank() || std.codePointCount(0, std.length()) < 2) {
@@ -511,8 +514,8 @@ public class EsTermNormalizer {
     }
 
     /** 把整串里每个 ≤{@link #PROBE_MAX_LEN} 字的子串定点查一次词典，命中即补进 surface。 */
-    private java.util.Map<String, String> expandByProbe(String type, String orgId, String input,
-                                                       java.util.Map<String, String> surface) {
+    private Map<String, String> expandByProbe(String type, String orgId, String input,
+                                                       Map<String, String> surface) {
         int n = input.length();
         for (int i = 0; i < n; i++) {
             for (int end = Math.min(n, i + PROBE_MAX_LEN); end > i + 1; end--) {
@@ -570,8 +573,8 @@ public class EsTermNormalizer {
     }
 
     /** 全字覆盖切分（记忆化）：返回标准词序列，不可覆盖返回 null。 */
-    private static List<String> cover(String s, int pos, java.util.Map<String, String> surface,
-                                      java.util.Map<Integer, List<String>> memo, String skipChars) {
+    private static List<String> cover(String s, int pos, Map<String, String> surface,
+                                      Map<Integer, List<String>> memo, String skipChars) {
         if (pos >= s.length()) {
             return List.of();
         }
@@ -786,7 +789,7 @@ public class EsTermNormalizer {
         return false;
     }
 
-    /** 候选更短者优先（与改造前「多命中取最短标准词」同约定）。 */
+    /** 候选更短者优先（多命中时取最短标准词）。 */
     private static boolean shorter(TermEntry candidate, TermEntry best) {
         return best == null
                 || candidate.getStandardTerm().length() < best.getStandardTerm().length();
@@ -827,28 +830,24 @@ public class EsTermNormalizer {
     /**
      * 字符集合 Dice 系数：2*|A∩B| / (|A|+|B|)，A/B 为两串的去重字符集。
      *
-     *  / S3：约定一字未改，只把「临时对象」去掉。
-     * 原实现每次 {@code new HashSet} 两个、再把每个字符装箱塞进去 —— 单次归一要算约 75 次
-     * Dice（约 50 个候选 × 标准词 + 别名），4 万病历 × 每病历约 30 个实体就是上亿次
-     * 临时集合与 Character 装箱。单条不痛，批量全压在 GC 上。
+     * 就地比较、不建临时集合：每次归一要算约 75 次 Dice（约 50 个候选 × 标准词 + 别名），
+     * 4 万病历 × 每病历约 30 个实体就是上亿次调用，逐次 new HashSet + Character 装箱，
+     * 单条不痛，批量全压在 GC 上。
      *
-     * 为什么不用位图（方案里写的是字符集位图）。先说清楚：这不是「位图在任何输入下都更慢」。
-     * 位图要成立，必须有一个共享的字符坐标，而代价全在这一步：
+     * 不用位图：位图要成立必须有一个共享的字符坐标，代价全在这一步 ——
      * - 覆盖 BMP 的位图 = 65536 位 = 8KB/串；
      * - 按词典实际字种压成紧凑字母表（约 6000 字 → 94 个 long = 752B/串），每次比对
      *       仍要 94 次 AND+popcount；而中文术语只有 2~6 个字，逐字符比是 3L²（L=3 时 27 次
      *       字符比较）—— L² &lt; 字母表字数 时位图反而不划算；
      * - 而且要让位图真的「临时对象归零」，它必须常驻缓存：全量 30k 词条约 68MB，
-     *       只缓存 ES 召回缓存涉及的那批串也要 ~9MB，还得再挂一条版本失效通道；
-     *       不缓存、每次现建 {@code new long[94]} 的话，分配量比原来的 HashSet 还大 ——
-     *       正好把要修的东西修反。
+     *       只缓存召回涉及的那批串也要 ~9MB，还得再挂一条版本失效通道；
+     *       不缓存、每次现建 {@code new long[94]} 的话，分配量比 HashSet 还大。
      *
-     * 结论按实测数据形状取：术语是 2~6 个汉字，位图在 CPU 上不占优、在内存上明显更差，
-     * 还多一条会悄悄改变结果的失效面，故改成零分配的原地比较。
-     * 唯一的代价是输入很长时（抽取器给出整段 span）逐字符比会退化 —— 所以输入侧的去重字符集
-     * 由 {@link #judge} 算一次往下传，不再按 pair 重算。
+     * 结论：术语是 2~6 个汉字，位图在 CPU 上不占优、内存上明显更差，还多一条会改变结果的
+     * 失效面，故取零分配的原地比较。代价是输入很长时（抽取器给出整段 span）逐字符比会退化 ——
+     * 因此输入侧的去重字符集由 {@link #judge} 算一次往下传，不按 pair 重算。
      *
-     * 包级可见是为了让「与改造前逐条一致」这条性质能被同步测试直接钉住。
+     * 包级可见是为了让「逐条结果与同步测试一致」这条性质能被直接钉住。
      */
     static double dice(String a, String b) {
         // 3. 任一为空直接 0（不除零）

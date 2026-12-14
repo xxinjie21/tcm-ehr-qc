@@ -33,10 +33,9 @@ public class QcRuleSet {
     /**
      * 性别枚举白名单 —— 唯一权威。
      *
-     * 此前同一份「男 / 女」在三处各写一遍：默认规则（{@link #defaults}）、
-     * 前端下拉目录（{@code QcRuleDescriber.catalogFormats}）、前端表单校验
-     * （Records.vue）。改一处忘另两处就会出现「界面能选、提交被判不合规」这类偏差。
-     * 现统一取这里；前端两份由 {@code GET /api/qc/rules} 的 catalog 下发，不各自硬编码。
+     * 唯一出处：默认规则（{@link #defaults}）取这里；前端下拉目录与表单校验
+     * 由 {@code GET /api/qc/rules} 的 catalog 下发，不各自硬编码 ——
+     * 分开写会出现「界面能选、提交被判不合规」这类偏差。
      *
      * 含 {@code 未知的性别}：真实病历里存在该值（性别不明），《病历书写基本规范》首页也允许，
      * 若不在白名单会被质控格式规则误判为「性别非 男/女」扣分。
@@ -55,8 +54,8 @@ public class QcRuleSet {
      * 与实际应用的规则不一致时，用户会以为「改了规则不生效」。
      *
      * 用 {@code (...)+} 允许复合单位：「32岁6月」「35岁2月」是真实病历的常见写法。
-     * 原先的 {@code ^\d+(\.\d+)?(岁|个月|月|天)?$} 只允许单个单位后缀，实测把真实数据里
-     * 92.1% 的年龄判成格式错误（32550/35354，失败形态 100% 为复合单位）。单位后缀在每组内
+     * 只允许单个单位后缀的写法会把 92.1% 的真实年龄判成格式错误（32550/35354，
+     * 失败形态全是复合单位）。单位后缀在每组内
      * 仍必须可选，否则纯数字「45」会反过来不匹配。
      */
     public static final String AGE_PATTERN = "^(\\d+(\\.\\d+)?(岁|个月|月|天)?)+$";
@@ -68,8 +67,7 @@ public class QcRuleSet {
      * 出厂默认「术语归一范围」类型 —— 唯一权威。
      *
      * 取 8 类有词典的全部类型（疾病/证候/症状/中药/方剂/舌象/脉象/病因）。
-     * 病因已纳入默认归一范围：病因词典 causes.json 已有 97 条词表，
-     * 原先「病因由用户自建、默认不勾」的前提不再成立。
+     * 病因也在默认归一范围内：病因词典 causes.json 已有 97 条词表，不必依赖用户自建。
      *
      * 归一范围 ≠ 计分范围：本清单只决定「做不做词形归一」，是否因未归一扣分由
      * standardization.elementTypes（默认仅 疾病/证候/症状/中药/方剂 5 类）与它取交集决定。
@@ -78,9 +76,8 @@ public class QcRuleSet {
      * {@link #defaultNormalization} 与 QcRuleStore 回填、EntityNormalizer 的
      * 后备范围共用这一份，避免三处各写一张清单造成漂移。
      *
-     * <p>定义本身后来搬到了 {@link EntityTypes#DEFAULT_NORMALIZATION_TYPES}（最底层 entity 包），
-     * 因为术语归一层要用它却不该反向依赖质控规则。此处保留同名别名，取值一字未改，
-     * 现有 7 处引用不必改动。</p>
+     * <p>定义在 {@link EntityTypes#DEFAULT_NORMALIZATION_TYPES}（最底层 entity 包）：
+     * 术语归一层要用它，却不该反向依赖质控规则。此处保留同名别名，引用处不必改动。</p>
      */
     public static final List<String> DEFAULT_NORMALIZATION_TYPES = EntityTypes.DEFAULT_NORMALIZATION_TYPES;
 
@@ -214,8 +211,8 @@ public class QcRuleSet {
          * 80 落在「至多缺 1 项合格、缺 2~3 项待复核」的整数台阶上
          * （依据与推导见 docs/质控规则与评分标准.md 第八节）。
          *
-         * 实测（35354 份，见 docs/质控规则与评分标准.md 第八节）：
-         * 95 → 80 使合格率 60.7% → 84.6%、待复核 27.0% → 4.7%。
+         * 离线仿真（35354 份，见 docs/质控规则与评分标准.md 第八节）：
+         * 合格线取 80 时合格率 84.6%、待复核 4.7%；取 95 时分别为 60.7% 与 27.0%。
          */
         private int reviewUpper = 80;
         /** 无效线：低于此分判无效（缺 ≥4 项核心要素时 {@code 100−12×4=52 < 60}）。 */
@@ -235,8 +232,8 @@ public class QcRuleSet {
         r.format.add(format("gender", "enum", null, GENDER_VALUES, "性别", "性别非 男/女/未知的性别", null));
 
         // 2. 一致性：出厂默认**不含任何规则**（consistency 为空）。
-        // 原内置 9 条「证候 → 中药」在真实病历上误报率 25%~80%（同一证候对应的是复方治法，
-        // 不是固定两味药），实测把约 1031 次"医生用了别的药"误判成逻辑冲突、强拉待复核；
+        // 「证候 → 中药」固定对照表在真实病历上误报率 25%~80%（同一证候对应的是复方治法，
+        // 不是固定两味药），会把成规模的"医生用了别的药"误判成逻辑冲突、强拉待复核；
         // 权威（《中医病案质量控制中心建设与管理指南（试行）》）也把理法方药一致性列为
         // 人工/语义评审，不支持固定对照表。故默认置空，需要的组织在「规则配置」里用
         // 「触发类型 → 期望类型」自行添加（目录仍保留全部类型）。
@@ -248,9 +245,9 @@ public class QcRuleSet {
     /**
      * 内置默认完整性要素：6 要素（症状/疾病/证候/舌象/脉象/中药），取自 {@link EntityTypes}。
      *
-     * 包级可见：{@code QcRuleStore.normalize} 在「要素为空」时直接取它回填。原先是
-     * {@code QcRuleSet.defaults.getCompleteness} —— 为了拿一个子对象，把全部一致性规则、
-     * 2 条格式规则与各自的 List 全构造一遍再丢掉。
+     * 包级可见：{@code QcRuleStore.normalize} 在「要素为空」时直接取它回填；
+     * 若走 {@code QcRuleSet.defaults.getCompleteness}，为了一个子对象要把全部一致性规则、
+     * 2 条格式规则与各自的 List 都构造一遍再丢掉。
      *
      * 每次返回新对象，不共享常量：Element 是可变 {@code @Data}，
      * 共享出去一旦被谁改了就是全局污染 —— 与本类 EntityTypes.BY_KEY
@@ -276,9 +273,8 @@ public class QcRuleSet {
      *
      * 为什么默认不含舌象/脉象：它们的子要素先由 python-nlp 按标点分段
      * （舌质/舌苔/齿痕/裂纹、脉位与脉象分开），分段本身有损；抽不到或词表未收录的段保留原文，
-     * 若默认计入扣分，等于拿分段器的行为去惩罚用户。故出厂默认不含 —— 这是默认值，
-     * 不再是写死的政策（原先由 EntityTypes.countsUnnormalized 硬门控，用户勾了也不生效，
-     * 已按「以规则配置为准」移除）。
+     * 若默认计入扣分，等于拿分段器的行为去惩罚用户。故出厂默认不含；
+     * 勾上即计分，是否计分以规则配置为准，不由代码硬门控。
      */
     static Standardization defaultStandardization() {
         Standardization s = new Standardization();

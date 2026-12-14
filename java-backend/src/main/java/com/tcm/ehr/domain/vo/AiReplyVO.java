@@ -37,7 +37,7 @@ public class AiReplyVO {
      *
      * {@link #coreMissing} 只覆盖真缺失，光看它会得出「核心字段齐全」——而质控侧的
      * 「核心字段缺失」扣分是两档（真缺失 -12 / 漏抽 -6）。两者合起来才与质控同约定，
-     * 缺了本字段就会出现「同一份病历质控说缺、AI 说齐全」（审查报告 H1）。
+     * 缺了本字段就会出现「同一份病历质控说缺、AI 说齐全」。
      */
     private List<String> corePartial = new ArrayList<>();
 

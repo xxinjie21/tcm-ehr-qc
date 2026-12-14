@@ -22,7 +22,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * 版本号缓存（批次 12 · 12a）的验收测试：**查询次数下降**。
+ * 版本号缓存的验收测试：**查询次数下降**。
  *
  * <p>12a 的验收就是这四个字加上「打点」。这里用 Mockito 的调用计数打在 {@code versionMapper} 上 ——
  * <b>方法无关</b>地数调用次数（不去断言它内部调的是 selectOne 还是 selectList），

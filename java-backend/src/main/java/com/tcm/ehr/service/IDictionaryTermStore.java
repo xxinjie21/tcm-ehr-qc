@@ -5,6 +5,7 @@ import com.tcm.ehr.domain.po.TermEntry;
 
 import java.util.List;
 import java.util.Map;
+import com.tcm.ehr.service.impl.DictionaryTermStoreImpl;
 
         /**
          * 组织级词典存储的接口契约：词条落 dictionary_terms，版本对账落
@@ -13,7 +14,7 @@ import java.util.Map;
          * 组织维度语义：orgId 为空串 {@code ""} = 基础层（全组织共享）。
          * 某组织没有自有词条时读到基础层，而不是读到空。
          *
-         * 实现见 com.tcm.ehr.service.impl.DictionaryTermStoreImpl。
+         * 实现见 DictionaryTermStoreImpl。
          */
 public interface IDictionaryTermStore {
 

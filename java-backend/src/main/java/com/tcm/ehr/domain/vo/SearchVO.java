@@ -21,6 +21,15 @@ public class SearchVO {
         /** 原始文本摘要（主诉/中医诊断截取） */
         private String summary;
         /**
+         * 登记号 / 门诊号 / 开单科室。
+         *
+         * 列表里这三列一直在渲染，但早期为省列宽没有下发，页面表现为「表头有、内容全空」。
+         * 三个都是短文本列，随查询一并返回的成本远低于再逐条取详情。
+         */
+        private String registrationNo;
+        private String outpatientNo;
+        private String department;
+        /**
          * 分级：合格 / 待复核 / 无效。
          * 列表页需要直接展示分级，随查询一并返回可免去逐条二次请求。
          */
@@ -46,7 +55,7 @@ public class SearchVO {
          *
          * 来自 structured_data._meta.manuallyEdited，由后端在两个人工写入口
          * （复核提交修正、{@code PUT /api/records/{id}}）打上。清洗归一这类自动流程不打，
-         * 且遇到人工修改过的病历会跳过归一（方案 A），所以这个标记能稳定成立。
+         * 且遇到人工修改过的病历会跳过归一，所以这个标记能稳定成立。
          *
          * 用途有二：列表上一眼看出「这条不是模型原样抽的」；以及评估模型准确率时
          * 排除人工补过的数据。

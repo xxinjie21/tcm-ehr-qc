@@ -30,17 +30,18 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import java.util.function.Supplier;
 
 /**
- * 看板扩展 {@code extra()} 的三块统计已下沉 SQL 聚合（性能审查 P2-10）。
+ * 看板扩展 {@code extra()} 的三块统计已下沉 SQL 聚合。
  *
- * <p>原实现把命中病历（4 万行 × 5 列投影）整份物化进堆，再对同一份 List 独立遍历三遍
- * （月 / 科室 / 分数）。改造后三块各自一条 {@code GROUP BY}，回传行数从「病历数」降到
+ * <p>整份物化会把命中病历（4 万行 × 5 列投影）全部读进堆，再对同一份 List 独立遍历三遍
+ * （月 / 科室 / 分数）。三块各自一条 {@code GROUP BY} 后，回传行数从「病历数」降到
  * 「月份数 / 科室数 / 分档数」。</p>
  *
  * <p>本测试锁四件事：<b>①</b> 不再整表拉行（{@code selectList} 一次都不调）；
  * <b>②</b> 三条聚合各调一次；<b>③</b> 交给 SQL 的条件**不带 ORDER BY**（与 {@code GROUP BY}
- * 不能共存，混进去就是运行期语法错）；<b>④</b> SQL 回来的分组行被翻译成与改造前**逐位一致**
+ * 不能共存，混进去就是运行期语法错）；<b>④</b> SQL 回来的分组行被翻译成与既有契约**逐位一致**
  * 的契约形态（趋势升序 + 截断、科室空白归一 + 降序、分数分档 + 空桶补 0）。</p>
  */
 @DisplayName("StatsServiceImpl：看板扩展三块统计已下沉 SQL")
@@ -69,7 +70,7 @@ class StatsExtraAggregateTest {
     private static StatsCache passThroughCache() {
         StatsCache cache = mock(StatsCache.class);
         when(cache.getOrLoad(any(), any(), any(), any(), any()))
-                .thenAnswer(inv -> ((java.util.function.Supplier<?>) inv.getArgument(3)).get());
+                .thenAnswer(inv -> ((Supplier<?>) inv.getArgument(3)).get());
         return cache;
     }
 

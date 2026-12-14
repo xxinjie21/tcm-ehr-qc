@@ -17,7 +17,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * 判定护栏（R1~R4 + R6 + R7）。反例全部来自 2026-10-18 全流程实测，一半以上会**污染导出文本**。
+ * 判定护栏（R1~R4 + R6 + R7）。反例取自 2026-10-18 全流程导出件，一半以上会**污染导出文本**。
  *
  * <p>为什么阈值判据要写死在这里：《干脚气》与《广藿香》都是「标准词比输入长」，形态上
  * 无法区分谁该认谁不该认 —— 所以标准词方向的包含一律不认（R2），语义等价改由别名表登记。
@@ -106,7 +106,7 @@ class EsTermNormalizerContainGuardTest {
 
     @Test
     void fuzzyLevelRejectsPolarityDiff() throws IOException {
-        // 实测 2026-10-19：咽不痛→咽痛、大便成形→便溏、食欲欠佳→能食，全部语义相反
+        // 2026-10-19 的对照：咽不痛→咽痛、大便成形→便溏、食欲欠佳→能食，全部语义相反
         recalls(entry("咽痛", List.of("咽喉疼痛")));
         assertEquals(EsTermNormalizer.LEVEL_NONE, normalizer.normalize("symptom", "咽不痛").level(),
                 "「咽不痛」与「咽痛」仅差一个否定字，模糊级不得命中");

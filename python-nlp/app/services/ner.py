@@ -116,9 +116,9 @@ def _load_model():
 def _ner(text: str) -> Tuple[Dict[str, List[dict]], bool]:
     """模型 NER：把长文本按标点切成多个 ≤NER_MAX_TOKENS 的窗口逐段前向，再合并。
 
-    旧实现直接 `truncation=True, max_length=NER_MAX_TOKENS`，超过 510 token 的尾部
-    会被静默丢掉 —— 而长病历的中医诊断 / 辨证 / 处方恰好都排在文本尾部，抽出来自然是
-    空的。现在整段文本都会被覆盖，故恒返回 truncated=False（该标志保留只为兼容既有的
+    不用 `truncation=True, max_length=NER_MAX_TOKENS` 的单段前向：超过 510 token 的尾部
+    会被静默丢掉，而长病历的中医诊断 / 辨证 / 处方恰好都排在文本尾部，抽出来自然是空的。
+    分窗覆盖后整段文本都会处理，故恒返回 truncated=False（该标志保留只为兼容既有的
     Java / 前端接口）。
 
     :return (各字段实体, 是否被截断)。恒为 False —— 文本已整段覆盖。

@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 词表体检的回归测试（批次 21）。
+ * 词表体检的回归测试。
  *
  *
  * 这些用例几乎全部来自**真实踩过的坑**，不是设想出来的：
@@ -93,7 +93,7 @@ class DictionaryLintServiceImplTest {
     @Test
     @DisplayName("「发作期」「持续性」这类合法术语不该被判成原文短语（标记词只在词尾才算信号）")
     void legalTermContainingMarkerIsNotFlagged() {
-        // 回归：标记词原先做子串匹配，「发作」会把「发作期」判成原文短语 ——
+        // 回归：标记词按词边界匹配；纯子串匹配会把「发作期」判成命中「发作」——
         // 提示词（举「边有齿痕」「流清涕反复发作」为例）与被标记的词对不上，用户完全看不懂。
         DictionaryLintVO vo = svc.lint("pattern", List.of(
                 term("发作期"),

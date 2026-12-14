@@ -30,6 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import com.tcm.ehr.domain.po.NlpTask;
 
 /**
  * NLP 接口：单条文本抽取 + 批量异步解析任务。
@@ -130,7 +131,7 @@ public class NlpController {
     public Result<NlpTaskVO> submitNormalizeOnlyBatch(@Valid @RequestBody(required = false) NlpBatchDTO dto) {
         // 1. 强制模式为仅归一（前端无需知道该字段）
         NlpBatchDTO batch = dto == null ? new NlpBatchDTO() : dto;
-        batch.setMode(com.tcm.ehr.domain.po.NlpTask.MODE_NORMALIZE_ONLY);
+        batch.setMode(NlpTask.MODE_NORMALIZE_ONLY);
         NlpTaskVO vo = nlpBatchService.submit(batch, RequestUtils.currentUsername());
         // 2. 留痕
         operationLogger.log("批量归一", RecordFilter.describe(batch.getFilters()),

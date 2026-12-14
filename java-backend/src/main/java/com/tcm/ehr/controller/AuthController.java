@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import com.tcm.ehr.common.web.RequestUtils;
 
         /**
          * 认证接口：注册与登录。
@@ -59,7 +60,7 @@ public class AuthController {
     /** 退出登录：把这个用户在其它设备上的令牌一起作废 */
     @PostMapping("/logout")
     public Result<Void> logout() {
-        authService.logout(com.tcm.ehr.common.web.RequestUtils.currentUserId());
+        authService.logout(RequestUtils.currentUserId());
         return Result.ok("已退出登录", null);
     }
 }

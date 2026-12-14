@@ -50,13 +50,16 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
+import com.tcm.ehr.common.api.TermIndexUnavailableException;
+import com.tcm.ehr.common.infra.RedisKeys;
+import org.springframework.dao.DuplicateKeyException;
 
         /**
          * 批量质控重算任务服务。
          *
-         * 为什么要异步：原实现是同步的 —— 一个请求线程从头跑到尾，40000 条会把前端请求
-         * 挂到超时（前端超时 200s），还长时间占着一条 DB 连接。改成生产/消费后，提交即返回
-         * taskId，页面轮询进度；单条处理逻辑复用 {@link QcServiceImpl#processOne}。
+         * 为什么异步：同步实现是一个请求线程从头跑到尾 —— 40000 条会把前端请求挂到超时
+         * （前端超时 200s），还长时间占着一条 DB 连接。生产/消费形态下提交即返回 taskId，
+         * 页面轮询进度；单条处理逻辑复用 {@link QcServiceImpl#processOne}。
          *
          * 生产/消费：{@link #queue} 存待跑任务 ID，固定 qc.batch.concurrency
          * （默认 1）个工作线程消费；任务与进度写 qc_task 表，故提交后可关页面、回来轮询。
@@ -68,8 +71,8 @@ import java.util.concurrent.TimeUnit;
          *   qc_task.role，worker 用捕获值重建过滤器。
          *   同理结尾的审计日志用 {@link OperationLogger#log(String, String, String, String, String)}
          *   显式回填操作人，否则会记成 {@code "unknown"}。
-         * - 防重不用 Redis 锁：改为「表中是否已有 QUEUED/RUNNING」。原来的
-         *   {@code tcm:task:batch} 是全局单键，任意管理员的提交会让其他人排队，TTL 900s 固定
+         * - 防重用「表中是否已有 QUEUED/RUNNING」，不用全局 Redis 键：
+         *   {@code tcm:task:batch} 那种全局单键会让任意管理员的提交把其他人排上队，TTL 900s 固定
          *   还会在长任务中途过期导致并发双跑；查表更准、也没有 TTL 问题。
          * - 失败清单仅存前 {@value #MAX_FAILURES} 条，超出置 failure_truncated；
          * - 取消：QUEUED 用带 {@code status='QUEUED'} 条件的更新落 CANCELLED，
@@ -90,7 +93,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
     private static final int LIST_LIMIT = 50;
 
     /** 提交互斥锁名：跨实例只允许一个「查重 + 入队」同时进行 */
-    private static final String SUBMIT_LOCK = com.tcm.ehr.common.infra.RedisKeys.PREFIX + "qc_batch:submit";
+    private static final String SUBMIT_LOCK = RedisKeys.PREFIX + "qc_batch:submit";
 
     private final QcTaskMapper taskMapper;
     private final RecordMapper recordMapper;
@@ -267,7 +270,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
         // （两个任务同时跑，进度互相覆写）。
         // ⚠️ 互斥必须跨实例：JVM 锁（synchronized）在多实例下悄悄失效 ——
         // 不报错、只是不互斥，是最难查的一类 bug。拿不到锁就当并发冲突拒绝，
-        // 绝不「没锁也继续」—— 那正是原来 check-then-act 的老问题。
+        // 绝不「没锁也继续」—— 那就是 check-then-act 的竞态。
         // 5. DistLock 用 Redisson 锁；它在事务内把放锁推迟到提交之后
         // （否则并发的查重会读到未提交的空结果，防重形同虚设）。
         return distLock.runLocked(SUBMIT_LOCK, () -> {
@@ -330,7 +333,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
         t.setRequestKey(rk == null || rk.isBlank() ? null : rk.trim());
         try {
             taskMapper.insert(t);
-        } catch (org.springframework.dao.DuplicateKeyException dup) {
+        } catch (DuplicateKeyException dup) {
             // 4. 并发同键：另一提交刚插入成功 ⇒ 查回那条任务返回，绝不重跑
             QcTask existed = findTaskByRequestKey(orgId, t.getRequestKey());
             if (existed != null) {
@@ -569,13 +572,13 @@ public class QcBatchServiceImpl implements IQcBatchService {
                         List<QcTaskVO.Failure> failures, List<String> failedIds,
                         boolean[] truncated, int[] processed) {
         // 1. 还原写入数据库时的筛选条件（提交时冻结，不随数据变化）；filtersJson 只反序列化一次
-        com.tcm.ehr.domain.dto.FiltersDTO frozenFilters = readFilters(t.getFiltersJson());
+        FiltersDTO frozenFilters = readFilters(t.getFiltersJson());
         // 2. 游标（翻页位置）分页循环取数（性能审查 ）：每页都先看取消位，避免停不下来。
         // keyset 锚定上一页末条 (visit_time, id) 而非 offset —— offset 每页重排
         // 剩余全表（4 万行 × 41 页），游标（翻页位置）配 idx_records_org_vt_id 后是纯区间扫描。
         // id 主键唯一 → (visit_time, id) 严格全序，不漏行不重复。
         // ⚠️ wrapper 必须每页重建：QueryWrapper.and 原地追加，复用会逐页累积 WHERE。
-        java.time.LocalDateTime cursorVt = null;
+        LocalDateTime cursorVt = null;
         String cursorId = null;
         boolean firstPage = true;
         while (true) {
@@ -616,7 +619,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
     /** 读 DB 判「是否已请求取消」。 */
     private boolean isCancelRequested(String id) {
         try {
-            // 1. 只取 cancel_requested 一列。原先 selectById 会把整行读回来，其中
+            // 1. 只取 cancel_requested 一列：selectById 会把整行读回来，其中
             // failure_list 是「最多 500 条失败明细」的大 JSON —— 而本方法每 PROGRESS_EVERY 条
             // 就要调一次，4 万条病历就是上千次「为读一个 int 把整行大 JSON 拉回来」。
             // ⚠️ 这里用 LambdaQueryWrapper 而不是 .select("cancel_requested")：本文件在
@@ -715,7 +718,7 @@ public class QcBatchServiceImpl implements IQcBatchService {
 
     /** 失败原因转「人话」：常见环境类异常给可读结论，其余回落到异常原文。 */
     private static String reasonOf(Exception e) {
-        if (e instanceof com.tcm.ehr.common.api.TermIndexUnavailableException) {
+        if (e instanceof TermIndexUnavailableException) {
             return "术语索引不可用（ES），归一无法完成，请稍后重试";
         }
         String m = e.getMessage();

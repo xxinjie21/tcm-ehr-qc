@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 批次 26.5：把「本来就在服务端判空」的入口改成 Bean Validation 前置。
+ * 把「本来就在服务端判空」的入口改成 Bean Validation 前置。
  *
  * <p>原则是<b>不严于现有服务端守卫</b>：只给已有判空逻辑的字段补约束，
  * 且 message 与守卫文案逐字一致（两条出口都是 HTTP 400 + code=400，

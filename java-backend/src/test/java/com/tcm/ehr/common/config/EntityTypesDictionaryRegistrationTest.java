@@ -21,10 +21,10 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 实体类型目录的回归测试（批次 20）。
+ * 实体类型目录的回归测试。
  *
  *
- * 批次 20 给舌象/脉象/治法建了词典，EntityTypes 的 dict 标志随之翻转。
+ * 舌象 / 脉象 / 治法这三类已有词典，EntityTypes 的 dict 标志随之翻转。
  *
  * 这个目录是「结构化解析 / 术语词典 / 质控规则」三模块的单一来源，一处写错会
  * 静默传播到播种、导出、版本比对、前端类型下拉多处，所以用测试钉住。
@@ -35,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class EntityTypesDictionaryRegistrationTest {
 
-    /** 批次 20 新增词典的三个类型 */
+    /** 有词典的三个类型 */
     private static final List<String> NEW_DICT_TYPES = List.of("tongue", "pulse");
 
     @Test

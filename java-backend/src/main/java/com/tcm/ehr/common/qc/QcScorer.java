@@ -17,6 +17,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import com.tcm.ehr.common.qc.QcRuleSet;
+import java.util.Set;
 
 /**
  * 质控打分：按规则集算完整性、格式、逻辑、术语、重复五个维度，标准不写死在代码里。
@@ -29,15 +31,12 @@ public final class QcScorer {
     /**
      * 质控分级的三个取值。
      *
-     * 为什么必须集中定义：这三个字面量此前散落在 12 处 —— 本类赋值 4 处、
-     * GovernanceServiceImpl 5 处、QcServiceImpl 5 处、ReviewServiceImpl 2 处，
-     * 且 StatsCache 还自维护一份 GRADES 白名单。改一处漏十一处时
-     * 编译器完全不会报错：{@code switch} 落到 default、导出条件一条都匹配不上、
-     * 待办列表变空 —— 属于悄悄数据错乱。故统一到此，下游一律引用常量。
+     * 三个取值集中定义，下游一律引用常量：分开写字面量时编译器不会报错 ——
+     * {@code switch} 落到 default、导出条件一条都匹配不上、待办列表变空，
+     * 属于悄悄的数据错乱。
      *
-     * <p>字面量本身后来搬到了 {@link QcGrades}（最底层 entity 包），因为缓存层
-     * {@code StatsCache} 也要用这三个值，却不该反向依赖打分逻辑。本类保留这三个别名，
-     * 是为了不改动 12 处既有调用点；取值仍然一字未改。</p>
+     * <p>取值定义在 {@link QcGrades}（最底层 entity 包）：缓存层 {@code StatsCache}
+     * 也要用这三个值，不该反向依赖打分逻辑。本类保留这三个别名，调用点不必改动。</p>
      */
     public static final String GRADE_QUALIFIED = QcGrades.QUALIFIED;
     public static final String GRADE_PENDING = QcGrades.PENDING;
@@ -48,8 +47,8 @@ public final class QcScorer {
 
     /** 对单份病历做终末质控评分，输出得分、分级与逐条扣分。 */
     public static ScoreResultVO score(Map<String, Object> data, Record rawRecord, boolean duplicate,
-                                      com.tcm.ehr.common.qc.QcRuleSet rules) {
-        com.tcm.ehr.common.qc.QcRuleSet rs = rules == null ? com.tcm.ehr.common.qc.QcRuleSet.defaults() : rules;
+                                      QcRuleSet rules) {
+        QcRuleSet rs = rules == null ? QcRuleSet.defaults() : rules;
         ScoreResultVO vo = new ScoreResultVO();
         List<ScoreResultVO.Deduction> ded = new ArrayList<>();
 
@@ -57,7 +56,7 @@ public final class QcScorer {
         vo.setStructuredMissing(structuredMissing);
 
         // 1. 完整性（两档）
-        for (com.tcm.ehr.common.qc.QcRuleSet.Element el : rs.getCompleteness().getElements()) {
+        for (QcRuleSet.Element el : rs.getCompleteness().getElements()) {
             if (structuredPresent(el.getSource(), data)) {
                 continue;
             }
@@ -77,7 +76,7 @@ public final class QcScorer {
 
         // 3. 格式
         if (rawRecord != null) {
-            for (com.tcm.ehr.common.qc.QcRuleSet.FormatRule formatRule : rs.getFormat()) {
+            for (QcRuleSet.FormatRule formatRule : rs.getFormat()) {
                 String value = rawValue(rawRecord, formatRule.getField());
                 if (value == null) {
                     continue;
@@ -91,11 +90,11 @@ public final class QcScorer {
         }
 
         // 4. 术语标准化
-        com.tcm.ehr.common.qc.QcRuleSet.Standardization st = rs.getStandardization();
+        QcRuleSet.Standardization st = rs.getStandardization();
         if (st.isEnabled() && data != null && !st.getElementTypes().isEmpty()) {
             // 5. 计分范围 = 质控勾选 ∩ 归一勾选：未纳入归一范围的类型，其实体本就不写 normLevel，
             // 若仍计入扣分会恒判「未归一」而扣满（丢区分度的假信号）。见 QcRuleSet.Normalization。
-            java.util.Set<String> normalized = normalizedTypesOf(rs);
+            Set<String> normalized = normalizedTypesOf(rs);
             int miss = 0;
             Map<String, Integer> byType = new LinkedHashMap<>();
             // 每类未命中的具体词：只报「症状 1」等于没说，用户还得翻原文才知道是哪个词
@@ -106,18 +105,17 @@ public final class QcScorer {
                 }
                 int n = countUnnormalized(data, type);
                 if (n > 0) {
-                    String label = com.tcm.ehr.common.entity.EntityTypes.byKey(type).label();
+                    String label = EntityTypes.byKey(type).label();
                     byType.put(label, n);
                     namesByType.put(label, unnormalizedNames(data, type));
                     miss += n;
                 }
             }
             if (miss > 0) {
-            // 6. 分段扣分：原先 `Math.min(cap, miss * weightEach)` 在未归一数 ≥ cap 后
-                // 恒定扣 cap 分 —— 实测 51.6% 的病历都停在这一档，再糟也不多扣，「未归一」这一项
-                // 因此失去区分度（好病历与差病历同分）。改成：
-                // 前 cap 条：每条 weightEach 分（与原来一致，保护轻微未归一）
-                // 之后：每再满 cap 条，追加 weightEach × cap 分（即每满一档多扣一档）
+            // 6. 分段扣分：前 cap 条每条 weightEach 分（轻微未归一不重罚）；
+                // 之后每再满 cap 条，追加 weightEach × cap 分（每满一档多扣一档）。
+                // 若直接用 `Math.min(cap, miss * weightEach)`，未归一数 ≥ cap 后恒扣 cap 分，
+                // 过半病历停在这一档，好病历与差病历同分，「未归一」这一项失去区分度。
                 // 约定写成注释里的公式，避免「看起来还在封顶」的误解；档位由既有 weightEach/cap 推导，
                 // 不新增配置项（前端规则表单与 openapi 无需改动）。
         int points = miss <= st.getCap()
@@ -154,7 +152,7 @@ public final class QcScorer {
         int totalDeduct = ded.stream().mapToInt(ScoreResultVO.Deduction::getPoints).sum();
         int score = Math.max(0, 100 - totalDeduct);
 
-        com.tcm.ehr.common.qc.QcRuleSet.Thresholds th = rs.getThresholds();
+        QcRuleSet.Thresholds th = rs.getThresholds();
         String grade;
         if (score < th.getInvalid()) {
             grade = GRADE_INVALID;
@@ -178,13 +176,13 @@ public final class QcScorer {
 
     /** 按规则集判定核心要素缺失；rules 为 null 时用内置默认（与 score 一致） */
     public static Missing missingElements(Map<String, Object> data, Record rawRecord,
-                                          com.tcm.ehr.common.qc.QcRuleSet rules) {
-        com.tcm.ehr.common.qc.QcRuleSet rs =
-                rules == null ? com.tcm.ehr.common.qc.QcRuleSet.defaults() : rules;
+                                          QcRuleSet rules) {
+        QcRuleSet rs =
+                rules == null ? QcRuleSet.defaults() : rules;
         List<String> full = new ArrayList<>();
         List<String> partial = new ArrayList<>();
         // 1. 逐个核心要素判两档：结构化里有 → 跳过（不扣）
-        for (com.tcm.ehr.common.qc.QcRuleSet.Element el : rs.getCompleteness().getElements()) {
+        for (QcRuleSet.Element el : rs.getCompleteness().getElements()) {
             if (structuredPresent(el.getSource(), data)) {
                 continue;
             }
@@ -200,9 +198,9 @@ public final class QcScorer {
     }
 
     /** 取规则的扣分权重 */
-    private static int weightOf(com.tcm.ehr.common.qc.QcRuleSet rs, String name) {
+    private static int weightOf(QcRuleSet rs, String name) {
         // 1. 按规则名找对应权重
-        for (com.tcm.ehr.common.qc.QcRuleSet.ConsistencyRule c : rs.getConsistency()) {
+        for (QcRuleSet.ConsistencyRule c : rs.getConsistency()) {
             if (c.getName() != null && c.getName().equals(name)) {
                 return c.getWeight();
             }
@@ -212,7 +210,7 @@ public final class QcScorer {
     }
 
     /** 按格式规则校验字段值 */
-    private static boolean formatOk(com.tcm.ehr.common.qc.QcRuleSet.FormatRule fr, String v) {
+    private static boolean formatOk(QcRuleSet.FormatRule fr, String v) {
         // 1. enum 规则看白名单
         if ("enum".equalsIgnoreCase(fr.getType())) {
             return fr.getValues() != null && fr.getValues().contains(v);
@@ -222,7 +220,7 @@ public final class QcScorer {
             return true;
         }
         try {
-            // 3. 走 RegexCache —— 表达式是配置常量，原先每条病历每条规则都现编译一次
+            // 3. 走 RegexCache —— 表达式是配置常量，不缓存就要每条病历每条规则现编译一次
             return RegexCache.of(fr.getExpr()).matcher(v).matches();
         } catch (Exception e) {
             return true; // 表达式非法则该项不判，避免误伤
@@ -257,9 +255,8 @@ public final class QcScorer {
 
     /** 原始列取值（按 Record 属性名） */
     private static String rawValue(Record r, String field) {
-        // 1. 取值与空白约定都在 RecordUtil.column 一处：原先本类与
-        // QcServiceImpl 各写一份 19 / 17 个 case 的 switch，而两边的取值与 trim
-        // 逐字相同，差别只在明细那份少了 department、doctorId 两个 case。
+        // 1. 取值与空白约定都在 RecordUtil.column 一处：打分与明细两条路径共用同一份 switch，
+        // 免得两处取值与 trim 各写一遍再各自漂移。
         return RecordUtil.column(r, field);
     }
 
@@ -267,10 +264,10 @@ public final class QcScorer {
     private static String keyOf(String type) {
         // 1. 计分范围完全由规则集的 standardization.elementTypes 决定（调用方已按它筛选）：
         // 这里只做「类型 → structuredKey」的映射，未登记类型返回 null。
-        // 原实现另叠一道 EntityTypes.countsUnnormalized 过滤 —— 结果是前端即便勾上
-        // 舌象/脉象也照样不计分（双开关、勾了不生效）。已按「以规则配置为准」移除。
-        com.tcm.ehr.common.entity.EntityTypes.EntityType t =
-                com.tcm.ehr.common.entity.EntityTypes.byKey(type);
+        // 不再叠一道 EntityTypes.countsUnnormalized 过滤 —— 那样前端即便勾上
+        // 舌象/脉象也照样不计分（双开关、勾了不生效）。这里以规则配置为准。
+        EntityTypes.EntityType t =
+                EntityTypes.byKey(type);
         return t != null ? t.structuredKey() : null;
     }
 
@@ -328,15 +325,15 @@ public final class QcScorer {
     }
 
     /** 规则集里「参与归一」的类型集合；缺字段时退回出厂默认（维持旧行为） */
-    private static java.util.Set<String> normalizedTypesOf(com.tcm.ehr.common.qc.QcRuleSet rs) {
-        com.tcm.ehr.common.qc.QcRuleSet.Normalization n = rs.getNormalization();
+    private static Set<String> normalizedTypesOf(QcRuleSet rs) {
+        QcRuleSet.Normalization n = rs.getNormalization();
         return (n == null || n.getElementTypes() == null)
-                ? java.util.Set.copyOf(com.tcm.ehr.common.qc.QcRuleSet.DEFAULT_NORMALIZATION_TYPES)
-                : java.util.Set.copyOf(n.getElementTypes());
+                ? Set.copyOf(QcRuleSet.DEFAULT_NORMALIZATION_TYPES)
+                : Set.copyOf(n.getElementTypes());
     }
 
     /** 生成缺失项的原因文案 */
-    private static String reasonFor(com.tcm.ehr.common.qc.QcRuleSet.Element el, boolean rawHas) {
+    private static String reasonFor(QcRuleSet.Element el, boolean rawHas) {
         // 1. 两档给不同说法：用户要能分清「该写没写」和「写了没抽出来」
         if (rawHas) {
             return "结构化结果中无" + el.getName() + "（原始病历有记录，可能未被抽取）";

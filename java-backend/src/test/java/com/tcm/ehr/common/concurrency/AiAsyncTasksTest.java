@@ -24,12 +24,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /**
- * AI 异步任务的请求上下文传播（审查报告 H4 回归测试）。
+ * AI 异步任务的请求上下文传播（H4 回归测试）。
  *
- * <p><b>为什么需要它</b>：H4 之前 {@code submit()} 把整个 {@code RequestAttributes}
+ * <p><b>为什么要捕获值</b>：{@code submit()} 不把整个 {@code RequestAttributes}
  * 交给任务线程重绑 —— 该对象包装容器请求对象，请求结束后被容器回收清空，
  * 任务线程夹一次数据库往返后读 {@code RequestUtils.currentOrgId()} 恒为「未知」，
- * 于是 AI 解读/复核恒定报「病历不存在」、termsuggest 静默降级。修复后改为
+ * 于是 AI 解读/复核报「病历不存在」、termsuggest 静默降级。因此改为
  * **捕获值**（user / org / 两个角色标量）并在任务线程重建纯值上下文。</p>
  *
  * <p>本测试用「提交线程挂一个纯值上下文 → 任务线程 echo 它们 → 断言读数一致」证明
@@ -128,7 +128,7 @@ class AiAsyncTasksTest {
         assertEquals(AsyncTaskRegistry.State.DONE, snap.state(), "任务应成功完成：" + snap.error());
     }
 
-    /** 真实可跑的 Spring 线程池（替代原先基类里手写的池）：2 线程足够本测试的用例 */
+    /** 真实可跑的 Spring 线程池：2 线程足够本测试的用例 */
     private static ThreadPoolTaskExecutor executor() {
         ThreadPoolTaskExecutor e = new ThreadPoolTaskExecutor();
         e.setCorePoolSize(2);
@@ -157,7 +157,7 @@ class AiAsyncTasksTest {
     @Test
     void 另一实例能通过共享层读到本实例提交的任务() throws Exception {
         // 两个实例共用同一个「Redis」：模拟多实例部署（R14 / AI-28）。
-        // 改造前登记表只在进程内，B 实例轮询必然得到 null（前端看到「生成失败」）。
+        // 任务登记表放在共享存储里：只在进程内时 B 实例轮询得到 null（前端看到「生成失败」）。
         Map<String, String> store = new ConcurrentHashMap<>();
         tools.jackson.databind.json.JsonMapper mapper =
                 tools.jackson.databind.json.JsonMapper.builder().build();

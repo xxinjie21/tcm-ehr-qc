@@ -42,7 +42,7 @@ class RecordUtilTest {
         assertNotEquals(RecordUtil.textHash(a), RecordUtil.textHash(b));
     }
 
-    // ---- column（批次14 审核收敛）：原先 QcScorer 与 QcServiceImpl 各一份 switch ----
+    // ---- column：QcScorer 与 QcServiceImpl 共用同一份 switch ----
 
     @Test
     void columnCoversTheTwoFieldsOnlyOneSideHad() {

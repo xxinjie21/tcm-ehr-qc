@@ -27,14 +27,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import com.tcm.ehr.common.api.BusinessException;
 
 /**
  * 词典接口的错误出口契约（2026-12-03 收口回归）。
  *
- * <p>控制器原先有 41 处手拼 {@code ResponseEntity.badRequest().body(Result.error(...))}，
- * 错误码与 HTTP 状态的对应关系散在每个 return 里。收口后一律抛
- * {@link com.tcm.ehr.common.api.BusinessException}，由 {@link GlobalExceptionHandler}
- * 出货。本类钉住的是「收口前后对外可见的东西没变」：</p>
+ * <p>控制器把错误码收敛到一处：不手拼 {@code ResponseEntity.badRequest().body(Result.error(...))}，
+ * 错误码与 HTTP 状态的对应关系只在这一处定义。所有错误一律抛
+ * {@link BusinessException}，由 {@link GlobalExceptionHandler}
+ * 出货。本类钉住「对外可见的响应不变」：</p>
  *
  * <ul>
  *   <li>非法术语类型：HTTP 400 + code 4001；</li>

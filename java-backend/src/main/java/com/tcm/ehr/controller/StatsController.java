@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.ArrayList;
 import jakarta.validation.Valid;
 import java.util.List;
+import com.tcm.ehr.service.IStandardizationReportService;
 
         /**
          * 统计接口：首页指标卡、科室选项、看板一次拉取与扩展统计、按类型统计。
@@ -49,7 +50,7 @@ public class StatsController {
 
     private final IStatsService statsService;
 
-    private final com.tcm.ehr.service.IStandardizationReportService reportService;
+    private final IStandardizationReportService reportService;
 
     /** 生成标准化质量报告 */
     @GetMapping("/standardization-report")

@@ -47,10 +47,9 @@ public final class ExcelRowReader {
 
     /** 流式行适配器：RawCell 同时带原始值与「是不是日期」，日期列因此不会退化成文本 */
     public static RowAccess of(List<ExcelRawStreamReader.RawCell> cells) {
-        // 1. 列号 → 单元格 一次遍历建成。原先每次取值都线性扫一遍 cells，
-        // 一行 21 列、每列最多取两次（text + dateTime）≈ 二十多次线性扫描/行 ——
-        // 4 万行就是近百万次扫描。列号可任意（空列会被跳过），故按 Map 存而不是按数组下标。
-        // putIfAbsent 保持「同列号取先出现的那一个」，与原先 find 的语义一致。
+        // 1. 列号 → 单元格 一次遍历建成 Map：取值 O(1)，不再每列线性扫一遍 cells
+        // （一行 21 列、每列最多取两次 ≈ 二十多次扫描/行）。列号可任意、空列跳过，
+        // 故按 Map 存而不是按数组下标；putIfAbsent 保证同列号取先出现的那一个。
         Map<Integer, ExcelRawStreamReader.RawCell> byCol = new HashMap<>(cells.size() * 2);
         for (ExcelRawStreamReader.RawCell c : cells) {
             byCol.putIfAbsent(c.col(), c);

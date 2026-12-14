@@ -21,11 +21,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import org.mockito.Mockito;
 
 /**
  * 清洗批任务的重启 / 停机语义（与质控重算、批解析同一口径）。
  *
- * <p>批次 16.2 起 {@code QUEUED} 就是持久化的「待认领队列」：进程走了任务还在，
+ * <p>{@code QUEUED} 就是持久化的「待认领队列」：进程走了任务还在，
  * 由本实例下次启动或另一个实例认领续跑。所以两条断言都围绕「别再一刀切标中断」：</p>
  * <ul>
  *   <li>启动兜底只标 {@code RUNNING} → {@code INTERRUPTED}（执行栈已丢的那批）；</li>
@@ -66,7 +67,7 @@ class CleanBatchServiceTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<UpdateWrapper<CleanTask>> captor = ArgumentCaptor.forClass(UpdateWrapper.class);
-        org.mockito.Mockito.verify(taskMapper).update(any(), captor.capture());
+        Mockito.verify(taskMapper).update(any(), captor.capture());
         UpdateWrapper<CleanTask> wrapper = captor.getValue();
         String where = wrapper.getSqlSegment();
         List<Object> bound = new ArrayList<>(wrapper.getParamNameValuePairs().values());
@@ -86,6 +87,6 @@ class CleanBatchServiceTest {
 
         svc.shutdown();
 
-        org.mockito.Mockito.verify(taskMapper, org.mockito.Mockito.never()).update(any(), any());
+        Mockito.verify(taskMapper, Mockito.never()).update(any(), any());
     }
 }

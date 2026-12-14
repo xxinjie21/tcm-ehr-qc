@@ -38,6 +38,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import com.tcm.ehr.common.qc.QcRuleDescriber;
+import com.tcm.ehr.service.IQcService;
+import java.time.Duration;
 
         /**
          * 质控服务实现。
@@ -51,13 +54,14 @@ import java.util.Set;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class QcServiceImpl extends ServiceImpl<RecordMapper, Record> implements com.tcm.ehr.service.IQcService {
+public class QcServiceImpl extends ServiceImpl<RecordMapper, Record> implements IQcService {
 
     private static final int BATCH_PAGE_SIZE = 1000;
     /** 复核时限：N 个工作日（跳周末）。DDL 注释、seed 脚本与设计文档都写 7 个工作日 */
     private static final int REVIEW_DEADLINE_WORKDAYS = 7;
     /**
-     * 扣分聚合的扫描上限：40000。触顶时置 truncated 标记 —— 这是「真的超过上限」，不再是无谓的 3000 硬顶。
+     * 扣分聚合的扫描上限：40000。触顶时置 truncated 标记：这是「真的超过上限」，
+     * 而不是把前 3000 条当成全部。
      */
     private static final int MAX_SCAN_RECORDS = 40000;
     /** 回退子集的分批回查大小：只对「库内没有 qc_results」的记录做，故通常很小 */
@@ -67,10 +71,10 @@ public class QcServiceImpl extends ServiceImpl<RecordMapper, Record> implements 
     private final ObjectMapper objectMapper;
     private final QcRuleStore ruleStore;
     /** 扣分统计缓存（性能审查：进质控页即全库扫描，导入后未重算时退化到 4.9s） */
-    private final com.tcm.ehr.common.infra.StatsCache statsCache;
+    private final StatsCache statsCache;
 
     /** 扣分统计缓存基准 TTL：60 ± 10s（数据仅质控重算 / 导入后变化） */
-    private static final java.time.Duration DEDUCTION_TTL = java.time.Duration.ofSeconds(60);
+    private static final Duration DEDUCTION_TTL = Duration.ofSeconds(60);
 
     // ------------------------------------------------------------------ 评分
 
@@ -82,7 +86,7 @@ public class QcServiceImpl extends ServiceImpl<RecordMapper, Record> implements 
         // 2. 取请求内联的结构化数据
         // 两者都缺 → 参数错误，不落到空评分
         if (raw == null) {
-            // 3. 文案只说用户看得懂的事：原来直接抛字段名 structuredData / recordId，
+            // 3. 文案只说用户看得懂的事：直接抛字段名 structuredData / recordId 时，
             // 这两个 key 只会出现在接口契约里，界面用户无从对应
             throw new IllegalArgumentException("请提供病历标识，或直接提交已抽取的结构化数据（两者至少给一项）");
         }
@@ -130,9 +134,9 @@ public class QcServiceImpl extends ServiceImpl<RecordMapper, Record> implements 
         LocalDateTime now = LocalDateTime.now().withNano(0);
         if (QcScorer.GRADE_PENDING.equals(vo.getGrade())) {
             // 1. 原子 upsert：已有活跃行就刷新，没有就新建。
-            // 时限在 Java 侧按「N 个工作日（跳周末）」算好再传：原先写死在 SQL 里
-            // 用 INTERVAL 7 DAY，是自然日，与 DDL 注释、seed 脚本、设计文档的
-            // 「7 个工作日」都不符，而 addWorkdays 一直是死代码。
+            // 时限在 Java 侧按「N 个工作日（跳周末）」算好再传：写死在 SQL 里用
+            // INTERVAL 7 DAY 是自然日，与 DDL 注释、seed 脚本、设计文档的「7 个工作日」
+            // 都不符，addWorkdays 也就成了死代码。
             // 复核任务打组织标记——写入时打标，避免查询期 JOIN（QueryWrapper 不便于 JOIN）
             LocalDateTime deadline = addWorkdays(now, REVIEW_DEADLINE_WORKDAYS);
             reviewTaskMapper.upsertPending(r.getId(), r.getOrgId(), vo.getScore(),
@@ -198,12 +202,12 @@ public class QcServiceImpl extends ServiceImpl<RecordMapper, Record> implements 
         // 1. 规则本体与加载告警直接来自 store，保证前端看到的和评分用的是同一份
         QcRulesVO vo = new QcRulesVO(ruleStore.getFor(RequestUtils.currentOrgId()), ruleStore.warnings());
         // 2. 自然语言描述与字段目录同源生成，规则一改文案跟着改
-        vo.setDescriptions(com.tcm.ehr.common.qc.QcRuleDescriber.describe(ruleStore.getFor(RequestUtils.currentOrgId())));
-        vo.setCatalogElements(com.tcm.ehr.common.qc.QcRuleDescriber.catalogElements());
-        vo.setCatalogFormats(com.tcm.ehr.common.qc.QcRuleDescriber.catalogFormats());
+        vo.setDescriptions(QcRuleDescriber.describe(ruleStore.getFor(RequestUtils.currentOrgId())));
+        vo.setCatalogElements(QcRuleDescriber.catalogElements());
+        vo.setCatalogFormats(QcRuleDescriber.catalogFormats());
         // 3. 一致性那行的摘要由规则数据拼装下发 —— 前端写死过一次「（证候 → 中药 / 舌象 / 脉象）」，
         // 而规则里没有舌象/脉象，改规则也不改文案
-        vo.setConsistencySummary(com.tcm.ehr.common.qc.QcRuleDescriber.consistencySummary(ruleStore.getFor(RequestUtils.currentOrgId())));
+        vo.setConsistencySummary(QcRuleDescriber.consistencySummary(ruleStore.getFor(RequestUtils.currentOrgId())));
         return vo;
     }
 
@@ -229,13 +233,13 @@ public class QcServiceImpl extends ServiceImpl<RecordMapper, Record> implements 
         List<String> fallbackIds = new ArrayList<>();
         int scanned = 0;
         int totalPoints = 0;
-        // 3. 游标（翻页位置）分页扫描（性能审查 ）：每页 1000 条，最多扫 MAX_SCAN_RECORDS 条。
-        // keyset（keyset）而不是 offset：offset 每页「ORDER BY ... LIMIT offset,1000」
-        // 都要重排一次剩余全表（4 万行 × 41 页，每页 O(全表)），实测扫完 4 万行 4.9s；
-        // 游标（翻页位置）锚定上一页末条 (visit_time, id) 后只做区间扫描（配 idx_records_org_vt_id
-        // 之后仅 216ms，约 22 倍）。id 为主键唯一 → (visit_time, id) 严格全序，不漏行不重复。
+        // 3. 游标分页扫描：每页 1000 条，最多扫 MAX_SCAN_RECORDS 条。
+        // 用 keyset 而不是 offset：offset 每页「ORDER BY ... LIMIT offset,1000」都要重排一次
+        // 剩余全表（4 万行 × 41 页，每页 O(全表)），扫完 4 万行 4.9s；游标锚定上一页末条
+        // (visit_time, id) 后只做区间扫描（配 idx_records_org_vt_id 后 216ms，约 22 倍）。
+        // id 为主键唯一 → (visit_time, id) 严格全序，不漏行不重复。
         // 前提：visit_time 非空（与既有排序/分页约定一致，见 RecordFilter 注释）。
-        java.time.LocalDateTime cursorVt = null;
+        LocalDateTime cursorVt = null;
         String cursorId = null;
         boolean firstPage = true;
         while (true) {
@@ -246,7 +250,7 @@ public class QcServiceImpl extends ServiceImpl<RecordMapper, Record> implements 
             // 5. 主扫描只取必要列（见方法注释的「两段式扫描」）。
             // visit_time 必取：下一页的 keyset 锚点就是「本页末条的 visit_time + id」，
             // 不取它 last.getVisitTime 恒为 null，锚点条件退化成 `visit_time < NULL`（恒不成立），
-            // 第二页永远查空 —— 实测 34182 条只统计了前 1000 份，界面还显示「未截断」。
+            // 第二页永远查空 —— 结果是只统计了前 1000 份而界面还显示「未截断」。
             pageWrapper.select("id", "grade", "qc_results", "visit_time");
             if (!firstPage) {
                 // 6. keyset 条件：取 「上一页末条 (cursorVt, cursorId) 之后」的全序区间，
@@ -404,10 +408,9 @@ public class QcServiceImpl extends ServiceImpl<RecordMapper, Record> implements 
 
     /** 按字段名取原始列值（空白视作无值），字段名由规则集配置 */
     private String rawValue(Record r, String field) {
-        // 1. 取值与空白约定都在 RecordUtil.column 一处：原先本类与
-        // QcScorer 各写一份 17 / 19 个 case 的 switch，取值与 trim 逐字相同，
-        // 差别只在本类少了 department、doctorId 两个 case —— 规则引用这两个字段时
-        // 这里会悄悄返回 null，看上去像"病历没填"。合并后两侧约定一致。
-        return com.tcm.ehr.common.infra.RecordUtil.column(r, field);
+        // 1. 取值与空白约定都在 RecordUtil.column 一处：质控与打分两条路径共用同一份 switch，
+        // 免得各自的 case 集合不同 —— 少一个 case 时规则引用该字段会悄悄返回 null，
+        // 看上去像"病历没填"。
+        return RecordUtil.column(r, field);
     }
 }

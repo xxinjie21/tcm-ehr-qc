@@ -24,9 +24,9 @@ import java.util.Map;
  * 而组长在 users.role 里就是人人皆是的「用户」，
  * 用 {@code RequireRole("用户")} 等于没拦。维度不同，不能互相替代。
  *
- * ⚠️ 路径变量名由注解的 pathVar 声明，不能在这里写死：原实现写死
- * {@code vars.get("orgId")}，而所有被保护路由的变量都叫 id，
- * 于是第二项校验自上线起从未执行。
+ * ⚠️ 路径变量名由注解的 pathVar 声明，不能在这里写死：写死
+ * {@code vars.get("orgId")} 时会与所有被保护路由的变量名 id 对不上，
+ * 第二项校验永远不执行。
  */
 @Slf4j
 @Component

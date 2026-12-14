@@ -40,6 +40,12 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import com.baomidou.mybatisplus.core.conditions.Wrapper;
+import com.tcm.ehr.domain.dto.NlpBatchDTO;
+import com.tcm.ehr.domain.po.NlpTaskItem;
+import com.tcm.ehr.domain.vo.NlpTaskVO;
+import com.tcm.ehr.service.IDictionaryTermStore;
+import java.util.Set;
 
 /**
  * 批量解析「提交期」的序列化契约（批1·B1-3）。
@@ -123,10 +129,10 @@ class NlpBatchServiceImplTest {
         assertEquals(NlpTask.CANCELLED, NlpBatchServiceImpl.endStatus(false, true, 10, 500));
     }
 
-    // ------------------------------------------------- 批次 3：提交防重
+    // ------------------------------------------------- 提交防重
 
     /**
-     * 解析侧原先<b>完全没有</b>防重（质控侧有）：重复点击会起多个并发任务同时压 Python 服务，
+     * 解析侧必须防重（质控侧已如此）：不拦的话重复点击会起多个并发任务同时压 Python 服务，
      * 且后提交的任务进度会互相覆写。锁住「已有活跃任务时拒绝提交」。
      */
     @Test
@@ -140,19 +146,19 @@ class NlpBatchServiceImplTest {
 
         NlpBatchServiceImpl svc = new NlpBatchServiceImpl(taskMapper,
                 mock(RecordMapper.class), mock(NlpTaskItemMapper.class), nlpClient, mock(EntityNormalizer.class),
-                mock(com.tcm.ehr.service.IDictionaryTermStore.class),
+                mock(IDictionaryTermStore.class),
                 new ObjectMapper(), distLock(true));
 
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
-                () -> svc.submit(new com.tcm.ehr.domain.dto.NlpBatchDTO(), "tester"));
+                () -> svc.submit(new NlpBatchDTO(), "tester"));
         assertTrue(e.getMessage().contains("已有解析任务"), e.getMessage());
         // 防重命中时应就地拒绝：除防重那次查表外，不该再有任何写库动作
         verify(taskMapper, Mockito.never()).insert(Mockito.any(NlpTask.class));
     }
 
     /**
-     * 批次 26.2：提交互斥落在 DB 命名锁上（{@code DistLock}），拿不到锁直接拒绝，
-     * 绝不做无锁提交。原实现是裸 check-then-act，多实例下会双双入库。
+     * 提交互斥落在 DB 命名锁上（{@code DistLock}），拿不到锁直接拒绝，
+     * 绝不做无锁提交。裸 check-then-act 在多实例下会双双入库。
      */
     @Test
     void submitRejectsWhenSubmitLockNotAcquired() {
@@ -161,11 +167,11 @@ class NlpBatchServiceImplTest {
         when(nlpClient.isEnabled()).thenReturn(true);
         NlpBatchServiceImpl svc = new NlpBatchServiceImpl(taskMapper,
                 mock(RecordMapper.class), mock(NlpTaskItemMapper.class), nlpClient, mock(EntityNormalizer.class),
-                mock(com.tcm.ehr.service.IDictionaryTermStore.class),
+                mock(IDictionaryTermStore.class),
                 new ObjectMapper(), distLock(false));
 
         assertThrows(ConcurrentOperationException.class,
-                () -> svc.submit(new com.tcm.ehr.domain.dto.NlpBatchDTO(), "tester"));
+                () -> svc.submit(new NlpBatchDTO(), "tester"));
         // 没拿到锁 ⇒ 连防重查表都不该做，更不能写库
         verify(taskMapper, Mockito.never()).insert(Mockito.any(NlpTask.class));
     }
@@ -193,12 +199,12 @@ class NlpBatchServiceImplTest {
             when(recordMapper.selectCount(any())).thenReturn(10L);       // 计划 10 条
             NlpBatchServiceImpl svc = new NlpBatchServiceImpl(taskMapper, recordMapper,
                     mock(NlpTaskItemMapper.class), nlpClient, mock(EntityNormalizer.class),
-                    mock(com.tcm.ehr.service.IDictionaryTermStore.class), new ObjectMapper(),
+                    mock(IDictionaryTermStore.class), new ObjectMapper(),
                     distLock(true));
 
-            com.tcm.ehr.domain.dto.NlpBatchDTO dto = new com.tcm.ehr.domain.dto.NlpBatchDTO();
+            NlpBatchDTO dto = new NlpBatchDTO();
             dto.setMode(NlpTask.MODE_NORMALIZE_ONLY);
-            com.tcm.ehr.domain.vo.NlpTaskVO vo = svc.submit(dto, "tester");
+            NlpTaskVO vo = svc.submit(dto, "tester");
 
             assertEquals(NlpTask.MODE_NORMALIZE_ONLY, vo.getMode());
             ArgumentCaptor<NlpTask> cap = ArgumentCaptor.forClass(NlpTask.class);
@@ -217,11 +223,11 @@ class NlpBatchServiceImplTest {
         when(nlpClient.isEnabled()).thenReturn(false);
         NlpBatchServiceImpl svc = new NlpBatchServiceImpl(mock(NlpTaskMapper.class),
                 mock(RecordMapper.class), mock(NlpTaskItemMapper.class), nlpClient,
-                mock(EntityNormalizer.class), mock(com.tcm.ehr.service.IDictionaryTermStore.class),
+                mock(EntityNormalizer.class), mock(IDictionaryTermStore.class),
                 new ObjectMapper(), distLock(true));
 
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
-                () -> svc.submit(new com.tcm.ehr.domain.dto.NlpBatchDTO(), "tester"));
+                () -> svc.submit(new NlpBatchDTO(), "tester"));
         assertTrue(e.getMessage().contains("抽取服务未开启"), e.getMessage());
     }
 
@@ -248,7 +254,7 @@ class NlpBatchServiceImplTest {
             when(recordMapper.selectCount(any())).thenReturn(2L);
             NlpBatchServiceImpl svc = new NlpBatchServiceImpl(taskMapper, recordMapper,
                     mock(NlpTaskItemMapper.class), nlpClient, mock(EntityNormalizer.class),
-                    mock(com.tcm.ehr.service.IDictionaryTermStore.class), new ObjectMapper(), distLock(true));
+                    mock(IDictionaryTermStore.class), new ObjectMapper(), distLock(true));
 
             svc.retryFailed("orig-1", "tester");
 
@@ -279,7 +285,7 @@ class NlpBatchServiceImplTest {
             when(taskMapper.selectById("orig-2")).thenReturn(orig);
             NlpBatchServiceImpl svc = new NlpBatchServiceImpl(taskMapper, mock(RecordMapper.class),
                     mock(NlpTaskItemMapper.class), mock(PythonNlpClient.class),
-                    mock(EntityNormalizer.class), mock(com.tcm.ehr.service.IDictionaryTermStore.class),
+                    mock(EntityNormalizer.class), mock(IDictionaryTermStore.class),
                     new ObjectMapper(), distLock(true));
 
             IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
@@ -294,7 +300,7 @@ class NlpBatchServiceImplTest {
     // ------------------------------------------------- B1：导入后自动解析的组织标记
 
     /**
-     * B1 根因：{@code submitIds} 以前不打组织标记，而 worker 的 {@code runByIds} 会再按
+     * B1 判据：{@code submitIds} 必须打组织标记，因为 worker 的 {@code runByIds} 会再按
      * {@code org_id} 筛一遍（fail-closed）—— {@code org_id} 为 NULL 时恒不成立，筛出空集，
      * 任务「跑完 0 条还落 COMPLETED」，列表 / get / cancel 又都按 org 过滤，
      * 于是用户看到的是「开关打开了、提示已提交，却一条都没解析、任务列表里也找不到」。
@@ -309,11 +315,11 @@ class NlpBatchServiceImplTest {
             PythonNlpClient nlpClient = mock(PythonNlpClient.class);
             when(nlpClient.isEnabled()).thenReturn(true);
             // workers 未初始化（@PostConstruct 不在单测里跑），故入队后不会有 worker 真的开跑
-            com.tcm.ehr.mapper.NlpTaskItemMapper itemMapper =
-                    mock(com.tcm.ehr.mapper.NlpTaskItemMapper.class);
+            NlpTaskItemMapper itemMapper =
+                    mock(NlpTaskItemMapper.class);
             NlpBatchServiceImpl svc = new NlpBatchServiceImpl(taskMapper,
                     mock(RecordMapper.class), itemMapper, nlpClient, mock(EntityNormalizer.class),
-                    mock(com.tcm.ehr.service.IDictionaryTermStore.class), new ObjectMapper(),
+                    mock(IDictionaryTermStore.class), new ObjectMapper(),
                     distLock(true));
 
             svc.submitIds(List.of("r-1", "r-2"), "tester");
@@ -324,29 +330,29 @@ class NlpBatchServiceImplTest {
                     "任务必须带组织标记，否则 worker 会静默跑 0 条并落成「已完成」");
             assertEquals(2, captor.getValue().getTotal());
 
-            // 批次 16 #3：ID 集合必须落库（含 seq 与初始状态）——
+            // ID 集合必须落库（含 seq 与初始状态）——
             // 否则进程重启后 worker 读不到待处理 ID，任务会永远停在「进行中」
-            org.mockito.ArgumentCaptor<com.tcm.ehr.domain.po.NlpTaskItem> itemCaptor =
-                    org.mockito.ArgumentCaptor.forClass(com.tcm.ehr.domain.po.NlpTaskItem.class);
+            ArgumentCaptor<NlpTaskItem> itemCaptor =
+                    ArgumentCaptor.forClass(NlpTaskItem.class);
             verify(itemMapper, Mockito.times(2)).insert(itemCaptor.capture());
-            java.util.List<com.tcm.ehr.domain.po.NlpTaskItem> items = itemCaptor.getAllValues();
-            assertEquals(java.util.List.of("r-1", "r-2"),
-                    items.stream().map(com.tcm.ehr.domain.po.NlpTaskItem::getRecordId).toList(),
+            List<NlpTaskItem> items = itemCaptor.getAllValues();
+            assertEquals(List.of("r-1", "r-2"),
+                    items.stream().map(NlpTaskItem::getRecordId).toList(),
                     "两条待处理病历都要落库，且保持提交顺序");
-            assertEquals(java.util.List.of(0, 1),
-                    items.stream().map(com.tcm.ehr.domain.po.NlpTaskItem::getSeq).toList(),
+            assertEquals(List.of(0, 1),
+                    items.stream().map(NlpTaskItem::getSeq).toList(),
                     "seq 从 0 起：进度游标按它推进，不能靠主键顺序");
-            assertEquals(com.tcm.ehr.domain.po.NlpTaskItem.PENDING, items.get(0).getStatus());
+            assertEquals(NlpTaskItem.PENDING, items.get(0).getStatus());
             assertEquals(captor.getValue().getId(), items.get(0).getTaskId(), "明细必须挂在刚创建的任务上");
         } finally {
             RequestContextHolder.resetRequestAttributes();
         }
     }
 
-    // ------------------------------------------------- 批次 13 #3：列表截断信号
+    // ------------------------------------------------- 列表截断信号
 
     /**
-     * 列表原先写死 {@code LIMIT 50} 且不带任何截断信号，页面只能自己写一句
+     * 列表若写死 {@code LIMIT 50} 且不带截断信号，页面只能自己写一句
      * 「最多显示最近 50 条」当标题 —— 不足 50 条时这句话本身就是错的，真被截断时
      * 也看不出「还有更早的没返回」。这里锁两条：恰好到上限**不算**截断（靠多取一条
      * 精确判定，不是拿 {@code size == 50} 猜），超出一条才置 truncated。
@@ -380,7 +386,7 @@ class NlpBatchServiceImplTest {
         PythonNlpClient nlpClient = mock(PythonNlpClient.class);
         when(nlpClient.isEnabled()).thenReturn(true);
         return new NlpBatchServiceImpl(taskMapper, mock(RecordMapper.class), mock(NlpTaskItemMapper.class), nlpClient,
-                mock(EntityNormalizer.class), mock(com.tcm.ehr.service.IDictionaryTermStore.class),
+                mock(EntityNormalizer.class), mock(IDictionaryTermStore.class),
                 new ObjectMapper(),
                 distLock(true));
     }
@@ -414,12 +420,12 @@ class NlpBatchServiceImplTest {
     }
 
     /**
-     * 批次 16.2：{@code QUEUED} 现在是<b>持久化的「待认领队列」</b>。
+     * {@code QUEUED} 是<b>持久化的「待认领队列」</b>。
      *
      * <p>停机<b>不得</b>再把它一刀切标成「已中断」—— 那会让「提交完就滚动发布」变成任务白提交。
      * 正确行为是原样留在库里，由本实例下次启动或另一个实例认领续跑。</p>
      *
-     * <p>（旧实现必须补标，因为任务 ID 只活在内存队列里，进程一走就没人认领了。）</p>
+     * <p>（任务 ID 只活在内存队列时，停机必须补标，因为进程一走就没人认领。）</p>
      */
     @Test
     void shutdownLeavesQueuedTasksForLaterClaim() {
@@ -427,7 +433,7 @@ class NlpBatchServiceImplTest {
 
         NlpBatchServiceImpl svc = new NlpBatchServiceImpl(taskMapper,
                 mock(RecordMapper.class), mock(NlpTaskItemMapper.class), mock(PythonNlpClient.class), mock(EntityNormalizer.class),
-                mock(com.tcm.ehr.service.IDictionaryTermStore.class),
+                mock(IDictionaryTermStore.class),
                 new ObjectMapper(),
                 distLock(true));
         // workers 为 null 时 shutdown() 会提前返回，所以得给一个真池子
@@ -439,7 +445,7 @@ class NlpBatchServiceImplTest {
     }
 
     /**
-     * 批次 16.2 的核心：认领必须是「取候选 + <b>带 status 条件</b>的原子更新」。
+     * 认领必须是「取候选 + <b>带 status 条件</b>的原子更新」。
      *
      * <p>取候选不加锁，几个实例查到同一批是常态；互斥全在
      * {@code UPDATE ... WHERE id=? AND status='QUEUED'} 上 —— 受影响行数为 1 才算抢到，
@@ -458,7 +464,7 @@ class NlpBatchServiceImplTest {
 
         NlpBatchServiceImpl svc = new NlpBatchServiceImpl(taskMapper,
                 mock(RecordMapper.class), mock(NlpTaskItemMapper.class), mock(PythonNlpClient.class),
-                mock(EntityNormalizer.class), mock(com.tcm.ehr.service.IDictionaryTermStore.class),
+                mock(EntityNormalizer.class), mock(IDictionaryTermStore.class),
                 new ObjectMapper(), distLock(true));
 
         assertEquals("t-b", svc.claimNextTask(), "抢输的候选要跳过，继续抢下一个");
@@ -486,7 +492,7 @@ class NlpBatchServiceImplTest {
 
         NlpBatchServiceImpl svc = new NlpBatchServiceImpl(taskMapper,
                 mock(RecordMapper.class), mock(NlpTaskItemMapper.class), mock(PythonNlpClient.class),
-                mock(EntityNormalizer.class), mock(com.tcm.ehr.service.IDictionaryTermStore.class),
+                mock(EntityNormalizer.class), mock(IDictionaryTermStore.class),
                 new ObjectMapper(), distLock(true));
 
         assertNull(svc.claimNextTask());
@@ -494,7 +500,7 @@ class NlpBatchServiceImplTest {
     }
 
     /**
-     * 批次 16 #3：断点读取的两条性质 —— 只读 PENDING、按 seq 排序。
+     * 断点读取的两条性质 —— 只读 PENDING、按 seq 排序。
      *
      * <p>为什么用「捕获查询条件」而不是查真库：单测不连库；而这两条性质恰恰是
      * <b>查询条件</b>决定的（漏了 status 过滤 → 跑完的重跑一遍；漏了 seq 排序 →
@@ -502,20 +508,20 @@ class NlpBatchServiceImplTest {
      */
     @Test
     void pendingIdsQueryOnlyReadsPendingAndOrdersBySeq() {
-        com.tcm.ehr.mapper.NlpTaskItemMapper itemMapper =
-                mock(com.tcm.ehr.mapper.NlpTaskItemMapper.class);
-        when(itemMapper.selectList(any())).thenReturn(new java.util.ArrayList<>());
+        NlpTaskItemMapper itemMapper =
+                mock(NlpTaskItemMapper.class);
+        when(itemMapper.selectList(any())).thenReturn(new ArrayList<>());
         NlpBatchServiceImpl svc = new NlpBatchServiceImpl(mock(NlpTaskMapper.class),
                 mock(RecordMapper.class), itemMapper, mock(PythonNlpClient.class),
-                mock(EntityNormalizer.class), mock(com.tcm.ehr.service.IDictionaryTermStore.class),
+                mock(EntityNormalizer.class), mock(IDictionaryTermStore.class),
                 new ObjectMapper(),
                 distLock(true));
 
         svc.pendingIdsFor("t-1");
 
-        org.mockito.ArgumentCaptor<com.baomidou.mybatisplus.core.conditions.Wrapper<
-                com.tcm.ehr.domain.po.NlpTaskItem>> captor =
-                org.mockito.ArgumentCaptor.forClass(com.baomidou.mybatisplus.core.conditions.Wrapper.class);
+        ArgumentCaptor<Wrapper<
+                NlpTaskItem>> captor =
+                ArgumentCaptor.forClass(Wrapper.class);
         verify(itemMapper).selectList(captor.capture());
         String sql = captor.getValue().getSqlSegment();
         assertTrue(sql.contains("status"),
@@ -526,9 +532,9 @@ class NlpBatchServiceImplTest {
     }
 
     /**
-     * P0-1：**0 处理不得报完成**。
+     * **0 处理不得报完成**。
      *
-     * <p>实测过一次事故：提交 500 条的筛选型任务后立刻
+     * <p>典型坏形态：提交 500 条的筛选型任务后立刻
      * `COMPLETED，成功 0，失败 0；共 500 条 · 已处理 0` —— 界面显示完成、数据却是空的，
      * 属最危险的一类（用户无法自查）。本用例钉住判据：`done==0 && total>0 && 未取消`
      * ⇒ 必须走异常终止分支，而不是 COMPLETED。</p>
@@ -545,7 +551,7 @@ class NlpBatchServiceImplTest {
 
         boolean nothingDone = !failed && !cancelled && done == 0 && total > 0;
 
-        // P0-1：状态选择必须「不撒谎」—— 未跑起来用 INTERRUPTED，执行异常才是 FAILED
+        // 状态选择必须「不撒谎」—— 未跑起来用 INTERRUPTED，执行异常才是 FAILED
         String status = failed ? "FAILED" : nothingDone ? "INTERRUPTED" : "COMPLETED";
         assertEquals("INTERRUPTED", status, "0 处理 + 总数 500 ⇒ 用 INTERRUPTED 表达，不是 COMPLETED");
         assertTrue(nothingDone, "0 处理 + 总数 500 ⇒ 必须判为异常终止（不得报完成）");
@@ -554,19 +560,19 @@ class NlpBatchServiceImplTest {
     }
 
     /**
-     * P0-2：任务分流的唯一判据必须可辨「筛选型（无明细）」与「ID 型（有明细）」。
+     * 任务分流的唯一判据必须可辨「筛选型（无明细）」与「ID 型（有明细）」。
      *
      * <p>这条判据就是 2026-10-05 静默回归的所在：筛选型任务没有明细，若无条件读明细
      * 会得到空集合 → 被判「已处理完」→ 500 条任务 `COMPLETED · 已处理 0`（一行没跑）。</p>
      */
     @Test
     void filterTaskWithoutItemsMustNotBeTreatedAsIdTask() {
-        com.tcm.ehr.mapper.NlpTaskItemMapper itemMapper =
-                mock(com.tcm.ehr.mapper.NlpTaskItemMapper.class);
+        NlpTaskItemMapper itemMapper =
+                mock(NlpTaskItemMapper.class);
         when(itemMapper.selectCount(any())).thenReturn(0L);   // 筛选型：没有明细行
         NlpBatchServiceImpl svc = new NlpBatchServiceImpl(mock(NlpTaskMapper.class),
                 mock(RecordMapper.class), itemMapper, mock(PythonNlpClient.class),
-                mock(EntityNormalizer.class), mock(com.tcm.ehr.service.IDictionaryTermStore.class),
+                mock(EntityNormalizer.class), mock(IDictionaryTermStore.class),
                 new ObjectMapper(),
                 distLock(true));
 
@@ -576,22 +582,22 @@ class NlpBatchServiceImplTest {
 
     @Test
     void idTaskWithItemsIsRecognizedAndReadInSeqOrder() {
-        com.tcm.ehr.mapper.NlpTaskItemMapper itemMapper =
-                mock(com.tcm.ehr.mapper.NlpTaskItemMapper.class);
+        NlpTaskItemMapper itemMapper =
+                mock(NlpTaskItemMapper.class);
         when(itemMapper.selectCount(any())).thenReturn(500L);  // ID 型：有 500 行明细
-        when(itemMapper.selectList(any())).thenReturn(new java.util.ArrayList<>());
+        when(itemMapper.selectList(any())).thenReturn(new ArrayList<>());
         NlpBatchServiceImpl svc = new NlpBatchServiceImpl(mock(NlpTaskMapper.class),
                 mock(RecordMapper.class), itemMapper, mock(PythonNlpClient.class),
-                mock(EntityNormalizer.class), mock(com.tcm.ehr.service.IDictionaryTermStore.class),
+                mock(EntityNormalizer.class), mock(IDictionaryTermStore.class),
                 new ObjectMapper(),
                 distLock(true));
 
         assertTrue(svc.hasTaskItems("t-id"), "有明细行 ⇒ ID 型，应读 PENDING 续跑");
         svc.pendingIdsFor("t-id");
 
-        org.mockito.ArgumentCaptor<com.baomidou.mybatisplus.core.conditions.Wrapper<
-                com.tcm.ehr.domain.po.NlpTaskItem>> cap =
-                org.mockito.ArgumentCaptor.forClass(com.baomidou.mybatisplus.core.conditions.Wrapper.class);
+        ArgumentCaptor<Wrapper<
+                NlpTaskItem>> cap =
+                ArgumentCaptor.forClass(Wrapper.class);
         verify(itemMapper).selectList(cap.capture());
         String sql = cap.getValue().getSqlSegment();
         assertTrue(sql.contains("status"), "只读 PENDING：否则跑完的会被重跑一遍");
@@ -599,48 +605,48 @@ class NlpBatchServiceImplTest {
     }
 
     /**
-     * P0-2 收尾：四种终态互相排斥且都不许撒谎（调用生产代码，不抄一份判据）。
+     * 四种终态互相排斥且都不许撒谎（调用生产代码，不抄一份判据）。
      *
      * <p>覆盖：执行异常 → FAILED · 0 处理 → INTERRUPTED · 取消 → CANCELLED · 正常完成 → 非上面三者。</p>
      */
     @Test
     void terminalStatusNeverLiesAcrossFourOutcomes() {
         NlpBatchServiceImpl svc = new NlpBatchServiceImpl(mock(NlpTaskMapper.class),
-                mock(RecordMapper.class), mock(com.tcm.ehr.mapper.NlpTaskItemMapper.class),
+                mock(RecordMapper.class), mock(NlpTaskItemMapper.class),
                 mock(PythonNlpClient.class), mock(EntityNormalizer.class),
-                mock(com.tcm.ehr.service.IDictionaryTermStore.class), new ObjectMapper(),
+                mock(IDictionaryTermStore.class), new ObjectMapper(),
                 distLock(true));
 
         // ① 执行异常
-        assertEquals(com.tcm.ehr.domain.po.NlpTask.FAILED,
+        assertEquals(NlpTask.FAILED,
                 svc.terminalStatus(true, false, false, false, 3, 500),
                 "执行期异常必须落 FAILED");
-        // ② 0 处理（那次实测事故的形态）——优先于取消/完成判定
-        assertEquals(com.tcm.ehr.domain.po.NlpTask.INTERRUPTED,
+        // ② 0 处理（界面显示完成、数据为空）——优先于取消/完成判定
+        assertEquals(NlpTask.INTERRUPTED,
                 svc.terminalStatus(false, true, false, false, 0, 500),
                 "0 处理 + 总数 500 ⇒ INTERRUPTED，绝不可是 COMPLETED");
         // ③ 取消
-        assertEquals(com.tcm.ehr.domain.po.NlpTask.CANCELLED,
+        assertEquals(NlpTask.CANCELLED,
                 svc.terminalStatus(false, false, false, true, 120, 500),
                 "取消有自己的终态");
         // ④ 正常完成：不得被前三者误判
         String normal = svc.terminalStatus(false, false, false, false, 500, 500);
-        assertFalse(java.util.Set.of(com.tcm.ehr.domain.po.NlpTask.INTERRUPTED,
-                com.tcm.ehr.domain.po.NlpTask.FAILED,
-                com.tcm.ehr.domain.po.NlpTask.CANCELLED).contains(normal),
+        assertFalse(Set.of(NlpTask.INTERRUPTED,
+                NlpTask.FAILED,
+                NlpTask.CANCELLED).contains(normal),
                 "正常完成不得被前三种终态误判，实际=" + normal);
     }
 
     /**
-     * 批次 25.3：词典元数据必须<b>按批</b>取一次，不能按条取。
+     * 词典元数据必须<b>按批</b>取一次，不能按条取。
      *
-     * <p>原先每条病历都调 (effectiveDictVersion + effectiveTermCount)，
+     * <p>按条取版本戳时每条病历都调 (effectiveDictVersion + effectiveTermCount)，
      * 35000 条 ≈ 14 万次 SQL。这里模拟一批里反复打版本戳，验证底层只被查一次。</p>
      */
     @Test
     void dictMetaQueriesDictionaryOncePerBatch() {
-        com.tcm.ehr.service.IDictionaryTermStore store =
-                mock(com.tcm.ehr.service.IDictionaryTermStore.class);
+        IDictionaryTermStore store =
+                mock(IDictionaryTermStore.class);
         when(store.effectiveDictVersion("org-1")).thenReturn("v9");
         when(store.effectiveTermCount("org-1")).thenReturn(42);
 
@@ -655,14 +661,14 @@ class NlpBatchServiceImplTest {
     }
 
     /**
-     * 批次 25.3：惰性 —— 一条都没处理时不许查库。
+     * 惰性 —— 一条都没处理时不许查库。
      *
      * <p>筛选型任务可能筛出空集，那时一次词典查询都不该发。</p>
      */
     @Test
     void dictMetaDoesNotQueryWhenNeverUsed() {
-        com.tcm.ehr.service.IDictionaryTermStore store =
-                mock(com.tcm.ehr.service.IDictionaryTermStore.class);
+        IDictionaryTermStore store =
+                mock(IDictionaryTermStore.class);
         new DictMeta(store, "org-1");
         Mockito.verifyNoInteractions(store);
     }

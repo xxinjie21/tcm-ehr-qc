@@ -10,6 +10,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.Collections;
 
 /**
  * 实体类型目录：结构化解析 / 术语词典 / 质控规则 三模块的单一来源。
@@ -35,9 +36,9 @@ public final class EntityTypes {
     /**
      * 默认参与词形归一的实体类型（出厂并集），顺序即词控展示顺序。
      *
-     * <p>原本住在 {@code QcRuleSet} —— 那属于「质控规则」的类，但这份清单同时被
+     * <p>不放在 {@code QcRuleSet} —— 那属于「质控规则」的类，而这份清单同时被
      * 术语归一层（{@code EntityNormalizer}）与打分侧引用，放在质控里会让解析层反向依赖质控，
-     * 包依赖成环。挪到本目录后两边都朝下取用，语义也更贴：它描述的就是「有哪些实体类型」。</p>
+     * 包依赖成环。放在本目录后两边都朝下取用，语义也更贴：它描述的就是「有哪些实体类型」。</p>
      *
      * <p>取值一字未改：8 类，含病因（病因默认只归一、不计分，见类注释）。</p>
      */
@@ -66,7 +67,7 @@ public final class EntityTypes {
                     List.of("prescription"), 4),
             new EntityType("formula", "方剂", "formulaList", true, "formulas.json",
                     List.of(), 5),
-            // 舌象/脉象自 起有词典（此前 dict=false）：
+            // 舌象/脉象也各有词典：
             // 子要素先由 python-nlp 按标点分段抽成独立段（舌质/舌苔/齿痕/裂纹、
             // 脉位与脉象分开），再归一；抽不到或词表未收录的段保留原文。
             // 是否把这三类计入「未归一扣分」由规则集的 standardization.elementTypes 决定
@@ -87,9 +88,8 @@ public final class EntityTypes {
     /**
      * {@link #all} / {@link #dictKeys} 的缓存视图。
      *
-     * 两者都只是上面那张 8 类常量表的过滤视图，内容在类加载后不再变化；原先每次调用
-     * 都新建一份集合（{@code all} 在单次标准化报表里被调 4 次）。缓存为不可变视图，
-     * 调用方一律只读。
+     * 两者都只是上面那张 8 类常量表的过滤视图，内容在类加载后固定；这里缓存成不可变视图，
+     * 调用方一律只读，省掉每次调用新建集合的开销（{@code all} 在单次标准化报表里取 4 次）。
      *
      * DICT_KEYS 用 {@code unmodifiableSet(LinkedHashSet)} 而不是
      * Set.copyOf：后者的迭代顺序未定义（按每次 JVM 启动的 SALT 打乱），会破坏
@@ -110,8 +110,8 @@ public final class EntityTypes {
                 dictByStructured.put(t.structuredKey(), t);
             }
         }
-        BY_KEY = java.util.Collections.unmodifiableMap(byKey);
-        DICT_BY_STRUCTURED = java.util.Collections.unmodifiableMap(dictByStructured);
+        BY_KEY = Collections.unmodifiableMap(byKey);
+        DICT_BY_STRUCTURED = Collections.unmodifiableMap(dictByStructured);
 
         ALL_VIEW = List.copyOf(byKey.values());
         Set<String> dictKeys = new LinkedHashSet<>();
@@ -120,7 +120,7 @@ public final class EntityTypes {
                 dictKeys.add(t.key());
             }
         }
-        DICT_KEYS = java.util.Collections.unmodifiableSet(dictKeys);
+        DICT_KEYS = Collections.unmodifiableSet(dictKeys);
     }
 
     private EntityTypes() {

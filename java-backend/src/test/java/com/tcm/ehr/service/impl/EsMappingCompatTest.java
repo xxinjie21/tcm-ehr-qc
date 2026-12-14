@@ -12,8 +12,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * 「索引结构是否兼容」的回归测试。
  *
- * 事故背景（批次 8b）：引入按组织的 org_id 过滤后，从旧版本升级的索引是旧代码建的
- * （mapping 里没有 org_id）。rebuild 当时只看「索引是否存在」就复用，于是 bulk 写入的
+ * 判据由来：引入按组织的 org_id 过滤后，升级前建的索引 mapping 里没有 org_id；
+ * rebuild 只看「索引是否存在」就复用，于是 bulk 写入的
  * org_id 被 ES 动态映射成 text。而基础层的 org_id 是空串，空串在分词字段里不进倒排索引
  * —— termsQuery("org_id","") 永远查不到，全库归一显示「未收录」，且不报任何错。
  *
@@ -54,7 +54,7 @@ class EsMappingCompatTest {
     }
 
     @Test
-    @DisplayName("mapping 里没有 org_id（旧版本索引）：不兼容")
+    @DisplayName("mapping 里没有 org_id（升级前的索引）：不兼容")
     void missingOrgIdIsIncompatible() {
         assertFalse(EsTermIndexServiceImpl.orgIdIsKeyword(mapping(null)));
     }

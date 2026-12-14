@@ -11,11 +11,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * B3 用户可排序（方案 b）：白名单三列的排序段与 id 次级键方向。
+ * 用户可排序：白名单三列的排序段与 id 次级键方向。
  *
  * <p>锁四件事：① 注入串/未登记列一律回落默认序（不拼接、不报错）；
  * ② 三列各自的正反向段与 id 联动正确（{@code 列 desc → id ASC} / 反扫 {@code 列 asc → id DESC}，
- * registration_no 因索引升序而方向相反）；③ 默认序与旧实现逐字一致（向后兼容）；
+ * registration_no 因索引升序而方向相反）；③ 默认序固定为 {@code visit_time DESC, id ASC}（向后兼容）；
  * ④ FiltersDTO 重载（批处理/范围删除走的入口）不受排序参数影响、默认序与 SearchDTO 入口相同。</p>
  */
 @DisplayName("RecordFilter：B3 排序白名单与 id 次级键方向")
@@ -33,14 +33,14 @@ class RecordFilterSortTest {
     }
 
     @Test
-    @DisplayName("未传排序 → 默认序与旧实现逐字一致（visit_time DESC, id ASC）")
+    @DisplayName("未传排序 → 默认序固定（visit_time DESC, id ASC）")
     void defaultOrderUnchanged() {
         SearchDTO dto = new SearchDTO();
         dto.setDepartment("内科");
         String order = orderOf(segment(dto));
         assertTrue(order.contains("visit_time DESC") && order.contains("id ASC"),
                 "默认序必须保持 visit_time DESC, id ASC：" + order);
-        // FiltersDTO 重载（批处理/范围删除/统计下钻）同样默认序（两入口一致，审查报告 L8）
+        // FiltersDTO 重载（批处理/范围删除/统计下钻）同样默认序（两入口一致，L8）
         String order2 = orderOf(RecordFilter.build(ORG, new FiltersDTO()).getSqlSegment());
         assertTrue(order2.contains("visit_time DESC") && order2.contains("id ASC"), order2);
     }

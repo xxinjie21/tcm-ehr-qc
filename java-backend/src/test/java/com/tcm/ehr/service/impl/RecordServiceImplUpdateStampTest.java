@@ -23,9 +23,13 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import com.tcm.ehr.mapper.ReviewTaskMapper;
+import com.tcm.ehr.service.INlpBatchService;
+import java.util.List;
+import org.mockito.Mockito;
 
 /**
- * 写回结构化数据时的**可追溯性戳**（批次 13 第一阶段，续守卫用例之后）。
+ * 写回结构化数据时的**可追溯性戳**。
  *
  * <p>锁住方法注释里写明、但极易在重构中丢掉的一条：落库的 JSON 必须带
  * <b>当前词典版本与词条数</b>（与解析链路同口径），这样才说得清「这份结构化数据依据哪一版词典」。</p>
@@ -40,8 +44,8 @@ class RecordServiceImplUpdateStampTest {
     private static RecordServiceImpl svc(RecordMapper mapper, IDictionaryTermStore termStore) {
         RecordServiceImpl s = new RecordServiceImpl(
                 new tools.jackson.databind.ObjectMapper(),   // 用真实序列化器：本用例要验的就是落库内容
-                mock(com.tcm.ehr.service.INlpBatchService.class),
-                mock(com.tcm.ehr.mapper.ReviewTaskMapper.class),
+                mock(INlpBatchService.class),
+                mock(ReviewTaskMapper.class),
                 termStore);
         for (Class<?> c = s.getClass(); c != null; c = c.getSuperclass()) {
             try {
@@ -84,7 +88,7 @@ class RecordServiceImplUpdateStampTest {
         context();
         try {
             svc(mapper, termStore).updateRecord("r1",
-                    Map.of("structuredData", Map.of("symptoms", java.util.List.of())));
+                    Map.of("structuredData", Map.of("symptoms", List.of())));
 
             ArgumentCaptor<String> json = ArgumentCaptor.forClass(String.class);
             verify(mapper).updateStructuredData(eq("r1"), json.capture());
@@ -108,7 +112,7 @@ class RecordServiceImplUpdateStampTest {
                     () -> svc(mapper, mock(IDictionaryTermStore.class))
                             .updateRecord("r1", Map.of("somethingElse", "x")));
             assertEquals("不支持的字段：somethingElse", ex.getMessage());
-            verify(mapper, org.mockito.Mockito.never()).updateStructuredData(anyString(), anyString());
+            verify(mapper, Mockito.never()).updateStructuredData(anyString(), anyString());
         } finally {
             RequestContextHolder.resetRequestAttributes();
         }

@@ -11,8 +11,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * LogicChecker 一致性规则（批B·2.3 旧版「3 证候 + 2 舌脉」已随批S 泛化为「类型 → 类型」，
- * 故本测试按新签名重写）。
+ * LogicChecker 一致性规则（批S 起泛化为「类型 → 类型」，不再固定「3 证候 + 2 舌脉」，
+ * 本测试按这版签名编写）。
  *
  * <p>判定链：触发类型实体命中触发值（包含匹配）→ 若期望类型<b>有</b>记录，则须命中期望值之一，
  * 否则记冲突；<b>期望类型没有记录 → 不适用、不判</b>（这条最容易出错，是本次重写的重点用例）。</p>

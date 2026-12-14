@@ -21,10 +21,10 @@ import static org.mockito.Mockito.when;
 /**
  * 证候回补的契约。
  *
- * <p>背景（实测数据）：{@code pattern} 列 1000/1000 有文本，但 {@code patternList}
+ * <p>背景（存量数据）：{@code pattern} 列 1000/1000 有文本，但 {@code patternList}
  * 只有 800 条抽出 —— 证候<b>只有模型一条来源</b>（{@code python-nlp} 的规则兜底不含
  * patternList），模型漏抽就彻底空。而中医诊断列有疾病回补、处方列有中药回补，
- * 辨证结论列此前没有对应回补，这是缺口。</p>
+ * 辨证结论列没有对应回补，这是缺口。</p>
  *
  * <p>回补必须走 {@code scan}（查词典）而不是按顿号裸切分：裸切分会把「经络不通」
  * 这类非标准词原样塞进 patternList，制造未归一项。</p>

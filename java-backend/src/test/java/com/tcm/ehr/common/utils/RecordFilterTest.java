@@ -77,7 +77,7 @@ class RecordFilterTest {
         assertTrue(s.contains("department"), "用户筛选应生效：" + s);
     }
 
-    /** 用户选了 grade 筛选：能与数据域共存（它是业务筛选，不再是权限） */
+    /** 用户选了 grade 筛选：能与数据域共存（它是业务筛选，不参与权限） */
     @Test
     void userGradeFilterNowAllowed() {
         SearchDTO dto = new SearchDTO();
@@ -126,8 +126,8 @@ class RecordFilterTest {
     /**
      * 开关关掉：回到「按本组织过滤」。
      *
-     * <p>这条与上一条成对：修复前 {@code viewAllOrgs()} 恒为 false，开关形同虚设，
-     * 管理员被永久锁在自己组织里（实测 1000 条只看得到 500 条）。</p>
+     * <p>这条与上一条成对：{@code viewAllOrgs()} 若恒为 false，开关就形同虚设，
+     * 管理员被锁在自己组织里（1000 条只看得到 500 条）。</p>
      */
     @Test
     void viewAllOffFallsBackToOrgScope() {

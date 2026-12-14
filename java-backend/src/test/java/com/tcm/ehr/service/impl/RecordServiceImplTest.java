@@ -48,7 +48,7 @@ class RecordServiceImplTest {
 
     @Test
     void standardFormsStillWork() {
-        // 回归：原实现支持的三种长度，改归一后必须仍然成立
+        // 回归：三种长度都必须归一成立
         assertNormalized("2022-12-24", "2022-12-24 00:00:00");
         assertNormalized("2022-12-24 09:06:13", "2022-12-24 09:06:13");
         assertNormalized("2022-12-24T09:06:13", "2022-12-24 09:06:13");

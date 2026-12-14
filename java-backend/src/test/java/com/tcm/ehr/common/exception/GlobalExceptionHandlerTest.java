@@ -32,11 +32,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import com.tcm.ehr.service.IDictArchiveService;
+import com.tcm.ehr.service.IDictionaryLintService;
+import com.tcm.ehr.service.IDictionaryWriteService;
 
 /**
  * 全局异常出口的「客户端错误不得回 500」契约测试。
  *
- * 这两类异常都继承 jakarta.servlet.ServletException，原先会落进
+ * 这两类异常都继承 jakarta.servlet.ServletException，若落进
  * @ExceptionHandler(Exception.class) 兜底，客户端拿到的是 500「系统异常」——
  * 既掩盖真实原因，也让前端无法区分「接口不存在」与「服务出错」。
  */
@@ -49,11 +52,11 @@ class GlobalExceptionHandlerTest {
     void missingFilePart_shouldBe400() throws Exception {
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(
                         new DictionaryController(Mockito.mock(IDictionaryService.class),
-                                Mockito.mock(com.tcm.ehr.service.IDictArchiveService.class),
-                                // 批次 21 起 controller 多一个词表体检依赖
-                                Mockito.mock(com.tcm.ehr.service.IDictionaryLintService.class),
+                                Mockito.mock(IDictArchiveService.class),
+                                // controller 多一个词表体检依赖，构造器多收一个参数
+                                Mockito.mock(IDictionaryLintService.class),
                                 // 写入编排下沉到 service 后，controller 只留一个编排入口
-                                Mockito.mock(com.tcm.ehr.service.IDictionaryWriteService.class),
+                                Mockito.mock(IDictionaryWriteService.class),
                                 Mockito.mock(OperationLogger.class)))
                 .setControllerAdvice(handler)
                 .build();
@@ -88,9 +91,9 @@ class GlobalExceptionHandlerTest {
         assertEquals("缺少文件参数：file", resp.getBody().getMsg());
     }
 
-    // ------------------------------------------------ 批次 2 新增：客户端错误语义
+    // ------------------------------------------------ 客户端错误语义
 
-    /** 方法不支持 -> 405（原先落兜底 500） */
+    /** 方法不支持 -> 405（不走兜底 500） */
     @Test
     void methodNotSupported_shouldBe405() {
         ResponseEntity<Result<Void>> resp = handler.handleMethodNotSupported(
@@ -141,9 +144,9 @@ class GlobalExceptionHandlerTest {
         assertEquals(401, resp.getBody().getCode());
     }
 
-    // ------------------------------------------------ 批次 25 工作项 1：状态类异常不再落兜底 500
+    // ------------------------------------------------ 状态类异常不落兜底 500
 
-    /** 并发互斥未获锁 -> 409 + 原文案（原先落兜底 500，用户只看到「系统异常（追踪码 …）」） */
+    /** 并发互斥未获锁 -> 409 + 原文案（不走兜底 500，否则用户只看到「系统异常（追踪码 …）」） */
     @Test
     void concurrentOperation_shouldBe409() {
         ResponseEntity<Result<Void>> resp = handler.handleConcurrentOperation(

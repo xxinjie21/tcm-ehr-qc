@@ -20,25 +20,28 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import com.tcm.ehr.mapper.ReviewTaskMapper;
+import com.tcm.ehr.service.IDictionaryTermStore;
+import com.tcm.ehr.service.INlpBatchService;
 
 /**
- * 按 ID 删除 / 修改 的前置守卫（批次 13 第一阶段，续 deleteByFilter 之后）。
+ * 按 ID 删除 / 修改 的前置守卫。
  *
  * <p>这些用例锁的是「坏输入不进入写路径」：空 id、病历不存在。它们都比删库本身更重要 ——
  * 删库可以重来，删错了不能。</p>
  *
  * <p>本类还打通了后续测试都要用的一条链路：<b>把 mock 的 baseMapper 反射注入到
  * ServiceImpl 的 protected 字段</b>。其余 5 个公开方法的测试都依赖它
- * （批次 13 的覆盖表已随该批次完成归档，见 git 历史）。</p>
+ * 这套反射注入口径在后续所有用例里复用。</p>
  */
 class RecordServiceImplWriteGuardTest {
 
     private static RecordServiceImpl svc(RecordMapper mapper) {
         RecordServiceImpl s = new RecordServiceImpl(
                 mock(tools.jackson.databind.ObjectMapper.class),
-                mock(com.tcm.ehr.service.INlpBatchService.class),
-                mock(com.tcm.ehr.mapper.ReviewTaskMapper.class),
-                mock(com.tcm.ehr.service.IDictionaryTermStore.class));
+                mock(INlpBatchService.class),
+                mock(ReviewTaskMapper.class),
+                mock(IDictionaryTermStore.class));
         injectBaseMapper(s, mapper);
         return s;
     }

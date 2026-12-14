@@ -52,6 +52,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import com.tcm.ehr.mapper.ReviewTaskMapper;
+import com.tcm.ehr.service.IDictionaryTermStore;
+import com.tcm.ehr.service.INlpBatchService;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
         /**
          * 病历数据服务实现：Excel 批量导入 + 单条新增。
@@ -71,10 +77,10 @@ import java.util.UUID;
 public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> implements IRecordService {
 
     private final ObjectMapper objectMapper;
-    private final com.tcm.ehr.service.INlpBatchService nlpBatchService;
-    private final com.tcm.ehr.mapper.ReviewTaskMapper reviewTaskMapper;
+    private final INlpBatchService nlpBatchService;
+    private final ReviewTaskMapper reviewTaskMapper;
     /** 写入结构化数据时记上词典版本号（与解析链路同约定，保证可追溯） */
-    private final com.tcm.ehr.service.IDictionaryTermStore termStore;
+    private final IDictionaryTermStore termStore;
 
     /** 原始 21 字段：修改接口允许改的就是这一组；其余键（orgId / score / grade …）提交即 400 */
     private static final Set<String> ORIGINAL_FIELDS = Set.of(
@@ -94,8 +100,8 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
      * 「32岁1月」这类 HIS 原文写法 3.3 万条。只认数字时，那 3.3 万条病历
      * 连改一个错字都保存不了（报「年龄需为 0~150 的数值」）。</p>
      */
-    private static final java.util.regex.Pattern AGE_PATTERN =
-            java.util.regex.Pattern.compile("^(\\d{1,3}(?:\\.\\d+)?)(?:岁(?:\\d{1,2}月)?|月)?$");
+    private static final Pattern AGE_PATTERN =
+            Pattern.compile("^(\\d{1,3}(?:\\.\\d+)?)(?:岁(?:\\d{1,2}月)?|月)?$");
 
     /** 有列宽限制的短字段（与 database-init.sql 的 VARCHAR 宽度一致） */
     private static final Map<String, Integer> TEXT_LIMITS = Map.of(
@@ -104,7 +110,7 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
 
     /** 字段标识 → 中文名（复用导入表头的唯一映射，避免再维护一份标签表） */
     private static final Map<String, String> FIELD_LABELS = ExcelHeaderFields.MAP.entrySet().stream()
-            .collect(java.util.stream.Collectors.toMap(Map.Entry::getValue, Map.Entry::getKey, (a, b) -> a));
+            .collect(Collectors.toMap(Map.Entry::getValue, Map.Entry::getKey, (a, b) -> a));
 
     /** 接诊时间可接受的输入格式（前端 datetime 控件给的是 ISO，兼容手填的空格写法） */
     private static final DateTimeFormatter[] TIME_FORMATS = {
@@ -502,7 +508,7 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
     /** 更新病历：结构化数据，或 21 个原始字段里的任意几项（部分更新语义）。 */
     @Transactional(rollbackFor = Exception.class)
     @Override
-    public void updateRecord(String recordId, Map<String, Object> body) {
+    public List<String> updateRecord(String recordId, Map<String, Object> body) {
         // 1. 取病历，不存在即拒绝
         Record r = baseMapper.selectById(recordId);
         if (r == null) {
@@ -532,7 +538,7 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
             }
         }
         Object sd = body.get("structuredData");
-        // 4. 人工修正优先（方案 A）：结构化数据一旦被人工复核改过，自动解析结果不得覆盖。
+        // 4. 人工修正优先：结构化数据一旦被人工复核改过，自动解析结果不得覆盖。
         // 否则解析页点一次「写回结构化数据」，人工修正连同 manuallyEdited 标记一起被冲掉，
         // 后面再「排除人工补过的数据算准确率」也就无从谈起。
         if (sd != null && Boolean.TRUE.equals(r.getManuallyEdited())) {
@@ -561,6 +567,12 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
         }
         // 7. 统计词频过期：提交后再失效，避免并发读按旧数据回填
         DistLock.afterCommit(StatsCacheInvalidator::invalidateStats);
+        // 8. 返回真正落库的字段名，供审计写「修改字段：xxx」（不是前端提交的整包 key）
+        List<String> touched = new ArrayList<>(changed.keySet());
+        if (sd != null) {
+            touched.add("structuredData");
+        }
+        return touched;
     }
 
     /** 写结构化数据：序列化 → 打当前词典版本号 → 写入数据库。 */
@@ -641,7 +653,7 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
         }
         if ("age".equals(key)) {
             // 既接受数值，也接受 HIS 原文的「32岁」「32岁1月」；界限仍按首个数值 0~150 判
-            java.util.regex.Matcher m = AGE_PATTERN.matcher(s);
+            Matcher m = AGE_PATTERN.matcher(s);
             if (!m.matches()) {
                 throw new IllegalArgumentException("年龄需为 0~150 的数值，或「32岁」「32岁1月」这类写法");
             }
@@ -707,8 +719,8 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
             // 并发读按「删除前的旧数据」现算并回填，提交后统计就持着已删病历直到 TTL 到期
             // （最长 60s）—— 用户对「删了 4 万条图表数字没变」最敏感。
             // afterCommit 在无活动事务时立即执行，故单测直调路径行为不变。
-            com.tcm.ehr.common.concurrency.DistLock.afterCommit(
-                    com.tcm.ehr.common.infra.StatsCacheInvalidator::invalidateStats); // 删除 → 词频过期（B1）
+            DistLock.afterCommit(
+                    StatsCacheInvalidator::invalidateStats); // 删除 → 词频过期（B1）
         }
         return vo;
     }
@@ -731,8 +743,8 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
         DeleteRecordsVO vo = deleter().deleteByFilter(filters);
         if (vo.getDeletedCount() > 0) {
             // 2. W2：同上，失效移到事务提交之后
-            com.tcm.ehr.common.concurrency.DistLock.afterCommit(
-                    com.tcm.ehr.common.infra.StatsCacheInvalidator::invalidateStats); // 范围删除 → 词频过期（B1）
+            DistLock.afterCommit(
+                    StatsCacheInvalidator::invalidateStats); // 范围删除 → 词频过期（B1）
         }
         return vo;
     }
@@ -751,7 +763,8 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
         // #2 落地后列表**彻底不再触碰 structured_data** 人工标记改读标量列
         // （manually_edited 是 STORED 生成列，与 _meta.manuallyEdited 同源）。
         // 列名与 RecordFilter / Record 实体列一致，改动时同步维护 RecordColumnNameGuardTest 的列名守卫。
-        wrapper.select("id", "grade", "visit_time", "gender", "age", "score",
+        wrapper.select("id", "grade", "visit_time", "gender", "age", "score", "registration_no",
+                "outpatient_no", "department",
                 "chief_complaint", "tcm_diagnosis", "western_diagnosis", "manually_edited", "reviewed");
         // 4. 分页查询（条件已含数据域与用户筛选）
         Page<Record> p = baseMapper.selectPage(new Page<>(page, size), wrapper);
@@ -765,6 +778,10 @@ public class RecordServiceImpl extends ServiceImpl<RecordMapper, Record> impleme
                     r.getVisitTime(), r.getGender(), r.getAge(), r.getScore(), manual);
             // 7. 复核标记同样读标量列：复核通过但没改字时，只有这个标记能说明「人看过」
             item.setReviewed(Boolean.TRUE.equals(r.getReviewed()));
+            // 8. 登记号 / 门诊号 / 科室：列表这三列要用，随查询下发（不再逐条取详情）
+            item.setRegistrationNo(r.getRegistrationNo());
+            item.setOutpatientNo(r.getOutpatientNo());
+            item.setDepartment(r.getDepartment());
             vo.getRecords().add(item);
         }
         return vo;

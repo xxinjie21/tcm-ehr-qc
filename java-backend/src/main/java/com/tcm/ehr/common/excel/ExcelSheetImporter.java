@@ -14,6 +14,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.io.InputStream;
+import java.time.LocalDateTime;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
 
 /**
  * Excel 行/表头 → 病历实体的解析。
@@ -35,12 +40,12 @@ public final class ExcelSheetImporter {
      * 单次导入的行数上限。
      *
      * 为什么体积闸门不够：xlsx 是压缩包，50MB 完全可能是数百万行的纯文本表，
-     * 而解析结果在 saveBatch 之前全部驻留内存。实测过 20 万行就会先撞 POI 的单记录上限，
+     * 而解析结果在 saveBatch 之前全部驻留内存。20 万行会先撞 POI 的单记录上限，
      * 真实数据集 35355 份则要能一次进来 —— 故取 50000，
      * 与词典导入 DictionaryServiceImpl.MAX_ROWS 同约定。
      *
      * 注：HTTP 层 {@code spring.servlet.multipart.max-request-size=50MB} 已经把
-     * 「20 × 50MB ≈ 1GB」这条输入路径封死，26.3 的真正边界是行数而非总字节；
+     * 「20 × 50MB ≈ 1GB」这条输入路径封死，真正的边界是行数而非总字节；
      * POI 自带的 ZipSecureFile.minInflateRatio（默认 0.01）已覆盖 zip 膨胀。
      */
     public static final int MAX_ROWS = 50000;
@@ -93,9 +98,9 @@ public final class ExcelSheetImporter {
             return;
         }
 
-        try (java.io.InputStream in = file.getInputStream();
-             org.apache.poi.ss.usermodel.Workbook wb = org.apache.poi.ss.usermodel.WorkbookFactory.create(in)) {
-            org.apache.poi.ss.usermodel.Sheet sheet = wb.getSheetAt(0);
+        try (InputStream in = file.getInputStream();
+             Workbook wb = WorkbookFactory.create(in)) {
+            Sheet sheet = wb.getSheetAt(0);
             Row header = sheet.getRow(sheet.getFirstRowNum());
             if (header == null) {
                 summary.setFailed(summary.getFailed() + 1);
@@ -331,12 +336,12 @@ public final class ExcelSheetImporter {
     }
 
     /** 「接诊时间」文本 → LocalDateTime；认不出给 null（由 {@link #requireParsedVisitTime} 判失败） */
-    private static java.time.LocalDateTime parseVisitTime(String raw) {
+    private static LocalDateTime parseVisitTime(String raw) {
         if (TextUtil.isBlank(raw)) {
             return null;
         }
         try {
-            return java.time.LocalDateTime.parse(ExcelCellParser.normalizeDateTime(raw),
+            return LocalDateTime.parse(ExcelCellParser.normalizeDateTime(raw),
                     ExcelCellParser.formatter());
         } catch (Exception e) {
             return null;

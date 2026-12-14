@@ -129,7 +129,7 @@ class NlpControllerTest {
                 .thenReturn(new EsTermNormalizer.NormalizeResult("咽喉痛", 3));
         when(termNormalizer.normalize(eq("herb"), anyString(), eq("双花")))
                 .thenReturn(new EsTermNormalizer.NormalizeResult("金银花", 1));
-        // 舌象自批次 20 起有词典（tongues.json），与症状/中药同款走归一；
+        // 舌象有词典（tongues.json），与症状/中药同款走归一；
         // 这里返回未命中，验证「查不到就保留原文、不标命中级别」而不是被丢掉
         when(termNormalizer.normalize(eq("tongue"), anyString(), eq("舌红")))
                 .thenReturn(new EsTermNormalizer.NormalizeResult("舌红", 0));
@@ -148,8 +148,8 @@ class NlpControllerTest {
         assertEquals("双花", herb.getSourceText());
         assertEquals(Integer.valueOf(1), herb.getNormLevel());
 
-        // 舌象查词未命中：content 保留原文、不标命中级别（批次 20 起舌象有词典，
-        // 与从前「无词典 → 完全不查」的差别就在这里）
+        // 舌象查词未命中：content 保留原文、不标命中级别（舌象有词典，
+        // 只是这次没命中；与「无词典 → 完全不查」的差别也在这里）
         assertEquals("舌红", out.getTongueList().get(0).getContent());
         assertEquals("舌红", out.getTongueList().get(0).getSourceText());
         assertNull(out.getTongueList().get(0).getNormLevel());

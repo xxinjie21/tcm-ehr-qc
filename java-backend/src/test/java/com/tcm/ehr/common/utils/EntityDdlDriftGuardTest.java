@@ -33,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 真机上直到某个查询按显式列清单发 SQL 才炸 {@code Unknown column}。</p>
  *
  * <p>本类就是这个缺陷的实例：{@code 36dba403} 给 {@code QcBatchDTO/QcTask} 加了幂等键
- * {@code requestKey}，却没动 {@code database-init.sql}；批次 26 收敛时它又被上移到
+ * {@code requestKey}，却没动 {@code database-init.sql}；它随后又被上移到
  * {@code AbstractBatchTask}，连 {@code nlp_task} 的差异一起抹平 —— 结果 {@code qc_task}
  * 的每一次 {@code selectById} 都 1054，整个批重算不可用。</p>
  *

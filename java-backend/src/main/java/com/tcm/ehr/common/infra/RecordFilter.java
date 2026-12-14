@@ -18,8 +18,8 @@ import java.util.Map;
  * 所有病历读取（查询 / 原始查看 / 后续图谱等）统一走本工具，禁止在业务方法中手写 where，
  * 避免约定漂移与"筛选条件绕过数据域"的越权。
  *
- * 数据域 = 课题组（阶段 2）：原本用 grade（质控结论）当权限维度，现已改为
- * {@code org_id = 当前用户的主组}。grade 从此只做业务筛选（供应商可选），
+ * 数据域 = 课题组（阶段 2）：权限维度是
+ * {@code org_id = 当前用户的主组}，不是 grade（质控结论）。grade 只做业务筛选（供应商可选），
  * 不再影响任何一个人能看到哪些数据。
  *
  * 原设计的两个后果正是本次改造的动机：复核通过一份病历后会
@@ -58,6 +58,7 @@ public final class RecordFilter {
             if (notBlank(dto.getOutpatientNo())) {
                 wrapper.like("outpatient_no", dto.getOutpatientNo().trim());
             }
+            andNoKeyword(wrapper, dto.getKeyword());
             if (notBlank(dto.getGender())) {
                 wrapper.eq("gender", dto.getGender().trim());
             }
@@ -80,14 +81,13 @@ public final class RecordFilter {
             // 4. 仅未解析：structured_data 为 SQL NULL（用 IS NULL —— 该列是 JSON 类型，不能与 '' 比较）
             andOnlyUnparsed(wrapper, dto.getOnlyUnparsed());
         }
-        // 5. 排序键必须是列表实际展示的那一列（visit_time 接诊时间）。
-        // 原先按 create_time 排，但批量导入/灌库场景下 create_time 会大量同值 ——
-        // 实测 500 条演示数据 create_time 只有 1 个不同值，排序完全失效、返回 UUID 序，
-        // 对用户等于随机。visit_time 有真实分布（2019~2025），可走 idx_department_visit_time。
+        // 5. 排序键取列表实际展示的那一列（visit_time 接诊时间）：它分布真实（2019~2025），
+        // 可走 idx_department_visit_time；create_time 在批量导入/灌库场景下大量同值
+        // （500 条演示数据只有 1 个不同值），排出来是 UUID 序，对用户等于随机。
         // 次级键 id 不能省：visit_time 大量同值时，LIMIT/OFFSET 分页在页边界会重复取或漏取
         // （批任务据此累加分级计数，重复取到的还会被批内判重扣分）
         //                                      
-        // B3 用户可排序（方案 b）：白名单三列，未命中/未传一律回落上面对的默认序。
+        // 用户可排序：白名单三列，未命中/未传一律回落上面的默认序。
         // 注入串（sortBy=id); DROP...）会被白名单挡掉 → 走默认序，不拼接、不报错。
         String sortCol = sortColumn(dto == null ? null : dto.getSortBy());
         if (sortCol == null) {
@@ -97,7 +97,7 @@ public final class RecordFilter {
             // 6. 方向：只认 asc / desc，其余（含空、含非法值）取该列默认方向
             boolean desc = "asc".equalsIgnoreCase(so) ? false
                     : ("desc".equalsIgnoreCase(so) ? true : !"registration_no".equals(sortCol));
-            // 7. 次级键 id 与**索引扫描方向**一致（性能审查方案 B 同构）：
+            // 7. 次级键 id 与**索引扫描方向**一致，游标翻页只顺着索引走一遍：
             // score / visit_time 走 (org_id, <col> DESC, id ASC) 索引 →
             // 列 desc 正扫 = id ASC；列 asc 反扫 = id DESC。
             // registration_no 走 (org_id, registration_no, id) 升序索引 →
@@ -126,7 +126,7 @@ public final class RecordFilter {
      * 只认这三列 —— 其余一律返回 null（回落默认序）。新增可排序列时先补对应
      * {@code (org_id, <col> [方向], id)} 复合索引，再加这里。
      */
-    private static final java.util.Map<String, String> SORT_WHITELIST = java.util.Map.of(
+    private static final Map<String, String> SORT_WHITELIST = Map.of(
             "score", "score",
             "visit_time", "visit_time",
             "visitTime", "visit_time",
@@ -145,6 +145,14 @@ public final class RecordFilter {
     private static void andOnlyUnparsed(QueryWrapper<Record> wrapper, Boolean onlyUnparsed) {
         if (Boolean.TRUE.equals(onlyUnparsed)) {
             wrapper.isNull("structured_data");
+        }
+    }
+
+    /** 编号关键字：登记号 或 门诊号 命中即可（两列取或，不能各给一列变成「与」）。 */
+    private static void andNoKeyword(QueryWrapper<Record> wrapper, String keyword) {
+        if (notBlank(keyword)) {
+            String kw = keyword.trim();
+            wrapper.and(q -> q.like("registration_no", kw).or().like("outpatient_no", kw));
         }
     }
 
@@ -202,6 +210,8 @@ public final class RecordFilter {
         // 2. 三个标量条件逐个翻译
         filterDto.setDepartment(text(filters.get("department")));
         filterDto.setGrade(text(filters.get("grade")));
+        // 2.1 编号关键字（登记号 / 门诊号 模糊）：导出与按范围删除都要跟着列表口径走
+        filterDto.setKeyword(text(filters.get("keyword")));
         // 3. 时间区间要两端都有才成立，缺一端当没给
         if (filters.get("dateRange") instanceof List<?> dateRange && dateRange.size() == 2
                 && text(dateRange.get(0)) != null && text(dateRange.get(1)) != null) {
@@ -219,6 +229,7 @@ public final class RecordFilter {
     public static String describe(Object filters) {
         String department = null;
         String grade = null;
+        String keyword = null;
         String start = null;
         String end = null;
         String importStart = null;
@@ -227,6 +238,7 @@ public final class RecordFilter {
         if (filters instanceof FiltersDTO filterDto) {
             department = filterDto.getDepartment();
             grade = filterDto.getGrade();
+            keyword = filterDto.getKeyword();
             if (filterDto.getDateRange() != null && filterDto.getDateRange().size() == 2) {
                 start = filterDto.getDateRange().get(0);
                 end = filterDto.getDateRange().get(1);
@@ -238,6 +250,7 @@ public final class RecordFilter {
         } else if (filters instanceof Map<?, ?> rawFilters) {
             department = text(rawFilters.get("department"));
             grade = text(rawFilters.get("grade"));
+            keyword = text(rawFilters.get("keyword"));
             if (rawFilters.get("dateRange") instanceof List<?> dateRange && dateRange.size() == 2) {
                 start = text(dateRange.get(0));
                 end = text(dateRange.get(1));
@@ -252,6 +265,10 @@ public final class RecordFilter {
         List<String> parts = new ArrayList<>();
         if (notBlank(department)) {
             parts.add("科室＝" + department.trim());
+        }
+        // 2.1 编号关键字（登记号 / 门诊号）：不写进审计的话，按编号筛完再删会看不出删的是哪一批
+        if (notBlank(keyword)) {
+            parts.add("编号含「" + keyword.trim() + "」");
         }
         if (notBlank(grade)) {
             parts.add("分级＝" + grade.trim());
@@ -324,6 +341,7 @@ public final class RecordFilter {
             if (notBlank(filterDto.getGrade())) {
                 wrapper.eq("grade", filterDto.getGrade().trim());
             }
+            andNoKeyword(wrapper, filterDto.getKeyword());
             // 3. 时间区间要两端齐全；补全时分秒，保证含首尾两天
             applyRange(wrapper, "visit_time", filterDto.getDateRange());
             // 4. 导入时间区间（records.create_time）：与就诊时间独立、可同时生效，判据同上
@@ -336,7 +354,7 @@ public final class RecordFilter {
             andOnlyUnparsed(wrapper, filterDto.getOnlyUnparsed());
             andOnlyUncleaned(wrapper, filterDto.getOnlyUncleaned());
         }
-        // 7. 与 SearchDTO 重载同一个排序键：本工具的两种入参不该给出不同顺序（审查报告 L8）。
+        // 7. 与 SearchDTO 重载同一个排序键：本工具的两种入参给出同一顺序。
         // 注意 FiltersDTO 重载的调用方多是聚合 / 批处理 / 按范围删除，排序对它们无意义，
         // 代价是这些查询多一次按 visit_time 的排序（3.5 万条量级需留意 deleteByFilter 与 clean）。
         // 次级键 id 与 SearchDTO 重载同一理由：分页要稳定

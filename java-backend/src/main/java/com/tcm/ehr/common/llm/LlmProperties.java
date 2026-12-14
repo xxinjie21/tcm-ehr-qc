@@ -3,12 +3,13 @@ package com.tcm.ehr.common.llm;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
+import com.tcm.ehr.common.llm.LlmClient;
 
 /**
  * LLM 增强配置（前缀 llm）。
  *
  * 与 nlp.enabled 同一约定：默认关闭。关闭时
- * {@link com.tcm.ehr.common.llm.LlmClient} 不做任何模型组装，主流程全部走规则/模板后备，
+ * {@link LlmClient} 不做任何模型组装，主流程全部走规则/模板后备，
  * 并且不需要任何 api-key 即可正常启动。
  *
  * 对应 application.yml 的 llm 段。注意 Spring AI 的模型自动组装

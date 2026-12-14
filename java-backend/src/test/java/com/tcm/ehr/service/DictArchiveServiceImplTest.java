@@ -24,9 +24,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import org.mockito.Mockito;
 
 /**
- * 归档的「5 份限额」契约（批次 17）。
+ * 归档的「5 份限额」契约。
  *
  * <p>锁住两件最容易做错、且错了<b>不报错</b>的事：<br>
  * ① 超限时只删<b>快照</b>，版本元信息一律保留 —— 删了元信息，版本号就断档、审计链失效；<br>
@@ -92,7 +93,7 @@ class DictArchiveServiceImplTest {
         // uk_org_type_no —— 而且是「词条已导入成功、只报归档失败」，很容易被当成偶发问题放过去。
         ArgumentCaptor<QueryWrapper<DictArchiveVersion>> cap =
                 ArgumentCaptor.forClass(QueryWrapper.class);
-        verify(versionMapper, org.mockito.Mockito.atLeastOnce()).selectList(cap.capture());
+        verify(versionMapper, Mockito.atLeastOnce()).selectList(cap.capture());
         String select = cap.getAllValues().get(0).getSqlSelect();
         assertTrue(select.contains("AS version_no"),
                 "取 MAX(version_no) 的那条查询必须把聚合列别名成 version_no，实际列片段：" + select);
@@ -141,7 +142,7 @@ class DictArchiveServiceImplTest {
     @DisplayName("基础层与组织层归档独立：基础层写入不会去动组织层的版本号")
     void baseLayerAndOrgCountIndependently() {
         setUp();
-        // 基础层此前没有任何归档
+        // 基础层没有任何归档
         when(versionMapper.selectList(any())).thenReturn(new ArrayList<>());
 
         assertEquals(1, svc.archive("", "herb", terms(1), null, "admin", null));
@@ -159,7 +160,7 @@ class DictArchiveServiceImplTest {
         List<TermEntry> merged = terms(3);
         svc.archive("org-A", "herb", merged, "p1", "owner", "同意");
 
-        verify(termMapper, org.mockito.Mockito.times(3)).insert(any(DictArchiveTerm.class));
+        verify(termMapper, Mockito.times(3)).insert(any(DictArchiveTerm.class));
     }
 
     private static List<DictArchiveVersion> versionRows(int n) {

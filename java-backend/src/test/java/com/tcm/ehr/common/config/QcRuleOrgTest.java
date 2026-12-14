@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 
 /**
- * 质控规则「每组织一份」的契约测试（批次 8c）。
+ * 质控规则「每组织一份」的契约测试。
  *
  * <p>锁两件事：①A 保存的规则不污染 B；②无自有规则的组织回退内置默认。</p>
  */

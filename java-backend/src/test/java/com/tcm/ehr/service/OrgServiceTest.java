@@ -36,7 +36,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * 组织服务测试（批次 6）：自助创建（含三道防滥用闸）/ 成员搜索 / 授权开关 /
+ * 组织服务测试：自助创建（含三道防滥用闸）/ 成员搜索 / 授权开关 /
  * 归档 / 改派所有者 / 停用。
  *
  * <p>审批（approve / reject）已随「去审核」移除，对应用例一并删除。</p>
@@ -70,7 +70,7 @@ class OrgServiceTest {
      * 绑定「g1 的组长」请求上下文。
      *
      * service 层现在有 requireOwnOrg 兜底（与 OrgRoleInterceptor 同口径），
-     * 直接调 service 的用例必须把机构绑对，否则先撞 403、测不到原本的业务校验。
+     * 直接调 service 的用例必须把机构绑对，否则先撞 403、测不到真正的业务校验。
      */
     private void bindOwnerOfG1() {
         MockHttpServletRequest req = new MockHttpServletRequest();
@@ -282,7 +282,7 @@ class OrgServiceTest {
     /**
      * 转让所有者：继任者不在本组织 → 拒，且一行都不写。
      *
-     * 附录 B.6「待办批次应新增」里点名要补的用例：继任者非法时必须当场拒绝，
+     * 继任者非法时必须当场拒绝，
      * 否则会出现「旧所有者已降级、新所有者没提升」的半截状态。
      */
     @Test
@@ -312,10 +312,10 @@ class OrgServiceTest {
     }
 
     /**
-     * 成员列表（P2-7 改造后）：用户名由「循环内逐条 selectById」改为「一次 IN + Map 回填」。
+     * 成员列表：用户名一次 IN + Map 回填，不在循环里逐条 selectById。
      *
      * <p>钉住两件事：① 回填的 username 与 userId 一一对应（不能错位）；② 顺序仍与成员行一致。
-     * 账号已删（IN 查不回来）时给「(已注销)」，与改造前逐条查的结果逐字一致。</p>
+     * 账号已删（IN 查不回来）时给「(已注销)」，与逐条查的结果逐字一致。</p>
      */
     @Test
     void membersBackfillUsernamesFromBatchLookup() {

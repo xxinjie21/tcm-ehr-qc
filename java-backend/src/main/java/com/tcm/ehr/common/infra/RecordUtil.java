@@ -38,7 +38,7 @@ public final class RecordUtil {
             case "prescription" -> r.getPrescription();
             case "followUp" -> r.getFollowUp();
             case "treatmentEffect" -> r.getTreatmentEffect();
-            // 1. 这两个 case 原先只有 QcScorer 那份有（本次统一的由来）
+            // 1. 这两个 case 是打分侧与清洗侧共用的口径，收在这里只写一份
             case "department" -> r.getDepartment();
             case "doctorId" -> r.getDoctorId();
             default -> null;

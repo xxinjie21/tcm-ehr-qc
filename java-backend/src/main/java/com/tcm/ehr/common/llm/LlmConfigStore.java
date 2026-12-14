@@ -14,6 +14,11 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.nio.file.Paths;
 import java.util.Map;
+import java.io.InputStream;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+import org.springframework.dao.DuplicateKeyException;
 
 /**
  * 模型配置：系统基线 + 每人一份私有配置，保存即生效。
@@ -108,7 +113,7 @@ public class LlmConfigStore {
         if (existing == null) {
             try {
                 userMapper.insert(row);
-            } catch (org.springframework.dao.DuplicateKeyException e) {
+            } catch (DuplicateKeyException e) {
                 // 1. B6：check-then-act 的窗口 —— 并发下两个请求都判定「没有行」并同时 insert，
                 // 一个撞主键。撞键说明行已被另一个请求建好，退化为更新，而不是给用户一个 500。
                 log.warn("[LLM] 用户 {} 的配置行并发创建撞主键，改为更新", userId);
@@ -222,14 +227,14 @@ public class LlmConfigStore {
                 return null;
             }
             // 1. 支持 classpath:（默认，随 jar 发布）与文件系统路径
-            org.springframework.core.io.Resource res = path.startsWith("classpath:")
-                    ? new org.springframework.core.io.ClassPathResource(path.substring("classpath:".length()))
-                    : new org.springframework.core.io.FileSystemResource(Paths.get(path));
+            Resource res = path.startsWith("classpath:")
+                    ? new ClassPathResource(path.substring("classpath:".length()))
+                    : new FileSystemResource(Paths.get(path));
             // 1. 文件不存在是正常状态（还没保存过/未打包基线），不是错误
             if (!res.exists()) {
                 return null;
             }
-            try (java.io.InputStream in = res.getInputStream()) {
+            try (InputStream in = res.getInputStream()) {
                 return mapper.readValue(in, new TypeReference<Map<String, Object>>() {
                 });
             }

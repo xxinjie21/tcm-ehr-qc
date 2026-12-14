@@ -39,9 +39,9 @@ import java.util.Map;
         /**
          * 复核提交的写库段。
          *
-         * 原来「ES 归一 + 写库」同处一个 {@code @Transactional} 方法，而归一要走 ES 网络往返，
-         * 期间数据库连接一直被占着，ES 一慢连接池就被拖住。现在归一上移到事务外，
-         * 见 {@link ReviewServiceImpl#review}；本类只承载事务内的读改写。
+         * 归一与写库分开两处：「ES 归一 + 写库」同处一个 {@code @Transactional} 方法时，
+         * 归一要走 ES 网络往返，期间数据库连接一直被占着，ES 一慢连接池就被拖住。
+         * 故归一在事务外先做（见 {@link ReviewServiceImpl#review}），本类只承载事务内的读改写。
          *
          * 语义不变：归一失败发生在进入本类之前，异常照旧上抛（ES 不可用 → 503）且零写入；
          * 权限、隔离、防丢更新的读时指纹校验都仍在事务内原位。
@@ -105,8 +105,8 @@ public class ReviewWriteServiceImpl implements IReviewWriteService {
                 throw new IllegalArgumentException("修正数据格式错误");
             }
             // 6. 打「人工修改」标记（由后端写，前端传不进来 —— 否则这个标记可自报，就失去意义）。
-            // 原来这里直接写回、不打点：前端 buildCorrected 只组装 9 个实体键、不含 _meta，
-            // 于是旧 _meta 连同「依据哪一版词典」的溯源信息一起丢失。
+            // 不打这个标记的话：前端 buildCorrected 只组装 9 个实体键、不含 _meta，
+            // 写回时 _meta 连同「依据哪一版词典」的溯源信息一起丢失。
             json = StructuredDataMeta.stampManual(objectMapper, json,
                     RequestUtils.currentUsername());
             recordMapper.updateStructuredData(recordId, json);
@@ -116,16 +116,26 @@ public class ReviewWriteServiceImpl implements IReviewWriteService {
         // 7. 自动重算（判定地基仍是规则）
         // 规则必须按当前组织取：用进程内基线 get 会与质控页的 getFor(组织) 分叉，
         // 表现为「同一条病历复核后的分级与质控页不一致」。
-        // 「重复」标志从上一次写入数据库的评分结果里读回 —— 原来恒传 false，等于复核一次
-        // 就把批量扣掉的「重复数据」-5 分抹掉（85 分的重复病历一点通过就变 90 分合格）
+        // 「重复」标志从上一次写库的评分结果里读回：恒传 false 等于复核一次就把批量扣掉的
+        // 「重复数据」-5 分抹掉（85 分的重复病历一点通过就变 90 分合格）
         ScoreResultVO sr = QcScorer.score(asMap(r.getStructuredData()), r,
                 duplicateFromQcResults(r.getQcResults()),
                 qcRuleStore.getFor(RequestUtils.currentOrgId()));
-        String status = switch (sr.getGrade()) {
-            case "合格" -> "completed";
-            case "待复核" -> "reviewing";
-            default -> "invalid";
-        };
+        // 7.1 「只保存不裁定」的记录状态：分数照常重算，但任务还没结案，病历不能算「已完成」。
+        // 无条件按分级推导状态的话，保存后 80 分（合格）的记录会写成 status=completed，
+        // 而复核任务仍是 pending —— 病历列表说「已复核」、复核队列说「待复核」。
+        boolean saveOnly = dto != null && Boolean.TRUE.equals(dto.getSaveOnly())
+                && !"无效".equals(sr.getGrade());
+        String status;
+        if (saveOnly) {
+            status = "reviewing";
+        } else {
+            status = switch (sr.getGrade()) {
+                case "合格" -> "completed";
+                case "待复核" -> "reviewing";
+                default -> "invalid";
+            };
+        }
         try {
             recordMapper.updateScoreFields(recordId, sr.getScore(), sr.getGrade(), status,
                     objectMapper.writeValueAsString(sr));
@@ -143,7 +153,7 @@ public class ReviewWriteServiceImpl implements IReviewWriteService {
         // 10. 只保存不裁定：「保存修改」必须真的保存，也不能借保存把任务结掉。
         // 「无效」是数据得出的结论而非草稿，这一档照常作废任务（否则会留下
         // 「grade=无效 + 任务 pending」的组合，下一次提交被上面的 403 直接锁死）。
-        if (dto != null && Boolean.TRUE.equals(dto.getSaveOnly()) && !"无效".equals(sr.getGrade())) {
+        if (saveOnly) {
             task.setScore(sr.getScore());
             task.setIssueType(issueType(sr));
             reviewTaskMapper.updateById(task);
@@ -159,8 +169,8 @@ public class ReviewWriteServiceImpl implements IReviewWriteService {
             reviewTaskMapper.updateById(task);
             result.setStatus("待复核");
         } else if ("无效".equals(sr.getGrade())) {
-            // 11. 批量路径判无效时写 obsolete/is_obsolete=1，复核路径原来写 completed ——
-            // 同一结论两条路径两种终态，按任务表统计复核工作量时约定不可比
+            // 11. 判无效时统一写 obsolete/is_obsolete=1：批量路径与复核路径若一处写 completed、
+            // 一处写作废，同一个结论两种终态，按任务表统计复核工作量时不可比
             task.setScore(sr.getScore());
             task.setStatus("obsolete");
             task.setIsObsolete(1);

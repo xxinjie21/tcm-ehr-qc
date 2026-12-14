@@ -35,6 +35,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import com.tcm.ehr.common.nlp.EsTermNormalizer;
+import com.tcm.ehr.mapper.RecordMapper;
+import java.time.Duration;
 
         /**
          * 标准化质量报告实现。
@@ -55,9 +58,8 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
      * 分桶阈值：长度 ≤ 2 的未归一实体。
      *
      * 它只回答「这条实体短不短」，不回答「是不是抽取截断的残字」。
-     * 原注释写的是「残词（归一不可能命中标准词）」，这个前提已被实测推翻：
-     * 症状词典只有 110 条标准词，而高频未归一 2 字实体恰恰是「鼻塞」「咽痛」「咽痒」
-     * 这类**完整**的症状词 —— 它们是词表没收录，不是归一命不中。分项归属见
+     * 不叫「残词」：症状词典只有 110 条标准词，而高频未归一 2 字实体恰恰是
+     * 「鼻塞」「咽痛」「咽痒」这类**完整**的症状词 —— 是词表没收录，不是归一命不中。分项归属见
      * {@code unmatched(...)} 的 fragment 分支。
      */
     private static final int FRAGMENT_MAX_LEN = 2;
@@ -67,8 +69,8 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
      * 判据除「脉」「舌」前缀外，还覆盖书写时省略了前缀的两类 ——
      * 脉诊三部（尺/寸/关 打头：尺沉、寸浮、关缓）与舌诊专名（尖/根/苔 打头：
      * 尖红=舌尖红、根苔=舌根苔、苔平）。三部与舌诊专名都是脉诊/舌诊的固定用语，
-     * 症状域不会出现，故可无歧义判定，且**不限字数**（实测 3~7 字的描述性短语
-     * 反而居多：根部厚腻 129、尺后偏沉 62）。 实测这批无前缀的共
+     * 症状域不会出现，故可无歧义判定，且**不限字数**（3~7 字的描述性短语
+     * 反而居多：根部厚腻 129、尺后偏沉 62）。这批无前缀的共
      * 3057 条 / 2384 条记录。只判前缀时它们会掉进 {@link #unmatched} 的
      * fragment 桶与 dictionaryGap 桶，被误当成「词表缺口的二字症状词」——
      * 而那两桶其实是舌脉要素，补症状词是补错了方向。
@@ -86,8 +88,8 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
     /**
      * 首字撞上脉诊三部 / 舌诊专名，但确实是症状的前缀，一律不当错放。
      *
-     * 五个都是实测踩出来的坑（首字撞上，语义却属症状域）：
-     * - 关节 —— 关节痛 / 关节怕冷 / 关节屈伸不利 …… 实测症状里有 90+
+     * 五个黑名单词（首字撞上，语义却属症状域）：
+     * - 关节 —— 关节痛 / 关节怕冷 / 关节屈伸不利 …… 症状里有 90+
      *       个不同写法（关节痛 一条 164 次），是量最大的一类；
      * - 尺肤 —— 尺部皮肤，诊断体征（尺肤热 / 尺肤凉 / 尺肤粘），
      *       与脉象是两回事；
@@ -129,14 +131,14 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
      * 问诊整句的词根锚：以这些词开头的未归一实体属「问诊子项描述」
      * （大便日一行 / 小便色略黄 / 夜寐一般 / 饮水多 …），不是症状词表缺口。
      *
-     * 为什么要在「最该先补」清单里排除它们：实测 dictionaryGap 桶 116127 条里，
-     * 问诊整句的频次远高于真实症状缺口 —— 前 8 名被「大便日一行(469)、大便成形(410)、
+     * 为什么要在「最该先补」清单里排除它们：dictionaryGap 桶里问诊整句的频次远高于
+     * 真实症状缺口 —— 前 8 名被「大便日一行(469)、大便成形(410)、
      * 大便一日一次(352)、大便日(235)、小便色略黄(216)…」占满，而真正该补的症状词
      * （如「上下楼梯特别疼」50 次）排在 84 名之后，永远不会出现在只取前 8 的待办里。
      * 把它们推荐给用户「补进症状词典」是错误方向：那是抽取边界问题（应由
      * python 侧 inquiry 抽离解决），补成症状标准词会污染所有含该子串的实体。
      *
-     * 约定与 {@code python-nlp/app/services/rules/reroute.py#_INQUIRY_LEAD} 同源（方案A），
+     * 约定与 {@code python-nlp/app/services/rules/reroute.py#_INQUIRY_LEAD} 同源，
      * 但此处只用于报告排序过滤、不改数据，故取更长的一组以免误伤真症状词。
      */
     private static final String[] INQUIRY_LEAD = {
@@ -180,7 +182,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
     /**
      * 问诊词根的扩展集。
      *
-     * INQUIRY_LEAD 只收了以谓词本身开头的情形；实测还有一批以「习惯性饮水」
+     * INQUIRY_LEAD 只收了以谓词本身开头的情形；还有一批以「习惯性饮水」
      * 「控制饮食」「精力体力可」这类修饰/并列形式出现，同样是十问子项而非症状本体。
      */
     private static final String[] INQUIRY_MARKERS = {"饮水", "饮食", "精力", "体力", "控制", "习惯性"};
@@ -218,7 +220,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
             "本报告基于现有数据的实测统计。乙类（数据集覆盖度）只用于验证词表是否建全，"
             + "不代表真实病历上的准确率；甲类（标准符合度）才是词表质量的目标口径。";
 
-    private final com.tcm.ehr.mapper.RecordMapper recordMapper;
+    private final RecordMapper recordMapper;
     private final IDictionaryTermStore termStore;
     /** 与 StatsServiceImpl 同一个注入实例，不另建 —— 每次 new ObjectMapper 会有可观的初始化开销 */
     private final tools.jackson.databind.ObjectMapper objectMapper;
@@ -226,7 +228,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
     private final StatsCache statsCache;
 
     /** 报告缓存基准 TTL：比看板长（变更更稀、计算更重），仍带 ±10s 抖动 */
-    private static final java.time.Duration REPORT_TTL = java.time.Duration.ofSeconds(180);
+    private static final Duration REPORT_TTL = Duration.ofSeconds(180);
 
     /** 生成标准化质量报告（全量） */
     @Override
@@ -338,7 +340,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
         vo.setCrossTypeDuplicates(crossTypeDuplicates(dicts));
         // 4. 乙类：病历相关，必须先按数据域收窄，否则登录即可的接口会读到跨组织数据。
         // A1/T2 + C1：这里**一次遍历、一次解析**，抽扁平中间结构（Row）向下传给各统计器。
-        // 原实现里同一条 structured_data 被 7 处统计器各自解析一遍（4 万条 ≈ 28 万次 Jackson 解析），
+        // 同一条 structured_data 被 7 处统计器各自解析一遍是 4 万条 ≈ 28 万次 Jackson 解析，
         // 且 selectList 无列投影（21 TEXT + 2 JSON 全量进堆，4 万条约 45MB）。
         // 科室下沉到 SQL（RecordFilter），时间留在 Java 侧（见方法注释）。
         List<Row> all = rowsInDomain(ctx, withoutVisitRange(f));
@@ -353,7 +355,7 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
         // 分数分布 / qc 一致性 / 按月趋势仍用 rows —— 它们统计质控与数据本体，需全量。
         List<Row> qualified = qualifiedOnly(rows);
         vo.setCoverage(coverage(qualified, dicts));
-        // 6. A2：词表只读一次，两个统计器共用同一份（原先各自 new HashSet<>(symptomTerms) 一遍）
+        // 6. 词表只读一次，两个统计器共用同一份（各自 new HashSet<>(symptomTerms) 会复制两遍）
         Set<String> symptomDict = new HashSet<>(symptomTerms(dicts));
         vo.setUnmatched(unmatched(qualified, symptomDict));
         vo.setNormalizable(normalizableRate(qualified, symptomDict));
@@ -659,12 +661,12 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
     /**
      * 病历 → 报告行（的解析入口）：每条只解析一次 structured_data 与 qc_results。
      *
-     * <p> 解析改为「按记录并行」。实测全量 3.4 万条时 Jackson 解析
+     * <p> 解析「按记录并行」：全量 3.4 万条时 Jackson 解析
      * （110MB structured_data + 11MB qc_results）约占冷算的三成，而记录之间完全独立 ——
      * 这是本方法里唯一可并行、且不需要改任何统计约定的地方（SQL 侧全表扫描已是地板，
      * 见 docs/开发指南.md 第十一章第 1 条缓存约定）。</p>
      *
-     * <p>① 保序：{@code Collectors.toList} 按源列表顺序归并，与原先的 for 循环逐行同序
+     * <p>① 保序：{@code Collectors.toList} 按源列表顺序归并，与 for 循环逐行同序
      * （下游 byMonth/coverage 不依赖行序，但 rangeOf 取首末时间要看顺序，不能赌）。
      * ② 并行粒度取「记录」而非「批次」：单条约 3KB，3 万+ 个任务足以让
      * ForkJoinPool 自己均衡，不必手工分片。
@@ -731,8 +733,8 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
                 c.setTermCount(dicts.getOrDefault(t.key(), List.of()).size());
             }
             // 3. 加最小样本量门槛：判据原为「有词表 + 抽到实体 + 一条都没归一」，
-            // 但样本量极小时推断不成立 —— 实测治法只抽到 1 条实体（且是「治法后缓解」这种
-            // 正则误匹配，本来就归不上），却判成「解析早于词表」，让用户以为白重跑了解析。
+            // 但样本量极小时推断不成立 —— 治法只抽到 1 条实体（且是「治法后缓解」这种
+            // 正则误匹配，本来就归不上）时会被判成「解析早于词表」，让用户以为白重跑了解析。
             // 低于门槛时不列为「陈旧」，前端按 total 展示「样本过少，暂不判定」。
             c.setSuspectedStaleExtraction(c.getTermCount() > 0 && c.getTotal() >= STALE_MIN_SAMPLE
                     && c.getNormalized() == 0);
@@ -764,15 +766,15 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
     private StandardizationReportVO.UnmatchedBreakdown unmatched(List<Row> rows, Set<String> symptomDict) {
         StandardizationReportVO.UnmatchedBreakdown b = new StandardizationReportVO.UnmatchedBreakdown();
         // 1. 同一次遍历内累积「词表缺口」项的次数（键=实体原文），不额外扫库
-        java.util.Map<String, Integer> gapCount = new java.util.LinkedHashMap<>();
+        Map<String, Integer> gapCount = new LinkedHashMap<>();
         // 2. 各抽取侧桶也累积 TOP 词 —— 本页定位是给开发人员，
         // 只有「有 N 条」无从下手，必须给出「是哪 N 条」（改抽取规则要按词核对）。
-        java.util.Map<String, Integer> inquiryTop = new java.util.LinkedHashMap<>();
-        java.util.Map<String, Integer> processTop = new java.util.LinkedHashMap<>();
-        java.util.Map<String, Integer> mistypeTop = new java.util.LinkedHashMap<>();
-        java.util.Map<String, Integer> fragmentTop = new java.util.LinkedHashMap<>();
+        Map<String, Integer> inquiryTop = new LinkedHashMap<>();
+        Map<String, Integer> processTop = new LinkedHashMap<>();
+        Map<String, Integer> mistypeTop = new LinkedHashMap<>();
+        Map<String, Integer> fragmentTop = new LinkedHashMap<>();
         // 3. G3：L2/L3 推断命中的实体（同一次遍历累积，键=原文，值=次数）
-        java.util.Map<String, Integer> inferred = new java.util.LinkedHashMap<>();
+        Map<String, Integer> inferred = new LinkedHashMap<>();
         for (Row row : rows) {
             for (Object item : row.symptoms) {
                 if (!(item instanceof Map<?, ?> m)) {
@@ -783,8 +785,8 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
                     // 4. G3：命中的实体不进「词表缺口」，但 L2（包含）/ L3（模糊）是推断出来的，
                     // 单列到 inferred 供人工确认 / 登记别名；L1 精确命中无需确认。
                     int level = (levelObj instanceof Number n) ? n.intValue() : 0;
-                    if (level == com.tcm.ehr.common.nlp.EsTermNormalizer.LEVEL_CONTAIN
-                            || level == com.tcm.ehr.common.nlp.EsTermNormalizer.LEVEL_FUZZY) {
+                    if (level == EsTermNormalizer.LEVEL_CONTAIN
+                            || level == EsTermNormalizer.LEVEL_FUZZY) {
                         String c = str(m.get("content"));
                         if (c.isEmpty()) {
                             c = str(m.get("sourceText"));
@@ -833,9 +835,9 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
                     processTop.merge(content, 1, Integer::sum);
                 } else if (content.length() <= FRAGMENT_MAX_LEN) {
                     // 8. 长度 <= 2 的未归一实体。
-                    // ⚠️ 这一桶**不是**「抽取截断的残字」—— 实测单字 0 条、全部 2 字，
+                    // ⚠️ 这一桶**不是**「抽取截断的残字」—— 单字 0 条、全部 2 字，
                     // 且 content 与 sourceText 长度相等（无截断痕迹）。
-                    // 实测构成：否定式与属性词（不痛/偏黄）、时间场景（凌晨）、
+                    // 构成：否定式与属性词（不痛/偏黄）、时间场景（凌晨）、
                     // 真症状（咽喉/有梦）、动作（刷牙）—— 语义混杂，无法用单一规则拆净。
                     // 故保持单桶、如实描述；补词必须人工研判约定（把「偏黄」收成标准词
                     // 会污染所有含该子串的实体）。
@@ -872,8 +874,8 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
 
     /** 可归一实体归一率。 */
     private StandardizationReportVO.NormalizableRate normalizableRate(List<Row> rows, Set<String> symptomDict) {
-    // 1. ⚠️ 约定修正（原实现恒 100%，无信息量）：
-        // 原分母 = 「在症状词表里」的实体 —— 而「在词表里」与「已归一」是同一件事，
+    // 1. ⚠️ 约定修正（分母取错时恒 100%，无信息量）：
+    // 分母若取「在症状词表里」的实体 —— 而「在词表里」与「已归一」是同一件事，
         // 于是分子恒等于分母，该指标永远是 100%，既衡量不了改进也无法据此判断。
         // 原测试的意图是对的（「词表里没有的不该算归一失败」），但落在「排除不在词表的」
         // 这条实现上就跑偏了 —— 词表缺口恰恰是最该被看到的失败。
@@ -912,8 +914,8 @@ public class StandardizationReportServiceImpl implements IStandardizationReportS
     }
 
     /** 把计数表按次数降序装入前 15 项（各抽取侧桶的 TOP 清单）。 */
-    private static void putTop(java.util.Map<String, Integer> target,
-                               java.util.Map<String, Integer> counter) {
+    private static void putTop(Map<String, Integer> target,
+                               Map<String, Integer> counter) {
         counter.entrySet().stream()
                 .sorted((x, y) -> Integer.compare(y.getValue(), x.getValue()))
                 .limit(15)

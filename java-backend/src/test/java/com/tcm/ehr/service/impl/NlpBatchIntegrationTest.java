@@ -59,11 +59,14 @@ import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import java.util.concurrent.TimeUnit;
+import org.h2.Driver;
+import org.mockito.Mockito;
 
 /**
- * NLP 批量解析链路的集成测试网（批次 25.12）。
+ * NLP 批量解析链路的集成测试网。
  *
- * <p>补的是原先缺的那一类断言：全仓无 {@code @SpringBootTest}，而 Mockito 单测把 Mapper 全部
+ * <p>补的是 Mockito 单测覆盖不到的那一类断言：全仓无 {@code @SpringBootTest}，而 Mockito 单测把 Mapper 全部
  * stub 掉，没有一条同时钉住「终态 + 已处理数 + 成功/失败数」。这里用真库跑整条 worker 链路，
  * 断言任务终态与三个计数互相自洽。</p>
  *
@@ -221,13 +224,13 @@ class NlpBatchIntegrationTest {
      * 处理数达到 total 之后，剩下的页一条都不该再取。</p>
      *
      * <p><b>为什么这条断言必须数查询次数</b>：触顶后多翻的页会被裁成空切片，一条也不处理 ——
-     * done / total / success 与「正确停止」完全一样。旧实现 {@code processPage} 返回
-     * {@code false}，而外层把 {@code false} 理解成「未取消、继续翻页」，于是把匹配集翻到底：
+     * done / total / success 与「正确停止」完全一样。若 {@code processPage} 返回
+     * {@code false}，外层会把它理解成「未取消、继续翻页」，于是把匹配集翻到底：
      * 450 条 / PAGE_SIZE=200 时会取 3 页而不是 2 页。40k 条 + limit=1000 时是 200 页 vs 6 页。</p>
      */
     @Test
     void filterTaskStopsPagingOnceTotalIsReached() {
-        // 450 条 > PAGE_SIZE(200)：触顶后仍剩整页可取，新旧实现的差别才暴露出来
+        // 450 条 > PAGE_SIZE(200)：触顶后仍剩整页可取，翻页次数才能暴露差别
         for (int i = 0; i < 450; i++) {
             insertRecord(ORG, "主诉：上限" + i);
         }
@@ -295,9 +298,9 @@ class NlpBatchIntegrationTest {
         assertEquals(1, task.getSuccess());
         assertEquals(0, task.getFailed());
         // 仅归一绝不调 NLP 抽取 —— 这是它省时的根本
-        verify(nlpClient, org.mockito.Mockito.never()).extract(anyString());
+        verify(nlpClient, Mockito.never()).extract(anyString());
         // 必须走归一（对已有结构化数据）
-        verify(entityNormalizer).normalizeMap(org.mockito.ArgumentMatchers.anyMap(), anyString());
+        verify(entityNormalizer).normalizeMap(ArgumentMatchers.anyMap(), anyString());
         // 词典版本戳被重打成当前生效版本
         String json = recordMapper.selectById(id).getStructuredData();
         assertNotNull(json);
@@ -383,21 +386,21 @@ class NlpBatchIntegrationTest {
         }
 
         /**
-         * 批次 16.1：提交互斥是构造器注入的 DistLock（Redisson）。
+         * 提交互斥是构造器注入的 DistLock（Redisson）。
          *
          * <p>本测试只走 {@code submitIds}（导入后自动解析路径），不经过 {@code submit} 的锁，
          * 所以给一个「永远拿得到锁」的 RLock 替身即可 —— 不需要真的 Redis。</p>
          */
         @Bean
         public DistLock distLock() {
-            RedissonClient redisson = org.mockito.Mockito.mock(RedissonClient.class);
-            RLock lock = org.mockito.Mockito.mock(RLock.class);
-            org.mockito.Mockito.when(redisson.getLock(org.mockito.ArgumentMatchers.anyString())).thenReturn(lock);
-            org.mockito.Mockito.when(lock.isHeldByCurrentThread()).thenReturn(true);
+            RedissonClient redisson = Mockito.mock(RedissonClient.class);
+            RLock lock = Mockito.mock(RLock.class);
+            Mockito.when(redisson.getLock(ArgumentMatchers.anyString())).thenReturn(lock);
+            Mockito.when(lock.isHeldByCurrentThread()).thenReturn(true);
             try {
-                org.mockito.Mockito.when(lock.tryLock(
-                        org.mockito.ArgumentMatchers.anyLong(),
-                        org.mockito.ArgumentMatchers.any(java.util.concurrent.TimeUnit.class))).thenReturn(true);
+                Mockito.when(lock.tryLock(
+                        ArgumentMatchers.anyLong(),
+                        ArgumentMatchers.any(TimeUnit.class))).thenReturn(true);
             } catch (InterruptedException e) {
                 throw new IllegalStateException(e);
             }

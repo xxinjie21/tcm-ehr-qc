@@ -9,6 +9,9 @@ import com.tcm.ehr.domain.vo.CleanResultVO;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import com.tcm.ehr.domain.dto.FiltersDTO;
+import java.util.function.IntConsumer;
+import java.util.function.IntPredicate;
 
         /** 数据清洗服务：术语标准化、批量清洗、标准数据集导出与预览、清洗状态统计。 */
 public interface IGovernanceService extends IService<Record> {
@@ -29,23 +32,23 @@ public interface IGovernanceService extends IService<Record> {
      * @param filters   范围条件，recordIds 为空时生效
      * @return 各步处理条数
      */
-    CleanResultVO clean(List<String> recordIds, com.tcm.ehr.domain.dto.FiltersDTO filters);
+    CleanResultVO clean(List<String> recordIds, FiltersDTO filters);
 
     /**
      * 数据清洗（可跳过术语归一）。
      *
      * @param skipNormalize true=跳过第 5 步术语归一（最耗时的一步）；false=执行（默认）
      */
-    CleanResultVO clean(List<String> recordIds, com.tcm.ehr.domain.dto.FiltersDTO filters, boolean skipNormalize);
+    CleanResultVO clean(List<String> recordIds, FiltersDTO filters, boolean skipNormalize);
 
     /**
      * 数据清洗（带进度回调，供异步任务上报进度 / 响应取消）。
      *
      * @param progress 每 200 条回调一次（已处理条数），返回 false 表示请求中止；null=不上报不中止
      */
-    CleanResultVO clean(List<String> recordIds, com.tcm.ehr.domain.dto.FiltersDTO filters,
-                        boolean skipNormalize, java.util.function.IntPredicate progress,
-                        java.util.function.IntConsumer totalSink);
+    CleanResultVO clean(List<String> recordIds, FiltersDTO filters,
+                        boolean skipNormalize, IntPredicate progress,
+                        IntConsumer totalSink);
 
     /**
      * 导出标准数据集。

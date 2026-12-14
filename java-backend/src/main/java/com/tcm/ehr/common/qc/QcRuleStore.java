@@ -16,6 +16,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.time.LocalDateTime;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.Pattern;
+import java.util.Set;
+import org.springframework.dao.DuplicateKeyException;
 
 /**
  * 质控规则存储：每组织一行（qc_rules 表），无行的组织回退内置默认；
@@ -25,9 +30,8 @@ import java.util.concurrent.TimeUnit;
  * 单条非法 → 只影响该条；完整性要素为空 / 阈值非法 → 回默认并记录告警
  * （不允许"空标准"导致人人满分）。
  *
- * 原先的 {@code qc-rules.json} 文件后备已删除 —— 该文件从来不存在
- * （application.yml 也没有配置项），写路径 {@code update}/{@code reset}
- * 无生产调用方，规则权威自 起就是 DB。
+ * 规则的权威只有 DB：不存在 {@code qc-rules.json} 之类的文件后备
+ * （application.yml 也没有该配置项），写路径只有 {@code update} 与 {@code reset}。
  */
 @Slf4j
 @Component
@@ -39,8 +43,8 @@ public class QcRuleStore implements NormalizationScope {
 
     private volatile QcRuleSet current;
 
-    private final java.util.concurrent.atomic.AtomicLong version =
-            new java.util.concurrent.atomic.AtomicLong();
+    private final AtomicLong version =
+            new AtomicLong();
     /**
      * 组织级规则的解析结果缓存：键 = {@code orgId@版本串}（避免批任务逐条重新解析 rules_json）。
      *
@@ -60,7 +64,7 @@ public class QcRuleStore implements NormalizationScope {
      * 每次 selectById（批量质控 4 万条 = 4 万次查询，正是 T14 要消掉的开销）。
      *
      * 刻意不设 maximumSize：键空间 = 组织数（很小）。加上界会引入当前没有的逐出，
-     * 让本可命中的查询多打一次库，与「零行为改动」冲突。原实现也无上界。
+     * 让本可命中的查询多打一次库，与「零行为改动」冲突。这里也不加上界。
      */
     private final Cache<String, Optional<QcRule>> rowCache = Caffeine.newBuilder()
             .expireAfterWrite(ROW_CACHE_TTL_MS, TimeUnit.MILLISECONDS)
@@ -98,13 +102,13 @@ public class QcRuleStore implements NormalizationScope {
 
     /** 取某个组织参与「术语归一」的类型集合（normalization.elementTypes）。 */
     @Override
-    public java.util.Set<String> normalizationTypes(String orgId) {
+    public Set<String> normalizationTypes(String orgId) {
         QcRuleSet r = getFor(orgId);
         QcRuleSet.Normalization n = r == null ? null : r.getNormalization();
         if (n == null || n.getElementTypes() == null) {
-            return java.util.Set.copyOf(QcRuleSet.DEFAULT_NORMALIZATION_TYPES);
+            return Set.copyOf(QcRuleSet.DEFAULT_NORMALIZATION_TYPES);
         }
-        return java.util.Set.copyOf(n.getElementTypes());
+        return Set.copyOf(n.getElementTypes());
     }
 
     /** 取某类术语「归一用哪一层词典」（normalization.dictScopes）。 */
@@ -124,8 +128,8 @@ public class QcRuleStore implements NormalizationScope {
 
     /** 取组织规则行，5 秒内复用同一行。 */
     private QcRule rowFor(String orgId) {
-        // 1. 命中（且未过期）直接返回；未命中或已过期才回源并写入。Caffeine 不会把过期条目返回，
-        // 与原先「读时比对 expiresAtMs」同一效果。
+        // 1. 命中（且未过期）直接返回；未命中或已过期才回源并写入。
+        // Caffeine 不返回过期条目，故读时不必再比对 expiresAtMs。
         return rowCache.get(orgId, k -> Optional.ofNullable(ruleMapper.selectById(k)))
                 .orElse(null);
     }
@@ -164,11 +168,11 @@ public class QcRuleStore implements NormalizationScope {
             // 2. 存不进去就不能当成保存成功：回 500 比「提示已保存、实际没存」好
             throw new IllegalStateException("质控规则序列化失败，未保存", e);
         }
-        row.setUpdateTime(java.time.LocalDateTime.now().withNano(0));
+        row.setUpdateTime(LocalDateTime.now().withNano(0));
         if (isNew) {
             try {
                 ruleMapper.insert(row);
-            } catch (org.springframework.dao.DuplicateKeyException e) {
+            } catch (DuplicateKeyException e) {
                 // 3. B6：check-then-act 的窗口 —— 并发下两个请求都判定「该组织无行」并同时 insert，
                 // 一个撞主键。撞键说明行已被建好，退化为更新（内容以本次提交为准）。
                 log.warn("[质控规则] 组织 {} 的规则行并发创建撞主键，改为更新", orgId);
@@ -238,7 +242,7 @@ public class QcRuleStore implements NormalizationScope {
                 continue;
             }
             try {
-                java.util.regex.Pattern.compile(expr);
+                Pattern.compile(expr);
             } catch (RuntimeException e) {
                 String label = fr.getLabel() == null || fr.getLabel().isBlank()
                         ? fr.getField() : fr.getLabel();

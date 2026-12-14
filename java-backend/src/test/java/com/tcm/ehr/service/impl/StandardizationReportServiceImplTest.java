@@ -29,9 +29,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import java.time.LocalDateTime;
+import java.util.function.Supplier;
 
 /**
- * 标准化质量报告的分类逻辑测试（批次 24）。
+ * 标准化质量报告的分类逻辑测试。
  *
  *
  * 报告的价值全在「把未归一拆成四类并各自归责」上：碎片/错放是抽取侧的责任，
@@ -60,7 +62,7 @@ class StandardizationReportServiceImplTest {
         statsCache = mock(StatsCache.class);
         when(statsCache.getOrLoadSwr(any(), any(), any(), any(), any(), any(), any()))
                 .thenAnswer(inv -> {
-                    Object value = ((java.util.function.Supplier<?>) inv.getArgument(5)).get();
+                    Object value = ((Supplier<?>) inv.getArgument(5)).get();
                     lastCachedValue = value;
                     return value;
                 });
@@ -107,7 +109,7 @@ class StandardizationReportServiceImplTest {
         r.setStructuredData("{\"symptoms\":[]}");
         r.setQcResults("{\"score\":95,\"deductions\":[]}");
         r.setGrade("合格");
-        r.setVisitTime(java.time.LocalDateTime.parse(visitTime.replace(" ", "T")));
+        r.setVisitTime(LocalDateTime.parse(visitTime.replace(" ", "T")));
         return r;
     }
 
@@ -184,7 +186,7 @@ class StandardizationReportServiceImplTest {
         assertEquals(1, b.getFragment(), "「苔藓」只有 2 字落入碎片桶，但绝不能算错放");
     }
 
-    /** 含非汉字的抽取噪声（实测「关尺>寸」这类夹了比较符号的）不算错放，与抽取侧同口径 */
+    /** 含非汉字的抽取噪声（「关尺>寸」这类夹了比较符号的）不算错放，与抽取侧同口径 */
     @Test
     @DisplayName("夹了比较符号的抽取噪声不算脉/舌错放")
     void noisyContentWithSymbolIsNotMisrouted() {
@@ -406,7 +408,7 @@ class StandardizationReportServiceImplTest {
     }
 
 
-    // ------------------------------------------------------------ 数据集形态（P2-11）
+    // ------------------------------------------------------------ 数据集形态
 
     /** 造若干条只带主诉的病历，用于模板塌缩度测试 */
     private void givenChiefs(String... chiefs) {

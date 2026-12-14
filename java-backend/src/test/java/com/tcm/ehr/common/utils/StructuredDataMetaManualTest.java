@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 结构化数据的「人工修改」标记（批次 15 工作项 4）。
+ * 结构化数据的「人工修改」标记。
  *
  * <p>要锁住三件事：<b>①</b> 人工路径打标记；<b>②</b> 自动路径（清洗归一）**不打**
  * —— 否则模型准确率统计会把自动结果误当人工；<b>③</b> 人工路径<b>替换</b>而非叠加

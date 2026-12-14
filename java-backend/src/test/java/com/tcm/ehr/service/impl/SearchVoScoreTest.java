@@ -10,11 +10,12 @@ import java.time.LocalDateTime;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import java.lang.reflect.Field;
 
 /**
  * 病历列表返回体的「评分」字段。
  *
- * <p>批次 13 起分级（{@code grade}）与评分（{@code score}）是<b>分开算、分开给</b>的：
+ * <p>分级（{@code grade}）与评分（{@code score}）是<b>分开算、分开给</b>的：
  * 分级是结论、评分是量值。只给分级就看不出「差几分」，复核员与管理员都得再点一次详情。</p>
  *
  * <p>这个字段是 {@code Item} 构造器的最后一个入参，最容易被漏传而<b>编译期不报错</b>
@@ -62,7 +63,7 @@ class SearchVoScoreTest {
     @DisplayName("字段名与类型：score 为可空 Integer，与 records.score 列一致")
     void fieldNameAndTypeMatchColumn() throws NoSuchFieldException {
         // 前端按 row.score 取值；字段名变了前端会静默拿不到值
-        java.lang.reflect.Field f = SearchVO.Item.class.getDeclaredField("score");
+        Field f = SearchVO.Item.class.getDeclaredField("score");
         assertEquals(Integer.class, f.getType(), "score 应为可空 Integer，与 records.score 列一致");
     }
 }

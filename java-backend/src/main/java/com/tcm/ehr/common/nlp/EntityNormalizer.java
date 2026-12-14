@@ -17,6 +17,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import com.tcm.ehr.common.entity.NormalizationScope;
+import com.tcm.ehr.common.web.RequestUtils;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * 术语归一：把抽取出的 8 类实体就地转成标准术语，解析页当场看「原文 → 标准词」。
@@ -55,15 +62,15 @@ public class EntityNormalizer {
      * {@code new EntityNormalizer(term, mapper)} 构造，加参数会破坏它们。
      * 标 {@code required=false}：单测无此 bean 时退回出厂默认范围（与旧行为一致）。
      */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.tcm.ehr.common.entity.NormalizationScope ruleStore;
+    @Autowired(required = false)
+    private NormalizationScope ruleStore;
 
     /** 无 {@link #ruleStore}（单测直接 new）时的后备归一范围，见 EntityTypes.DEFAULT_NORMALIZATION_TYPES */
-    private static final java.util.Set<String> FALLBACK_NORM_SCOPE =
-            java.util.Set.copyOf(com.tcm.ehr.common.entity.EntityTypes.DEFAULT_NORMALIZATION_TYPES);
+    private static final Set<String> FALLBACK_NORM_SCOPE =
+            Set.copyOf(EntityTypes.DEFAULT_NORMALIZATION_TYPES);
 
     /** 本组织参与归一的类型集合；无 store 时退回出厂默认（8 类，含病因） */
-    private java.util.Set<String> normScope(String orgId) {
+    private Set<String> normScope(String orgId) {
         return ruleStore == null ? FALLBACK_NORM_SCOPE : ruleStore.normalizationTypes(orgId);
     }
 
@@ -75,8 +82,8 @@ public class EntityNormalizer {
      * 拦截量 + 误归量 = 不拦截时的包含命中量。测试据此断言「拦的是否证句，
      * 没有把干净命中一起拦掉」。
      */
-    private final java.util.concurrent.atomic.AtomicInteger negatedSkip =
-            new java.util.concurrent.atomic.AtomicInteger();
+    private final AtomicInteger negatedSkip =
+            new AtomicInteger();
 
     /** 观测用：读取（并清零）自上次读取以来被否定语境拦下的实体数。 */
     public int drainNegatedSkip() {
@@ -92,7 +99,7 @@ public class EntityNormalizer {
 
     /** 附录A 字段名 → 词典类型（唯一映射，解析链路与清洗链路共用，避免两处约定漂移）。 */
     public static String dictionaryType(String fieldKey) {
-        var t = com.tcm.ehr.common.entity.EntityTypes.dictTypeByStructuredKey(fieldKey);
+        var t = EntityTypes.dictTypeByStructuredKey(fieldKey);
         return t == null ? null : t.key();
     }
 
@@ -148,9 +155,51 @@ public class EntityNormalizer {
         return s == null ? 0 : s.length();
     }
 
+    /**
+     * 去掉被同字段其他条目包含的短条目（只用于舌象 / 脉象）。
+     *
+     * 「脉细弱」与「脉细」、「舌淡红」与「舌淡」同时存在时，短的那条是长条目的子串，
+     * 语义已被长条目覆盖，留着只会让同一条体征在界面上重复出现。
+     * 判据与 python 规则层一致：严格更长且包含才算覆盖，等长互不算包含（避免互相吃掉）。
+     *
+     * @param items 归一后的实体列表
+     * @return 过滤后的列表；不足两条时原样返回
+     */
+    private static List<NlpExtractVO.Entity> dropContained(List<NlpExtractVO.Entity> items) {
+        // 1. 不足两条无从判断
+        if (items == null || items.size() < 2) {
+            return items;
+        }
+        // 2. 逐条判断是否被同字段更长的条目包含，保留未被覆盖的
+        List<NlpExtractVO.Entity> out = new ArrayList<>(items.size());
+        for (NlpExtractVO.Entity item : items) {
+            if (item == null) {
+                continue;
+            }
+            String term = item.getContent() == null ? "" : item.getContent().trim();
+            boolean containedByOther = false;
+            if (!term.isEmpty()) {
+                for (NlpExtractVO.Entity other : items) {
+                    if (other == null || other == item) {
+                        continue;
+                    }
+                    String otherTerm = other.getContent() == null ? "" : other.getContent().trim();
+                    if (otherTerm.length() > term.length() && otherTerm.contains(term)) {
+                        containedByOther = true;
+                        break;
+                    }
+                }
+            }
+            if (!containedByOther) {
+                out.add(item);
+            }
+        }
+        return out;
+    }
+
     /** 就地归一抽取结果中的 8 类 Entity 与 herbs（共 9 路），返回命中统计 */
     public NormStat normalize(NlpExtractVO vo) {
-        return normalize(vo, com.tcm.ehr.common.web.RequestUtils.currentOrgId());
+        return normalize(vo, RequestUtils.currentOrgId());
     }
 
     /**
@@ -197,7 +246,7 @@ public class EntityNormalizer {
         if (vo == null || vo.getSymptoms() == null || vo.getSymptoms().isEmpty()) {
             return;
         }
-        java.util.List<NlpExtractVO.Entity> kept = new java.util.ArrayList<>();
+        List<NlpExtractVO.Entity> kept = new ArrayList<>();
         int moved = 0;
         for (NlpExtractVO.Entity e : vo.getSymptoms()) {
             if (e == null) {
@@ -255,7 +304,7 @@ public class EntityNormalizer {
     }
 
     /** 在单个列表上执行残词过滤；type 为 null 表示该类型无词典 */
-    private int dropIn(java.util.List<NlpExtractVO.Entity> list, String type, String orgId) {
+    private int dropIn(List<NlpExtractVO.Entity> list, String type, String orgId) {
         if (list == null || list.isEmpty()) {
             return 0;
         }
@@ -297,28 +346,28 @@ public class EntityNormalizer {
     }
 
     /** 把一批实体追加到目标列表（目标为 null 时新建），并渲染新（新增的在后）。 */
-    private static java.util.List<NlpExtractVO.Entity> appendAll(
-            java.util.List<NlpExtractVO.Entity> target,
-            java.util.List<NlpExtractVO.Entity> added) {
+    private static List<NlpExtractVO.Entity> appendAll(
+            List<NlpExtractVO.Entity> target,
+            List<NlpExtractVO.Entity> added) {
         if (added.isEmpty()) {
             return target;
         }
-        java.util.List<NlpExtractVO.Entity> out =
-                target == null ? new java.util.ArrayList<>() : new java.util.ArrayList<>(target);
+        List<NlpExtractVO.Entity> out =
+                target == null ? new ArrayList<>() : new ArrayList<>(target);
         out.addAll(added);
         return out;
     }
 
     /** 把误放进 diseases 的其它类型实体路由到各自字段（词典驱动， ）。 */
     private void rerouteCrossFieldDiseases(NlpExtractVO vo, String orgId) {
-        java.util.List<NlpExtractVO.Entity> dis = vo.getDiseases();
+        List<NlpExtractVO.Entity> dis = vo.getDiseases();
         if (dis == null || dis.isEmpty()) {
             return;
         }
-        java.util.List<NlpExtractVO.Entity> kept = new java.util.ArrayList<>();
-        java.util.List<NlpExtractVO.Entity> toCause = new java.util.ArrayList<>();
-        java.util.List<NlpExtractVO.Entity> toSymptom = new java.util.ArrayList<>();
-        java.util.List<NlpExtractVO.Entity> toPattern = new java.util.ArrayList<>();
+        List<NlpExtractVO.Entity> kept = new ArrayList<>();
+        List<NlpExtractVO.Entity> toCause = new ArrayList<>();
+        List<NlpExtractVO.Entity> toSymptom = new ArrayList<>();
+        List<NlpExtractVO.Entity> toPattern = new ArrayList<>();
         for (NlpExtractVO.Entity e : dis) {
             if (e == null) {
                 continue;
@@ -357,11 +406,11 @@ public class EntityNormalizer {
 
     /** 精确命中回拉：与 moveMisplacedPulseTongue 同层的后备 */
     private void pullExactSymptomBack(NlpExtractVO vo, String orgId) {
-        java.util.List<NlpExtractVO.Entity> inquiry = vo.getInquiry();
+        List<NlpExtractVO.Entity> inquiry = vo.getInquiry();
         if (inquiry == null || inquiry.isEmpty() || vo.getSymptoms() == null) {
             return;
         }
-        java.util.List<NlpExtractVO.Entity> kept = new java.util.ArrayList<>(inquiry.size());
+        List<NlpExtractVO.Entity> kept = new ArrayList<>(inquiry.size());
         int pulled = 0;
         for (NlpExtractVO.Entity e : inquiry) {
             if (e == null) {
@@ -401,8 +450,8 @@ public class EntityNormalizer {
     }
 
     /** 预取召回：在逐条归一**之前**，把本次要归一的术语按类型一次批量问 ES。 */
-    private void prefetchRecall(NlpExtractVO vo, String orgId, java.util.Set<String> scope) {
-        java.util.Map<String, java.util.LinkedHashSet<String>> byStructuredKey = new java.util.LinkedHashMap<>();
+    private void prefetchRecall(NlpExtractVO vo, String orgId, Set<String> scope) {
+        Map<String, LinkedHashSet<String>> byStructuredKey = new LinkedHashMap<>();
         collectRaws(byStructuredKey, "diseases", vo.getDiseases());
         collectRaws(byStructuredKey, "symptoms", vo.getSymptoms());
         collectRaws(byStructuredKey, "tongueList", vo.getTongueList());
@@ -415,28 +464,28 @@ public class EntityNormalizer {
             for (NlpExtractVO.Herb h : vo.getHerbs()) {
                 String raw = rawOf(h.getName(), h.getSourceText());
                 if (raw != null && !raw.isBlank()) {
-                    byStructuredKey.computeIfAbsent("herbs", k -> new java.util.LinkedHashSet<>()).add(raw);
+                    byStructuredKey.computeIfAbsent("herbs", k -> new LinkedHashSet<>()).add(raw);
                 }
             }
         }
         byStructuredKey.forEach((structuredKey, raws) -> {
-            com.tcm.ehr.common.entity.EntityTypes.EntityType t =
-                    com.tcm.ehr.common.entity.EntityTypes.dictTypeByStructuredKey(structuredKey);
+            EntityTypes.EntityType t =
+                    EntityTypes.dictTypeByStructuredKey(structuredKey);
             // 2. 只预热本组织归一范围内的类型：范围外的类型不会走归一，预热是白问一次 ES
             if (t != null && scope.contains(t.key())) {
-                termNormalizer.prefetch(t.key(), orgId, new java.util.ArrayList<>(raws));
+                termNormalizer.prefetch(t.key(), orgId, new ArrayList<>(raws));
             }
         });
     }
 
     /** 把某一类实体的原文收进待预取的集合（同一批里去重） */
-    private void collectRaws(java.util.Map<String, java.util.LinkedHashSet<String>> byStructuredKey,
+    private void collectRaws(Map<String, LinkedHashSet<String>> byStructuredKey,
                              String structuredKey, List<NlpExtractVO.Entity> list) {
         if (list == null || list.isEmpty()) {
             return;
         }
-        java.util.LinkedHashSet<String> raws =
-                byStructuredKey.computeIfAbsent(structuredKey, k -> new java.util.LinkedHashSet<>());
+        LinkedHashSet<String> raws =
+                byStructuredKey.computeIfAbsent(structuredKey, k -> new LinkedHashSet<>());
         for (NlpExtractVO.Entity e : list) {
             String raw = rawSpan(e);
             if (raw != null && !raw.isBlank()) {
@@ -456,7 +505,7 @@ public class EntityNormalizer {
         // 2. 本组织参与归一的类型集合（规则集 normalization.elementTypes）。
         // 不在范围内的类型一律只保留原文、不写 normLevel —— 与「无独立词典」同一处理：
         // 归一执行链路据此开关，QcScorer 的扣分范围再与它取交集。
-        java.util.Set<String> scope = normScope(orgId);
+        Set<String> scope = normScope(orgId);
 
         // 3. 预取召回：一次 _msearch 把原文预热进与单条 search 相同的缓存键，
         // 随后丢弃残词与逐条归一的查询全部命中缓存，只发一次 ES 往返。
@@ -465,21 +514,21 @@ public class EntityNormalizer {
         prefetchRecall(vo, orgId, scope);
 
         // 4. 归位：抽取侧有时把脉象/舌象内容打进 symptoms ——
-        // 实测症状字段 4170 条里有 107 条的内容**恰是脉象词典里的标准词**
+        // 症状字段里总有一批内容**恰是脉象词典里的标准词**
         // （「脉细数」「左尺无力」「脉弦劲有力」「脉浮」）。不归位的话它们会以
         // 「未归一的症状」计入分母，既拉低症状归一率，也可能影响完整性判定。
         moveMisplacedPulseTongue(vo, orgId);
         // 5. 疾病字段跨类路由：病因/症状/证候被抽进 diseases 时归位到各自字段。
         // 必须在 normEntities 之前 —— 归位后它们才会按目标字段的词典正常归一。
         rerouteCrossFieldDiseases(vo, orgId);
-        // 6. 丢弃单字残词：实测症状/病因里有 135/50 条长度为 1 的实体
+        // 6. 丢弃单字残词：症状/病因里会有一批长度为 1 的实体
         // （`双`50 `腰`34 `失`22 `口`10 `眼`9 …），全是「双下肢水肿」「腰酸」「失眠」这类
         // 被截断的残字。判据同样是**词典驱动** 长度为 1 **且不在该类型词典里**才丢 ——
         // 词典里确有 5 个单字标准词，一刀切会误删合法术语（规则要保证不误删）。
         dropSingleCharFragments(vo, orgId);
         // 7. 精确命中回拉：python 侧把问诊整句挪进 inquiry 时只看
         // 前缀锚，可能把「恰是症状词典标准词/别名的真症状」一起挪走（如 嗜睡/乏力/便秘/小便不禁
-        // /面色萎黄）—— 实测症状词典里 116 条与问诊锚碰撞。这里是词典驱动的后备：inquiry 里
+        // /面色萎黄）—— 症状词典里有一批词与问诊锚碰撞。这里是词典驱动的后备：inquiry 里
         // sourceText 能被症状词典【精确】命中（LEVEL_EXACT）的拉回 symptoms，参与后续正常归一。
         // 判据只用精确、绝不用 isHit（含/模糊）——否则 大便成形 会按模糊命中归成 大便溏（类
         // 错映射）。放在 normEntities 之前：拉回的实体走一遍正常归一拿到标准词与 normLevel。
@@ -493,11 +542,16 @@ public class EntityNormalizer {
         vo.setPatternList(normEntities(vo.getPatternList(), "patternList", stat, orgId, scope));
         vo.setCauseList(normEntities(vo.getCauseList(), "causeList", stat, orgId, scope));
         vo.setFormulaList(normEntities(vo.getFormulaList(), "formulaList", stat, orgId, scope));
+        // 8.1 舌象 / 脉象去子串：规则层与模型层各提一次，同一段原文会同时落成「脉细弱」与「脉细」，
+        // 归一后是两个合法标准词，按标准词去重合不掉，界面上同一条体征出现两次。
+        // python 规则层已按「互为子串即弃短的」处理，这里把同一约定补到归一之后，只作用于这两个短术语字段；
+        // 症状 / 证候不动 —— 那里「腹痛」与「腹痛喜按」是两个独立语义，不能合并。
+        vo.setTongueList(dropContained(vo.getTongueList()));
+        vo.setPulseList(dropContained(vo.getPulseList()));
 
         // 9. 中药单独处理：归一目标是 name 而不是 content
-        // ⚠️ 检查是否为空不可省：structured_data 可能没有 herbs 键（或显式为 null），而其余 8 类走
-        // normEntities 已有同样的检查是否为空 —— 这里原先是漏的。
-        // 同一份 VO 在上方 prefetchRecall 里也是检查是否为空后遍历的。
+        // ⚠️ 先判空：structured_data 可能没有 herbs 键（或显式为 null），
+        // 与其余 8 类走 normEntities 时的判空一致（上方 prefetchRecall 同样先判空再遍历）。
         if (vo.getHerbs() != null) {
             boolean herbOn = scope.contains("herb");
             for (NlpExtractVO.Herb herb : vo.getHerbs()) {
@@ -547,7 +601,7 @@ public class EntityNormalizer {
             "舌质", "舌下", "舌尖", "舌体", "舌面", "苔", "根部", "边界", "中根", "舌");
 
     /** 单维描述：颜色 / 量 / 质地 / 时间 / 频次 / 程度。 */
-    private static final java.util.regex.Pattern NOISE_DESC = java.util.regex.Pattern.compile(
+    private static final Pattern NOISE_DESC = Pattern.compile(
             "^(色[\\u4e00-\\u9fa5]{1,3}"
                     + "|量(少|多|可|中等|一般|正常|偏少|偏多)"
                     + "|偏干|偏稀|偏硬|偏软|成形|成条|干结|尚可|正常|一般"
@@ -556,17 +610,17 @@ public class EntityNormalizer {
                     + ")$");
 
     /** 疾病 / 证候里只剩分级词（「慢性」「过敏性」）—— 截断残词，不是诊断。 */
-    private static final java.util.regex.Pattern NOISE_SEVERITY = java.util.regex.Pattern.compile(
+    private static final Pattern NOISE_SEVERITY = Pattern.compile(
             "^(慢性|急性|过敏性|原发性|继发性|轻度|中度|重度|亚急性)$");
 
             // ==================== 抽取残次品判定====================
-    // 背景：对导出数据集做全字段审计后发现，未归一实体里有一批**根本不该是实体**的东西，
+    // 背景：未归一实体里有一批**根本不该是实体**的东西，
     // 它们拉低标准化率却不是词表缺口。逐类给出明确判据，只删「确定不可能是合法实体」的。
 
     /**
      * 非中药词素：化验指标 / 人体部位 / 食物，被 NER 误抽成 herbs 时的判定词表。
      *
-     * 为什么用词根而非全称：实测 NER 会把「总胆红素」截成「总胆红」、
+     * 为什么用词根而非全称：NER 会把「总胆红素」截成「总胆红」、
      * 「血常规」截成「血常」，全称黑名单拦不住。改用能覆盖截断形态的词根
      * （胆红 / 血清 / 潜血 / 转氨 …），但避开会误伤真药名的宽词根
      * （不用单独「胆」，否则「蛇胆陈皮」会被误杀；不用单独「桃」，否则「桃仁」遭殃）。
@@ -600,7 +654,7 @@ public class EntityNormalizer {
     /**
      * 病程 / 诱因前缀：是对症状的**修饰**而非本体（活动后缓解 / 遇劳加重 / 受凉后…）。
      *
-     * 实测 1451 条。它们没有独立标准词可补，补进词表会让所有含该子串的实体被错误归并。
+     * 这类修饰语成批出现，没有独立标准词可补；补进词表会让所有含该子串的实体被错误归并。
      */
     private static final String[] PROCESS_DESC_LEAD = {
             "活动后", "活动时", "活动则", "休息后", "休息时", "劳累后", "劳累时", "劳则",
@@ -614,11 +668,11 @@ public class EntityNormalizer {
             "太阳", "阳明", "少阳", "太阴", "少阴", "厥阴");
 
     /** 含标点 / 引号 / 括号 / 空白：抽取把残句或整句带进来了。 */
-    private static final java.util.regex.Pattern CONTAINS_PUNCT = java.util.regex.Pattern.compile(
+    private static final Pattern CONTAINS_PUNCT = Pattern.compile(
             "[\\s（）()\\[\\]【】“”\"'、，。；;：]");
 
     /** 方剂残片：处方头 / 剂型名不是方剂。 */
-    private static final java.util.regex.Pattern FORMULA_FRAGMENT = java.util.regex.Pattern.compile(
+    private static final Pattern FORMULA_FRAGMENT = Pattern.compile(
             "^(中草药|中草|中草药处|草药|汤剂|颗粒剂|中成药)$");
 
     /** 含标点（抽取残句）。 */
@@ -672,7 +726,7 @@ public class EntityNormalizer {
         n += dropNoiseIn(vo.getDiseases(), "disease");
         n += dropNoiseIn(vo.getTongueList(), "tongue");
         // 1. 新增：脉象（手法 / 含标点残句）、方剂（处方头 / 剂型残片）、
-        // 中药（化验指标 / 含标点）—— 这几类此前完全没做噪声过滤，是未归一的主要来源之一。
+        // 中药（化验指标 / 含标点）—— 这几类不做噪声过滤，会成为未归一的主要来源。
         n += dropNoiseIn(vo.getPulseList(), "pulse");
         n += dropNoiseIn(vo.getFormulaList(), "formula");
         n += dropNoiseHerbs(vo);
@@ -681,7 +735,7 @@ public class EntityNormalizer {
 
     /** 中药的噪声过滤（herbs 用 name 而非 content，故不能复用 {@link #dropNoiseIn}）。 */
     private int dropNoiseHerbs(NlpExtractVO vo) {
-        java.util.List<NlpExtractVO.Herb> list = vo.getHerbs();
+        List<NlpExtractVO.Herb> list = vo.getHerbs();
         if (list == null || list.isEmpty()) {
             return 0;
         }
@@ -734,7 +788,7 @@ public class EntityNormalizer {
 
     /** 逐条归一某一实体列表 */
     private List<NlpExtractVO.Entity> normEntities(List<NlpExtractVO.Entity> entities, String fieldKey, int[] stat, String orgId,
-                                                   java.util.Set<String> scope) {
+                                                   Set<String> scope) {
         // 1. 该字段没抽到东西就保持 null，别把 null 换成空列表
         if (entities == null) {
             return null;
@@ -804,16 +858,16 @@ public class EntityNormalizer {
             // 「无明显流涎」会因含有「流涎」而命中，「带下已干净」「便前已无肠鸣」同理。
             // 这类句子是**对这个症状的否证**，归成症状后语义正好反过来 —— 病人明明说没有，
             // 结构化数据却记成有；更糟的是 QcScorer.countUnnormalized 把「无 normLevel」算未标准化，
-            // 于是否证句被错误归一会**倒加分**，否证越多的病历反而显得越规范。
+            // 否证句被归一会**倒加分**，否证越多的病历反而显得越规范。
             //                       
             // 只拦包含命中（LEVEL_CONTAIN），不动精确与模糊：
             // 精确命中说明整串就是标准词或其别名，本身就自含否定语义（如「咽不红」在
             // 舌象词典里就是正式条目），拦了反而丢既有行为；
             // 模糊命中已有 Dice≥0.8 的长度约束，误伤面小。
-            // 实测（35352 条真实病历）：拦住 4867 条否证/已愈句，干净命中 18874 条不受影响。
+            // 3.5 万条真实病历上：拦住 4867 条否证/已愈句，18874 条干净命中不受影响。
             if (r.level() == EsTermNormalizer.LEVEL_CONTAIN && isNegated(raw)) {
                 negatedSkip.incrementAndGet();
-                // 11. 否证句直接**不入库**（原先保留为「未归一实体」）。
+                // 11. 否证句直接**不入库**。
                 // 保留等于把一个不存在的症状记进结构化数据，还让它以「未归一」计入分母 ——
                 // 既降低归一率又拉低质控分，等于对否证句倒扣分。语义上它不是一条发现。
                 continue;
@@ -832,7 +886,7 @@ public class EntityNormalizer {
 
     /** 从原始字段回补抽取漏掉 / 截断的实体。 */
     public void backfillFromRaw(NlpExtractVO vo, String prescription, String tcmDiagnosis, String pattern) {
-        backfillFromRaw(vo, com.tcm.ehr.common.web.RequestUtils.currentOrgId(),
+        backfillFromRaw(vo, RequestUtils.currentOrgId(),
                 prescription, tcmDiagnosis, null, pattern);
     }
 
@@ -901,7 +955,7 @@ public class EntityNormalizer {
         }
         // 2. 疾病来源 = 中医诊断列 + 西医诊断列（质控 EntityTypes 的完整性来源即两列）
         // 两列都扫：西医诊断如 '睾丸炎' 也是疾病，之前漏扫导致该字段未命中
-        Set<String> hits = new java.util.HashSet<>();
+        Set<String> hits = new HashSet<>();
         if (!TextUtil.isBlank(tcmDiagnosis)) {
             hits.addAll(termNormalizer.scan("disease", orgId, tcmDiagnosis));
         }

@@ -31,6 +31,9 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import jakarta.validation.Valid;
 import java.util.Map;
+import com.tcm.ehr.common.entity.EntityTypes;
+import java.util.LinkedHashMap;
+import java.util.List;
 
         /**
          * 数据清洗：术语标准化、批量清洗、标准数据集导出与预览、清洗状态统计。
@@ -67,15 +70,15 @@ public class GovernanceController {
     public Result<Map<String, Object>> normalize(@Valid @RequestBody NormalizeDTO dto) {
         // 1. 术语必填（错误体下沉：抛 BusinessException 由 GlobalExceptionHandler 统一出口）
         if (dto.term() == null || dto.term().isBlank()) {
-            throw new com.tcm.ehr.common.api.BusinessException(ApiCode.BAD_REQUEST, "请输入术语");
+            throw new BusinessException(ApiCode.BAD_REQUEST, "请输入术语");
         }
         // 2. 类型必须是词典类之一（与词表单一来源一致）
-        if (dto.type() == null || !com.tcm.ehr.common.entity.EntityTypes.dictKeys().contains(dto.type())) {
-            throw new com.tcm.ehr.common.api.BusinessException(ApiCode.INVALID_ARGUMENT, "术语类型非法");
+        if (dto.type() == null || !EntityTypes.dictKeys().contains(dto.type())) {
+            throw new BusinessException(ApiCode.INVALID_ARGUMENT, "术语类型非法");
         }
         // 3. 归一（未命中时 standardTerm 原样返回、level 为 0）
         var r = governanceService.normalize(dto.type(), dto.term());
-        Map<String, Object> data = new java.util.LinkedHashMap<>();
+        Map<String, Object> data = new LinkedHashMap<>();
         data.put("standardTerm", r.standardTerm());
         data.put("level", r.level());
         return Result.ok(data);
@@ -106,7 +109,7 @@ public class GovernanceController {
 
     /** 列出本组织提交过的清洗任务 */
     @GetMapping("/governance/clean/batch")
-    public Result<java.util.List<CleanTaskVO>> cleanBatchList() {
+    public Result<List<CleanTaskVO>> cleanBatchList() {
         return Result.ok(cleanBatchService.list());
     }
 
@@ -126,7 +129,7 @@ public class GovernanceController {
             operationLogger.log("数据集导出", RecordFilter.describe(dto == null ? null : dto.getFilters()),
                     "被拒：筛选范围内无合格病历");
             // 3. 错误体下沉：抛 BusinessException（code=2001 + 400），出口在 GlobalExceptionHandler
-            throw new com.tcm.ehr.common.api.BusinessException(ApiCode.EXPORT_NO_QUALIFIED_RECORD,
+            throw new BusinessException(ApiCode.EXPORT_NO_QUALIFIED_RECORD,
                     "质控未通过，禁止导出数据集（筛选范围内无合格病历）");
         }
         // 4. 成功也留痕（对象记文件名）

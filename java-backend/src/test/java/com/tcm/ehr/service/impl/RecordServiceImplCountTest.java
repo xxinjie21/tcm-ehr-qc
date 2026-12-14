@@ -22,9 +22,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import com.tcm.ehr.mapper.ReviewTaskMapper;
+import com.tcm.ehr.service.IDictionaryTermStore;
+import com.tcm.ehr.service.INlpBatchService;
+import org.mockito.Mockito;
 
 /**
- * 病历 COUNT 专用端点（性能审查 P1-5 / A6）。
+ * 病历 COUNT 专用端点。
  *
  * <p>锁两点：① {@code countMatched} 走 {@code selectCount}（只 COUNT 不 SELECT），
  * 不会碰 {@code selectPage / selectList}；② 与 {@code searchRecords} 用同一个
@@ -45,9 +49,9 @@ class RecordServiceImplCountTest {
     private static RecordServiceImpl svc(RecordMapper mapper) {
         RecordServiceImpl s = new RecordServiceImpl(
                 new tools.jackson.databind.ObjectMapper(),
-                mock(com.tcm.ehr.service.INlpBatchService.class),
-                mock(com.tcm.ehr.mapper.ReviewTaskMapper.class),
-                mock(com.tcm.ehr.service.IDictionaryTermStore.class));
+                mock(INlpBatchService.class),
+                mock(ReviewTaskMapper.class),
+                mock(IDictionaryTermStore.class));
         for (Class<?> c = s.getClass(); c != null; c = c.getSuperclass()) {
             try {
                 Field f = c.getDeclaredField("baseMapper");
@@ -78,7 +82,7 @@ class RecordServiceImplCountTest {
         // 校验传入 selectCount 的 wrapper 带了数据域（member 角色 → org_id 过滤）
         @SuppressWarnings("unchecked")
         ArgumentCaptor<QueryWrapper<Record>> captor = ArgumentCaptor.forClass(QueryWrapper.class);
-        org.mockito.Mockito.verify(mapper).selectCount(captor.capture());
+        Mockito.verify(mapper).selectCount(captor.capture());
         assertTrue(captor.getValue().getCustomSqlSegment().contains("org_id"),
                 "COUNT 必须与 search 同数据域口径: " + captor.getValue().getCustomSqlSegment());
     }
@@ -101,7 +105,7 @@ class RecordServiceImplCountTest {
         dto.setGrade("合格");
 
         SearchVO vo = s.searchRecords(dto);
-        org.mockito.Mockito.verify(mapper).selectPage(any(Page.class), any());
+        Mockito.verify(mapper).selectPage(any(Page.class), any());
         assertEquals(100, vo.getTotal());
         // search 的 total 可能因分页插件（计数）+ 假数据不一致，这里只验证两条路径返回值一致
         assertEquals(vo.getTotal(), s.countMatched(dto),

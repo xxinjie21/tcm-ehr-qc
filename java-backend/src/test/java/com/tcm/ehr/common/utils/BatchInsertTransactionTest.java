@@ -28,9 +28,11 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import org.apache.ibatis.session.SqlSessionFactory;
+import org.h2.Driver;
 
 /**
- * {@link BatchInsert} 的事务语义守卫（P2-8 前置：确认批写不改原子性）。
+ * {@link BatchInsert} 的事务语义守卫：批写不得破坏原子性。
  *
  * <p><b>为什么必须有这条</b>：批写走的是自己开的 {@code ExecutorType.BATCH} 会话，
  * 一旦它拿到的是<b>独立连接 / 独立事务</b>，就会出现最危险的一类缺陷 —— 外层业务事务
@@ -40,7 +42,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  *   <li><b>回滚传导</b>：外层事务 rollback → 批插的行必须一并消失；</li>
  *   <li><b>提交传导</b>：外层事务 commit → 批插的行必须在（证明批写会话里的
  *       {@code commit()} 空操作没有把外层提交也吃掉）；</li>
- *   <li><b>异常不被吞</b>：批写中途失败必须向上抛，且此前已 flush 的行整体回滚 ——
+ *   <li><b>异常不被吞</b>：批写中途失败必须向上抛，且已 flush 的行整体回滚 ——
  *       与「循环逐条 insert 第 k 条抛错」的原子性一致，唯一键 / 非空冲突不会被静默忽略。</li>
  * </ol>
  */
@@ -58,7 +60,7 @@ class BatchInsertTransactionTest {
     private PlatformTransactionManager txManager;
 
     @Autowired
-    private org.apache.ibatis.session.SqlSessionFactory sqlSessionFactory;
+    private SqlSessionFactory sqlSessionFactory;
 
     private TransactionTemplate tx;
 

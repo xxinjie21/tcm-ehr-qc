@@ -28,7 +28,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * 词典页搜索改用倒排表取候选（性能审查 P2-9）的等价性守卫。
+ * 词典页搜索改用倒排表取候选的等价性守卫。
  *
  * <p><b>为什么要测</b>：改造把「对每一条词条跑 {@code contains}」换成「先用字符倒排表取候选超集、
  * 再在候选上跑同一份 {@code contains}」。这不是近似召回 —— 判据没变，只是先缩候选。但一旦
@@ -73,7 +73,7 @@ class DictionarySearchTermsTest {
                 .thenReturn(DictionaryTermStoreImpl.buildRecallIndex(entries));
     }
 
-    /** 改造前的实现：全量扫描 + 包含匹配。作为等价性基准 */
+    /** 参照实现：全量扫描 + 包含匹配，作为等价性基准 */
     private static List<String> bruteForce(List<TermEntry> entries, String keyword) {
         String kw = keyword == null ? "" : keyword.trim();
         List<String> out = new ArrayList<>();
@@ -150,7 +150,7 @@ class DictionarySearchTermsTest {
     }
 
     @Test
-    @DisplayName("分页：切片与 total 与改造前一致，越界页码返回空列表而不是抛异常")
+    @DisplayName("分页：切片与 total 与参照实现一致，越界页码返回空列表而不是抛异常")
     void paginationUnchanged() throws Exception {
         List<TermEntry> dict = new ArrayList<>();
         for (int i = 0; i < 7; i++) {

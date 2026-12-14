@@ -19,12 +19,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * <p>与同目录的 {@code ControllerInjectionTest} 同一条约定，差别只在扫描范围：
  * 那条只管 {@code com.tcm.ehr.controller}，本条管全仓 {@code com.tcm.ehr} 下所有
- * {@code @Service}。补这条的直接原因：{@code QcBatchServiceImpl} 曾直接注入
- * {@code QcServiceImpl}（复用的 {@code processOne} 当时只声明在实现类上），
+ * {@code @Service}。补这条的直接原因：{@code QcBatchServiceImpl} 直接注入
+ * {@code QcServiceImpl}（复用的 {@code processOne} 只声明在实现类上），
  * Controller 守卫照不到 service 内部的注入，只能靠本条钉住。</p>
  *
  * <p>范围说明：凡字段类型位于 {@code com.tcm.ehr.service} 包（含 {@code service.impl} 子包）者，
- * 都必须是接口。{@code service} 包下已无「无接口的具体工具类」——批次 26 已为
+ * 都必须是接口。{@code service} 包下已无「无接口的具体工具类」——
  * {@code DictProposalService} / {@code DictArchiveService} / {@code DictionaryTermStore} /
  * {@code ReviewWriteService} 补齐 {@code I*Service} 接口。</p>
  */

@@ -22,14 +22,15 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
+import java.util.Comparator;
+import java.util.HashMap;
 
 /**
  * 异步任务：提交拿任务号、轮询查结果，同一任务不会重复跑。
  *
- * 为什么要有它：解读 / 问答 / 复核预检 / 单条 NLP 抽取原来都是「同步等下游」——
- * 一次生成要几十秒，那段时间里 Tomcat 的请求线程被占着。虽然连接池有 200 线程，
- * 但并发十几个长请求就会把线程吃光，其它接口跟着排队。改成「提交拿任务号 + 轮询结果」后，
- * 请求线程只做提交与查询，长响应跑在专用线程池里。
+ * 定位：解读 / 问答 / 复核预检 / 单条 NLP 抽取都走本类 —— 提交拿任务号，轮询取结果。
+ * 一次生成要几十秒，同步等会一直占着 Tomcat 请求线程（连接池 200 线程，并发十几个长请求
+ * 就会吃光，其它接口跟着排队）；任务式接口让请求线程只做提交与查询，长响应跑在专用线程池里。
  *
  * 形态选择：计划文档允许「任务式接口或 SSE」，这里选**任务式**（提交 + 轮询）：
  * 少一层连接管理（SSE 要处理断线重连、代理缓冲），且天然支持「用户离开页面再回来」——
@@ -127,8 +128,8 @@ public abstract class AsyncTaskRegistry<T> {
         prune();
         String id = UUID.randomUUID().toString();
         // 1. **捕获值，而不是捕获请求上下文对象**。
-        // 原实现把 RequestContextHolder 的整个 RequestAttributes 交给任务线程重绑，
-        // 而该对象包装的是容器的请求对象 —— 请求结束后容器会回收并清空它；
+        // 把 RequestContextHolder 的整个 RequestAttributes 交给任务线程重绑时，
+        // 该对象包装的是容器的请求对象 —— 请求结束后容器会回收并清空它；
         // 任务线程只要在提交后夹一次数据库往返就必然读到「未知」，
         // 于是 AI 解读/复核恒定报「病历不存在」、术语建议约三成失败时不报错、退回低配处理。
         // 正确写法（与 QcBatchServiceImpl 的批任务同一约定）：把本条请求会用到的
@@ -137,8 +138,7 @@ public abstract class AsyncTaskRegistry<T> {
         String userId = safeUserId();
         // 2. 角色有两个维度：系统角色（管理员/用户）与组织角色（owner/member），
         // 任务线程读哪一个都不能退化成 null/unknown —— 一并捕获并在任务线程重建。
-        // 无请求上下文时 RequestUtils.attr 内部已整体兜住并返回 "unknown"，故直接用非 safe 版
-        // （原 safeCurrentRole/safeCurrentOrgRole 的 catch 永不触发、返回值恒等，已删；审查报告 §2.5）
+        // 无请求上下文时 RequestUtils.attr 内部兜住并返回 "unknown"，故直接用非 safe 版。
         String role = RequestUtils.currentRole();
         String orgRole = RequestUtils.currentOrgRole();
         // 3. 「不限组织」也必须捕获：它只在请求线程由 JwtInterceptor 置一次（见
@@ -288,7 +288,7 @@ public abstract class AsyncTaskRegistry<T> {
         tasks.entrySet().removeIf(e -> e.getValue().createdAtMs() < deadline);
         if (tasks.size() >= MAX_TASKS) {
             tasks.entrySet().stream()
-                    .sorted(java.util.Comparator.comparingLong(e -> e.getValue().createdAtMs()))
+                    .sorted(Comparator.comparingLong(e -> e.getValue().createdAtMs()))
                     .limit(Math.max(1, tasks.size() - MAX_TASKS + 1))
                     .map(Map.Entry::getKey)
                     .toList()
@@ -312,7 +312,7 @@ public abstract class AsyncTaskRegistry<T> {
      */
     static final class ValueRequestAttributes implements RequestAttributes {
 
-        private final Map<String, Object> values = new java.util.HashMap<>();
+        private final Map<String, Object> values = new HashMap<>();
 
         @Override
         public Object getAttribute(String name, int scope) {

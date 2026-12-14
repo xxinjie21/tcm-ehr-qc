@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
+import java.util.Set;
 
 /**
  * 归一器的行为测试。**2026-09-23 起 ES 是唯一权威**：内存兜底已删除，
@@ -25,7 +26,7 @@ import static org.mockito.Mockito.when;
  * 「ES 漏召回 → 就是未命中」「ES 抛异常 → 抛 TermIndexUnavailableException」。
  *
  * <p>夹具不再用 DictionaryStore（已删除），改为直接桩住 ES 的 {@code search} 返回值 ——
- * 这正是「召回结果喂给三级判定」这条真实路径，比原先更贴近生产。</p>
+ * 这正是「召回结果喂给三级判定」这条真实路径，与生产一致。</p>
  */
 class EsTermNormalizerTest {
 
@@ -73,7 +74,7 @@ class EsTermNormalizerTest {
     /**
      * ES 返回空（索引缺失 / 未召回）：**就是未命中，不再有内存兜底**。
      *
-     * <p>改造前这里会回退内存全量、照样命中；现在必须如实返回未命中 ——
+     * <p>这里不回退内存全量（那样会照样命中），必须如实返回未命中 ——
      * 这正是「ES 的角色可判定」的代价与目的。</p>
      */
     @Test
@@ -116,7 +117,7 @@ class EsTermNormalizerTest {
     /**
      * ES 连不上时抛的是 <b>unchecked</b> 的 ElasticsearchException，不是 IOException。
      *
-     * <p>这条用例是实测补的：原先 {@code recall} 只 catch IOException，漏掉了 unchecked 的
+     * <p>这条用例盯住异常类型：{@code recall} 只 catch IOException 时会漏掉 unchecked 的
      * ElasticsearchException，于是它冒到兜底处理器变成 500「系统异常」—— 用户看到的是
      * 「系统异常」而不是「术语索引不可用」，且 HTTP 码是 500 不是 503。任何索引查询失败
      * 在语义上都等于索引不可用，必须一并包装。</p>
@@ -147,7 +148,7 @@ class EsTermNormalizerTest {
     /**
      * R3 收紧：输入比标准词长超过 contain-delta（差 3）不再算包含。
      *
-     * <p>改造前「咽痛伴发热」会被包含级捞成「咽痛」（把「伴发热」丢掉）；高精度目标下这类
+     * <p>不做差额限制时「咽痛伴发热」会被包含级捞成「咽痛」（把「伴发热」丢掉）；高精度目标下这类
      * 语义不等价的包含必须拒掉 —— 差额受 {@code elasticsearch.contain-delta}（默认 1）限制。</p>
      */
     @Test
@@ -245,7 +246,7 @@ class EsTermNormalizerTest {
     void scan_shouldCollectAllHitsNotTheShortest() throws IOException {
         esRecalls(List.of(entry("天麻", List.of(), "中药"), entry("菊花", List.of(), "中药")));
 
-        java.util.Set<String> hits = normalizer.scan("herb", "天麻10g，菊花10g");
+        Set<String> hits = normalizer.scan("herb", "天麻10g，菊花10g");
 
         assertEquals(2, hits.size(), "两个药名都应被收集，不能退化成 1 条最短：" + hits);
         assertTrue(hits.contains("天麻"), hits.toString());
@@ -257,7 +258,7 @@ class EsTermNormalizerTest {
     void scan_shouldKeepBothLongAndShortEntries() throws IOException {
         esRecalls(List.of(entry("茯苓", List.of(), "中药"), entry("茯苓皮", List.of(), "中药")));
 
-        java.util.Set<String> hits = normalizer.scan("herb", "茯苓皮15g，茯苓15g");
+        Set<String> hits = normalizer.scan("herb", "茯苓皮15g，茯苓15g");
 
         assertEquals(2, hits.size(), "长词与短词都在文本里，应各收一条：" + hits);
     }

@@ -36,7 +36,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * A7（性能审查 P1-7）：导出/预览流式 keyset 分批。
+ * 导出/预览流式 keyset 分批。
  *
  * <p>锁三点：① 分批扫描第一页无锚点、后续页带 {@code (visit_time,id)} 锚点且每页
  * {@code LIMIT 1000}（复用 {@code RecordKeyset}，与 A1 同构）；② 证候筛选在<b>批内</b>

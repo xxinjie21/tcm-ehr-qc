@@ -80,7 +80,7 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.msg").value("登录成功"))
                 .andExpect(jsonPath("$.data.token").value("fake.jwt.token"))
                 .andExpect(jsonPath("$.data.role").value("管理员"))
-                // 批次17：menus 由平铺字符串列表升级为带 children 的树，断言改读 .title
+                // menus 是带 children 的树，断言读 .title
                 .andExpect(jsonPath("$.data.menus[1].title").value("清洗与导出"))
                 .andExpect(jsonPath("$.data.menus[0].path").value("/dashboard"));
     }

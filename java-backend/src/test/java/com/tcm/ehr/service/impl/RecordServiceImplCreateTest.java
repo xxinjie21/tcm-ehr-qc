@@ -24,13 +24,17 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import com.tcm.ehr.mapper.ReviewTaskMapper;
+import com.tcm.ehr.service.IDictionaryTermStore;
+import com.tcm.ehr.service.INlpBatchService;
+import org.mockito.Mockito;
 
 /**
- * 单条新增病历（批次 13 第一阶段，续删除/详情之后）。
+ * 单条新增病历。
  *
- * <p>原先清单里记着「createRecord 需 ES 替身」，实际读实现后是**错的**：它没有 ES 依赖，
+ * <p>覆盖清单曾标「createRecord 需 ES 替身」，读实现可知并不需要：它没有 ES 依赖，
  * 只是「两个必填校验 → 组装 21 字段 + 初始状态 + 去重哈希 → insert → 回传 id」。故本类不需要
- * 任何额外替身（这张清单本身也因此被修正了一次：先读实现，再判断可测性）。</p>
+ * 任何额外替身（可测性按实现判断，不看清单印象）。</p>
  *
  * <p>锁住三件事：① 必填校验在**碰 mapper 之前**拒绝；② 组装出的实体带全字段、初始
  * {@code status=pending}、且算了 {@code text_hash}（去重兜底与导入同口径）；③ 回传的 id
@@ -41,9 +45,9 @@ class RecordServiceImplCreateTest {
     private static RecordServiceImpl svc(RecordMapper mapper) {
         RecordServiceImpl s = new RecordServiceImpl(
                 mock(tools.jackson.databind.ObjectMapper.class),
-                mock(com.tcm.ehr.service.INlpBatchService.class),
-                mock(com.tcm.ehr.mapper.ReviewTaskMapper.class),
-                mock(com.tcm.ehr.service.IDictionaryTermStore.class));
+                mock(INlpBatchService.class),
+                mock(ReviewTaskMapper.class),
+                mock(IDictionaryTermStore.class));
         for (Class<?> c = s.getClass(); c != null; c = c.getSuperclass()) {
             try {
                 Field f = c.getDeclaredField("baseMapper");
@@ -147,7 +151,7 @@ class RecordServiceImplCreateTest {
             s.createRecord(other);
 
             ArgumentCaptor<Record> captor = ArgumentCaptor.forClass(Record.class);
-            verify(mapper, org.mockito.Mockito.times(2)).insert(captor.capture());
+            verify(mapper, Mockito.times(2)).insert(captor.capture());
             String h1 = captor.getAllValues().get(0).getTextHash();
             String h2 = captor.getAllValues().get(1).getTextHash();
             assertFalse(h1.equals(h2), "内容不同则哈希不同，否则唯一键拦不住重复");
