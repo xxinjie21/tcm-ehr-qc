@@ -1,6 +1,6 @@
 <template>
   <!-- 宽度 min(1180px, 94vw) 保证窄屏不横向溢出。
-       top 原来 6vh（997 高屏 ≈ 60px），加上正文
+       top 取 4vh（6vh 在 997 高屏 ≈ 60px），加上正文
        86vh-190 的定高，整窗 965 高、下沿 1025 越过视口 28px，看着整块往下坠。
        改成贴顶 24px + 整窗高度不超过视口，差额由正文内滚承担（见样式段）。 -->
   <el-dialog
@@ -154,10 +154,7 @@ const props = defineProps({
   // 弹窗标题：病历数据页用「病历详情」，清洗页用「病历完整详情」
   title: { type: String, default: '病历详情' },
   // 病历行对象，需含 21 个原始字段 + structuredData + score/grade
-  record: { type: Object, default: null },
-  // ⚠️ 批 4-1：origin 已不再使用（飞行入场整段删除），但父组件仍在传，
-  //    先保留这个 prop 不删，避免动到调用方；将来要不要摘由父组件那边统一决定。
-  origin: { type: Object, default: null }
+  record: { type: Object, default: null }
 })
 
 // 显隐由父组件 v-model 控制（defineModel），本组件不持有开关状态
@@ -169,7 +166,7 @@ const editing = defineModel('editing', { type: Boolean, default: false })
 const emit = defineEmits(['updated'])
 
 /* ---------- 入场 / 关闭----------
-   入场不再用 WAAPI 从「点击行」飞过来：实测飞行 330–340ms、起手 opacity .3、
+   入场不用 WAAPI 从「点击行」飞过来：飞行 330–340ms、起手 opacity .3、
    translate(91.5px,-182px)、缩放恒 1，比平常弹窗重得多，而且起点随行位置变，
    第一行和最后一页行开出来的观感不一样。
    现在入场完全交给 motion.css 的 mo-dialog（220ms / translateY(10px) / scale(.985)），
@@ -202,7 +199,7 @@ const handleBeforeClose = (done) => {
       { transform: 'translateY(6px) scale(0.998)', opacity: 0 }
     ],
     // fill:forwards 是「收完就停住」的必要条件：WAAPI 默认收尾即失效，
-    // 实测 160ms 后会弹回 opacity 1，一直亮到 EP 自己 300ms 离场跑完（→ 约 380ms 才看不见）。
+    // 不带 fill:forwards 时 160ms 后会弹回 opacity 1，一直亮到 EP 自己 300ms 离场跑完（→ 约 380ms 才看不见）。
     { duration: 160, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }
   )
   closeAnim = an
@@ -368,7 +365,7 @@ const normDiffs = computed(() => {
   background: var(--line-soft);
   color: var(--text-sub-strong);
 }
-/* （用户：弹窗有点偏下）：整窗高度锁在视口内 —— 顶部 24px 起、上下各留 24px，
+/* 弹窗有点偏下：整窗高度锁在视口内 —— 顶部 24px 起、上下各留 24px，
    内容超出由正文内滚，绝不再出现「弹窗下沿跑到屏幕外、整块看着往下坠」。
    ⚠️ 弹窗根节点（.record-detail-dialog）是 el-dialog 内部的 teleport 产物，拿不到本组件的
    scope 属性，scoped 选择器对它无效 —— 「整窗定高 + 正文 flex」两条写在 theme.css 里，

@@ -17,8 +17,12 @@
           class="fld fld--kw"
           @keyup.enter="loadLogsDebounced"
         />
-        <!-- 28.8：独立操作人筛选。关键字是模糊三列命中，要「只看某人」时不够用 -->
+        <!-- 独立操作人筛选：可按角色变形 ——
+             管理员能看全部组织，所以自由输入任意用户名；
+             组长只能看本组成员与自己，改成下拉，选项就是本组名册，选不到组外的人；
+             组员与无组织账号的可见范围本来就只有自己，这一格不出现（省一行无效控件）。 -->
         <el-input
+          v-if="operatorMode === 'free'"
           v-model="query.operator"
           aria-label="操作人（精确）"
           placeholder="操作人（精确）"
@@ -26,6 +30,18 @@
           class="fld fld--op"
           @keyup.enter="loadLogsDebounced"
         />
+        <el-select
+          v-else-if="operatorMode === 'select'"
+          v-model="query.operator"
+          aria-label="操作人（本组）"
+          placeholder="操作人（本组）"
+          clearable
+          filterable
+          class="fld fld--op"
+          @change="loadLogsDebounced"
+        >
+          <el-option v-for="m in memberOptions" :key="m" :label="m" :value="m" />
+        </el-select>
         <!-- 28.8：时间范围。审计最常见的诉求是「某某时间之后发生过什么」 -->
         <el-date-picker
           v-model="dateRange"
@@ -50,11 +66,11 @@
       <!-- 可见范围说明：三档口径不同，不写清楚用户会以为「日志少了」 -->
       <p class="scope-tip">{{ scopeTip }}</p>
 
-      <!-- 28.7：整行可点，跳转到关联对象（objectType/objectId 早已入库，此前只是没渲染）
-           去掉写死的 max-height="520"（审查报告 V6）：520 在默认 10 条/页时根本触不到、
+      <!-- 28.7：整行可点，跳转到关联对象（objectType/objectId 早已入库，只是没渲染）
+           去掉写死的 max-height="520"（V6）：520 在默认 10 条/页时根本触不到、
            形同虚设，调到 50 条/页时又变成「页内滚动 + 卡内滚动」两层嵌套。
            行数由分页控制（10/20/50），超长时统一交给 main 这一个滚动层。 -->
-      <!-- P0-3：去掉 v-loading 遮罩（它把表头与上一批日志一起盖住了）。
+ <!-- 去掉 v-loading 遮罩（它把表头与上一批日志一起盖住了）。
            加载中由下方 #empty 的 EmptyState 渲染骨架屏，表头保持可见。 -->
       <!-- 等高链：.fill-table 吃掉卡内剩余高度，表格 height="100%" 撑满，
            短列表时空白落在表体内（不再堆在分页下面留一大块卡底） -->
@@ -64,17 +80,19 @@
           <template #default="{ row }">{{ fmtDateTime(row.logTime) }}</template>
         </el-table-column>
         <el-table-column prop="operator" label="操作人" width="100" show-overflow-tooltip />
-        <el-table-column prop="role" label="角色" width="90" show-overflow-tooltip />
-        <!-- 所属组织：三档可见范围下，这一列是判断「这条日志该不该被我看」的唯一线索 -->
+        <!-- 角色列只对「能看到别人日志」的身份有意义：
+             组员只看自己，而自己恒为「用户」，这一列全是同一个值，占 90px 却没信息量。
+             管理员与组长要分辨组内谁是管理员，保留。 -->
+        <el-table-column v-if="showRoleColumn" prop="role" label="角色" width="90" show-overflow-tooltip />
+        <!-- 所属组织：一眼看出这条日志产生在哪个组（组长只看本组，显示的是同一组名） -->
         <el-table-column label="所属组织" width="150" show-overflow-tooltip>
           <template #default="{ row }">{{ row.orgName || '—' }}</template>
         </el-table-column>
-             <!-- （用户：文字被压缩的字段要有 hover）：这一列是唯一漏掉的 ——
-             定宽 110，而「批量解析-重试失败」这类长动作的标签实测 126px，被格子边缘硬切掉一截，
-             悬停也没有任何提示。加上 show-overflow-tooltip 后，格子内容超出时悬停即出全文
+             <!-- 操作类型要能整词读完：最长的动作标签（「批量解析-重试失败」）含标签内边距需要 126px，
+             132 列宽留 6px 余量；超出时 show-overflow-tooltip 悬停给全文
              （EP 用 cell 的 scrollWidth > clientWidth 判定，标签超宽同样命中）。
-             其余会截断的列（所属组织 / 操作对象 / 关联对象 / 详情）原本就带这条。 -->
-        <el-table-column label="操作类型" width="110" show-overflow-tooltip>
+             其余会截断的列（所属组织 / 操作对象 / 关联对象 / 详情）也带这条。 -->
+        <el-table-column label="操作类型" width="132" show-overflow-tooltip>
           <template #default="{ row }">
             <el-tag size="small" :type="tagType(row.action)" effect="plain">{{ row.action }}</el-tag>
           </template>
@@ -144,6 +162,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import { usePagedList } from '@/composables/usePagedList'
 import { useUrlFilters } from '@/composables/useUrlFilters'
 import { getLogs, getLogActions, exportLogs } from '@/api/log'
+import { listMembers } from '@/api/org'
 import { saveBlob } from '@/utils/download'
 import { fmtDateTime } from '@/utils/format'
 import { debounce } from '@/utils/debounce'
@@ -166,17 +185,34 @@ const TAG_TYPES = {
 const userStore = useUserStore()
 
 /**
- * 可见范围说明：后端按三档过滤，前端把口径写出来，
+ * 可见范围说明：后端按身份过滤，前端把口径写出来，
  * 否则用户看到日志「少了」会以为系统丢数据。
+ * 三档：管理员全部 / 组长本组成员与自己 / 其余人只看自己。
  */
 const scopeTip = computed(() => {
-  if (userStore.isAdmin) return '可见范围：全部组织。'
-  if (userStore.isOrgOwner) return '可见范围：本组织的全部操作记录。'
-  if (userStore.hasOrg) return '可见范围：仅本组织内你本人的操作记录。'
+  if (userStore.isAdmin) return '可见范围：全部组织的操作记录。'
+  if (userStore.isOrgOwner) return '可见范围：本组成员的全部操作记录，以及你自己的操作记录。'
+  if (userStore.hasOrg) return '可见范围：仅你本人的操作记录。'
   return '可见范围：仅你本人的操作记录（你还没有加入任何组织）。'
 })
 
 const actionOptions = ref([])
+
+/**
+ * 操作人筛选的形态，跟着可见范围走：
+ * free = 自由输入（管理员）/ select = 本组名册下拉（组长）/ none = 不显示（组员与无组织）。
+ */
+const operatorMode = computed(() => {
+  if (userStore.isAdmin) return 'free'
+  if (userStore.isOrgOwner && userStore.hasOrg) return 'select'
+  return 'none'
+})
+
+/** 组长下拉的本组名册：只列本组成员，选不到组外账号 */
+const memberOptions = ref([])
+
+/** 「角色」列：组员的列表里全是「用户」，只对他隐藏 */
+const showRoleColumn = computed(() => operatorMode.value !== 'none')
 
 // 拉取操作类型候选；失败退化为空列表，仍可用关键字搜索
 const loadActions = async () => {
@@ -216,7 +252,7 @@ const { list: logs, total, loading, failed: logFailed, load: loadLogs } = usePag
   fetcher: (signal) => getLogs(query, { signal }),
   extract: (res) => ({ list: res.data?.list, total: res.data?.total })
 })
-// 关键词/操作人回车连发防抖（P1-5 收尾 / B5）：300ms 内只发最后一次，
+// 关键词/操作人回车连发防抖：300ms 内只发最后一次，
 // AbortController 兜底已发出的旧请求
 const loadLogsDebounced = debounce(loadLogs, 300)
 
@@ -264,9 +300,28 @@ const handleExport = async () => {
   }
 }
 
-// 进页面并行拉取「操作类型候选」与「首屏日志」
+/** 拉取本组成员名册（组长筛选用）；失败退化为空列表，仍可用关键字搜索 */
+const loadMembers = async () => {
+  if (operatorMode.value !== 'select') return
+  try {
+    const res = await listMembers(userStore.orgId)
+    memberOptions.value = (res.data || [])
+      .map((m) => m.username)
+      .filter((n) => n && n !== '(已注销)')
+  } catch {
+    memberOptions.value = []
+  }
+}
+
+// 进页面并行拉取「操作类型候选」「本组名册」「首屏日志」
 onMounted(() => {
+  // 组员与无组织账号没有操作人筛选：地址栏里带来的 operator 直接清掉，
+  // 否则会得到一个恒为空的列表，看起来像「日志丢了」
+  if (operatorMode.value === 'none') {
+    query.operator = ''
+  }
   loadActions()
+  loadMembers()
   loadLogs()
 })
 </script>
@@ -290,7 +345,7 @@ onMounted(() => {
   font-size: var(--fs-base);
   line-height: 32px;
 }
-/* 控件宽度改弹性 —— 原先 140/200/140/360 四个写死 px，
+/* 控件宽度改弹性 —— 140/200/140/360 四个写死 px 撑不住不同屏宽，
    宽屏右侧留空、1366 屏时间区间挤成 200px 放不下完整日期时间。
    现在各字段给 min/max，时间区间吃剩余宽度。 */
 .filter-row .fld--action { flex: 0 1 170px; min-width: 130px; max-width: 220px; }

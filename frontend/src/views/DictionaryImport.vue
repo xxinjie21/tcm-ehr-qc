@@ -1,8 +1,8 @@
 <template>
   <div class="dict-import">
-    <!-- M2（审查报告）：导入页常驻返回入口 —— 面包屑不可点，未成功导入/导入失败时
+    <!-- M2：导入页常驻返回入口 —— 面包屑不可点，未成功导入/导入失败时
          页面不能连一条出路都没有，否则用户卡死在这；全部角色都需要。
-         L6（审查报告）：原先复用 rh-link（那是给提示条用的 13px 文字链），
+         L6：复用 rh-link 不合适（那是给提示条用的 13px 文字链），
          挂在页头主入口上显得突兀；改用与页内其余操作一致的 el-button。 -->
          <!-- （用户）：顶部「返回术语词典」按钮去掉 —— 侧栏已有独立入口，
          页面顶部这条只为「没有出路」兜底，现在出路在侧栏，留着重了。
@@ -21,14 +21,14 @@
       组员只读词典，需要补词请把词表发给组长。写前自动归档，可在「术语词典」页回滚。
       提案审核与本机个人词典均已下线；原「词典维护」中间页已撤。
     -->
-    <!-- 导入后的重跑引导（批次 21）：
+ <!-- 导入后的重跑引导：
          词表改了不等于归一结果改了 —— structured_data 是解析时写下的快照。
          不说清楚，用户会以为「导入没生效」，然后反复重传同一个文件。
 
-         ⚠️ 修正说明：原实现让用户重跑「结构化解析 + 质控」，方向错了。
+         ⚠️ 修正说明：让用户重跑「结构化解析 + 质控」方向错了。
          解析只负责把文本抽成实体，实体→标准词的映射由**归一**完成；
          补词表只需重跑归一（接口 /nlp/extract/batch/normalize-only），
-         不必重跑解析 —— 后者代价大得多（实测重抽约 1 小时 vs 仅归一约 17 分钟），
+         不必重跑解析 —— 后者代价大得多（重抽约 1 小时 vs 仅归一约 17 分钟），
          且会重算全部抽取结果，引入不必要的波动。
          质控仍要重跑：归一结果变了，扣分明细跟着变。 -->
     <div v-if="rerunNeeded" class="rerun-hint">
@@ -92,7 +92,7 @@
           </el-upload>
 
           <!-- 上传文件这条路径也要能用 AI 建议。
-               此前 AI 按钮只长在下面的粘贴块里，上传的人不会把它和文件联系起来；
+               AI 按钮只长在下面的粘贴块里时，上传的人不会把它和文件联系起来；
                这里给一个属于「上传」自己的入口。两条路径各按各的输入取词，
                但结果落到**同一块**建议面板（见下方 .ai-suggest）。
                形态取「我的 LLM」里「启用 LLM」同款的 el-switch（只借外观，不借那边的逻辑）：
@@ -212,7 +212,7 @@
             <div v-if="hasEntryInput && importFile && !isPastedFile" class="paste-warn">
               已上传文件，手动录入不会替换它；要改用手动录入，先点第 3 步的「撤回」。
             </div>
-            <!-- M3①（审查报告）：AI 不可用的前置提示 —— 先告诉用户会拿到什么，
+            <!-- M3①：AI 不可用的前置提示 —— 先告诉用户会拿到什么，
                  而不是让他点完、等一次往返、再发现是张需要手工逐条填的空表。 -->
             <div v-if="llmAvailable === false" class="ai-off">
               没有可用模型（右上角「导入 LLM」填 API Key）。现在点「AI 建议怎么补」只返回词表里字面相近的候选，需人工判断。
@@ -283,22 +283,35 @@
         <div class="step-body">
           <div class="step-t">选择去向并确认</div>
           <div class="step-d">{{ modeTip }}</div>
-          <!-- 批次7：dry-run 预览。后端 /dictionary/parse 明确「只解析、不落库」，
+ <!-- dry-run 预览。后端 /dictionary/parse 明确「只解析、不落库」，
                所以可以放心在点确认之前先把影响面摆出来（条数 + 前几条样例）。 -->
           <div class="prev-slot">
             <span v-if="previewLoading" class="tip">正在解析文件（只解析，不会写入任何数据）…</span>
             <template v-else-if="preview && preview.terms.length">
               <div class="prev-head">
                 <b>将写入 {{ preview.count }} 条术语</b>
-                <!-- M10（审查报告）：生成待导入文件后必须能撤回 —— 此前只能刷新页面才能回到初始态 -->
+                <!-- AI 判「应忽略」的条目若只写在建议面板里，「将写入 N 条」会照样把它算进去，
+                     两个数字互相矛盾。这里给一个显式剔除动作：点一下按建议重建待导入文件，
+                     预览 / 文件 / 实际导入三者同步减少 —— 建议仍不自动生效，改不改由用户定。 -->
+                <el-button
+                  v-if="aiIgnored.length"
+                  size="small"
+                  text
+                  type="primary"
+                  @click="excludeIgnored"
+                >按 AI 建议剔除（{{ aiIgnored.length }} 条）</el-button>
+                <!-- M10：生成待导入文件后必须能撤回 —— 否则只能刷新页面才能回到初始态 -->
                 <el-button size="small" text @click="clearImportFile">撤回</el-button>
               </div>
-              <!-- H5（审查报告）：粘贴内容改过之后，这份明细与待导入文件都已过期。
+              <div v-if="aiIgnored.length" class="prev-stale">
+                AI 建议忽略：{{ aiIgnored.join('、') }} —— 未被自动剔除，需要排除请点上方「按 AI 建议剔除」
+              </div>
+              <!-- H5：粘贴内容改过之后，这份明细与待导入文件都已过期。
                    提示放在表格**上方**，避免用户把下面这份旧明细当成「当前要导入的内容」。 -->
               <div v-if="pastedStale" class="prev-stale">
                 粘贴内容刚改过，正在重新解析…（若一直停在这里，点上方「立即解析」）
               </div>
-              <!-- M8（审查报告）：把解析出的词条**逐条**摆出来。原先只给「条数 + 前 6 条示例」，
+              <!-- M8：把解析出的词条**逐条**摆出来。只给「条数 + 前 6 条示例」时，
                    而这一步之后是覆盖型导入（直写基线会整体替换共享词典），用户没有可核对的东西。
                    表体 max-height 内滚，不撑破「1600×900 一屏」的版式约束。 -->
               <el-table :data="preview.terms" size="small" border max-height="260" class="prev-table">
@@ -314,8 +327,8 @@
             <span v-else-if="importFile" class="tip">未取得预览（格式不符），仍可继续，请自行确认内容</span>
           </div>
 
-          <!-- M11（审查报告）：体检必须在**导入前**可见。
-               它是解析接口在预览阶段就返回的，此前被丢弃、只在「导入本地」成功后才显示，
+          <!-- M11：体检必须在**导入前**可见。
+               它是解析接口在预览阶段就返回的，若被丢弃、只在「导入本地」成功后才显示，
                而「直接生效到小组基线」这条覆盖型路径更是永远看不到 —— 偏偏它最需要先看体检。
                与结果区那份体检是同一段结构：两处互斥（这里 !result、那里 result），
                刻意不抽组件 —— 两处的上下文文案不同，且本项目单文件页面惯例外置组件成本更高。 -->
@@ -339,7 +352,7 @@
           <!-- 确认区：去向选择 + 主操作 + 状态提示收成一组，与上方的预览明细 / 词表体检
                用一条分隔线分开。这样这一步在版面上是**两个阶段** ——
                先「核对上面那份明细」，再「在下面选去向、点导入」；
-               原先它们竖着堆成一长串，主操作跟在一堆说明后面，找不到落脚点。 -->
+               它们若竖着堆成一长串，主操作跟在一堆说明后面，找不到落脚点。 -->
           <div class="confirm-area">
             <!-- 组长/管理员可选写入口径；其余身份只有本地一条路，不给选择避免困惑。
                  融合：原「词典维护」页的「保存改动（整层覆盖）」挪到这里，
@@ -393,7 +406,7 @@
             <b>接下来会怎样：</b>{{ nextStepText }}
           </div>
 
-          <!-- 词表体检（批次 21）：这些问题导入时不会报错，
+ <!-- 词表体检：这些问题导入时不会报错，
                但会让词条悄悄变少或归一失效，所以在这里指出来 -->
           <div v-if="lintIssues.length" class="lint">
             <div class="lint-hd">
@@ -420,7 +433,7 @@
           </div>
 
           <!-- 导入完成后给出明确出口。
-               原先这一页导入完就「断」在这里：没有任何按钮回到术语词典，
+               这一页导入完若「断」在这里：没有任何按钮回到术语词典，
                用户只能自己去侧边栏找路（面包屑也不是链接）。 -->
           <div class="import-done-ops">
             <el-button type="primary" @click="goDictionary">{{ backLabel }}</el-button>
@@ -443,7 +456,7 @@
         <div class="json-sec">
         <div class="sample-t">JSON（等价写法）</div>
         <!-- 一行一个字段：这张卡只有 320~420px 宽，整条对象写成一行会被右边缘截断
-             （实测 "aliases": ["北柴胡", "醋… 后面看不全）—— 示例卡是给人照抄的，
+             （"aliases": ["北柴胡", "醋… 后面看不全）—— 示例卡是给人照抄的，
              看不全就等于没给。 -->
         <pre class="code">[
   {
@@ -506,8 +519,8 @@ const isAdmin = computed(() => userStore.role === '管理员')
 /**
  * 「直接写入目标层」的资格 = 当前选中层可写。
  *
- * 原先按身份算（管理员 || 组长），于是管理员在不是组长的组织里选「当前组织」也会有
- * 整层替换按钮，点下去后端 403。现在按**目标层**判断：
+ * 按身份算（管理员 || 组长）时，管理员在不是组长的组织里选「当前组织」也会有
+ * 整层替换按钮，点下去后端 403。所以按**目标层**判断：
  * base 层只认系统管理员，org 层只认本组组长 —— 与后端 requireDictWrite 完全一致。
  */
 const canDirect = computed(() => canWriteTarget.value)
@@ -525,17 +538,17 @@ const goDictionary = () => router.push(backPath.value)
 
 const uploadRef = ref(null)
 const dictFileList = ref([])
-// 批次7：dry-run 预览结果 { count, terms } 与加载态
+// dry-run 预览结果 { count, terms } 与加载态
 const preview = ref(null)
 const previewLoading = ref(false)
 const importFile = ref(null)
-/** M9（审查报告）：本次待导入文件解析出的完整词条 —— AI 建议的入参，上传与粘贴共用 */
+/** M9：本次待导入文件解析出的完整词条 —— AI 建议的入参，上传与粘贴共用 */
 const importTerms = ref([])
 const submitting = ref(false)
-/** H2（审查报告）：导入失败要在页内可见、可走，不能只靠一闪而过的 toast */
+/** H2：导入失败要在页内可见、可走，不能只靠一闪而过的 toast */
 const submitError = ref('')
 const result = ref(null)
-/** 词表体检结果（批次 21），来自 /parse 响应的 lint 段 */
+/** 词表体检结果，来自 /parse 响应的 lint 段 */
 const lint = ref(null)
 /** 导入完成后置位：提示需要重跑解析，mode=direct 时才提示（本地词典不影响基线） */
 const rerunHint = ref(null)
@@ -573,7 +586,7 @@ const submitLabel = computed(() =>
 const nextStepText = computed(() =>
   '可在「术语词典」页的「归档版本」查看这次快照（整层替换可回滚）。')
 
-// 词表体检（批次 21）：优先取后端已排好序的 topIssues，没有就退回 errors+warnings。
+// 词表体检：优先取后端已排好序的 topIssues，没有就退回 errors+warnings。
 // 用 topIssues 是因为它按「影响条数」降序 —— 界面上第一条永远是覆盖面最大、
 // 改一处能消掉一大片的那条，而不是按检查顺序流水账。
 const lintIssues = computed(() => {
@@ -591,7 +604,7 @@ const lintWarnings = computed(() => lint.value?.warnings?.length || 0)
 // 「术语词典」页的「归档版本」里一键迁移成快照。
 
 /**
- * 批次 7：dry-run 预览 —— 调「只解析、不落库」的解析接口（后端 javadoc 明确如此），
+ * dry-run 预览 —— 调「只解析、不落库」的解析接口（后端 javadoc 明确如此），
  * 算出条目数与前几条样例。覆盖型导入（组织 / 基础层）会把共享词典整体换掉，
  * 用户点确认前必须看到影响面，而不是只看到文件名。
  */
@@ -607,17 +620,17 @@ const loadPreview = async (file) => {
     const res = await parseDictFile(form, type.value)
     // 兼容两种返回：直接是数组，或包在 terms 里
     const terms = Array.isArray(res.data) ? res.data : (res.data?.terms || [])
-    // M8（审查报告）：把**完整**词条留在 preview 里，第三步据此渲染明细表。
-    // 原先只留 { count, sample: 前 6 条 }，用户拿不到可核对的东西。
+    // M8：把**完整**词条留在 preview 里，第三步据此渲染明细表。
+    // 只留 { count, sample: 前 6 条 } 时，用户拿不到可核对的东西。
     preview.value = {
       count: terms.length,
       terms
     }
-    // M9（审查报告）：AI 建议改吃「本次待导入文件解析出的词条」——
-    // 原先只吃粘贴框，上传文件的路径完全够不着 AI 建议。
+    // M9：AI 建议改吃「本次待导入文件解析出的词条」——
+    // 只吃粘贴框时，上传文件的路径完全够不着 AI 建议。
     importTerms.value = terms
-    // M11（审查报告）：体检结果在预览阶段就拿到了，必须在导入**之前**摆出来 ——
-    // 它正是决定「要不要现在导入」的依据。此前被丢弃，只在「导入本地」成功后才显示，
+    // M11：体检结果在预览阶段就拿到了，必须在导入**之前**摆出来 ——
+    // 它正是决定「要不要现在导入」的依据。被丢弃时只在「导入本地」成功后才显示，
     // 而「直接生效到小组基线」这条覆盖型路径更是永远看不到。
     lint.value = res.data?.lint ?? null
   } catch {
@@ -636,7 +649,7 @@ const onFileChange = (file) => {
     submitError.value = ''
     // 换文件就清掉上一份的体检结果，否则会误以为是新文件的问题
     lint.value = null
-    // 批次7：换文件即重算预览，避免「看着 A 的预览导入了 B」
+ // 换文件即重算预览，避免「看着 A 的预览导入了 B」
     preview.value = null
     importTerms.value = []
     // 换文件后上一份建议已不适用：开关归位、面板收起
@@ -653,7 +666,7 @@ const onFileExceed = (files) => {
   f.uid = genFileId()
   uploadRef.value?.handleStart(f)
   importFile.value = f
-  // L5（审查报告）：静默替换会让用户以为两个文件都在队列里 —— 给一句提示
+  // L5：静默替换会让用户以为两个文件都在队列里 —— 给一句提示
   ElMessage.warning('每次只能上传 1 个文件，已替换为最新选择')
 }
 
@@ -847,7 +860,7 @@ watch([entryMode, pastedText, manualTerms], () => {
 // ---- AI 补词建议 ----
 // 只出候选、不落库：LLM 判定不进归一链路，用户逐条确认后才生成词条。
 //
-// M3①（审查报告）：AI 不可用要**提前**说 —— 不能等用户点了按钮、等一次模型往返、
+// M3①：AI 不可用要**提前**说 —— 不能等用户点了按钮、等一次模型往返、
 // 拿到一张全是「待判断」的空表才知道。配置接口只回「参数是否齐备」、不发起任何模型请求，代价很低。
 // 三态：null = 还没问到（不问就不提示）/ true / false。
 const llmAvailable = ref(null)
@@ -876,11 +889,34 @@ const confirmable = computed(() =>
 )
 
 /**
+ * AI 判「应忽略」的标准词。
+ *
+ * 建议只是建议，不会自动改写入集合；但不给出口时，预览里的「将写入 N 条」
+ * 与建议面板里的「忽略」会一直互相矛盾。这里收集它们，由用户点按钮显式剔除。
+ */
+const aiIgnored = computed(() => suggestions.value
+  .filter((s) => s.action === 'ignore' && String(s.standardTerm || '').trim())
+  .map((s) => String(s.standardTerm).trim()))
+
+/** 按建议剔除：重建待导入文件与预览，条数跟着一起减（不是只改界面上那个数字） */
+const excludeIgnored = () => {
+  const drop = new Set(aiIgnored.value)
+  const kept = (importTerms.value || []).filter((t) => !drop.has(String(t.standardTerm || '').trim()))
+  if (!kept.length) {
+    ElMessage.warning('剔除后没有剩余词条；如需全部放弃请点「撤回」')
+    return
+  }
+  const removed = (importTerms.value || []).length - kept.length
+  applyTerms(kept, false)
+  ElMessage.success(`已按建议剔除 ${removed} 条，剩余 ${kept.length} 条待导入`)
+}
+
+/**
  * 单次建议请求的词条上限，与后端 `AiQueryDTO.terms` 的 `@Size(max = 50)` 对齐。
  *
  * 超过这个数必须切批：后端在进入 Controller 前就被 Bean Validation 拦下（400），
  * 而用户看到的是「AI 建议生成失败」，完全指不到「词条太多」这个真正原因。
- * 词条数 ≤ 50 时只会有一批，请求体与改造前逐字一致。
+ * 词条数 ≤ 50 时只会有一批，请求体与单批一致。
  */
 const SUGGEST_BATCH_SIZE = 50
 
@@ -941,8 +977,8 @@ const onUploadSuggestToggle = (on) => {
 }
 
 /** 把确认过的建议回填到当前录入方式，并**立即生成待导入文件**（H3 / 4.3.2）：
- *  原来只回填粘贴框、预览还是旧的「N 条」——屏幕上写 A、实际导入 B 的错位根因；
- *  现在采纳即调 applyTerms()，预览 / 待导入文件 / 导入内容三者同时同步，且省一次点击。
+ *  只回填粘贴框、预览还是旧的「N 条」时，屏幕上写 A、实际导入 B；
+ *  所以采纳即调 applyTerms()，预览 / 待导入文件 / 导入内容三者同时同步，且省一次点击。
  *
  *  **按标准词归并**：同一个标准词常被多行命中（一行判「新建」、其余判「挂别名」），
  *  逐行输出会写出「柴胡」和「柴胡\t柴胡」两行 —— 待导入文件里同一个标准词出现两次，
@@ -1014,8 +1050,8 @@ const handleSubmit = async () => {
         failures: res.data?.failures ?? []
       }
       ElMessage.success(res.msg || '已导入并生效')
-      // P1-6：导入成功但「归档版本生成失败」时，后端会回 archiveWarning（含真实原因）——
-      // 此前**界面从不显示它**（全仓搜不到该字段），用户以为一切正常：后端已如实报出，价值却没到达用户。
+ // 导入成功但「归档版本生成失败」时，后端会回 archiveWarning（含真实原因）——
+      // 但界面不显示它（全仓搜不到该字段），用户以为一切正常：后端已如实报出，价值却没到达用户。
       // 用警告消息（固定位置、可关闭、停留久一点）确保可见，而不是塞进下方可能不在视野内的结果区。
       if (res.data?.archiveWarning) {
         ElMessage.warning({ message: res.data.archiveWarning, duration: 8000, showClose: true })
@@ -1141,7 +1177,7 @@ const handleSubmit = async () => {
 /* 粘贴文本导入：没有现成文件时的第二条入口 */
 /* 第二条入口的分隔线用**浅一档**的 --line-soft，步骤之间的分隔线才用 --line。
    两级线的深浅拉开，版面上一眼能分出「这是同一步里的另一条路」
-   和「这是下一步」—— 原先两处都用 --line，看起来像并列的四个步骤。
+   和「这是下一步」—— 两处都用 --line 时，看起来像并列的四个步骤。
    与项目既有的两级用法一致（--line 边框线 / --line-soft 更轻的分隔）。 */
 .paste-block {
   margin-top: var(--sp-3);
@@ -1299,7 +1335,7 @@ const handleSubmit = async () => {
   color: var(--link);
 }
 /* 「稍后再说」：这一行唯一的「什么都不做」出口。靠右放、配色压到最弱 ——
-   它原先是个不可点的 span，夹在两个蓝色链接后面，看起来像「第三个失效的链接」。
+   它若是个不可点的 span，夹在两个蓝色链接后面，看起来像「第三个失效的链接」。
    el-button link 自带 padding:2px 且行高比 13px 的链接高，用 height:auto 抹平，别把这一行撑高。 */
 .rh-skip {
   margin-left: auto;
@@ -1386,7 +1422,7 @@ const handleSubmit = async () => {
   color: var(--surface);
   background: var(--ink-mid);
 }
-/* 预览明细槽：与上方的「步骤说明」留一口呼吸，替代原来写死的行内 margin */
+/* 预览明细槽：与上方的「步骤说明」留一口呼吸，替代写死的行内 margin */
 .prev-slot {
   margin-top: 6px;
 }
@@ -1423,20 +1459,20 @@ const handleSubmit = async () => {
   font-size: var(--fs-xs);
   line-height: 1.6;
 }
-/* V7（审查报告）：「格式示例」卡此前独占整行 —— 1384px 宽只填 31%、右侧空 932px。
+/* V7：「格式示例」卡若独占整行 —— 1384px 宽只填 31%、右侧空 932px。
    改为与导入面板**左右并排**：示例卡收敛到 320~420px 的右列（内容正好铺满），
    导入面板占左列；顶部的重跑引导横跨两列。窄屏回退为上下堆叠。 */
 .dict-import {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(320px, 420px);
   gap: 0 var(--sp-3);
- /* （用户：日志审计那个长度不错，相似的都用它）：整页撑到与其它列表页
+ /* 日志审计那个长度不错，相似的都用它：整页撑到与其它列表页
      同一条下沿；grid 单行 auto，多出来的高度按默认 align-content 分给行，两栏一起长高。
      回到 min-height —— 高度只保证一屏，
      卡片按各自内容高，不把余量塞进任何卡片内部。 */
   min-height: calc(100vh - 130px);
   /* 等高对称：行内两栏默认 stretch，矮栏（格式示例）被拉到与左栏同高。
-     此前写 align-items:start 让矮栏缩回内容高，卡底与左栏之间留一条不对称空白。 */
+     写 align-items:start 会让矮栏缩回内容高，卡底与左栏之间留一条不对称空白。 */
 }
 /* 等高链（照 Qc.vue .grid-2 范本）：卡片纵列弹性容器、正文吃满剩余高度并自滚，
    间距交给 grid gap（PanelCard 默认 12px 下边距在此置 0，避免双重留白） */
@@ -1450,10 +1486,10 @@ const handleSubmit = async () => {
   min-height: 0;
   display: flex;
   flex-direction: column;
- /* 三次（用户：不要用多余滑动条滚动）：去掉卡内 overflow:auto ——
+ /* 三次不要用多余滑动条滚动：去掉卡内 overflow:auto ——
      卡片高度由内容决定，内容不装就用页面滚动，不再在卡里造一条细滚动条。 */
   overflow: visible;
- /* （用户：下面留空太多）：左列三步只到 831，卡片被等高拉到 951，
+ /* 下面留空太多：左列三步只到 831，卡片被等高拉到 951，
      底部空 120px。三步之间把余量均分（space-between），步骤间隔自然变宽，
      而不是在最后一步下面堆一块白。内容超高时本条自动失效，照旧在卡内滚动。 */
   justify-content: flex-start;
@@ -1461,9 +1497,18 @@ const handleSubmit = async () => {
 .dict-import > .rerun-hint {
   grid-column: 1 / -1;
 }
+/* 只读账号多一行提示条：行按内容排、多出来的高度落在卡片下方，
+   不把余量塞进提示条与卡片之间（否则两者中间空出一条 150px 的带子）。 */
+.dict-import:has(> .readonly-bar) {
+  align-content: start;
+}
 /* 只读提示条：跨两列，语气是「告诉你规则」而不是「报错」 */
 .readonly-bar {
   grid-column: 1 / -1;
+  /* 网格行默认 stretch：整页 min-height 撑高后，这一行多出来的高度会全灌进本条，
+     一句话的提示被拉成一块大方块。self-start 让它只占文字本身的高度，
+     余量留在行与行之间。 */
+  align-self: start;
   margin-bottom: var(--sp-2);
   padding: 8px 12px;
   border: 1px solid var(--warn-border, #e6d2a8);
@@ -1496,7 +1541,7 @@ const handleSubmit = async () => {
 .import-result > .import-done-ops {
   flex: 0 0 100%;
 }
-/* 词表体检（批次 21）：问题清单。错误与警告用左侧色条区分，不用整块红黄底 ——
+/* 词表体检：问题清单。错误与警告用左侧色条区分，不用整块红黄底 ——
    整块底色会让人以为「导入失败了」，其实多数条目仍会正常导入 */
 .lint {
   margin-top: var(--sp-3);
@@ -1619,7 +1664,7 @@ const handleSubmit = async () => {
    只做观感与节奏，不改任何流程、控件尺寸语义与交互；覆盖层放最后，靠同特异性后置生效。 */
 
 /* 1. 三步流程改「编号栏」：左侧 26px 等宽编号 + 一列细竖线把三步串起来。
-      原先是深色圆点，五个圆点和虚线混在一起，扫读时找不到「从哪开始」。 */
+      深色圆点加虚线混在一起时，扫读找不到「从哪开始」。 */
 .step {
   position: relative;
   gap: var(--sp-3);
@@ -1679,7 +1724,7 @@ const handleSubmit = async () => {
 /* 4. 两栏与「日志审计」同高（.page-fill 的 130px 推算）
 
    前面让两栏按内容高（align-items: start）时，卡底只到 805 / 579，下面是
-   一条 174px 的整片空白 —— 页面看着比审计页短一截。现在改成等高：
+   一条 174px 的整片空白 —— 页面看着比审计页短一截。所以改成等高：
    两栏一起被拉到 min-height 的一屏，余量交给**有内容的两处**吸收，
    而不是在卡里堆一块白 ——
      · 左栏：三步之间由 .panel-bd 的 space-between 匀开（步骤间隔变宽）；

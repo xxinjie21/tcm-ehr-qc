@@ -1,6 +1,6 @@
 <template>
   <div class="records-page flow-fill-tabs">
-    <!-- 三块能力改为标签页切换：原先「查表 / 批量导入 / 单条新增」纵向堆叠，
+    <!-- 三块能力改为标签页切换：「查表 / 批量导入 / 单条新增」纵向堆叠时，
          用户到达表单本身就要滚动整屏；切换后每屏只面对一件事 -->
     <el-tabs v-model="activeTab" class="records-tabs">
       <!-- ============ 病历查询 ============ -->
@@ -8,7 +8,7 @@
              <!-- 卡头去掉 —— 页签已经写着「病历查询」，卡里再写一遍是重复占 49px。
              数据时间并入下方工具行，表格因此多出一行高度。 -->
         <PanelCard class="records-list">
-          <RangeFilter v-model="query" />
+          <RangeFilter v-model="query" show-no-search />
           <div class="actions">
             <!-- 查询/重置改纯图标（圆形按钮 + 悬停 title），一行里省出约 90px -->
             <el-button type="primary" circle :loading="searching" title="查 询" aria-label="查 询" @click="handleSearch">
@@ -49,6 +49,7 @@
             :loading="searching"
             loading-text="正在检索病历…"
             selectable
+            show-no
             :row-class-name="rowClass"
             height="100%"
             :action-width="190"
@@ -56,8 +57,8 @@
             @sort-change="onSortChange"
           >
             <template #action="{ row }">
-                <el-button link type="primary" @click="openDetail(row.id, false, $event)">查看</el-button>
-                <el-button link type="primary" @click="openDetail(row.id, true, $event)">编辑</el-button>
+                <el-button link type="primary" @click="openDetail(row.id)">查看</el-button>
+                <el-button link type="primary" @click="openDetail(row.id, true)">编辑</el-button>
                 <el-button link type="danger" @click="handleDelete(row.id)">删除</el-button>
             </template>
             <template #empty>
@@ -85,7 +86,6 @@
           v-model="detailVisible"
           v-model:editing="detailEditing"
           :record="raw"
-          :origin="detailOrigin"
           @updated="onDetailUpdated"
         />
       </el-tab-pane>
@@ -152,8 +152,8 @@
               empty-text="没有可预演的数据行"
             >
               <el-table-column prop="filename" label="文件" width="180" show-overflow-tooltip />
-              <el-table-column prop="registrationNo" label="登记号" width="130" show-overflow-tooltip />
-              <el-table-column prop="outpatientNo" label="门诊号" width="130" show-overflow-tooltip />
+              <el-table-column prop="registrationNo" label="登记号" width="176" show-overflow-tooltip />
+              <el-table-column prop="outpatientNo" label="门诊号" width="110" show-overflow-tooltip />
               <el-table-column prop="gender" label="性别" width="72" />
               <el-table-column prop="age" label="年龄" width="80" />
               <el-table-column prop="visitTime" label="接诊时间" width="140" />
@@ -223,7 +223,7 @@
         <PanelCard class="create-card">
           <!-- 控件尺寸由 el-form 的 size="large" 决定（40px / 14px）。
                多行字段高度由 v-autoheight 指令按内容自适应（不再用 Element autosize ——
-               实测它在病历载入 / 手动输入时都不撑高，内容超出就出内部滚动条）。 -->
+               它在病历载入 / 手动输入时都不撑高，内容超出就出内部滚动条）。 -->
           <el-form
             ref="createFormRef"
             class="compact-form"
@@ -233,7 +233,7 @@
             size="large"
             scroll-to-error
           >
-            <!-- 语义分区 + 多列栅格：原先 21 字段平铺是 1000px+ 长表单，
+            <!-- 语义分区 + 多列栅格：21 字段平铺是 1000px+ 长表单，
                  改成折叠分组后用户仍要逐组展开、整页依旧要滚动。
                  现改为分区常显 + 3 列栅格：21 字段压到约 11 行，常规屏幕一屏内可填完，
                  校验失败的红字也直接可见（不再藏在折叠区里） -->
@@ -271,10 +271,10 @@
                     :show-word-limit="!!f.max"
                     clearable
                   />
-                       <!-- （用户：不要显示到这种信息，改成 hover）：校验失败不再在字段
+ <!-- 不要显示到这种信息，改成 hover：校验失败不再在字段
                        下方铺一行红字 —— 21 个字段的栅格里每出现一条就把那一行整体顶高，
                        表单一边填一边跳。改成输入框右上角一个红点「!」：悬停看原因，点击把光标送进该字段。
-                       文案仍由 el-form-item 的 #error 插槽给出（就是原来那条），只是不再渲染文字。 -->
+                       文案仍由 el-form-item 的 #error 插槽给出（就是那条），只是不渲染文字。 -->
                   <template #error="{ error }">
                     <el-tooltip placement="top-end" effect="dark" popper-class="field-err-pop"
                       :show-after="60" transition="field-err-fade">
@@ -356,14 +356,14 @@ import { PAGE_SIZES_STANDARD } from '@/utils/constants'
 // 当前标签页；导入与新增懒加载，首屏只渲染查询表
 const activeTab = ref('query')
 
-// P2-9 数据新鲜度：页面读取时刻（诚实、不依赖后端字段、不猜加载函数内部）
+// 数据新鲜度：页面读取时刻（诚实、不依赖后端字段、不猜加载函数内部）
 const loadedAt = ref(new Date().toLocaleString())
 /**
  * 21 个原始字段。
  *
  * <p>`wide` 只留给真正需要整行宽度的长叙述（主诉 / 自诉 / 现病史 / 草药）；
  * `multi` 表示用文本域（单行起步、随输入自增），其余短字段走单行输入。
- * 之前 wide 有 11 个，span 2 在 3 列栅格里排不紧，纵向白白多出 4 行，
+ * wide 有 11 个时，span 2 在 3 列栅格里排不紧，纵向白白多出 4 行，
  * 这也是用户反复说「填写框还是太大」的直接原因。</p>
  */
 // max = 该列在 database-init.sql 里的 VARCHAR 宽度（前端限长与 DB 列宽对齐，
@@ -393,14 +393,16 @@ const GROUP_FIELDS = new Map(
 const groupFields = (group) => GROUP_FIELDS.get(group) || []
 
 // ===== F·7.4 查询 =====
-const query = reactive({ department: '', dateRange: null, grade: '', sortBy: '', sortOrder: '', importRange: null })
+// keyword=登记号/门诊号 模糊（后端两列取或）；它是「查单条」用的，不参与范围删除的必填判断
+const query = reactive({ keyword: '', department: '', dateRange: null, grade: '', sortBy: '', sortOrder: '', importRange: null })
 // 范围删除要求至少一个筛选条件（与后端一致，防误删全库）
 const hasFilter = computed(() => {
   const r = query.dateRange
   const range = Array.isArray(r) && r.length === 2 && r[0] && r[1]
   const ir = query.importRange
   const importRange = Array.isArray(ir) && ir.length === 2 && ir[0] && ir[1]
-  return !!(query.department || query.grade || range || importRange)
+  // 编号也是后端认的筛选条件（见 RecordDeleter#hasAnyFilter），不写进来会让「按编号筛完再删」按钮永远是灰的
+  return !!(query.keyword || query.department || query.grade || range || importRange)
 })
 const page = ref(1)
 const pageSize = ref(20)
@@ -409,7 +411,7 @@ const pageSize = ref(20)
 // 否则「删除范围内全部匹配病历（共 N 条）」会把上一次查询的 total 说成新范围的条数。
 const appliedSig = ref('')
 const filterSig = computed(() =>
-  JSON.stringify([query.department, query.dateRange, query.grade, query.importRange])
+  JSON.stringify([query.keyword, query.department, query.dateRange, query.grade, query.importRange])
 )
 const filtersDirty = computed(() => appliedSig.value !== filterSig.value)
 // 列表骨架统一走 usePagedList：本页失败**保留已有行**、但仍要标记失败
@@ -432,7 +434,7 @@ const deepLinkRecordId = typeof route.query.recordId === 'string' ? route.query.
 /**
  * 只有「现在真的在病历数据页」时才允许读写 URL 的 tab。
  *
- * <p>（用户：病历数据页点侧栏跳转坏掉）：本页常驻 KeepAlive，离开本页时
+ * <p>病历数据页点侧栏跳转会坏掉：本页常驻 KeepAlive，离开本页时
  * route.query.tab 照样会变（变成目标页的值，如 /nlp-extract 的 ?tab=batch）。此时若按
  * 本页口径（batch 不在 query/import/create 里 → 归一成 query）算完再写回 URL，就会把
  * 刚点开的目标页地址改成 ?tab=query —— 表现为「点侧栏以后跳转坏掉」。所以每个写 URL
@@ -440,7 +442,7 @@ const deepLinkRecordId = typeof route.query.recordId === 'string' ? route.query.
  */
 const isMyRoute = () => route.path === '/records'
 
-// （用户：侧栏改文件树，页内三个页签标题收到树下面）：tab 以 URL 为唯一真源 ——
+// 侧栏改文件树，页内三个页签标题收到树下面：tab 以 URL 为唯一真源 ——
 // 侧栏点「病历批量导入」就是 /records?tab=import，页内不再画一条页签栏。
 // 反向也接上：导入完成后代码里会 activeTab='query'，此时把 URL 一起改掉，侧栏高亮才对。
 const TAB_KEYS = ['query', 'import', 'create']
@@ -494,6 +496,7 @@ const handleSizeChange = () => {
 // 重置筛选：清空全部查询条件并回到第 1 页，随后再查一次让列表与筛选框同步回到初始态
 const resetFilters = () => {
   // 1. 清空全部查询条件，各筛选字段一起归零
+  query.keyword = ''
   query.department = ''
   query.dateRange = null
   query.importRange = null
@@ -507,8 +510,6 @@ const resetFilters = () => {
 // ===== 详情=====
 const raw = ref(null)
 const detailVisible = ref(false)
-// 共享元素转场起点（点击行的屏幕矩形）；为空则弹窗按普通方式打开
-const detailOrigin = ref(null)
 // 详情弹窗是否以「编辑态」打开（列表行「编辑」入口）；「查看」入口为 false
 const detailEditing = ref(false)
 const activeId = ref('')
@@ -518,15 +519,7 @@ const rowClass = ({ row }) => (row.id === activeId.value ? 'row-active' : '')
 
 // 打开详情弹窗：按 id 回查原始病历（列表行只有摘要，完整字段不在列表数据里）；
 // 失败不弹窗，由拦截器提示。edit = true 时直接进编辑态（列表行「编辑」入口）
-// ev：点击事件，用来取「那一行」的屏幕位置 —— 弹窗从行里飞出来（共享元素转场）
-const openDetail = async (id, edit = false, ev) => {
-  const tr = ev?.currentTarget?.closest('tr')
-  let origin = null
-  if (tr) {
-    const r = tr.getBoundingClientRect()
-    origin = { left: r.left, top: r.top, width: r.width, height: r.height }
-  }
-  detailOrigin.value = origin
+const openDetail = async (id, edit = false) => {
   try {
     // 1. 按 id 回查原始病历（列表行只有摘要，完整字段不在列表数据里）
     const res = await getRawRecord(id)
@@ -1024,7 +1017,7 @@ onMounted(async () => {
 
 <style scoped>
 /* 标签页：去掉底部分隔线，避免与面板边框叠成双线 */
-/* （用户：侧栏改文件树）：三个页签标题（病历查询 / 批量导入 / 单条新增）
+/* 侧栏改文件树：三个页签标题（病历查询 / 批量导入 / 单条新增）
    已收到左侧树下面，页内这条页签栏不再画 —— 省掉 39px，也让同一件事只有一个入口。
    页签仍在 DOM 里（只藏 header），状态与懒加载逻辑不受影响。 */
 .records-tabs :deep(.el-tabs__header) {
@@ -1033,7 +1026,7 @@ onMounted(async () => {
 .records-tabs :deep(.el-tabs__nav-wrap::after) {
   display: none;
 }
-/* （用户：下面留空太多）：查询卡的表格原用 max-height: calc(100vh − 353px) 封顶，
+/* 下面留空太多：查询卡的表格原用 max-height: calc(100vh − 353px) 封顶，
    卡片被 .flow-fill-tabs 拉到底后，卡内剩的 66px 全落在分页下方。改成表格吃满剩余高度、
    分页贴卡底：.records-list（纵列）→ :deep(.panel-bd)（同列）→ el-table flex:1。
    这条高度链之所以能成立，是因为 .flow-fill-tabs 给 .records-page 写死了
@@ -1053,14 +1046,14 @@ onMounted(async () => {
   flex: 1 1 auto;
   min-height: 0;
 }
-/* （用户：单条新增病历也有这个问题）：表单只到 860，卡片被撑到 967，
+/* 单条新增病历也有这个问题：表单只到 860，卡片被撑到 967，
    底部 100px 空白。表单列改成弹性列 + space-between：五个分区与按钮行把余量均分，
    按钮行贴到卡底，既不留大白，也不把某一块单独拉高。 */
 .create-card {
   display: flex;
   flex-direction: column;
 }
-/* （用户：这个页面也有留空问题）：导入页只有「说明 + 拖拽区 + 按钮」三块，
+/* 这个页面也有留空问题：导入页只有「说明 + 拖拽区 + 按钮」三块，
    卡片撑到页底后下方空 630px。把拖拽区做成弹性块：它吃掉剩余高度，虚线框随卡片长高，
    导入中出现的进度条 / 结果表接在它下面（内容多了 panel-bd 自己滚，卡片不长高）。 */
 .import-card {
@@ -1261,7 +1254,7 @@ onMounted(async () => {
 .preview :deep(.pv-row-invalid) td { background: rgba(160, 67, 53, 0.06); }
 /* 多列栅格：3 列时 21 字段压到约 11 行，常规屏幕一屏可填完。
    wide（长文本）占 2 列而非整行 —— 否则每行拉满宽度、纵向白白多出数行；
-   进一步只把主诉 / 自诉 / 现病史 / 草药 4 项定为 wide（原先 11 项），
+   进一步只把主诉 / 自诉 / 现病史 / 草药 4 项定为 wide（11 项 wide 会把行挤满），
    并把控件高度统一压到 small（24px，见 theme.css 的 .compact-form） */
 .form-grid {
   display: grid;
@@ -1325,7 +1318,7 @@ onMounted(async () => {
   border-bottom: 1px solid var(--line);
 }
 /* 竖条取值与面板标题同源（theme.css 的 --hd-bar-*）；垂直位置以行盒中线为准 ——
-   原先写死 top:4px，而 13px 字身的行盒中线在 7px 上下，条子会浮在字的上半截外面 */
+   写死 top:4px 时，13px 字身的行盒中线在 7px 上下，条子会浮在字的上半截外面 */
 .group-hd::before {
   content: '';
   position: absolute;
