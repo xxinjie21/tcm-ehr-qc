@@ -11,7 +11,7 @@ info:
     - **本人**：只能读写自己的配置（LLM 通道与密钥）。
     - **管理员 / 所有者 / 授权成员**：配置类写入（词典与质控规则）。基础层（base，影响全部组织）只认系统管理员；组织层只认本组织所有者（owner）与显式授权成员 —— 管理员不在本组织时同样不能写，历史授权位不参与判定。
     - **仅管理员**：组织治理（组织列表、停用/恢复/归档、改派所有者）与基础词典重建。
-    数据可见范围按**组织**隔离：管理员看全部（受 auth.admin-can-view-data 开关控制），其余身份只看本组织。
+    业务数据（病历 / 词典 / 质控规则）按**组织**隔离：管理员看全部（受 auth.admin-can-view-data 开关控制），其余身份只看本组织。操作日志例外，按**操作人**划定：管理员看全部，组长看本组成员与自己，其余人只看自己。
     执行顺序固定为「先数据域、后用户筛选」取交集，用户筛选条件不得绕过数据域。
     权限不足统一返回 HTTP 403（code=403）。
     ## 实体分层命名约定
@@ -787,10 +787,13 @@ components:
       properties:
         registrationNo:
           type: string
-          description: 登记号
+          description: 登记号（LIKE 模糊）
         outpatientNo:
           type: string
-          description: 门诊号
+          description: 门诊号（LIKE 模糊）
+        keyword:
+          type: string
+          description: 编号关键字，同时模糊匹配登记号或门诊号（两列取「或」）。列表页的「登记号 / 门诊号」输入框走该字段；按范围删除（POST /api/records/delete-by-filter）与导出同样认它
         gender:
           type: string
           description: 性别
@@ -841,6 +844,15 @@ components:
                 type: string
               summary:
                 type: string
+              registrationNo:
+                type: string
+                description: 登记号。列表「登记号」列直接读该字段（早期未下发，表现为表头有、内容全空）
+              outpatientNo:
+                type: string
+                description: 门诊号
+              department:
+                type: string
+                description: 开单科室
               grade:
                 type: string
                 description: 分级（合格/待复核/无效），随查询一并返回，列表页直接展示
@@ -1870,7 +1882,7 @@ paths:
       tags:
         - 日志
       summary: 操作日志分页查询
-      description: 【权限：登录即可】（§七 L7 三档）读 operation_log 表分页筛选。§七 L1/L2 后该表是唯一数据源（不记 IP、不再落文件）；§七 L3 后日志只增不删
+      description: 【权限：登录即可】读 operation_log 表分页筛选，可见范围按操作人划定：管理员看全部，组长看本组成员与自己，其余人只看自己。该表是日志的唯一数据源（不记 IP、不落文件）；日志只增不删
       parameters:
         - name: action
           in: query
@@ -1886,7 +1898,7 @@ paths:
         - name: operator
           in: query
           required: false
-          description: 精确操作人（28.8）；与三档可见范围叠加，成员传他人名只会得到空集
+          description: 精确操作人；与可见范围叠加，组员传他人名只会得到空集。前端按角色渲染：管理员自由输入，组长为本组名册下拉，组员无此筛选
           schema:
             type: string
         - name: startTime
@@ -1942,7 +1954,7 @@ paths:
       tags:
         - 日志
       summary: 按对象查活动流
-      description: 【权限：登录即可】（§七 L7 三档；对标 D3）可见范围与 GET /api/logs 完全一致（同一套 buildWrapper），只额外按对象精确过滤 —— 不能因为「是按 ID 查」就绕过数据域。病历详情页的「活动 / 历史」页签用它
+      description: 【权限：登录即可】可见范围与 GET /api/logs 完全一致（同一套 applyVisibility），只额外按对象精确过滤 —— 不能因为「是按 ID 查」就绕过数据域。病历详情页的「活动 / 历史」页签用它
       parameters:
         - name: objectType
           in: query
@@ -2003,7 +2015,7 @@ paths:
       tags:
         - 日志
       summary: 操作类型选项
-      description: 【权限：登录即可】（§七 L7 三档）返回 operation_log 中实际出现过的 action 值，供前端筛选下拉动态渲染，避免前端写死清单与后端调用点漂移
+      description: 【权限：登录即可】返回当前身份可见范围内实际出现过的 action 值（与列表同一套可见范围），供前端筛选下拉动态渲染，避免前端写死清单与后端调用点漂移
       responses:
         '200':
           description: 操作类型列表
@@ -2030,7 +2042,7 @@ paths:
       tags:
         - 日志
       summary: 操作日志导出
-      description: 【权限：登录即可】（§七 L7 三档）按筛选条件读 operation_log 表并导出为 CSV（带 UTF-8 BOM）文件流，不套 Result 包装
+      description: 【权限：登录即可】按筛选条件读 operation_log 表并导出为 CSV（带 UTF-8 BOM）文件流，不套 Result 包装；可见范围与列表一致
       parameters:
         - name: action
           in: query
