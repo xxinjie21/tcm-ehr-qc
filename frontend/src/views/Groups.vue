@@ -2,9 +2,9 @@
   <div class="page-fill">
     <!-- 卡头去掉 —— 面包屑已写「组织管理」，标题重复占一行高度 -->
     <PanelCard>
-      <!-- 组织列表（仅管理员）：批次 6 起组织由用户自助创建、无审核，
+ <!-- 组织列表（仅管理员）：组织由用户自助创建、无审核，
            管理员只做治理 —— 停用 / 恢复 / 归档 / 改派所有者 -->
-      <!-- P0-3：去掉 v-loading 遮罩（它把表头与上一批组织一起盖住了）。
+ <!-- 去掉 v-loading 遮罩（它把表头与上一批组织一起盖住了）。
            加载中由 #empty 的 EmptyState 渲染骨架屏，表头保持可见 -->
       <div class="fill-table">
       <el-table :data="orgs" border stripe height="100%">
@@ -24,7 +24,7 @@
           </template>
         </el-table-column>
         <!-- 复用共享空态组件：区分「接口失败」与「确实还没有组织」。
-             原先这个表没有 #empty 插槽，失败时显示 Element 默认的「暂无数据」，
+             这个表没有 #empty 插槽时，失败时显示 Element 默认的「暂无数据」，
              管理员会以为系统里真的一个组织都没有。 -->
         <template #empty>
           <EmptyState :failed="listFailed" :loading="loading"
@@ -80,7 +80,7 @@
     <!-- 改派所有者（owner 账号丢失时的兜底） -->
     <el-dialog v-if="reassignVisible" v-model="reassignVisible" title="改派所有者" width="min(480px, 94vw)" top="6vh" :close-on-click-modal="false">
       <p class="tip">把「{{ reassignRow?.name }}」的所有者改为下面选中的成员；原所有者降为成员。</p>
-      <!-- 继任者只能来自「当前组成员」：原先是裸的用户 ID 输入框，
+      <!-- 继任者只能来自「当前组成员」：裸的用户 ID 输入框时，
            既看不到用户名、又允许填组织外的人（后端会报「该用户不在此组织」）。 -->
       <el-select
         v-model="newOwnerUserId"
@@ -121,10 +121,11 @@
  * 边界：建组有配额限制，超限提示先归档；归档前校验成员数；改派在同一事务内同步组织表与成员表。
  */
 
-// 组织管理（仅管理员）：批次 6 起组织由用户自助创建、无审核，
+// 组织管理（仅管理员）：组织由用户自助创建、无审核，
 // 管理员只做治理 —— 停用 / 恢复 / 归档 / 改派所有者。
 import { onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import { confirmBox } from '@/utils/confirm'
 import PanelCard from '@/components/PanelCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { listOrgs, stopGroup, activateGroup, archiveOrg, reassignOwner, listMemberCandidates } from '@/api/org'
@@ -165,6 +166,14 @@ const load = async () => {
 }
 
 const doStop = async (row) => {
+  // 停用会让该组织全部成员立刻无法访问业务数据，属于影响面最大的行操作，
+  // 与删病历 / 删词条 / 恢复默认规则同一口径：先二次确认再发请求
+  const ok = await confirmBox(
+    `停用「${row.name}」后，该组织成员将无法访问业务数据（数据保留，可恢复）。确认停用？`,
+    '停用组织',
+    { confirmButtonText: '确认停用', cancelButtonText: '取消' }
+  )
+  if (!ok) return
   try {
     await stopGroup(row.id)
     ElMessage.warning(`「${row.name}」已停用：成员将无法登录，数据保留`)
@@ -175,6 +184,13 @@ const doStop = async (row) => {
 }
 
 const doActivate = async (row) => {
+  // 恢复是放行动作，但同样是一次状态变更（会写审计留痕），确认一次成本很低
+  const ok = await confirmBox(
+    `确认恢复「${row.name}」？恢复后该组织成员可继续访问业务数据。`,
+    '恢复组织',
+    { confirmButtonText: '确认恢复', cancelButtonText: '取消' }
+  )
+  if (!ok) return
   try {
     await activateGroup(row.id)
     ElMessage.success(`「${row.name}」已恢复`)

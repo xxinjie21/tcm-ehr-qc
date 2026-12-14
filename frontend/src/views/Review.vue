@@ -6,7 +6,7 @@
          数字必须与点击后的列表一致（「指标即入口」口径）。 -->
     <ScopeBar>
       <RangeFilter v-model="urlFilters" :show-grade="false" />
-      <!-- P0-1：状态与「只看超期」原在卡内 .rv-bar，与页首范围筛选分两处维护 ——
+ <!-- 状态与「只看超期」原在卡内 .rv-bar，与页首范围筛选分两处维护 ——
            一页两套筛选、动线割裂。现与范围同轴收进这一条：筛选只有一处，
            卡片里只留「刷新 / 提示 / 数据新鲜度」这类列表自身的动作与说明。 -->
       <div class="rv-item">
@@ -15,7 +15,7 @@
           <el-option label="待复核" value="待复核" />
           <el-option label="已完成" value="已完成" />
         </el-select>
-      </div>      <!-- 批次9：worklist「只需我处理」—— 只看已超期且仍待复核的任务。过滤在服务端做
+ </div> <!-- worklist「只需我处理」—— 只看已超期且仍待复核的任务。过滤在服务端做
            （overdueOnly），不是在前端筛当前页：否则用户看到一片干净、其它页却还有超期任务，
            等于状态撒谎。上与范围同轴放在页首筛选条内。
            取消勾选 = 回到「不含超时」的默认口径（见 excludeOverdue）。 -->
@@ -29,11 +29,11 @@
         <AppIcon name="refresh" />
       </el-button>
     </ScopeBar>
-    <!-- 28.18：复核页统计卡 —— 原来这一屏只有「状态下拉」，进来看不出待办总量与超期压力。
+    <!-- 28.18：复核页统计卡 —— 只有「状态下拉」时，进来看不出待办总量与超期压力。
          卡片可点：点了直接切到对应筛选（沿用看板「指标即入口」的口径）。 -->
     <div class="rv-stats">
       <!-- note：口径说明，取自本页既有文案/查询语义（不编造业务数字） -->
-           <!-- （用户：点「待复核任务」卡不要展示超时的）：这张卡的数改成
+ <!-- 点「待复核任务」卡不要展示超时的：这张卡的数改成
            pending − overdue（未到截止时间的待复核任务），点进去就是这一批；
            已超期的那部分只从「超时未复核」卡 / 勾选框进入。两张卡刚好把待复核队列分完。 -->
       <StatCard label="待复核任务" :value="reviewStats.pending - reviewStats.overdue" icon="pending" tone="ochre"
@@ -51,13 +51,13 @@
       <div class="rv-bar">
         <span class="rv-title">待复核任务列表</span>
         <FreshnessTag :time="loadedAt" reason="数据为本次页面读取时刻；解析/质控更新后请刷新" />
-        <!-- P0-1：状态下拉与「只看超期」已上移到页首 ScopeBar（与范围同轴），
+ <!-- 状态下拉与「只看超期」已上移到页首 ScopeBar（与范围同轴），
              卡片里只保留列表自身的动作与说明 -->
         <el-button size="small" @click="load()">刷新</el-button>
         <span class="tip">超时仅视觉提醒、不自动流转；点击「进入复核」在下方展开对照</span>
       </div>
 
-           <!-- （用户：下面留空太多）：表格原先用 max-height: calc(100vh - 471px) 钉死，
+ <!-- 下面留空太多：表格用 max-height: calc(100vh - 471px) 钉死时，
            卡片被 flow-fill 拉到底后，卡内多出的 80 多 px 全落在分页下方，看着像「卡片没做完」。
            改成让表格吃满卡内剩余高度（.fill-table flex:1 + el-table height:100%），
            分页贴在卡底 —— 空白落进表格区，翻页条不再悬在半空。 -->
@@ -70,10 +70,10 @@
         :row-class-name="rowClass"
         highlight-current-row
       >
-             <!-- （用户：任务ID / 病历ID 不全显示，看看其他页面）：
+ <!-- 任务ID / 病历ID 不全显示，看看其他页面：
              改成「病历数据」页（RecordTable.vue）同一套口径 —— 常态只给前 8 位
              （够口头报出、够在日志里对上），整串 36 位 UUID 悬停可见。
-             整串要 318px（15px 字号实测），两列都要就吃掉 640px，表宽只有 1243，
+             整串要 318px（15px 字号），两列都要就吃掉 640px，表宽只有 1243，
              必然横向溢出；收敛到 110×2 后，腾出的 260px 全给「问题类型」。 -->
         <el-table-column label="任务ID" width="110">
           <template #default="{ row }">
@@ -184,10 +184,10 @@ const fmt = (t) => (t ? fmtDateTime(t,'minute') : '—')
 
 // ===== ① 任务列表 =====
 const status = ref('待复核')
-// 批次9：worklist「只需我处理」—— 只看已超期且仍待复核的任务。过滤在服务端做（overdueOnly），
+// worklist「只需我处理」—— 只看已超期且仍待复核的任务。过滤在服务端做（overdueOnly），
 // 不是在前端筛当前页：否则用户看到一片干净、其它页却还有超期任务，等于状态撒谎。
 const overdueOnly = ref(false)
-// （用户：点「待复核任务」卡不要展示超时的）：与 overdueOnly 互为正反面的服务端过滤。
+// 点「待复核任务」卡不要展示超时的：与 overdueOnly 互为正反面的服务端过滤。
 // 默认 true —— 本页是「现在还能按流程处理」的队列，超时的自成一批（红卡 / 勾选框）。
 // 为什么必须在服务端：前端只筛当前页，翻页时总数与后续页仍会混进超时任务。
 const excludeOverdue = ref(true)
@@ -223,7 +223,7 @@ const rangeParams = () => {
 useUrlFilters(urlFilters, page, pageSize, {
   defaults: { status: '待复核', overdueOnly: false, excludeOverdue: true }
 })
-// P2-9 data freshness: page read time (honest, no backend field, no guessing load internals)
+// data freshness: page read time (honest, no backend field, no guessing load internals)
 const loadedAt = ref(new Date().toLocaleString())
 
 // 列表骨架统一走 usePagedList：本页按原口径「失败只由拦截器提示 —— 不清空已有行、
@@ -241,7 +241,7 @@ const load = async (p) => {
   await loadTasks()
 }
 
-// 状态/超期开关的连发防抖（性能审查 P1-5 收尾 / B5）：300ms 内连点只发最后一次查询。
+// 状态/超期开关的连发防抖：300ms 内连点只发最后一次查询。
 // AbortController 兜底「已发出的旧请求」，这里负责「干脆别发出」；按钮语义不变。
 const loadTaskDebounced = debounce(() => load(1), 300)
 // 勾选「只看超期」与「排除超期」是同一枚硬币的两面：勾上 = 只要超期，取消 = 只看未超期。
@@ -261,8 +261,8 @@ const handleSizeChange = () => {
 const rowClass = ({ row }) => (row.overdue ? 'row-overdue' : '')
 
 // ===== 28.18 复核概览统计 =====
-// 三个数由专用 /count 端点一次返回（只 COUNT 不 SELECT）；原先三次 pageSize=1 的
-// 列表查询每次都会附带一次全表排序（性能审查 P1-5）。
+// 三个数由专用 /count 端点一次返回（只 COUNT 不 SELECT）；三次 pageSize=1 的
+// 列表查询每次都会附带一次全表排序。
 // 收与任务列表同一套范围参数 —— 卡片是「点进去看到的那个队列」的入口，数字与列表一致
 const reviewStats = reactive({ pending: 0, done: 0, overdue: 0 })
 // 统计加载态：查 询 按钮要同时等列表与计数两个请求回来，先到的那个解锁后还能再点
@@ -324,7 +324,7 @@ onMounted(() => {
 </script>
 
 <style scoped>
-/* P0-1：页首筛选条改用共享 ScopeBar（.scope-bar 基类在 theme.css），
+/* 页首筛选条改用共享 ScopeBar（.scope-bar 基类在 theme.css），
    这里只补本页「状态」这项次级筛选的样式。
    标签从「压在控件上方」改成行内 ——
    与 RangeFilter 的 rf-item（本轮已改行内标签）同口径，整条高度从 86 落到 56：
@@ -390,11 +390,11 @@ onMounted(() => {
   flex-direction: column;
   /* 与 theme.css 的 .page-fill/.flow-fill 同口径：页面根与 main 之间隔着 Transition 包裹的
      无类名 div（height:auto），100% 解析不到，改用视口推算。
-     旧稿减 186 是过期常数，实测底部比内容区下沿少了 73px，统一改成 130
+     减 186 会让底部比内容区下沿少 73px，统一取 130
      （顶栏 52 + main 上下内边距 14/16 + 面包屑 21.44 + 间距 10 ≈ 113.44，再留 16 呼吸位）。 */
   min-height: calc(100vh - 130px);
 }
-/* （用户：下面留空太多）：列表卡撑到页底后，表格得跟着长——
+/* 下面留空太多：列表卡撑到页底后，表格得跟着长——
    否则 12 行的表停在 calc(100vh−471px)，剩下的高度全堆在分页下方。
    链：.rv-list（flex 列）→ :deep(.panel-bd)（同列）→ .fill-table flex:1 → el-table height:100%。
    链上任一环高度不定，百分比就退化为 auto、表格缩回内容高，这里逐环补 min-height:0。 */
@@ -404,7 +404,7 @@ onMounted(() => {
   min-height: 0;
 }
 /* 只有列表时把页根定成确定高度：el-table 的 height:100% 需要父级每层都是「确定高度」，
-   min-height 撑出来的高度不算 —— 实测会让表格按内容长到 20 行、卡片被顶出视口 300 多 px。
+   min-height 撑出来的高度不算 —— 会让表格按内容长到 20 行、卡片被顶出视口 300 多 px。
    展开复核详情（activeTaskId 有值）时退回 min-height：详情区在列表下方，需要按内容往下长。 */
 .review-page.is-fill {
   height: calc(100vh - 130px);
@@ -419,7 +419,7 @@ onMounted(() => {
   flex: 1 1 auto;
   min-height: 0;
 }
-/* 用户：这条筛选必须一行。原来「重置 + 一句范围说明」被挤到第二行，
+/* 用户：这条筛选必须一行。「重置 + 一句范围说明」若被挤到第二行，
    说明文案移入「查询」按钮 title（信息不丢），日期区间与科室按本页收窄，条内禁换行 */
 .review-page :deep(.scope-bar) {
   flex-wrap: nowrap;
@@ -428,11 +428,11 @@ onMounted(() => {
   padding-top: var(--sp-3);
   padding-bottom: var(--sp-3);
 }
-/* （用户：文字被遮挡了）：科室项原先被钉成 140 宽，而内容是「科室」26 + 间距 8 +
+/* 文字被遮挡了：科室项若被钉成 140 宽，而内容是「科室」26 + 间距 8 +
    下拉 160 = 194 —— 少 54px，下拉在 theme.css 里是 width:160!important 压不下去，多出的
    54px 横向溢出，把后面「就诊时间」的标签盖掉一半。改成按内容定宽，别处不再给它让位。 */
 .review-page :deep(.rf-item--dept) { width: auto; flex: 0 0 auto; }
-/* 原先这里把日期区间按本页收窄（就诊 225 / 导入 210），
+/* 这里不把日期区间按本页收窄（就诊 225 / 导入 210），
    和其余页面的 228 不是一副面孔，210 还会把日期截掉 7px。
    现在两个框都由 RangeFilter 的 --rf-range-w 统一给宽，本页不再各写一份。 */
 /* P5.2：跳过已删病历的提示 */

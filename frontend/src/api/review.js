@@ -15,7 +15,7 @@ export function listReviewTasks(params, config = {}) {
   return request.get('/review/tasks', { params, ...config })
 }
 
-// 复核概览统计：待复核 / 已完成 / 待复核超期 三个数一次返回（替代三次 pageSize=1，性能审查 P1-5）。
+// 复核概览统计：待复核 / 已完成 / 待复核超期 三个数一次返回。
 // 收与列表同一套范围参数 —— 卡片是「点进去看到的队列」的入口，数字必须与点击后的列表一致
 /** getReviewStats：后端 GET /review/tasks/count；入参 params = {} */
 export function getReviewStats(params = {}) {

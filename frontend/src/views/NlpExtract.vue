@@ -1,6 +1,6 @@
 <template>
   <div class="nlp-page" :style="pickerVars">
-         <!-- （用户：侧栏改文件树）：页级「单条解析 / 批量解析」切换条收进左侧树
+ <!-- 侧栏改文件树：页级「单条解析 / 批量解析」切换条收进左侧树
          （/nlp-extract?tab=single|batch），这里不再画 —— 与病历数据页同一口径。
          下方右栏的 el-tabs 仍是纯内容容器（header 已隐藏），等高链全部沿用。 -->
 
@@ -10,7 +10,7 @@
          浅红底 + 浅红描边 + 2px 圆角 + 红色圆叉图标 + 14px 字，连位置都取同一条水平中线、同一个 16px 顶距。
          只改两点，因为它是**常驻**的、不是 3 秒就走：
          ① 多一个「重新探测」，服务恢复了能立刻再问一次；
-         ② position: fixed —— 不占页面高度，出现/消失都不推任何内容（上一版整行条会让两栏上下跳 42px）。
+         ② position: fixed —— 不占页面高度，出现/消失都不推任何内容（整行条会让两栏上下跳 42px）。
          已有抽取结果时不显示（结果自带的 emptyReason 说的是抽取那一刻的真相，见 probeHint）。 -->
     <div
       v-if="probeHint"
@@ -36,10 +36,10 @@
     <!-- ① 选择病历：看板式列表，常驻可见-->
     <div class="pane" ref="pickerPaneRef">
     <PanelCard>
-           <!-- （用户：卡头那一栏取消，数据时间挪走）：标题行与内容重复，整行去掉；
-           查询/重置、共 N 条、数据时间收成筛选上方的一条紧凑工具条（24px 高，原来那行 49px） -->
+ <!-- 卡头那一栏取消，数据时间挪走：标题行与内容重复，整行去掉；
+           查询/重置、共 N 条、数据时间收成筛选上方的一条紧凑工具条（24px 高，那行 49px） -->
       <div class="picker-bar">
-             <!-- （用户：所有查询/重置按钮大小与样式要一致）：去掉 size="small"，
+ <!-- 所有查询/重置按钮大小与样式要一致：去掉 size="small"，
              与其余页一样走默认档圆形按钮（同一套 30px 圆、主色/白底两档） -->
         <el-button type="primary" circle :loading="listLoading" title="查 询" aria-label="查 询" @click="search(1)">
           <AppIcon name="search" />
@@ -61,7 +61,7 @@
            slim：左栏是窄分栏，8 列全渲染会把摘要挤没、并冒出不可发现的横向滚动条；
            slim 只留「病历ID(90) / 摘要 / 操作」三列（内容宽约 420px），其余信息在
            右侧详情区可见（载入后有完整原文与结构化结果）。不传 slim 的共用页不受影响。 -->
-      <!-- P0-2：高度不再由 JS 按卡片实测反算（原 V5 的 useFillTableHeight），改由布局决定 ——
+ <!-- 高度不由 JS 按卡片反算（useFillTableHeight），改由布局决定 ——
            外层 .fill-table 吃掉卡片剩余高度、表格自身 height="100%"（纯 CSS 解析）：
            左栏与右侧工作区等高后，表格填满卡片剩余高度，分页不再悬在卡底、
            表格下方也不再空一大块；420 仍是最小值（见 .fill-table--picker）。 -->
@@ -100,7 +100,7 @@
           筛选行的提示里展示，不重复）。分页器恒高、切分页不再改变页面长度。 -->
            <!-- 查询/重置、共 N 条、数据时间已上移到筛选上方的一条工具条，
            这里只剩分页器 -->
-           <!-- （用户：合并成一行）：原来「页码行 + 每页条数/跳页行」排两行 74px，
+ <!-- 合并成一行：「页码行 + 每页条数/跳页行」排两行是 74px，
            现在压成一行 32px，表格多吃一截高度；页码数收成 5 个（末页 1710 时也只有
            「1 … 4 5 6 … 1710」7 格），每页条数与跳页缩到最小宽度，一行放得下、不换行 -->
       <el-pagination
@@ -117,7 +117,7 @@
       />
     </PanelCard>
     </div>
-    <!-- ② 工作区：高度跟随左卡实测值（pickerPaneH），内部滚动，底边与左卡齐 -->
+    <!-- ② 工作区：高度跟随左卡高度（pickerPaneH），内部滚动，底边与左卡齐 -->
     <div class="pane" :style="pickerPaneH ? { height: pickerPaneH } : null">
 
     <el-tabs v-model="activeTab" class="nlp-tabs">
@@ -144,7 +144,7 @@
             </template>
           </div>
 
-               <!-- （用户：优化一下抽取未生效的前端）：原先这里还有一条横贯整卡的红字块，
+ <!-- 优化一下抽取未生效的前端：一条横贯整卡的红字块太吵，
                说「没抽到要素 / 归一一直在跑 / 请找管理员」，而右栏「抽取结果」里又叠着
                「自动抽取未生效」「本次没有抽取到要素（原因见上方提示）」「抽取不完整」
                「已抽取，但没有识别出要素」四段 —— 同一件事在一屏里说了五遍，还有互相打架的。
@@ -153,9 +153,9 @@
 
           <!-- 原文与结果**左右并排**：这一页的核心动作就是「对着原文核实体」，
                上下排会把两者推到两屏之外，用户得来回滚 —— 比输入框窄更难受。
-               输入框窄的问题不在这一层，而在外层（挑病历的列表原本比工作区还宽），
+               输入框窄的问题不在这一层，而在外层（挑病历的列表比工作区还宽），
                已由 .split-picker 把宽度让给工作区。 -->
-               <!-- （用户：组件切换也要有动效）：换病历时这一整块（原文 + 抽取结果）
+ <!-- 组件切换也要有动效：换病历时这一整块（原文 + 抽取结果）
                的内容会被整体换掉，容器本身不动，属 ⑥ swap-in 的场景 ——
                watch(recordId) 落地后摘类 → 强制回流 → 加类，重播 140ms 纯淡入。
                不做位移：两栏高度由病历内容决定，位移会把下面整块带着抖。 -->
@@ -163,10 +163,10 @@
             <!-- 原文：按字段模块化，可单独修改-->
             <div class="pane">
               <div class="pane-hd">原文（按字段模块化，可单独修改）</div>
-              <!-- 分区常显 + 多列栅格：原先 4 组折叠、默认只开 2 组，
+              <!-- 分区常显 + 多列栅格：4 组折叠、默认只开 2 组时，
                    用户仍要逐组展开、整页依旧要滚动；与病历数据页同一口径。
                    控件尺寸由 size="large" 决定（40px）；多行字段高度由 v-autoheight
-                   指令按内容自适应（不再用 Element autosize —— 实测它在病历载入、
+                   指令按内容自适应（不用 Element autosize —— 它在病历载入、
                    手动输入时都不撑高，内容超出就出内部滚动条）。 -->
               <el-form
                 ref="fieldFormRef"
@@ -241,7 +241,7 @@
             <div class="pane">
               <div class="pane-hd">
                 抽取结果
-                <!-- 来源标注同样按原因细分：原先只有「模型抽取 + 规则补充」与
+                <!-- 来源标注同样按原因细分：只有「模型抽取 + 规则补充」与
                      「自动抽取未开启」两种，后者会把「服务连不上」也说成「未开启」。
                      空结果时不再标 —— 下方整块已经把原因说全，
                      再标一次就是同一句话在同一个栏里出现两遍。 -->
@@ -304,18 +304,18 @@
                    .empty-center 在列内垂直居中，留白上下对称、不再整块堆在底部。
                    ⚠️ 分支必须包成**同为 div** 的 wrapper（key 区分）：直接让两个不同
                    组件（StructuredDataCard / EmptyState）互为 v-if/v-else 分支。
-                   Vue 3.5 的 Transition out-in 对「两个不同组件分支」实测会卡死
+                   Vue 3.5 的 Transition out-in 对「两个不同组件分支」会卡死
                    （占位注释常驻、新旧都不渲染），换成同类型根节点后才有正确的
                    类型匹配与 key 替换路径。 -->
               <Transition name="panel-fade" mode="out-in">
-                     <!-- 空结果块：此前这一栏同时出现四段说法 ——
+                     <!-- 空结果块：这一栏同时出现四段说法就太乱 ——
                      「自动抽取未生效」「本次没有抽取到要素…（原因见上方提示）」「抽取不完整：服务连不上」
                      「已抽取，但没有识别出要素：原文里没有可归一的要素」，最后一句与前三句互相矛盾。
                      现在收成一块：标题一句结论、正文一句原因、脚注一句「归一跑过但没内容」、右侧一个重试。
                      入场沿用外层 Transition 的 panel-fade（纯淡入），块内不再叠第二段位移。 -->
                 <div v-if="result && resultEmpty" key="empty-result" class="sd-branch is-top">
                        <!-- 与右下角服务提示卡同一副样子：
-                       状态点 + 一句结论 / 右上角动作 + 一句正文，不再是一条带脚注的长卡片。 -->
+                       状态点 + 一句结论 / 右上角动作 + 一句正文，不是一条带脚注的长卡片。 -->
                   <div class="np-empty-result" :class="emptyCopy.tone" role="status">
                     <span class="ner-mark" aria-hidden="true"><i class="ner-dot"></i></span>
                     <div class="ner-body">
@@ -330,7 +330,7 @@
                 <div v-else-if="result" key="result" class="sd-branch">
                   <StructuredDataCard :data="result" locatable @locate="locateSourceText" />
                 </div>
-                <!-- 28.13：空态补行动引导 —— 此前只有「尚未抽取」四个字，
+                <!-- 28.13：空态补行动引导 —— 只有「尚未抽取」四个字时，
                      用户不知道该在哪一步、做什么，空白区又占满一屏 -->
                 <div v-else key="empty" class="sd-branch empty-center">
                   <EmptyState text="尚未抽取">
@@ -413,7 +413,7 @@ const tabOf = (v) => (TAB_KEYS.includes(v) ? v : 'single')
 /**
  * 把 URL 里的 tab 规范化成 single / batch 之一，并让 activeTab 跟上。
  *
- * <p>（用户：点「结构化解析」时状态条应停在「单条解析」，与点「病历数据」一致）：
+ * <p>点「结构化解析」时状态条停在「单条解析」，与点「病历数据」时一致：
  * 侧栏高亮是拿 URL 的 tab 去比子项（MainLayout 的 currentTab）。走侧栏父项进来时 URL 没有
  * tab、或从别处带了个本页不认的值（比如残留的 ?tab=query）时，内容其实已经按 tabOf 落到了
  * 单条，但 URL 没跟着改 —— 侧栏就比不中任何子项，只能亮父项「结构化解析」。
@@ -421,7 +421,7 @@ const tabOf = (v) => (TAB_KEYS.includes(v) ? v : 'single')
  *
  * <p>KeepAlive 切回时 URL 往往没变（watch 不触发），故 onActivated 再同步一次。</p>
  *
- * <p>⚠️ 返工（用户：病历数据页点侧栏跳转坏掉）：本页在 KeepAlive 里常驻，
+ * <p>⚠️ 病历数据页点侧栏跳转会坏掉：本页在 KeepAlive 里常驻，
  * 路由离开本页时 route.query.tab 仍然会变 —— 若不加 path 判断，离开瞬间会把**对方的**
  * tab 参数（如 /records 的 ?tab=query）按本页口径算成 single，再 router.replace 写回去，
  * 于是刚点开的病历查询被改成 /records?tab=single（病历数据整页错位）。
@@ -454,7 +454,7 @@ const pickerPaneRef = ref(null)
 const pickerPaneH = ref('')
 let pickerRO = null
 
-// （用户：左右两栏表格的顶线/底线不论什么尺寸都要对齐）：
+// 左右两栏表格的顶线/底线不论什么尺寸都要对齐：
 // 把左栏表格的高度、以及表格底边到卡底的距离（分页器那一截）量出来，交给批量解析页的
 // 任务表复用 —— 右表的表体高度和「底部留白」都与左表同值，两表顶线/底线自然重合。
 const pickerTableH = ref('')
@@ -490,10 +490,10 @@ function syncPickerPaneHeight() {
   }
 }
 
-// P0-2：左栏「选择病历」表格不再由 JS 定高 —— 左栏与右侧工作区等高（见 .split-picker 样式），
+// 左栏「选择病历」表格不再由 JS 定高 —— 左栏与右侧工作区等高（见 .split-picker 样式），
 // 表格填满卡片剩余高度这件事由 CSS 完成（外层 .fill-table 吃剩余空间 + 表格 height="100%"）。
 
-// P2-9 数据新鲜度：页面读取时刻（诚实、不依赖后端字段、不猜加载函数内部）
+// 数据新鲜度：页面读取时刻（诚实、不依赖后端字段、不猜加载函数内部）
 const loadedAt = ref(new Date().toLocaleString())
 // ===== 病历列表=====
 // 默认不带时间范围：进页面即看全库（两端都空 = 不按时间过滤）。
@@ -583,7 +583,7 @@ const FIELD_GROUPS = [
  *
  * <p>`wide` 只留给长叙述（主诉 / 自诉 / 现病史 / 草药），占 2 列；
  * `multi` 用文本域、单行起步随输入自增，其余短字段单行输入。
- * 之前 12 个字段里 10 个是 wide，span 2 在 3 列栅格排不紧，纵向多出好几行。</p>
+ * 12 个字段里 10 个是 wide 时，span 2 在 3 列栅格排不紧，纵向多出好几行。</p>
  */
 const FIELD_LABELS = {
   chiefComplaint: { label: '主诉', multi: true, wide: true },
@@ -766,14 +766,14 @@ const runExtract = async () => {
 /**
  * 抽取无产出。
  *
- * <p>用户在再次提出「结构化解析也应该执行术语归一」。实测
+ * <p>「结构化解析也应该执行术语归一」的答案在下面：
  * {@code NlpController.extract} 确实调用了 {@code EntityNormalizer.normalize}，
- * 归一一直有跑；之所以看起来「没执行」，是因为上游降级只回空 8 类，归一没有可归的内容。
+ * 归一一直在跑；看起来「没执行」，是因为上游降级只回空 8 类，归一没有可归的内容。
  * 所以这里把「有没有产出、为什么没有」直接讲出来，而不是让一片空白自己表达。</p>
  *
  * <p>：{@code modelAvailable} 只是一个布尔值，「功能没开」与「服务挂了」在前端无法区分，
  * 文案只能写成「未开启，或抽取服务暂时不可用」，用户看不出该找谁、也不知道能不能自助解决。
- * 后端现在下发 {@code unavailableReason}，这里按原因分开：开关没开要找管理员开、服务连不上要找
+ * 后端下发 {@code unavailableReason}，这里按原因分开：开关没开要找管理员开、服务连不上要找
  * 管理员恢复服务、模型没加载只出规则兜底、四者都不是则是原文确实没写要素。</p>
  */
 const ENTITY_KEYS = [
@@ -791,7 +791,7 @@ const resultEmpty = computed(() => {
  * 取值：DISABLED（开关没开）/ SERVICE_UNREACHABLE（服务连不上）/ MODEL_MISSING（模型未加载）
  *      —— 这三个来自后端 unavailableReason；
  *      NO_ENTITY（抽取正常，但原文确实没写要素）在前端判定；
- *      UNKNOWN 只在后端未下发原因（版本未同步）时兜底，退回原先的合并说法。
+ *      UNKNOWN 只在后端未下发原因（版本未同步）时兜底，退回合并说法。
  */
 const emptyReason = computed(() => {
   const r = result.value
@@ -877,7 +877,7 @@ const sourceNote = computed(() => {
 })
 
 /**
- * 归一汇总（第九轮）：命中多少、未命中多少、精确/包含/模糊各几条；ES 是唯一权威、无内存兜底，故不区分途径。
+ * 归一汇总：命中多少、未命中多少、精确/包含/模糊各几条；ES 是唯一权威、无内存兜底，故不区分途径。
  *
  * <p>口径实现放在 {@code utils/structured.js}，与实体卡片共用同一份分区定义 ——
  * 两处各写一份必然漂移。</p>
@@ -933,8 +933,8 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .tip { line-height: 1.7; }
-/* 补下间距 —— 原来只有 margin-top，查询/重置这一行与下方病历表直接贴在一起
-   （页面实测两者 gap=0）。上间距保持 --sp-3 与筛选行统一，下间距取 --sp-2（表头自带分隔感） */
+/* 补下间距 —— 只有 margin-top 时，查询/重置这一行与下方病历表直接贴在一起
+（两者 gap=0）。上间距保持 --sp-3 与筛选行统一，下间距取 --sp-2（表头自带分隔感） */
 .actions { margin: var(--sp-3) 0 var(--sp-2); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .nlp-tabs :deep(.el-tabs__header) { margin-bottom: var(--sp-3); }
 .nlp-tabs :deep(.el-tabs__nav-wrap::after) { display: none; }
@@ -954,18 +954,18 @@ onBeforeUnmount(() => {
   margin-bottom: var(--sp-3);
 }
 .loaded-bar b { color: var(--ink); }
-/* 左栏（原文）给 1.25 份宽（第九轮实测校准，原为 1.5）。
+/* 左栏（原文）给 1.25 份宽。
    起（用户反馈「单条解析的 NLP 结构化解析也是左右分布，要用「固定一边 +
    滚动条」方案解决留白」）：内层 .split-compare 两栏改为**等高锚定 + 内容超高时
-   各自内部滚动**（见下方 V6 块）——原先「框不限高、内容自然撑开、由页面统一滚动」
+   各自内部滚动**（见下方 V6 块）——「框不限高、内容自然撑开、由页面统一滚动」
    的写法在右栏结果长于左栏时会让行高随内容变化（用户反馈「执行后长度变了」即此）。
    现在列高恒等于等高框，找实体在单列内滚动即可，不再需要页面来回滚两栏；
-   操作条仍 sticky bottom，列内滚动时恒在可视底边。比例依据（第九轮实测，仍有效）：
+   操作条仍 sticky bottom，列内滚动时恒在可视底边。比例依据（第九轮测量）：
    - 左栏高度对宽度不敏感 —— 799→666px 区间内左表单恒为 545px（1366 下 517px），收窄它没有代价；
    - 右栏的实体卡高度对宽度极敏感 —— 1366 下右栏 439px 宽时 sd-card 高达 1056px，488px 宽即降到
      701px 并触底（标签不再反复折行）；1600 下 533px 宽本来已触底，加宽无收益。
    - 1.25 是拐点：再往下（1.1 / 1.0）右栏只再降 20~40px，却把左栏压得过窄。
-   实测效果（已注入 normVia，即后端重启后的真实状态）：
+   效果（已注入 normVia，即后端重启后的真实状态）：
      1366 下两栏高度差 808 → 429px；1600 下 404 → 381px；两档 sd-card 均落在 701px 地板值。
    注意：右栏比左栏高是内容量差异（8 类实体分区 + 归一汇总，对 12 个字段的表单），
    不可能靠比例抹平；这里只把「因宽度不足而白折的行」消掉。 */
@@ -978,7 +978,7 @@ onBeforeUnmount(() => {
   align-items: start;
 }
 /* 外层是「左＝选择病历（挑一份就够）／右＝工作区（改原文 + 看结果）」。
-   原来是 1.25fr : 1fr —— 挑病历的列表反而比干活的工作区宽，优先级是反的；
+   1.25fr : 1fr 时挑病历的列表反而比干活的工作区宽，优先级是反的；
    多层分栏叠起来后工作区只剩不到四成屏宽，长文本字段逐字换行。
    这里把宽度让给工作区，列表给一个能看全登记号 + 日期的下限即可。
    V3：左栏下限 300px → 460px，右栏 1.7fr → 1.6fr。
@@ -998,7 +998,7 @@ onBeforeUnmount(() => {
    单列（≤1200px）时两栏上下堆叠、没有齐底边这回事，故只在并排档启用。 */
 @media (min-width: 1201px) {
   /* 内层「原文 / 抽取结果」：行高必须吃满卡片正文。
-     只写 align-items:start 时行高＝内容高（实测 463，而容器 837），下半截全是裸空白，
+     只写 align-items:start 时行高＝内容高（463，而容器 837），下半截全是裸空白，
      .pane-actions 的 sticky 便停在半空，右侧「执行抽取」与左卡分页行差出一大截。
      minmax(0,1fr) + stretch 后两栏都等于容器高，超高内容由各自 overflow-y:auto 内滚承接。 */
   .split-compare {
@@ -1008,28 +1008,28 @@ onBeforeUnmount(() => {
 }
 /* 内层「原文 / 抽取结果」保持**左右并排**（这是本页的核心：对着原文核实体）。
    比例给原文略多（1.15 : 1）：原文里长文本字段多，实体侧是标签云，同样宽度下原文更吃紧。
-   原先的问题不是"该不该左右"，而是外层没给工作区足够宽 —— 见 .split-picker。 */
+   问题不在"该不该左右"，而在外层没给工作区足够宽 —— 见 .split-picker。 */
 .split-compare {
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
 }
 /* 内层两栏等高规则集中在下方 V6 块（含 min-height:0 / overflow-y:auto /
    space-between）；旧 V4 单设 last-child 的写法已并入，不再单独保留。 */
 /* V6（留白·对称专项）：原文列（.split-compare 左栏）同样拉到与右栏等高。
-   此前左栏继承 .split 的 align-items:start，只按自身表单内容高排布（约 545px），
+   左栏继承 .split 的 align-items:start 时只按自身表单内容高排布（约 545px），
    右栏结果卡 701px+，高度差整块裸露在左栏卡底下方。stretch 后左栏填满该列：
    表头与 4 个表单分组自然打包在顶部（.form-group 间距保持 6px，绝不拉伸输入框行），
    .pane-actions 用 margin-top:auto 贴住列底 —— 左右两栏底边齐平，多余弹性空间
    只落在「整段文本」与操作条之间这一处，而不是摊在输入行之间。
    （用户反馈「单条解析的 NLP 结构化解析也是左右分布，要用同一套
    「固定一边 + 滚动条」方案解决留白」）：网格项默认 min-height:auto，内容超高时
-   拒绝收缩、把 .split-compare 撑破 —— 实测执行抽取后右卡 1247px 内容把内栏顶到
+   拒绝收缩、把 .split-compare 撑破 —— 执行抽取后右卡 1247px 内容把内栏顶到
    1565px、溢出 918px 等高框，卡底以下整段外溢（这正是「执行后长度变了」的观感来源）。
    修正：两栏补 min-height:0 + overflow-y:auto —— 列高恒等于等高框，内容超高时各自
    内部滚动（不裁内容）；短内容时用 space-between 在列内均匀分布、消除大块留白
-   （原先 margin-top:auto 会把全部弹性空间堆在「整段文本」与操作条之间一处）。
+   （margin-top:auto 会把全部弹性空间堆在「整段文本」与操作条之间一处）。
    与右栏空态 .empty-center{margin:auto 0} 不冲突：auto 边距优先于 space-between，
    空态仍上下居中。 */
-/* （用户：抽出结果栏快速上滑时右上角页面抖动）：
+/* 抽出结果栏快速上滑时右上角页面抖动：
    两栏各自是滚动容器，内滚到底/到顶后滚轮会继续传给外层（.panel-bd → main），
    页面跟着弹一下；同时内滚的每帧重绘会漫到滚动区外的顶栏右侧。
    两条 CSS 收口：overscroll-behavior 断开与祖先的滚动链、contain:paint 把重绘
@@ -1043,13 +1043,13 @@ onBeforeUnmount(() => {
   overscroll-behavior: contain;
   contain: paint;
   justify-content: space-between;
- /* （用户：「输入框宽度调小一点，右侧顶到边框了」）：
-     本栏原先左右内边距都是 0，输入框右沿正好压在滚动条轨道上 ——
-     实测文本框右沿 1374.4，与栏内容右边 1374.4 完全重合，一条缝都没有。
+ /* 「输入框宽度调小一点，右侧顶到边框了」：
+     本栏左右内边距若都是 0，输入框右沿正好压在滚动条轨道上 ——
+     文本框右沿 1374.4，与栏内容右边 1374.4 完全重合，一条缝都没有。
      右内边距 8px 让字段右侧留出气口（加上 7px 滚动条，距栏边 15px，
      与两栏之间的 14px 沟槽同一节奏）。
      scrollbar-gutter: stable 把这条 7px 沟槽常驻：否则内容不超高时滚动条消失，
-     输入框会突然变宽 7px、右沿重新贴边（原先就是这样来回跳）。 */
+     输入框会突然变宽 7px、右沿重新贴边，来回跳。 */
   padding-right: 8px;
   scrollbar-gutter: stable;
 }
@@ -1082,13 +1082,13 @@ onBeforeUnmount(() => {
    吸收空隙，故留白上下对称而不是全堆在底部。
    .empty-center 挂在 EmptyState 组件上，Vue 会把它透传到 el-empty 根节点。 */
 .split-compare > .pane:last-child .empty-center { margin: auto 0; }
-/* 原先左栏靠 `margin-top: 45px` 去对齐右栏那只 el-tabs 的标签行。
+/* 左栏不靠 `margin-top: 45px` 去对齐右栏那只 el-tabs 的标签行。
    标签行已提到整页顶部（.nlp-tabs-top）、右栏 header 隐藏，这笔补偿随之删除 ——
    两栏现在天然同线起点（都从 split 顶部开始），左栏还多出 45px 给表格。
    历史：45px 为实拍测量值，用于修「左卡起 y≈105、右卡起 y≈150」的错位；
-   当年还刻意收窄到 .split-picker，避免误伤内层 .split-compare 的原文栏。 */
+   选择器收窄到 .split-picker，避免误伤内层 .split-compare 的原文栏。 */
 /* V5：外层左栏「选择病历」也拉到与右栏工作区**等高**并让卡内内容撑满。
-   此前外层沿用 .split 的 align-items:start，左栏只有自身内容高（1680 下 652px），
+   外层沿用 .split 的 align-items:start 时左栏只有自身内容高（1680 下 652px），
    右栏 949px —— 297px 空白整块裸露在左卡下方的页面底上（用户反馈的「两栏不齐、
    下面一大块空」）。stretch 后左卡填满该列，卡内纵向弹性：标题条固定、主体吃掉剩余高度、
    表格吃掉主体剩余高度（表是卡内最大的那块），分页紧随其后。
@@ -1118,7 +1118,7 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 /* 卡内「吃满剩余高度」的表格容器：flex 吃掉主体剩余空间，表格自身 height="100%"。
-   min-height 420 与改造前写死的档位一致（列高由内容决定时不会比那时更矮）。 */
+   min-height 420 与固定档位一致（列高由内容决定时不会更矮）。 */
 .fill-table {
   flex: 1 1 auto;
   min-height: 0;
@@ -1126,22 +1126,22 @@ onBeforeUnmount(() => {
 .fill-table--picker {
   min-height: 260px;
  /* 由「固定 calc(100vh - 573px)」改成吃满左卡剩余高度。
-     原来固定值时，切到「批量解析」右栏（任务列表）比这更高，左卡被 .pane 的 stretch 拉高、
+ 固定值时，切到「批量解析」右栏（任务列表）比这更高，左卡被 .pane 的 stretch 拉高、
      表却停在旧高度，卡底就空出一条（用户截图「底部没对齐、左侧留白」）。
      现在左卡多高、表格就多高，两栏底边始终齐平；行多时仍是表体内滚。 */
   flex: 1 1 auto;
   height: auto;
   max-height: none;
   /* 表格不再参与「卡该多高」的测算：否则 height:100% 与网格自动行高互相撑高
-     （实测整卡涨到 1270、表格 863、整页溢出 532） */
+     （整卡涨到 1270、表格 863、整页溢出 532） */
   contain: size;
 }
 /* V5：分页紧跟表格（表格已吃满卡片剩余高度，多余空间落在表体内部），padding 只保证 12px 间距。
    这里**不能**写 margin-top:auto —— 自动外边距会被 getComputedStyle 解析成一个具体像素值，
-   早先那版 JS 定高会把它算进「表格下方的占位」，可用高度于是恒等于当前表格高度、
+   JS 定高会把它算进「表格下方的占位」，可用高度于是恒等于当前表格高度、
    表格永远停在最小值上；改成 CSS 定高后这个坑不再成立，但分页紧贴表格仍是本页口径。 */
 /* 表格与分页贴得太近（用户截图「载入」那一行直接咬住页码行）。
-   原来这里用 padding-top 撑 12px 且把 margin 清零，与全局 .el-pagination 的口径不一致；
+   用 padding-top 撑 12px 且把 margin 清零时，与全局 .el-pagination 的口径不一致；
    改为「全局那档 margin 12 + 自身 padding 4」，视觉落 16px —— 本页页码是两行结构
    （页码行 / 每页条数行），第一行天然离表格更近，留多一点才不显挤。 */
 /* 卡头整行取消后，查询/重置、共 N 条、数据时间收成筛选上方的一条工具条 */
@@ -1204,7 +1204,7 @@ onBeforeUnmount(() => {
    → :deep(.panel / .panel-bd)（PanelCard 内部 DOM）。隐藏的 tab-pane 是 display:none 不参与布局。
    修正：max-height → height（定锚）。max-height 只封顶、高度仍由内容驱动——
    右侧内容短（未载入/空态/结果少）时行高缩水，左列表与分页跟着变短；这正是用户反馈
-   「切分页 / 执行抽取后选择病历与 NLP 解析长度会变」的根因。改为固定 height 后右栏恒定
+   「切分页 / 执行抽取后选择病历与 NLP 解析长度会变」的原因。固定 height 后右栏恒定
    1111px，网格行高恒定 → 左列表恒 700、内层 .split-compare 恒等高，切分页 / 执行 /
    换病历 / 服务横幅出现均不改变页面长度；内容超高由 .panel-bd / 内栏 overflow:auto 内部滚动承接。 */
 .split-picker > .pane:last-child {
@@ -1248,7 +1248,7 @@ onBeforeUnmount(() => {
   flex: 1;
   min-height: 0;
   /* 必须声明 flex column：否则 .panel-bd 是 block，其子项 .split-compare 的 flex:1 1 auto
-     不生效、按内容高停放，卡内 split-compare 下方残留裸空白（实测 149px）。
+     不生效、按内容高停放，卡内 split-compare 下方残留裸空白（149px）。
      与左栏 .panel-bd 同款；本规则带 .nlp-tabs 前缀，只命中右侧工作区卡，不影响批量 Tab
      （批量卡 .panel-bd 由 NlpBatchPanel 自己的 space-between 规则接管）。 */
   display: flex;
@@ -1283,7 +1283,7 @@ onBeforeUnmount(() => {
   color: var(--el-color-danger-dark-2);
 }
 /* 归一汇总：一行数字 + 两行图例，ES 口径收进行尾 ⓘ。
-   上一版是三段长句（201 字、241px 高），用户在质检页批注「描述不够清楚，字数太多」。 */
+   三段长句（201 字、241px 高）时，用户在质检页批注「描述不够清楚，字数太多」。 */
 .norm-stat {
   position: relative;
   font-size: var(--fs-xs);
@@ -1421,7 +1421,7 @@ onBeforeUnmount(() => {
 /* 服务状态提示条（25.7；用户「我要的是和未登录的页面的提示信息的那个弹条一样的」）：
    取的是全站 ElMessage 的皮肤：浅红底 #fef0f0 / 描边 #fde2e2 / 2px 圆角 / 无投影 /
    16px 红色圆叉 / 14px 字。位置也照抄：水平居中、距顶 16px。
-   fixed 是第 4 代的唯一结构性改动 —— 它不再是页面流里的整行条，出现与收起都不改任何盒尺寸。 */
+   fixed 是第 4 代的唯一结构性改动 —— 它不在页面流里占整行，出现与收起都不改任何盒尺寸。 */
 .nlp-alert {
   position: fixed;
   /* 与 ElMessage 同一条水平中线；纵向比它低 44px：顶栏 52 高、标题占满 20–783，
@@ -1443,7 +1443,7 @@ onBeforeUnmount(() => {
   /* 没有入场动画，也不许被别人的动画借走 —— 两个坑都在切页时显形：
      ① 页面逐块显现（reveal.js）会把页根的直接子块编号上 .rv-in，它带的 page-rise 是
         animation 简写，权重 (0,3,0) 会整条覆盖这里的动画；240ms 后摘掉 .rv-in，
-        animation 又回到这里、从 0% 重放 —— 一进一出正好闪两下（实测 BACK_150ms 时挂的
+        animation 又回到这里、从 0% 重放 —— 一进一出正好闪两下（BACK_150ms 时挂的
         是 page-rise 而不是本组件自己的动画）。模板上的 data-no-reveal 把它排除在编号之外。
      ② KeepAlive 切回缓存页时 DOM 被重新插入文档，任何 CSS 动画都会重放一遍。
      结论：常驻状态不要入场动效，它该一直在，而不是每次切页都「长出来」一次。 */
@@ -1488,7 +1488,7 @@ onBeforeUnmount(() => {
 .empty-hint { max-width: 360px; margin: 0 auto; font-size: var(--fs-xs); color: var(--text-sub-strong); line-height: 1.8; }
 
 /* 原文模块化字段；分区常显 + **单列**栅格。
-   原先 2 列时四诊/诊断/处方并排塞两个字段（望诊|舌诊、中医诊断|辨证结论、随访|治疗效果），
+   2 列时四诊/诊断/处方并排塞两个字段（望诊|舌诊、中医诊断|辨证结论、随访|治疗效果），
    读原文要左右跳；现在每个实体独占一行、输入框铺满卡宽，长句不再挤成 150px 一截。
    控件尺寸统一由 el-form 的 size="large" 决定（40px） */
 .form-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 10px; }
@@ -1504,7 +1504,7 @@ onBeforeUnmount(() => {
   border-bottom: 1px solid var(--line);
 }
 /* 竖条取值与面板标题同源（theme.css 的 --hd-bar-*）；垂直位置以行盒中线为准，
-   原先写死 top:4px，条子会浮在 13px 字身的上半截外面 */
+   写死 top:4px 时，条子会浮在 13px 字身的上半截外面 */
 .group-hd::before {
   content: '';
   position: absolute;
@@ -1586,10 +1586,10 @@ onBeforeUnmount(() => {
   font-size: var(--fs-xs);
   line-height: 1.9;
   color: var(--text);
-  /* 批次16 · 16.5：去掉框内滚动。
-     这里原本是 max-height:220px + overflow:auto —— 正是本项目「长内容同页展开」口径要避免的
-     那种框内滚动：内容在 220px 处被截断，用户得在面板里再滚一层才能看全（本页上方注释
-     记为「第九轮改回同页展开」时漏掉的这处）。同页展开即可，页面自身滚动。 */
+ /* 去掉框内滚动。
+  这里若写 max-height:220px + overflow:auto —— 正是本项目「长内容同页展开」口径要避免的
+  那种框内滚动：内容在 220px 处被截断，用户得在面板里再滚一层才能看全。
+  同页展开即可，页面自身滚动。 */
   white-space: pre-wrap;
   margin-bottom: 10px;
 }
@@ -1603,7 +1603,7 @@ onBeforeUnmount(() => {
 }
 :deep(.row-active) td { background: var(--ink-light) !important; }
 
-/* （用户：结构化解析的下沿与日志审计差一截）：两栏卡底原为 935，日志审计是 967，
+/* 结构化解析的下沿与日志审计差一截：两栏卡底原为 935，日志审计是 967，
    差 32px。全站基线是 min-height: calc(100vh − 130px)（见 theme.css .page-fill）；
    本页没有单一主面板（左右两卡并列），不能套 .flow-fill，所以直接把根节点拉到同一高度，
    再让 .split-picker 吃掉剩余空间、两列 stretch 到同一行高 —— 卡底随之下移到内容区下沿 −17px。
@@ -1634,8 +1634,8 @@ onBeforeUnmount(() => {
   }
 }
 
-/* V8：原先这里有一条 `@media (max-width: 1560px) { .form-grid { 2 列 } }` ——
-   基础栅格已改为 2 列（见上方 .form-grid），该断点与基础样式重复，故删除；
+/* V8：`@media (max-width: 1560px) { .form-grid { 2 列 } }` 这条断点 ——
+基础栅格已是 2 列（见上方 .form-grid），与基础样式重复，故不写；
    降 1 列的职责只留给 ≤900px，不再需要中间档。 */
 @media (max-width: 1200px) {
   .split { grid-template-columns: 1fr; }

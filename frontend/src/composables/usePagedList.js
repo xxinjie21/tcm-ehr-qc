@@ -35,7 +35,7 @@ export function usePagedList({
   const failed = ref(false)
   // 竞态取号：发起时取号，回来时号不是最新就整体丢弃（范式同 components/TermChips.vue 的候选查询）
   let seq = 0
-  // 请求取消（性能审查报告 ）：换筛 / 翻页前 abort 上一个请求，
+  // 请求取消：换筛 / 翻页前 abort 上一个请求，
   // 让「快速改条件」不再把 N 个全表排序并发打给后端。controller 同时兼任
   // 「谁是当前最新请求」的判定 —— 取消后旧响应的 finally 靠它不再动 loading。
   let controller = null

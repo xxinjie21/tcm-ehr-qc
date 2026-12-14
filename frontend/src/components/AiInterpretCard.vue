@@ -129,9 +129,8 @@ const run = async () => {
   try {
     // 请求走异步路（15.1）：提交拿任务号再轮询，LLM 生成期间不占请求线程；
     // runAiCached 命中缓存时不会提交任何任务，返回的是 reply 本体（不是 axios 响应）。
-    // ⚠️ 这里原先还有一个 new Promise(r => setTimeout(r, 1000))，注释写着「骨架屏至少展示 1 秒
-    //    （模拟分析过程）」。那 1 秒是**凭空加的等待**：解读本来就要等模型，再叠一秒等于让用户
-    //    白等；而且「模拟分析过程」这个说法本身就是在演 —— 骨架屏该跟真实请求走。
+    // ⚠️ 不要在这里加 new Promise(r => setTimeout(r, 1000)) 这类摆设延迟：解读本来就要等模型，
+    //    再叠一秒等于让用户白等 —— 骨架屏跟着真实请求走即可，不必「模拟分析过程」。
     const res = await runAiCached('interpret', { recordId: props.recordId }, { force })
     result.value = res
   } catch {
@@ -172,7 +171,7 @@ watch(() => props.recordId, (id) => {
   font-weight: bold;
   color: var(--ink);
   /* 竖条走伪元素、取值与面板标题同源（theme.css 的 --hd-bar-*）：
-     原来用 border-left，高度跟着整行撑满，比 14px 的短条长一截 */
+     伪元素画 14px 短条；用 border-left 时高度会跟着整行撑满，比短条长一截 */
   padding-left: calc(var(--hd-bar-w) + var(--hd-bar-gap));
 }
 .aii-title::before {
@@ -215,9 +214,9 @@ watch(() => props.recordId, (id) => {
   animation: sk 1.2s ease-in-out infinite;
 }
 @keyframes sk {
-  /* P1-3（第三轮）：原实现动的是 background-position，而骨架屏是**纯色**底
-     （无渐变 / 背景图），background-position 是空操作 → 1.2s 无限循环跑了个寂寞，
-     加载态完全静止。按紧邻注释的本意改回「纯色 + opacity 呼吸」
+ /* 动画动 background-position 时，骨架屏是**纯色**底
+  （无渐变 / 背景图），background-position 是空操作 → 1.2s 无限循环跑了个寂寞，
+  加载态完全静止。所以用「纯色 + opacity 呼吸」
      （项目硬规则禁渐变；infinite 属规范 D.5 循环环境动画例外，不套令牌）。 */
   0%,
   100% {

@@ -119,7 +119,7 @@
           <!-- 用 el-select-v2（虚拟滚动）：证候词典已 2080 条，普通 el-select 一次挂载
                2000+ 个 el-option 会卡。allow-create 已移除 —— 候选表完整后从列表选即可，
                避免敲入词典外的错词导致一致性规则永不匹配。
-               候选改为**远程检索**（remote + remote-method）：原先为喂一个下拉
+               候选走**远程检索**（remote + remote-method）：本地喂一个下拉时
                一次性把五类词典全量拉进内存（≈3589 个 option），现在展开才取前 50 条。 -->
           <el-select-v2
             v-model="c.triggerValues"
@@ -258,7 +258,7 @@ const initForm = () => {
     expectValues: c.expectValues || [],
     weight: c.weight ?? 10
   }))
-  // ⚠️ 这里**不许再写业务数字**：原先写成 `r.thresholds || { reviewUpper: 80, invalid: 60 }`、
+  // ⚠️ 这里**不许写业务数字**：不要写成 `r.thresholds || { reviewUpper: 80, invalid: 60 }`、
   //    `weightEach: 1, cap: 5`、`duplicateWeight ?? 5`。
   //    后端正常都会下发这些值，所以那些字面量平时是死分支；一旦真走到（后端漏字段 /
   //    版本不齐），表单会显示一套「后端没说过」的数字，用户一保存就把它们写进本组织规则 ——
@@ -427,7 +427,7 @@ const resetRules = async () => {
   font-size: var(--fs-xs);
   margin-left: 4px;
   vertical-align: middle;
-  /* P1-5（第三轮）：outline:none 与全局 :focus-visible 同特异性（0,1,0）、组件样式后注入
+ /* outline:none 与全局 :focus-visible 同特异性（0,1,0）、组件样式后注入
       → 把焦点环整个抹掉；而这个元素特意加了 tabindex=0 让键盘可聚焦（tooltip hover/focus 都能触发），
       等于「为键盘可达而加、又把可见反馈抹掉」。保留鼠标下无环，恢复键盘下的环。 */
   outline: none;

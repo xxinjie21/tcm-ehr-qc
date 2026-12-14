@@ -14,8 +14,8 @@
  * 边界：非 active 静止；reduced-motion 下隐藏动效。
  */
 
-/* 批 4-3（用户：流光换 SVG）：
-   原来是用 ::after 沿 offset-path 巡边，offset-distance 的进度在圆角处不吃「路程」，
+/* 流光换 SVG：
+   用 ::after 沿 offset-path 巡边时，offset-distance 的进度在圆角处不吃「路程」，
    右侧与底部会比左边慢半拍，看起来像错位。改成真描边：
    pathLength="100" 把周长归一成 100，stroke-dashoffset 从 100 到 0 就是匀速跑一圈，
    四条边 + 四个圆角同一个速度。挂载容器只需保留 data-run-beam 作为开关。 */

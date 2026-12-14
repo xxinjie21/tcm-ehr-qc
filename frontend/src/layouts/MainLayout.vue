@@ -32,7 +32,7 @@
           @show="markNoticesRead"
         >
           <template #reference>
-                 <!-- （用户：「红点要显示待办数量」）：红点里放数字 = 当前待办条数。
+ <!-- 「红点要显示待办数量」：红点里放数字 = 当前待办条数。
                  计数口径是 notices（全部待办），不是 unreadNotices —— 点开面板会把这批标成
                  已读，挂在未读上数字会直接清零、红点跟着灭，就失去了「有待办就常亮」的意义。
                  max=99 避免三位数把铃铛撑变形；超过 99 显示 99+。 -->
@@ -52,8 +52,8 @@
                     fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"
                   />
                 </svg>
-                     <!-- （用户：「有待办就要常亮」）：铃铛标记改成 dot 形态的常亮红点 ——
-                     有未读/待办时红点亮着不放，无待办时整颗隐藏。原来那版是数字角标（显示 1~9），
+ <!-- 「有待办就要常亮」：铃铛标记改成 dot 形态的常亮红点 ——
+                     有未读/待办时红点亮着不放，无待办时整颗隐藏。数字角标（1~9）表达的是条数，
                      用户要的是「有个红点一直亮」这个状态信号，不是条数；条数仍由 aria-label 播报，
                      点开面板也能逐条看到。 -->
               </button>
@@ -81,8 +81,8 @@
           </div>
         </el-popover>
         <!-- 导入 LLM（菜单项「我的 LLM」）：**对所有登录用户开放，不按角色隐藏** ——
-     配置已改为「每个用户一份」（后端写 user_llm_config 自己那一行，管理员也只改自己的），
-     若按管理员隐藏，普通用户就没有入口配自己的模型。按实际校验规则校正（原注释写「仅管理员可见」已过期）。 -->
+     配置是「每个用户一份」（后端写 user_llm_config 自己那一行，管理员也只改自己的），
+     所以不按角色隐藏，否则普通用户没有入口配自己的模型。 -->
         <el-button link class="llm-entry" @click="llmVisible = true">
           智能模型设置
         </el-button>
@@ -130,8 +130,8 @@
           </svg>
           <span class="org-switch__name">{{ currentOrgName }}</span>
         </span>
-             <!-- 账号按钮：原先是「用户名（纯文本）+ 角色徽标 + 退出」三个并列元素，
-             退出要单独找一个 21px 高的文字链接，演示时来回切身份更麻烦。收成一个按钮：
+             <!-- 账号按钮：把「用户名（纯文本）+ 角色徽标 + 退出」三个并列元素收成一个按钮，
+             三个并列元素时退出要单独找一个 21px 高的文字链接，演示时来回切身份也麻烦：
              点开看当前身份、进「我的组织」、退出；本机开发模式下还能一键切演示账号。 -->
         <el-dropdown trigger="click" placement="bottom-end" @command="onAccountCommand">
           <button type="button" class="account-btn" :title="`${displayName} · ${roleLabel}`">
@@ -161,9 +161,9 @@
 
     <div class="layout">
       <aside class="rise-1" :class="{ 'is-drawer-open': drawerOpen }">
-             <!-- 三版（用户：层级靠三重信号、间距有节奏、hover/选中要有反馈）+ 四改（用户：
-             「数据处理 / 系统配置不要能收起和展开」）：分组标题回到静态标签，不是按钮、没有三角、
-             没有折叠状态；层级全交给字号/字重/颜色/缩进/引导线。
+ <!-- 层级靠三重信号、间距有节奏、hover / 选中要有反馈；分组标题
+             是静态标签，不可收起：不是按钮、没有三角、没有折叠状态；
+             层级全交给字号 / 字重 / 颜色 / 缩进 / 引导线。
              组内只摊开「当前模块」的子视图 —— 三个模块的子项同时摊开会把树拉成两屏。 -->
         <nav aria-label="主导航" @keydown="onNavKeydown">
           <ul class="menu">
@@ -206,10 +206,10 @@
 
       <main id="main-content" ref="mainRef" @scroll="onMainScroll">
         <!-- 面包屑：承载分组与当前位置。
-             ⚠️ 返工说明：这里原来带 class="page-enter"（继承 theme.css 的 page-fade
-             整体淡入）。逐帧实测：它和页根各有一条 page-fade，被 main.is-page-in 压住后
-             又各自从头重播 —— 511ms 掉回 opacity 0.25 的第二次淡入就有它一份。
-             现在 .page-enter 上已没有任何动画，这个类留着只会是下次踩坑的引子，故摘掉。 -->
+             ⚠️ 这里不加 class="page-enter"（它会继承 theme.css 的 page-fade
+             整体淡入）。它和页根各有一条 page-fade 时，被 main.is-page-in 压住后
+             会各自从头重播 —— 511ms 掉回 opacity 0.25 的第二次淡入就有它一份。
+             .page-enter 上没有任何动画，这个类留着只会误导，故摘掉。 -->
         <nav v-if="breadcrumb.length" :key="route.path" class="crumb" aria-label="面包屑">
           <template v-for="(c, i) in breadcrumb" :key="c">
             <span class="crumb-item">{{ c }}</span>
@@ -226,12 +226,12 @@
              刻意**不用** <Transition mode="out-in">（Vue 3.5 下对不同组件类型的分支会卡死，
              详见 theme.css ①b）；也刻意不加 include（本 router-view 的子路由即全部业务页）。
              滚动复原见下方 watch(route.path)。 -->
-             <!-- ⚠️ 批 3 返工（实测，别踩）：这个 class="page-enter" 落不落地**看路由**。
-             Dashboard / Review 的页面根能拿到（实测 <DIV class="page-enter">），Records 的页面根
-             拿不到（实测只有 data-v-*）—— router-view 的 slot 给的 Component 是 VNode，
+             <!-- ⚠️ 别给 router-view 加 class="page-enter"：它落不落地**看路由**。
+             Dashboard / Review 的页面根能拿到（<DIV class="page-enter">），Records 的页面根
+             拿不到（只有 data-v-*）—— router-view 的 slot 给的 Component 是 VNode，
              `<component :is="vnode">` 的 class 合并并不可靠。
-             结论：这个类现在已经没有任何 CSS 规则（切页前它确实是 511ms 那次二次淡入的承载者之一），
-             纯历史遗留，别再把动画挂上去。 -->
+             结论：这个类没有任何 CSS 规则，动画挂上去只会在部分路由生效、部分不生效，
+             别再往它上面挂动画。 -->
         <router-view v-slot="{ Component, route: r }">
           <KeepAlive :key="cacheVersion">
             <component :is="Component" :key="r.path" class="page-enter" />
@@ -306,14 +306,14 @@ const onMainScroll = () => {
 let lastPath = route.path
 
 // 换页：**只有一套入场**
-//   · main：不做任何透明度动画。旧实现是 `main.is-page-in` 的 page-fade 从 0.25 起步，
-//     实测 181ms 新页首帧被压到 0.25、343ms 才回到 1 —— 第一次淡入；
-//   · 页根 `.page-enter`：不再带动画。旧实现靠 `main.is-page-in > .page-enter
-//     { animation: none }` 压住，is-page-in 一摘选择器就失配，那条 page-fade 从头重播，
+//   · main：不做任何透明度动画。给 `main.is-page-in` 加 page-fade 时从 0.25 起步，
+//     181ms 新页首帧被压到 0.25、343ms 才回到 1 —— 第一次淡入；
+//   · 页根 `.page-enter`：不带动画。靠 `main.is-page-in > .page-enter
+//     { animation: none }` 压住时，is-page-in 一摘选择器就失配，那条 page-fade 从头重播，
 //     511ms 内容已完整却又掉回 0.25 —— 第二次淡入，就是用户看到的「闪一下」；
 //   · 内容子块：按文档顺序挂 .rv-in（4px + 淡入，200ms，步进 24ms、最多 96ms），
 //     由 reveal.js 统一编号，全仓唯一一条入场动画；
-//   · 顶部不再有任何换页装饰线（顶栏 route-line、页根 page-line-open 均已删除），
+//   · 顶部没有任何换页装饰线（顶栏 route-line、页根 page-line-open 均已删除），
 //     换页信号只由内容子块的 .rv-in 承担。
 // 必须在 nextTick 之后编号：flush:'post' 只保证 DOM 补丁完成，子块高度仍要等布局落定。
 const playRouteIn = () => {
@@ -327,7 +327,7 @@ watch(
   (to, from) => {
     const pathChanged = to[0] !== lastPath
     lastPath = to[0]
-    // （用户：术语词典 / 结构化解析的页面切换动效没了）：这两处的「换页」只是
+ // 术语词典 / 结构化解析的页面切换动效没了：这两处的「换页」只是
     // query.tab 变（词典查询 ↔ 归档版本、单条解析 ↔ 批量解析），路径没变 —— 旧逻辑只在
     // pathChanged 时编号，于是切页签等于硬切。只认 tab，不认其它 query：筛选条件用
     // router.replace 写 URL，若按「query 变就演」处理，改一次筛选就整页淡一遍。
@@ -363,12 +363,12 @@ onMounted(() => {
   userStore.refreshOrg()
   userStore.loadOrgs()
   loadNotices()
-  // 首屏**不再**播块级 stagger
-  // 逐帧实测（1695×897，admin 登录）：359ms 外壳 .app-shell 由 page-fade 从 0 淡到 1
+  // 首屏**不播**块级 stagger
+  // 逐帧测量（1695×897，admin 登录）：两者同播时 359ms 外壳 .app-shell 由 page-fade 从 0 淡到 1
   // （566ms 结束）；559ms 起 10 个内容块又被 .rv-in 压回 0、到 720ms 才淡完 ——
-  // 同一片区域先后跑了两层透明度动画（整屏一次 + 内容再一次），就是「闪两次」。
-  // 现在入口只留一条：进外壳 = 一次整屏淡入。块级 stagger 只归应用内切页（见 playRouteIn）。
-  // 硬刷新同理：外壳也是「首帧空 → 组件挂上」触发一次 page-fade（实测 165ms 0 → 375ms 1），
+  // 同一片区域先后跑两层透明度动画（整屏一次 + 内容再一次），就是「闪两次」。
+  // 所以入口只留一条：进外壳 = 一次整屏淡入。块级 stagger 只归应用内切页（见 playRouteIn）。
+  // 硬刷新同理：外壳也是「首帧空 → 组件挂上」触发一次 page-fade（165ms 0 → 375ms 1），
   // 两条入口路径都只剩这一次淡入，不会再多一层。
   // 全站指针微反馈：装一次、随外壳卸载一起摘掉（退出登录时不留监听与光斑节点）
   disposeMotion = installMotion()
@@ -380,7 +380,7 @@ onBeforeUnmount(() => {
 
 // 菜单项全量定义；实际渲染项由登录返回的 menus 过滤，
 // 未开发页面显示占位页
-// （用户：侧边栏改成文件树）：带 children 的模块在树里可展开。子项分两类：
+// 侧边栏改成文件树：带 children 的模块在树里可展开。子项分两类：
 //   ① view: true —— **页内子视图**（病历查询 / 批量导入 / 单条新增 …），不是独立权限节点，
 //      用 tab 参数区分（/records?tab=import）；父项有权限就显示，不受后端 menus 约束。
 //   ② 无 view —— 真实路由 + 独立权限（如「术语批量导入」），照旧按后端 menus 过滤。
@@ -401,7 +401,7 @@ const ALL_MENUS = [
   { group: '系统配置', title: '术语词典', path: '/dictionary', children: [
     { title: '词典查询', path: '/dictionary', tab: 'baseline', view: true },
     { title: '归档版本', path: '/dictionary', tab: 'archives', view: true },
-    // （用户：批量导入也写成和归档版本同级的页面）：侧栏与「词典查询 / 归档版本」
+ // 批量导入也写成和归档版本同级的页面：侧栏与「词典查询 / 归档版本」
     // 同一缩进，标签收短成「批量导入」（父项已写「术语词典」）；权限仍按后端菜单的
     // 「术语批量导入」判定，label 只影响显示，title 继续给面包屑对齐 route.meta.title。
     { title: '术语批量导入', label: '批量导入', path: '/dictionary/import' }
@@ -457,13 +457,13 @@ const onNavKeydown = (e) => {
 /**
  * 侧栏高亮：当前路径落在该菜单项的范围里。
  *
- * <p>原先只做 `route.path === node.path` 精确匹配：侧栏只有 10 个菜单项，而部分页面
+ * <p>只做 `route.path === node.path` 精确匹配时：侧栏只有 10 个菜单项，而部分页面
  * 是某个菜单的**子孙路径**却不在菜单里 —— 例如「我的词典」/dictionary/mine 明明属于
  * 「术语词典」，进去之后侧栏一条都不亮，用户看不出自己在哪个模块。
- * 现在改成「精确命中，或命中其子孙路径」。</p>
+ * 故判据是「精确命中，或命中其子孙路径」。</p>
  *
  * <p>父子不双亮：子孙路径如果恰好是某个子菜单项（如 /dictionary/import），只亮子项、
- * 不再亮父项 —— 否则同一时刻两处高亮，反而分不清当前页。</p>
+ * 不亮父项 —— 否则同一时刻两处高亮，反而分不清当前页。</p>
  *
  * <p> （侧栏改文件树）：子视图用 <b>同一路由 + tab 参数</b> 区分，路径都一样，
  * 所以命中判断必须带上 tab —— 否则「病历查询 / 批量导入 / 单条新增」会三条同时高亮。</p>
@@ -548,8 +548,8 @@ const breadcrumb = computed(() => {
 /**
  * 「我的 LLM」入口对所有登录用户开放。
  *
- * <p>配置已改为<b>每个用户一份</b>（后端写 user_llm_config 自己那一行），管理员也只改自己的 ——
- * 所以这里不能再按管理员隐藏，否则普通用户没有入口去配自己的模型。</p>
+ * <p>配置是<b>每个用户一份</b>（后端写 user_llm_config 自己那一行），管理员也只改自己的 ——
+ * 所以这里不按管理员隐藏，否则普通用户没有入口去配自己的模型。</p>
  */
 const isAdmin = computed(() => userStore.role === '管理员')
 // 右上角主标识：优先用户名；旧数据（未重登录、localStorage 里没有 username）
@@ -596,7 +596,7 @@ const isDev = import.meta.env.DEV
 const QUICK_ACCOUNTS_KEY = 'tcm:quickAccounts'
 const DEFAULT_ACCOUNTS = [
   { username: 'admin', password: '123456', label: 'admin（管理员 · 默认组组长）' },
- /* （用户：少了一个账号 auditor）：库里 audit-0001 一直是 active、默认组成员，
+ /* 少了一个账号 auditor：库里 audit-0001 一直是 active、默认组成员，
      演示「日志审计」要单独用它登录，默认清单里却漏了 */
   { username: 'auditor', password: '123456', label: 'auditor（组员）' },
   { username: 'zhangsan', password: '123456', label: 'zhangsan（组员）' },
@@ -868,8 +868,8 @@ const handleLogout = async () => {
   font-size: var(--fs-base);
   color: var(--nav-text);
 }
-/* 同一条顶栏线上的文字必须同一基线：三处文字原先各用各的行盒（按钮内 span / 组织名 /
-   账号名），实测底边差 1.4px。统一 20px 行高后，加上父级 align-items:center，
+/* 同一条顶栏线上的文字必须同一基线：三处文字各用各的行盒（按钮内 span / 组织名 /
+账号名），底边会差 1.4px。统一 20px 行高后，加上父级 align-items:center，
    文字底边严格对齐；而控件本身仍是 32px 高的命中区，不受影响。 */
 .topbar .user :deep(.el-button) { font-family: inherit; }
 .topbar .user :deep(.el-button span),
@@ -879,7 +879,7 @@ const handleLogout = async () => {
   line-height: 32px;
 }
 /* 导入 LLM 入口：与「退出」同为顶栏次级操作，样式保持一致。
- （第三轮）：文字链接实测 36×21 / 69×21（padding:2px），命中区只有 21px 高，
+ （第三轮）：文字链接 36×21 / 69×21（padding:2px），命中区只有 21px 高，
    而同排通知铃铛已修到 32×32 —— 三个操作只修了中间那个。这里补齐：
    只放大命中区、视觉不变（文字仍 15px）。el-button link 自带 padding:2px 会压低行高，
    用 min-height + 负 margin 抵消，避免把顶栏撑高。 */
@@ -1034,7 +1034,7 @@ const handleLogout = async () => {
   font-size: var(--fs-base);
 }
 /* 顶栏是深色底（.topbar background: var(--ink)），所以这里必须用浅色 ——
-   之前按浅底习惯写了 color: var(--ink)，等于深绿字压深绿底，用户完全看不清。 */
+   按浅底习惯写 color: var(--ink) 会变成深绿字压深绿底，用户完全看不清。 */
 .user-name {
   font-weight: 600;
   color: var(--el-color-primary-light-9);          /* 近白：与 --ink 底对比度 ≈ 12:1 */
@@ -1057,9 +1057,9 @@ const handleLogout = async () => {
   opacity: 0.8;
 }
 /* 账号按钮：与组织切换同一触发器形态（32px 命中区、深色底浅色字、hover 浅底），
-   内部仍用原来的 .user-name / .user-role 两个类，视觉与改造前一致，只是变成可点的 */
-/* （用户：不要这个圆圈）：账号按钮开头的「姓名首字圆片」整个去掉，
-   姓名 + 角色直接起排。原先的 3px 左内边距是给圆片让位的，一并回到左右各 6px */
+   内部仍用 .user-name / .user-role 两个类，视觉不变，只是整块可点 */
+/* 不要这个圆圈：账号按钮开头不放「姓名首字圆片」，
+姓名 + 角色直接起排；左右内边距统一 6px（3px 左内边距原是给圆片让位的）*/
 .account-btn {
   display: inline-flex;
   align-items: center;
@@ -1109,7 +1109,7 @@ const handleLogout = async () => {
 }
 /* 首行「我是谁」用 el-dropdown-item 的 disabled 态即可（element-plus 自带弱化色）。
    不在这里叠自定义类：下拉菜单是 teleport 到 body 的，scoped 样式够不到它，
-   写了也只是看着生效、实际不匹配 —— 上一版就这么踩过一次。 */
+   写了也只是看着生效、实际不匹配。 */
 
 .logout {
   color: var(--nav-text);
@@ -1127,8 +1127,8 @@ const handleLogout = async () => {
   overflow: hidden;
 }
 aside {
- /* 三版（用户：三层信号、间距有节奏、折叠要动、长列表好扫）：
-     176 宽是上一版实测值 —— 子项缩进 28 后 6 字标题仍有 40px 余量，不折行。 */
+ /* 三层信号、间距有节奏、折叠要动、长列表好扫：
+     176 宽：子项缩进 28 后 6 字标题仍有 40px 余量，不折行。 */
   width: 176px;
   background: var(--el-table-header-bg-color);
   border-right: 1px solid var(--line);
@@ -1171,7 +1171,7 @@ aside::-webkit-scrollbar-track { background: transparent; }
 /* ---------- 一、层级：字号 / 缩进 / 引导线三重信号 ---------- */
 .nav-group + .nav-group { margin-top: 14px; }
 
-/* 分组标题：静态标签（用户：「不要能收起和展开」），12px / 600 / .02em / 70% 墨色。
+/* 分组标题：静态标签「不要能收起和展开」，12px / 600 / .02em / 70% 墨色。
    不做 hover、不做焦点环 —— 它不是控件，点了不该有任何反应。 */
 .group-title {
   display: flex;
@@ -1354,8 +1354,8 @@ main {
 }
 /* 内层内容仍限宽居中，但滚动容器保持通宽 */
 main > * {
-  /* P4.18：超出横向留白不拉伸数据区；改动此值需两档视口实测。
-     V2（本次）：固定 1600px 在宽屏上留白过大 —— 审查报告实测 1920 档单侧空 72px、
+  /* P4.18：超出横向留白不拉伸数据区；改动此值需两档视口复核。
+  V2：固定 1600px 在宽屏上留白过大 —— 1920 档单侧空 72px、
      2560 档单侧空 392px（占视口 30.6%，两侧近 800px 全是空白）。
      改成 min(100% - 48px, 1760px)：中低视口恒留 24px 单侧呼吸位、上限抬到 1760，
      ≥2200px 再放开到 2000px（见下方媒体查询）——既吃掉宽屏空白，又不让数据区无限拉宽。 */

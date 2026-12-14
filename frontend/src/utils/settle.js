@@ -28,7 +28,7 @@ import { isMotionReduced } from './motion-pref'
 const EASE = 'cubic-bezier(.22,.8,.2,1)'
 
 // 高度过渡单独用一条「起步缓」的曲线：全站令牌曲线的 y1=0.8 太冲，
-// 455px / 320ms 时首帧就要走 ~140px（实测 1062→1205 一帧），超过「单帧 ≤120px」。
+// 455px / 320ms 时首帧就要走 ~140px（1062→1205 一帧），超过「单帧 ≤120px」。
 // 这条起步斜率为 0，峰值速度约为均速的 1.6 倍，最长 455px 也只有 ~40px/帧。
 const EASE_H = 'cubic-bezier(.33,0,.2,1)'
 
@@ -36,16 +36,16 @@ const EASE_H = 'cubic-bezier(.33,0,.2,1)'
  * 容器高度变化时用**一次连续过渡**演过去，而不是瞬间长高、也不是一格格阶梯。
  * 只在「一次跳变 6–600px」时接管：更小是噪声（6px 死区），更大是整页换内容（该走切页转场）。
  *
- * <p> 批 3 返工（用户逐帧实测后定的三条）：</p>
+ * <p> 批 3 返工（按用户逐帧结果定的三条）：</p>
  * <ol>
  *   <li>一次连续过渡，时长按距离分档：&lt;80px → 180ms、80–240px → 260ms、&gt;240px → 320ms。
- *       上一版逐帧夹 8px/帧，实测出来是一串 1px 台阶，比一次过渡更像抖 —— 该指标作废；</li>
+ *       逐帧夹 8px/帧会出来一串 1px 台阶，比一次过渡更像抖 —— 该指标作废；</li>
  *   <li>挂载即钉住：先写 el.style.height = 当前高度 + overflow:hidden，
  *       目标一律取 el.scrollHeight —— scrollHeight 不受内联 height 影响，
  *       钉住不会让目标跟着变小；</li>
  *   <li>钳位必须在 **RO 回调里同步做**（ResizeObserver 在布局后、绘制前回调）。
- *       上一版延后到 requestAnimationFrame，那一帧新高度已经画出去，
- *       所以实测能看到 +164 / +445 的硬跳 —— 这才是「没接住」的真因。</li>
+ *       延后到 requestAnimationFrame 时，那一帧新高度已经画出去，
+ *       所以能看到 +164 / +445 的硬跳 —— 这才是「没接住」的成因。</li>
  * </ol>
  *
  * <p>收尾用 setTimeout(dur + 40)，不用 transitionend：过渡被打断时 transitionend 不会来，
@@ -76,7 +76,7 @@ export function smoothHeight(el) {
   // ⚠️ 必须**同步**调用 —— 钉住之后元素自身的 border-box 不再变化，
   //    ResizeObserver 不会回调；而 MutationObserver 的回调是微任务，
   //    跑在本次 DOM 变更之后、绘制之前，此时强制布局再钳住，画面看不到硬跳。
-  //    上一版延到 requestAnimationFrame，那一帧新高度已经画出去 —— 这才是真凶。
+  //    延到 requestAnimationFrame 时，那一帧新高度已经画出去 —— 这才是真凶。
   const check = () => {
     if (stop || busy) return
     const natural = el.scrollHeight

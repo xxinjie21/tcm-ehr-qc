@@ -71,7 +71,7 @@ export function leaveGroup(orgId) {
   return request.post(`/orgs/${orgId}/leave`)
 }
 
-// ---- 批次 6：自助创建 / 成员搜索 / 授权开关 / 归档 / 改派 ----
+// 自助创建 / 成员搜索 / 授权开关 / 归档 / 改派 ----
 
 // 自助创建组织：创建者自动成为所有者，无审核
 /** createOrg：后端 POST /orgs；入参 body */

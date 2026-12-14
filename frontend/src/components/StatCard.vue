@@ -251,7 +251,7 @@ const onLeave = () => {
     box-shadow var(--dur-fast) var(--ease-out);
 }
 .stat.clickable:hover {
-  /* hover 方向修正：原先引用 --line-soft（比常态 --line 更浅）—— 鼠标移上去边框
+  /* hover 方向：引用 --line-strong；--line-soft 比常态 --line 更浅，鼠标移上去边框
      反而变淡，反馈是反的。改用暗于 --line 的 --line-strong，并统一到 --shadow-hover */
   border-color: var(--line-strong);
   box-shadow: var(--shadow-hover);

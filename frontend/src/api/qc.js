@@ -34,7 +34,7 @@ export function getDeductionStats(params) {
 }
 
 // ===== 质控批量重算（§七 L5/L6：异步任务，4 个接口）=====
-// 提交：返回 taskId，不等结果（原先是长耗时同步接口，前端要放宽到 200s 超时）
+// 提交：返回 taskId，不等结果；只有同步接口才需要放宽到 200s 超时
 /** recomputeQc：后端 POST /qc/score/batch；入参 data */
 export function recomputeQc(data) {
   return request.post('/qc/score/batch', data)

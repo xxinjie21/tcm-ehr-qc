@@ -9,7 +9,7 @@ import { describeBizError, describeHttpError } from '@/utils/errorMessage'
  *
  * ⚠️ 本文件只管「怎么发请求、失败后做什么副作用」；**面向用户的文案在
  * `@/utils/errorMessage`**（`apiErrorMessage` / `describeHttpError` / `describeBizError`）。
- * 两者原先挤在一个文件里，改一句提示得先读懂拦截器。
+ * 两者挤在一个文件里时，改一句提示得先读懂拦截器。
  *
  * 文件流（responseType: 'blob'）不套 Result，拦截器直接透传 response.data。
  *
@@ -53,8 +53,8 @@ function redirectToLogin() {
   const current = router.currentRoute.value
   // 1. 已经在登录页就不跳（登录时密码错也是 401，此时只需要提示，不能把 redirect 再套一层）
   const onLogin = current.path === '/login'
-  // 用 router.resolve 生成地址，不要手拼字符串：原地址里的 ? & = 必须整体编码，
-  // 否则 /records?grade=A&dept=X 会变成 redirect=/records?grade=A + 一个多余的 dept 参数，
+  // 用 router.resolve 生成地址，不要手拼字符串：地址里的 ? & = 必须整体编码，
+  // 否则 /records?grade=A&dept=X 会拼成 redirect=/records?grade=A 加一个多余的 dept 参数，
   // 登录后回跳就只剩第一个筛选条件。
   const loginHref = router.resolve({
     path: '/login',

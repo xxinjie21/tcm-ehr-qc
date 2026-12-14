@@ -1,15 +1,15 @@
 <template>
   <!-- 首页看板：只留 4 块 —— 待办快捷条 + 3 张指标卡 + 质控趋势 + 评分分布/科室合格率 -->
   <div ref="pageRef">
-    <!-- P0-1：范围查询全站统一 —— 原先本页独用 StatsFilter（开单科室 150px + 两个单日期
+ <!-- 范围查询全站统一 —— 本页也用统一的 RangeFilter（StatsFilter 是开单科室 150px + 两个单日期
          150px、自带查询重置），与其余 7 页的 RangeFilter（科室/就诊时间/导入时间/分级）
          字段、外形、宽度都不一样。现改为同一个 RangeFilter + 同一条 ScopeBar，
          位置也从「页面第一条」保持不变（内容区最顶部、紧贴第一张卡）。
          本页只按「科室 + 就诊时间」收窄（导入时间/分级对看板无意义，故隐藏）。 -->
     <ScopeBar>
       <RangeFilter v-model="filter" :show-grade="false" :show-import="false" />
-           <!-- （用户：所有「查询 / 重置」按钮大小与样式要一致）：
-           本页原先是唯一一对手写「图标 + 查 询 / 重置」文字按钮，与其余页的圆形图标按钮不是一套。
+ <!-- 所有「查询 / 重置」按钮大小与样式要一致：
+           本页是唯一一对手写「图标 + 查 询 / 重置」文字按钮的话，与其余页的圆形图标按钮不是一套。
            这里改成与 Records / Review / Qc / Dictionary / AuditLog 完全相同的写法：
            查询 = 主色圆形（带 loading），重置 = 白底圆形（loading 时禁用），尺寸走默认档。 -->
       <el-button type="primary" circle :loading="loading" title="查 询" aria-label="查 询" @click="loadAll">
@@ -52,11 +52,11 @@
         <!-- 无权限时不渲染箭头：置灰卡不该暗示「可点进去」 -->
         <AppIcon v-if="canVisit('清洗与导出')" name="chevron-right" :size="18" class="todo-arrow" />
       </button>
-      <!-- 「病历总数」原来也在这里占一张可点卡片，但它没有动作语义（点进去只是跳质控页），
+      <!-- 「病历总数」不占可点卡片：它没有动作语义（点进去只是跳质控页），
            而且与下方指标卡的同一个数字重复。待办条只留动作型入口，数字看指标卡。 -->
     </section>
 
-    <!-- P0-3：这里原来是整块 v-loading 遮罩（筛选条虽保持可交互，但遮罩把三张指标卡
+ <!-- 这里不用整块 v-loading 遮罩（筛选条虽保持可交互，但遮罩把三张指标卡
          与两张图的标题、上一批数字全盖住了）。现在按区域各自表达加载态：
          指标卡未返回时显示「—」（StatCard 自身处理 null），
          图/排名区由各自的 EmptyState 渲染骨架屏（见 components/LoadingSkeleton.vue），
@@ -70,7 +70,7 @@
            <!-- 不再挂 .stagger-in：.stats 是 grid 栅格条，reveal.js 的
            「栅格拆条」已经把这 5 张卡拆成 .rv-in 的独立块、按 24ms 步进编号。
            两条动画源同时命中同一批卡 = 切换页面时先浮起、.rv-in 摘除后 stagger 又从
-           opacity 0 重播一遍（实测第 3/4 张 opacity 0.81 → 0.18 → 1），就是用户说的「闪一下」。
+           opacity 0 重播一遍（第 3/4 张 opacity 0.81 → 0.18 → 1），就是用户说的「闪一下」。
            入场只由 .rv-in 负责。 -->
       <div class="stats">
         <!-- note：口径说明，文案取自本页既有 .stats-note（不编造业务数字） -->
@@ -80,7 +80,7 @@
           note="分级「合格」的病历占比" clickable @click="drill('合格')" />
         <StatCard label="无效数据" :value="overview.invalidCount" tone="red" icon="invalid"
           note="质控判定无有效内容" clickable @click="drill('无效')" />
-        <!-- 术语标准化两张卡（批次 28 由独立报告页并入）：分母是实体数，与上方合格率不同。
+ <!-- 术语标准化两张卡：分母是实体数，与上方合格率不同。
              note 里点明口径，两串数字并排时不至于被读成同一个率。 -->
         <StatCard label="术语归一率" :value="symRate" :loading="reportLoading" tone="green" suffix="%" icon="rate"
           :note="reportLoading ? '术语报告加载中…'
@@ -125,8 +125,8 @@
         <p v-if="trendFlat" class="trend-flat">近 {{ (extra.trend || []).length }} 个月无波动</p>
       </PanelCard>
 
-           <!-- 术语标准化覆盖（批次 28 由独立报告页并入）。用户：「嵌套层数太多」——
-           原来外面套一层「术语标准化覆盖」卡、里面再套「本期图景」卡，点开就是卡中卡。
+ <!-- 术语标准化覆盖。用户：「嵌套层数太多」——
+           外面套一层「术语标准化覆盖」卡、里面再套「本期图景」卡时，点开就是卡中卡。
            现在只留 StandardizationCharts 自带的那一张「本期图景」卡：少一层边框、少一行标题，
            范围口径仍由 chartRangeLabel 传进去显示在卡头。 -->
       <StandardizationCharts
@@ -229,8 +229,8 @@ const drill = (grade) => {
 const userStore = useUserStore()
 
 // 待办卡片按登录返回的菜单判断可达性；无权限时置灰并说明原因
-// menus 是树，必须摊平后再比标题（原写法对着一串对象比字符串，恒为 false，
-// 于是「人工复核」这类明明有权限的待办也会弹「不在你的菜单里」）
+// menus 是树，必须摊平后再比标题（对着一串对象比字符串会恒为 false，
+// 「人工复核」这类明明有权限的待办也会弹「不在你的菜单里」）
 const canVisit = (menuTitle) => userStore.menuTitles.has(menuTitle)
 // 待办卡片跳转：先按菜单判断可达性，无权限时只提示不跳转（避免点了才被 403 弹回）
 const go = (path, menuTitle) => {
@@ -242,15 +242,15 @@ const go = (path, menuTitle) => {
 }
 
 // 筛选条件：科室 + 就诊日期区间；只作用于图表接口
-// P0-1：字段结构改为 RangeFilter 的统一口径（dateRange 是 [起, 止] 数组），
-// 原先是 start/end 两个单日期字段（StatsFilter 的私有口径）。
+// 字段结构改为 RangeFilter 的统一口径（dateRange 是 [起, 止] 数组），
+// 不用 start/end 两个单日期字段（StatsFilter 的私有口径）。
 const filter = reactive({ department: '', dateRange: null })
 const loading = ref(false)
-// 术语报告单独加载态：它是全站最重的读接口（冷算实测 ~6s），不能与指标卡/图表共用
+// 术语报告单独加载态：它是全站最重的读接口（冷算约 6s），不能与指标卡/图表共用
 // 主 loading —— 那会让 40ms 就返回的指标卡与两张图一直显示骨架屏，直到 6s 后才一起出现。
 // 初值 true：页面挂载后由 loadAll 发起请求，首帧就应显示「加载中」而不是「无数据」。
 const reportLoading = ref(true)
-// P2-9 数据新鲜度：页面读取时刻（诚实、不依赖后端字段、不猜加载函数内部）
+// 数据新鲜度：页面读取时刻（诚实、不依赖后端字段、不猜加载函数内部）
 const loadedAt = ref(new Date().toLocaleString())
 // 区分「加载失败」与「确实为空」
 const failed = ref(false)
@@ -265,7 +265,7 @@ const overview = ref({
 // 待清洗数：仅管理员可读，非管理员恒为 0（卡片置灰）
 const govern = reactive({ pendingGovern: 0 })
 const extra = ref({ trend: [], departmentRates: [], scoreDistribution: [] })
-// 术语标准化报告（原独立页，批次 28 并入首页）：coverage=各字段覆盖率，unmatched=未归一口径
+// 术语标准化报告：coverage=各字段覆盖率，unmatched=未归一口径
 const report = ref(null)
 
 // ECharts 实例：惰性创建、按需重建（见 renderTrend / renderDist）
@@ -280,7 +280,7 @@ let stopHeight = null
 // 评分分布全为 0 时不画图（否则是一根空柱）
 const hasScores = computed(() => (extra.value.scoreDistribution || []).some((b) => b.count > 0))
 
-// ===== 术语标准化 KPI（批次 28 由独立报告页并入首页）=====
+// ===== 术语标准化 KPI=====
 // 归一率 = 已归一实体数 / 抽到实体数，按字段汇总（分母是实体数，不是病历数）——
 // 与上方「质控合格率」分母不同，故脚注必须点明，否则会被误读成同一个率。
 const symRate = computed(() => {
@@ -374,7 +374,7 @@ const renderTrend = () => {
         // L1：180px 高的图里折线几乎无起伏，加数据点标记让每个月的取值可指认
         showSymbol: true, symbolSize: 6,
         // ⚠️ 必须用字面色值，不能写 var(--…)：ECharts 走 canvas，zrender 解析不了 CSS 变量，
-        //    之前 itemStyle.color:'var(--ink-mid)' 被判为非法色 → 折线描边失效，看着「很淡」，
+        //    itemStyle.color:'var(--ink-mid)' 会被判为非法色 → 折线描边失效，看着「很淡」，
         //    hover 触发重绘后直接消失；两条线的非法色还会一起回退成同一个颜色，区分度自然为零。
         data: t.map((p) => p.qualifiedRate),
         itemStyle: { color: CHART.inkMid, borderColor: CHART.surface, borderWidth: 1.5 },
@@ -453,7 +453,7 @@ const params = () => ({
 let loadSeq = 0
 
 // 术语报告独立加载（不阻塞主内容）。
-// 它是全站最重的读接口（冷算实测 ~6s），失败只让 2 张术语卡与折叠面板退化为「无数据」，
+// 它是全站最重的读接口（冷算约 6s），失败只让 2 张术语卡与折叠面板退化为「无数据」，
 // 不影响主看板其余三块 —— 与并入首页时「报告单独失败不整页失败」的口径一致。
 const loadReport = async (seq) => {
   reportLoading.value = true
@@ -474,7 +474,7 @@ const loadAll = async () => {
   loading.value = true
   failed.value = false
   // 2. 术语报告先发起、不 await —— 主内容返回即可渲染
-  //   （实测 extra 238ms 返回，但整页曾因等报告而 6.1s 才出图）
+  //   （extra 238ms 返回；等报告则整页要 6.1s 才出图）
   loadReport(seq)
   try {
     // 3. 并行拉取指标卡 / 图表数据（带筛选）与清洗统计，三块互不依赖（P4.6）
@@ -519,8 +519,8 @@ const resetFilters = () => {
 onMounted(() => {
   loadAll()
   window.addEventListener('resize', handleResize)
-  // 批 3（工单 3.14 B1，按用户逐帧实测返工）：冷启动时数据落地会把页面
-  // 一次性撑长（实测 164 / 445 两次硬跳）。挂在本页根节点上：挂载即钉住当前高度，
+  // 批 3（工单 3.14 B1，按用户逐帧结果返工）：冷启动时数据落地会把页面
+  // 一次性撑长（164 / 445 两次硬跳）。挂在本页根节点上：挂载即钉住当前高度，
   // 数据到达后按距离 180/260/320ms 走**一次连续过渡**。
   // ⚠️ 容器里有 ECharts：钳位在 ResizeObserver 回调里同步做（本帧尚未绘制），
   //    不会出现「先画出去再拉回来」的硬跳；且不调 chart.resize()，那是图表自己的事。
@@ -531,7 +531,7 @@ onMounted(() => {
 // 复用同一份已加载数据重绘即可（renderTrend/renderDist 内部仅在容器变化时才 dispose 重建）。
 onActivated(async () => {
   await nextTick()
-  // （用户：切到别的页面再切回，图表莫名消失）：
+ // 切到别的页面再切回，图表莫名消失：
   // KeepAlive 只是把 DOM 藏起来（display:none），期间 window resize / 布局变化仍可能
   // 触发 handleResize → ECharts 在 0×0 容器上 resize，canvas 被改成 0 宽。
   // 回来时容器已经是真实尺寸，但实例还停在 0×0 —— 视觉上就是整块空白（图也没了）。
@@ -595,7 +595,7 @@ onBeforeUnmount(() => {
   font-size: inherit;
   color: inherit;
   /* V1：横向排布 —— 数字+标签靠左（竖排关系不变），箭头贴右缘收口，
-     把原先右侧 ~90% 的空白变成两端锚定后的呼吸位 */
+     把右侧 ~90% 的空白变成两端锚定后的呼吸位 */
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -647,11 +647,11 @@ onBeforeUnmount(() => {
   margin-top: 2px;
 }
 /* 28.19-08：描述性指标统一等宽栅格。
-   原先用 flex + flex:1，最后一张卡被剩余空间拉伸、与其余卡不等宽；
+   用 flex + flex:1 时最后一张卡被剩余空间拉伸、与其余卡不等宽；
    改成 auto-fit 等分栅格，宽屏各占一份，窄屏自动收列。 */
 /* 指标卡改成「3 + 2」两行满铺。
    auto-fit 在 1200 宽度只排 4 列，第 5 张掉到下一行左侧、右边三个空槽；
-   硬写 5 列又太窄（实测每张 177px，卡内「34,182 病历总数」被截断成「病」）。
+   硬写 5 列又太窄（每张 177px，卡内「34,182 病历总数」被截断成「病」）。
    做法：容器切 6 等分轨道，前三张各占 2 格（一行 3 张，每张 1/3），
    后两张各占 3 格（一行 2 张，每张 1/2）—— 两种宽度都够放数字与标签，且整块不留空槽。
    超宽屏（内容 >1500）恢复 5 张一行；窄屏退 2 列。 */
@@ -716,7 +716,7 @@ onBeforeUnmount(() => {
 }
 /* 科室合格率列表：flex:1 吃满等高卡剩余高度 —— 科室数少时右卡被拉到与
    左「评分分布」图卡同高，不留底部空块；max-height 260 仍是上限，
-   超出时列表内部滚动（与改造前一致）。 */
+   超出时列表内部滚动（与既有交互一致）。 */
 .rate-list {
   display: flex;
   flex-direction: column;

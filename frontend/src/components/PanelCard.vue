@@ -31,7 +31,7 @@ defineProps({
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
-  /* P2-2（标准化质量报告审查）：原 14px 不在 4/8/12/16/24 五档内 ——
+ /* 原 14px 不在 4/8/12/16/24 五档内 ——
      收敛到 --sp-3，与页面级区块间距（.kpi-row 等）同一档 */
   margin-bottom: var(--sp-3);
   transition: box-shadow var(--dur-fast) var(--ease-out);
@@ -49,7 +49,7 @@ defineProps({
   margin: 0;
   padding: var(--sp-3) var(--sp-4);
   border-bottom: 1px solid var(--el-border-color-lighter);
-  /* F4：标题此前用 --fs-base，与卡片内正文完全同号，层级只靠字重与竖条区分。
+  /* F4：标题用 --fs-lg，比卡片内正文高一级；同号时层级只靠字重与竖条区分。
      --fs-title 令牌自定义以来几乎闲置（全站仅 2 个节点在用），此处真正启用。 */
   font-size: var(--fs-title);
   font-weight: bold;

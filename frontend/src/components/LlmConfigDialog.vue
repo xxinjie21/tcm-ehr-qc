@@ -26,11 +26,11 @@
       通道与模型会保存、重启后仍回显；<b>API Key 加密保存在服务端，重启后仍生效</b>。
     </p>
 
-    <!-- 左右两栏：原先 7 个表单项纵向堆叠，窗口一矮就要滚动才能
+    <!-- 左右两栏：7 个表单项若纵向堆叠，窗口一矮就要滚动才能
          填到最后一项、也看不到探测结果。改为左「通道与接入」/ 右「模型参数 + 探测结果」，
          一屏内可填完并即时看到连接是否可用 -->
     <div class="llm-body">
-      <!-- 加载态：骨架占位（P0-3），不挂 v-loading 遮罩（遮罩会盖住表单区） -->
+ <!-- 加载态：骨架占位，不挂 v-loading 遮罩（遮罩会盖住表单区） -->
       <LoadingSkeleton v-if="loading" variant="form" :rows="6" label="正在读取模型配置…" />
       <template v-else>
       <div class="llm-col">
@@ -288,7 +288,7 @@ async function loadConfig() {
     config.apiKeyMask = data.apiKeyMask || ''
     config.available = !!data.available
   } catch {
-    // 原来只有 try/finally：读配置失败后表单还停在上一次的值，会被当成服务端现状
+    // 只有 try/finally 时，读配置失败后表单还停在上一次的值，会被当成服务端现状
     loadFailed.value = true
   } finally {
     // 3. 无论成败都收起 loading

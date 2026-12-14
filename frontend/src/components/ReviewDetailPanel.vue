@@ -1,10 +1,10 @@
 <template>
-         <!-- （用户：组件切换也要有动效）：打开一条任务时详情区是「从无到有」，
-         之前几段 section 一起瞬现、页面高度一跳。根节点常驻（父页用 ref 调 open），
+ <!-- 组件切换也要有动效：打开一条任务时详情区是「从无到有」，
+         几段 section 一起瞬现时页面高度会一跳。根节点常驻（父页用 ref 调 open），
          所以用 .is-in 在「首次拿到内容」时重播一次 ⑥ swap-in（200ms 纯淡入）；
          只淡入不位移 —— 面板在文档流里，位移会把下面整块带着抖。 -->
     <div class="rd-root" :class="{ 'is-in': !!current || !!record }">
-      <!-- 加载态：骨架占位（P0-3），不挂 v-loading 遮罩；仅在尚无内容时出现，已有内容保持可见 -->
+ <!-- 加载态：骨架占位，不挂 v-loading 遮罩；仅在尚无内容时出现，已有内容保持可见 -->
       <LoadingSkeleton v-if="detailLoading && !current && !record" variant="form" :rows="8" label="正在读取复核详情…" />
       <!-- ② 当前任务卡：详情区头部。
            用户指令「不需要这个按钮因为有重复功能了」—— 头部右上角的「关闭详情」
@@ -302,8 +302,8 @@ const rawOpen = ref(false)
 const precheck = ref(null)
 const aiAnswer = ref('')
 const aiSource = ref('')
-// AI 预检建议独立加载态（AI-19）：原来它与「读取复核详情」共用 detailLoading，
-// LLM 慢时复核员要等最长 150s 才能看到左侧扣分明细。现在详情先出、建议异步补入。
+// AI 预检建议独立加载态（AI-19）：与「读取复核详情」共用 detailLoading 时，
+// LLM 慢时复核员要等最长 150s 才能看到左侧扣分明细。所以详情先出、建议异步补入。
 const aiLoading = ref(false)
 // 这份建议是否来自会话缓存：界面上明确标注「本次会话已缓存」，
 // 让人知道再进来不会重新计费，也免得以为系统没生成过
@@ -340,7 +340,7 @@ const patientSummary = computed(() => {
   if (!r) return ''
   return [
     r.gender,
-    // 源数据 age 有的本来就是「60岁」（33,649/34,182 条），再拼一个「岁」会变成「60岁 岁」
+    // 源数据 age 有的本来就带「岁」（33,649/34,182 条），再拼一个「岁」就成了「60岁 岁」
     r.age ? (/岁/.test(String(r.age)) ? String(r.age) : `${r.age} 岁`) : '',
     r.department,
     r.visitTime ? `${fmtDateTime(r.visitTime,'date','')} 就诊` : ''
@@ -363,7 +363,7 @@ const remainText = computed(() => {
 const textOf = (entry) => entry?.content || entry?.name || ''
 // 把某字段的原始实体列表拼成顿号分隔的只读文本，空项过滤掉
 // 原文按字段预先拼好：originalText 在模板里每行调 2 次，
-// 原来每次都重新 map/filter/join 出一串，逐行重复做同一件事。
+// 每行现算一遍 map/filter/join 等于逐行重复做同一件事，故预先拼好。
 const originalTextMap = computed(() => {
   const out = new Map()
   for (const [key, values] of Object.entries(originalMap.value || {})) {
@@ -414,7 +414,7 @@ const safeParse = (sd) => {
 /**
  * 用病历的结构化数据回填修正框与原值快照：两者必须同时刷新，否则「是否已改动」的判断会错位。
  *
- * <p>修正框是<b>节点数组</b>（一个词一个节点），不再是「、」拼成的字符串：
+ * <p>修正框是<b>节点数组</b>（一个词一个节点），不是「、」拼成的字符串：
  * {@code text} 给节点显示，{@code dosage} 只对中药有意义，{@code hit} 三态表示词典收录情况
  * —— 原数据带 standardTerm 的算已命中，没带的一律置 {@code null}（灰底「未知」），
  * 免得从病历回填的旧词被误标成一大片「未收录」。</p>
@@ -445,7 +445,7 @@ const fillEditors = (sd) => {
  *
  * <p>修正框里每个节点就是一个实体，不再按分隔符拆词。命中原文的词沿用其溯源
  * （sourceText / 标准词 / 归一等级），新词补一份最小结构；中药把节点上前端可编辑的
- * 剂量写回 dosage —— 旧实现从文本里按「黄芪 30g」硬拆，节点化后剂量与词分离，
+ * 剂量写回 dosage —— 从文本里按「黄芪 30g」硬拆会把剂量和词绑死；节点化后两者分离，
  * 用户改了剂量也能落地。</p>
  */
 const buildCorrected = () => {
@@ -482,9 +482,9 @@ const buildCorrected = () => {
 /**
  * 复核后预估：由服务端算，前端不再自己加减分。
  *
- * 原先是「用当前分 + 已补齐核心字段的扣分加回」，只覆盖「核心字段缺失」一类扣分，
- * 合格线又靠另一次请求取阈值 —— 两套口径各自演进后就会同屏打架：这栏写着「合格」，
- * 提交后服务端算出「待复核」。现在把「改完的字段」直接交给 `/qc/score`（只读、不落库），
+ * 前端自己加减分（当前分 + 已补齐核心字段的扣分加回）只覆盖「核心字段缺失」一类扣分，
+ * 合格线还要另取一次阈值 —— 两套口径各自演进就会同屏打架：这栏写着「合格」，
+ * 提交后服务端算出「待复核」。所以把「改完的字段」直接交给 `/qc/score`（只读、不落库），
  * 与「复核通过」用的是同一套规则、同一份数据，分数与分级天然一致。
  */
 const estScore = ref(null)
@@ -649,7 +649,7 @@ const closeReview = () => {
  * 已隔离（无效）的病历还能不能复核：不能。
  *
  * <p>后端 `ReviewWriteServiceImpl` 见到 grade=无效 直接抛 403 —— 隔离是终态，
- * 再复核会把结论翻回合格，等于旁路撤销隔离。原先前端照旧给按钮，用户点完
+ * 再复核会把结论翻回合格，等于旁路撤销隔离。前端照旧给按钮时，用户点完
  * 只收到一条红色错误，不知道是自己操作错了还是系统坏了。入口这里就拦住。</p>
  */
 const recordIsolated = computed(() => record.value?.grade === '无效')
@@ -658,7 +658,7 @@ const recordIsolated = computed(() => record.value?.grade === '无效')
  * 仍未补齐的核心字段。
  *
  * <p>扣分明细里 type='核心字段缺失' 的项，如果对应输入框现在还是空的，就说明
- * 现在提交也过不了合格线。原先这个信息只在提交之后以「状态：待复核，65 分」回一行，
+ * 现在提交也过不了合格线。这个信息若只在提交之后以「状态：待复核，65 分」回一行，
  * 用户不知道缺什么、也不知道点之前就该补。</p>
  */
 const missingCore = computed(() => {
@@ -690,11 +690,11 @@ const submit = async (withCorrection) => {
     // 3. 组装请求体：两种提交是两件事 ——
     //    「保存修改」= 写回修正 + 重算分数，任务留在待复核（saveOnly）；
     //    「复核通过」= 写回修正 + 裁定，任务按重算结果流转。
-    //    原先「保存修改」根本不带 correctedData，等于只重算不保存，人工修正白填。
+    //    「保存修改」必须带 correctedData，否则只重算不保存，人工修正白填。
     const body = { correctedData: buildCorrected() }
     if (!withCorrection) body.saveOnly = true
     if (remark.value.trim()) body.comment = remark.value.trim()
-    // 3.1 携带读时指纹：服务端据此拒绝「有人在你读取后改过这条病历」的提交（批次 25.16）
+ // 3.1 携带读时指纹：服务端据此拒绝「有人在你读取后改过这条病历」的提交
     if (record.value?.fingerprint) body.fingerprint = record.value.fingerprint
     // 4. 提交并回填反馈（状态 / 重评分数 / 提交时间）
     const res = await submitReview(current.value.recordId, body)
@@ -820,7 +820,7 @@ defineExpose({ open: openReview, close: closeReview })
   color: var(--danger);
 }
 /* 顶部那颗「关闭详情」已按 用户指令移除（与底部吸底条那颗重复），
-   原来的 .task-card .close-top 规则一并删掉；.deadline 的 margin-left:auto 仍在，
+   .task-card .close-top 规则一并删掉；.deadline 的 margin-left:auto 仍在，
    截止时间照旧贴右收口，任务卡排版不变。 */
 
 /* ===== ③ 原文折叠 ===== */
@@ -914,7 +914,7 @@ defineExpose({ open: openReview, close: closeReview })
 .compare .panel {
   margin-bottom: 0;
   /* 补齐面板外框：本页自写 .panel / .panel-hd / .panel-bd，
-     原先漏了 .panel 的外框，左右对比区看起来没有边界，与病历数据页不一致 */
+     少了 .panel 外框时左右对比区没有边界，与病历数据页不一致 */
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
@@ -1150,7 +1150,7 @@ defineExpose({ open: openReview, close: closeReview })
    注意 min-height 必须减掉同层前面的面包屑与隐藏 h1（21 + 12 + 1 = 34px）——
    main 的 content box 高度里已经含了它们，不减就会恒多撑 34px，表现是
    「还没进入复核」就冒出一条页面滚动条，且底栏被推进 main 的 84px 底部留白里。
-   实测 1440×900 与 1366×768 都是溢出 33px（未进入复核时） */
+   1440×900 与 1366×768 都溢出 33px（未进入复核时） */
 
 .footer-bar {
   display: flex;

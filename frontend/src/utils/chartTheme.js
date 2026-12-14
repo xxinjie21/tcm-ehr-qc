@@ -2,11 +2,11 @@
  * 图表配色单点（P1 任务 8 / P2「统一图表主色」）
  *
  * 为什么需要这一层：ECharts 的 color 只接受字符串，JS 里拿不到 CSS 的 var()。
- * 此前 Dashboard.vue 与 StandardizationCharts.vue 各写一份色值字面量，
+ * Dashboard.vue 与 StandardizationCharts.vue 各写一份色值字面量时，
  * 改主题色要改两处、漏一处就出现「两张图不同色」。
  *
- * 这里改为从 theme.css 的 --chart-* / --ink / --ochre 等令牌读取，
- * 读不到时用**与原字面量完全相同**的兜底值 —— 所以引入本模块本身不改变任何颜色。
+ * 这里从 theme.css 的 --chart-* / --ink / --ochre 等令牌读取，
+ * 读不到时用**与字面量完全相同**的兜底值 —— 所以引入本模块本身不改变任何颜色。
  * 用 getter 惰性取值：模块可能在 :root 样式应用前被求值，惰性可避免拿到空值。
  */
 const read = (name, fallback) => {

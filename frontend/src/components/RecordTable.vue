@@ -2,9 +2,9 @@
   <!--
     病历列表（共享）。
 
-    为什么抽出来：「病历数据」与「结构化解析」两页的病历列表列定义原本逐字相同
-    （连注释都写着「列口径与病历数据一致」），各自维护一份 —— 将来加一列（如本次的
-    评分）要改两处，漏一处就出现「同一字段两页显示不一致」。
+    为什么抽出来：「病历数据」与「结构化解析」两页的病历列表列定义逐字相同
+    （连注释都写着「列口径与病历数据一致」），各自维护一份时要改两处 ——
+    将来加一列（如评分）漏一处就出现「同一字段两页显示不一致」。
 
     两页的差异全部走 props / slot，不在这里写死：
       · 选择列：Records 需要批量操作，NlpExtract 不需要
@@ -13,7 +13,7 @@
         8 列全渲染会把摘要挤没并冒出不可发现的横向滚动条；slim 只留
         「病历ID / 摘要 / 操作」三列，其余信息在该页右侧详情区可见
         （载入后有完整原文与结构化结果），列表里不必重复摆一遍。
-        默认不传 slim：列与引入 slim 之前逐列一致，病历数据 / 复核等共用页不受影响。
+        默认不传 slim：列与未加 slim 时逐列一致，病历数据 / 复核等共用页不受影响。
   -->
   <el-table
     ref="tableRef"
@@ -35,13 +35,22 @@
          这里只做长度收敛 —— 常态显示前 8 位（支持场景足以口头报出），悬停给全文。
          数据侧另有更可读的 registrationNo / outpatientNo，但它们各有语义（挂号号 / 门诊号），
          不适合冒充「病历 ID」，故不在此处替换。
-         slim 时收到 110：前 8 位 UUID 加单元格内边距约 80px，110 列宽留足余量；
+         8 位 UUID 加单元格内边距约 83px，96 列宽留 13px 余量；省下的宽度给「登记号」——
+         登记号是定长 16 位数字（约 126px + 20px 内边距），150 以下必被硬切。
          span 强制 nowrap，避免行高被折成两行。 -->
-    <el-table-column label="病历ID" :width="slim ? 110 : 120">
+    <el-table-column label="病历ID" :width="slim ? 110 : 96">
       <template #default="{ row }">
         <el-tooltip :content="row.id || '—'" placement="top">
           <span class="id-nowrap">{{ (row.id || '—').slice(0, 8) }}</span>
         </el-tooltip>
+      </template>
+    </el-table-column>
+    <el-table-column v-if="showNo && !slim" label="登记号" width="176">
+      <template #default="{ row }">
+        <el-tooltip v-if="row.registrationNo" :content="row.registrationNo" placement="top">
+          <span class="id-nowrap id-ellipsis">{{ row.registrationNo }}</span>
+        </el-tooltip>
+        <span v-else class="tip">—</span>
       </template>
     </el-table-column>
     <el-table-column prop="summary" label="摘要" min-width="200" show-overflow-tooltip />
@@ -53,11 +62,21 @@
          由页面把 sortBy/sortOrder 放进查询，后端走 RecordFilter 白名单）。 -->
     <el-table-column v-if="!slim" prop="score" label="评分" width="80" align="center" sortable="custom">
       <template #default="{ row }">
-        <span v-if="row.score != null" :class="scoreClass(row.grade)">{{ row.score }}</span>
+        <!-- 低分判无效是常态（分数与分级自洽），不必解释；需要解释的是「无效却 60 分以上」——
+             这类记录来自「判无效时保留原分数」的路径（复核不通过会保留判无效前的评分），
+             不加标注会被当成「高分却判无效」的错数据。 -->
+        <el-tooltip
+          v-if="row.score != null && row.grade === '无效' && row.score >= 60"
+          content="分级判为无效，但分数是判无效之前的评分（如复核不通过会保留原分），不代表现阶段的质控评价"
+          placement="top"
+        >
+          <span :class="scoreClass(row.grade)">{{ row.score }}<i class="score-mark">*</i></span>
+        </el-tooltip>
+        <span v-else-if="row.score != null" :class="scoreClass(row.grade)">{{ row.score }}</span>
         <span v-else class="tip">—</span>
       </template>
     </el-table-column>
-    <!-- 28.12：分级此前是纯文本，与「评分」列（已按档上色）口径不一；
+    <!-- 28.12：分级与「评分」列一起按档上色，两列口径一致；
          分级是结论、评分是量值，结论更该一眼可辨。配色口径沿用 utils/grade.js -->
     <el-table-column v-if="!slim" label="分级" width="90" align="center">
       <template #default="{ row }">
@@ -136,7 +155,7 @@
  *
  * <p>slim 模式（结构化解析页左栏窄分栏专用）：只渲染「病历ID(90) / 摘要 / 操作」，
  * 其余 5 列不渲染；被省略的信息在该页右侧详情区可见，列表不重复展示。
- * 默认（不传 slim）的列集、列序、宽度与配色与引入 slim 之前完全一致。</p>
+ * 默认（不传 slim）的列集、列序、宽度与配色与未加 slim 时完全一致。</p>
  */
 import { ref, watch } from 'vue'
 import VisitTimeCell from '@/components/cells/VisitTimeCell.vue'
@@ -150,12 +169,20 @@ const props = defineProps({
   rows: { type: Array, default: () => [] },
   loading: { type: Boolean, default: false },
   /**
-   * 加载中的说明文案。P0-3 起不再喂给 v-loading 遮罩（遮罩已移除），而是作为
+   * 加载中的说明文案。不再喂给 v-loading 遮罩（遮罩已移除），而是作为
    * 骨架屏上方那句说明渲染（没传 `empty` 插槽时）。
    */
   loadingText: { type: String, default: '正在读取病历…' },
   /** 是否显示多选列 */
   selectable: { type: Boolean, default: false },
+  /**
+   * 是否显示「登记号」列。
+   *
+   * 默认 false：临床侧靠登记号定位单条病历（病历数据页要用），
+   * 而质控 / 复核 / 解析这些按范围工作的页面没有这一列也不会少信息 ——
+   * 病历 ID 已经占了一列，两列并列会把摘要挤窄。
+   */
+  showNo: { type: Boolean, default: false },
   /** 点击行是否高亮（列表页通常要） */
   highlightCurrent: { type: Boolean, default: false },
   rowClassName: { type: [String, Function], default: '' },
@@ -182,9 +209,9 @@ const props = defineProps({
   slim: { type: Boolean, default: false },
   /**
    * 顶边距清零：表格是卡片正文的第一个内容时传 true。
-   * <p>原实现把这 12px 写在行内 style 上，导致「卡内首行表格」的表头比同卡
-   * 其它内容、以及并排卡片的首行低一格（质控页实测：右表表头 463、左卡首行 435）。
-   * 行内样式外部 CSS 盖不动，只能靠 !important；改成 class 后由本组件统一管，
+   * <p>把这 12px 写在行内 style 上时，「卡内首行表格」的表头比同卡
+   * 其它内容、以及并排卡片的首行低一格（质控页：右表表头 463、左卡首行 435）。
+   * 行内样式外部 CSS 盖不动，只能靠 !important；用 class 后由本组件统一管，
    * 需要贴齐的页面传 flush 即可，不必再写 !important。
    */
   flush: { type: Boolean, default: false }
@@ -238,7 +265,7 @@ defineExpose({ clearSelection, toggleRowSelection })
 
 // 评分配色：按后端返回的「分级」着色，不按分数重算阈值。
 // 阈值由后端规则决定且管理员可改（utils/grade.js 明确「前端不写死数值」），
-// 此前这里写死 `s >= 90 / s >= 60`，管理员改合格线后配色就会与服务端结论矛盾。
+// 写死 `s >= 90 / s >= 60` 时，管理员改合格线后配色就会与服务端结论矛盾。
 const SCORE_CLASS = { 'is-ok': 'score-ok', 'is-mid': 'score-mid', 'is-bad': 'score-low' }
 const scoreClass = (grade) => SCORE_CLASS[gradeClass(grade)] || 'score-mid'
 </script>
@@ -248,7 +275,22 @@ const scoreClass = (grade) => SCORE_CLASS[gradeClass(grade)] || 'score-mid'
    行内样式外部无法覆盖，卡内首行场景只能靠 !important 硬顶（见 flush prop 注释）。 */
 .rt-mt { margin-top: var(--sp-3); }
 .id-nowrap { display: inline-block; white-space: nowrap; }
+/* 登记号这类定长数字：列宽够时整串显示，被压窄时以省略号收尾并保留悬停全文，
+   而不是被单元格裁掉半截数字（半截数字会被读成另一个号）。 */
+.id-ellipsis {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .score-ok { color: var(--ink-mid); font-weight: 600; }
 .score-mid { color: var(--ochre-text); }
 .score-low { color: var(--danger); }
+/* 「无效」记录保留分数时的角标：与数字同色系、上标，不改变列宽与排序语义 */
+.score-mark {
+  font-style: normal;
+  font-size: 0.75em;
+  vertical-align: super;
+  margin-left: 1px;
+}
 </style>

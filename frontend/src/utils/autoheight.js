@@ -1,25 +1,25 @@
 /**
  * v-autoheight —— 多行输入框高度随内容自适应（无内部滚动条）。
  *
- * 背景：Element Plus 的 el-input `:autosize` 在本项目实测失效——
+ * 背景：Element Plus 的 el-input `:autosize` 在本项目不生效 ——
  * 病历数据异步载入、以及后续手动输入时，textarea 都停在初始行高、
  * 内容超出后出现内部滚动条、文字被截断。它既不随 modelValue 批量更新
- * 撑高，也不随原生 input 事件撑高（已逐一实测确认）。
+ * 撑高，也不随原生 input 事件撑高。
  *
- * 因此不再依赖 autosize，改用本指令：在组件每次更新（mounted/updated）
+ * 因此不依赖 autosize，改用本指令：在组件每次更新（mounted/updated）
  * 时把 textarea 高度设为内容实际高度（scrollHeight），内容多高框就多高，
  * 永不出现内部滚动条。只对 textarea 生效，单行 input 自动跳过。
  *
  * 用法：
  *   <el-input v-autoheight :type="f.multi ? 'textarea' : 'text'" :rows="1" />
  *
- * 注意：需把原 `:autosize` 去掉（autosize 会写行内 style.height 覆盖本指令）。
+ * 注意：需把 `:autosize` 去掉（autosize 会写行内 style.height 覆盖本指令）。
  * 初始高度统一给 rows=1：像对话式输入框那样一行起步，
- * 内容多了由本指令撑着长高 —— 不再一上来就占两三行空白。
+ * 内容多了由本指令撑着长高 —— 不会一上来就占两三行空白。
  */
 import { nextTick } from 'vue'
 
-/* （用户：「怎么这么细啊输入框」）：整列输入框一度只剩一条 5px 的发丝。
+/* 「怎么这么细啊输入框」：整列输入框一度只剩一条 5px 的发丝。
    原因是本指令只在宿主组件 updated 时量高度，而 el-tabs 的未激活页签是 display:none ——
    隐藏时 textarea 的 scrollHeight 恒为 0，于是写进 style.height 就是 0px；
    切回该页签时若组件没有新的更新，这个 0 就一直留着，框被压成一条线。
@@ -66,14 +66,14 @@ function fit(t) {
     return
   }
   t.style.height = 'auto'
-  // （用户：全局输入框高度统一到基本信息那一档 40）：EP 会给 textarea 写一条
+ // 全局输入框高度统一到基本信息那一档 40：EP 会给 textarea 写一条
   // **行内** min-height（按 rows=1 算出来 32）—— 行内样式盖过 stylesheet，theme.css 的
   // 40 地板因此失效。每次量之前清掉，地板交回 CSS（.el-textarea__inner 的 min-height）。
   if (t.style.minHeight) t.style.minHeight = ''
-  // （用户：字体在输入框里偏高、框的大小要随文字走）：
-  // 之前把空框托到控件标准高（large 40 / default 32 / small 24），一行的文本只占
+ // 字体在输入框里偏高、框的大小要随文字走：
+  // 把空框托到控件标准高（large 40 / default 32 / small 24）时，一行的文本只占
   // 行高 22.4 + 上下内边距 10 = 32.4，剩下的 7.6px 全落在下方 —— 文字与光标看着贴顶，
-  // 比框心高 3.8px（实测）。现在不再托底：框高＝内容高，一行就是 32px，
+  // 比框心高 3.8px。框高＝内容高，一行就是 32px，
   // 五行就 122px，文字天然居中（padding 上下各 5），框也跟着字长高。
   t.style.height = `${t.scrollHeight}px`
 }

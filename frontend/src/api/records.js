@@ -65,7 +65,7 @@ export function searchRecords(data, config = {}) {
   return request.post('/records/search', data, config)
 }
 
-// 只取筛选范围内的总数（后端只 COUNT 不 SELECT；替换 pageSize=1，性能审查 P1-5）
+// 只取筛选范围内的总数
 /** countRecords：后端 POST /records/count；入参 data */
 export function countRecords(data) {
   return request.post('/records/count', data)

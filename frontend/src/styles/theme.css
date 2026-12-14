@@ -8,12 +8,12 @@
   --ink-mid: #3d5a4c;      /* 墨绿中（主色） */
   --ink-light: #e6ede8;    /* 墨绿浅（选中底） */
   --ochre: #96714f;        /* 赭石（图形用：图表线条、进度条、边框、描边 —— 不作文字色） */
-  /* 赭石文字色（同色相降明度，审查报告 C1/C6/C8）：
+  /* 赭石文字色（同色相降明度，C1/C6/C8）：
      --ochre 作 12~14px 文字压白底只有 4.40:1、压纸底 3.97:1、压墨浅底 3.70:1，均不过 AA；
      #846440 压白底 5.42 / 纸底 4.88 / 墨浅底 4.55 / 赭浅底 4.61，全部达标。
      ⚠️ 文字用法一律用 --ochre-text，--ochre 只留给图形（线条/边框/填充）。 */
   --ochre-text: #846440;
-  /* 赭石实心底（第 3 轮 P2-3）：作 13px 白字小标签的**底色**时 #96714f 只有 4.40:1，
+ /* 赭石实心底：作 13px 白字小标签的**底色**时 #96714f 只有 4.40:1，
      差 0.1 未达 AA（命中结构化卡片的「规则兜底」标签，全站仅这一处组合）。
      沿用「只降明度、不换色相」：#8f6a4a 压白字 5.0:1 达标。只作小字底色用，
      图表线条 / 进度条 / 描边仍走 --ochre。 */
@@ -23,12 +23,12 @@
   --line: #ddd7c9;         /* 边框线 */
   --text: #33322e;         /* 主文本 */
   --text-sub: #726d63;     /* 次文本（图形/描边用）；对白底 5.14:1 达标，对非白底不达标 → 文字用 --text-sub-strong */
-  /* 次文本文字色（同色相降明度，审查报告 C2/C7）：
+  /* 次文本文字色（同色相降明度，C2/C7）：
      --text-sub 压墨浅底 #e6ede8 = 4.32:1、压赭石浅底 = 4.38:1，均差一口气；
      #6b6558 对白 5.79 / 纸 5.22 / 墨浅 4.86 / 赭浅 4.93，四种底全部达标。 */
   --text-sub-strong: #6b6558;
   --danger: #a04335;       /* 警示红 */
-  /* 28.9①：成功色此前只有登记（见文件末「语义三对」），没有 token —— StandardizationReport
+  /* 28.9①：成功色另有登记（见文件末「语义三对」），这里补 token —— StandardizationReport
      3 处 var(--success, #3a7d44) 恒走 fallback，改 token 不会生效。这里补上定义。 */
   --success: #3a7d44;      /* 成功色（对 --paper 4.9:1，满足 AA） */
 
@@ -41,9 +41,9 @@
   --ochre-surface: #f3ecdf;    /* 赭石浅底（= --ochre-light） */
 
   /* ===== 语义补全（P1 任务 8 · D 方案：取值一律不变，只补名字）=====
-     背景：全站 .vue 里 63 处颜色字面量，其中 15 处原本就等于已有令牌（直接换名）；
-     其余按用途归类到下面三组。所有取值与原字面量逐位相同 —— 本轮**不改任何颜色**，
-     只让「改色」有单一入口。图表色由 utils/chartTheme.js 读取同名令牌，避免 CSS/JS 两套色值漂移。 */
+  全站 .vue 里 63 处颜色字面量，其中 15 处本就等于已有令牌（直接换名）；
+  其余按用途归类到下面三组。所有取值与字面量逐位相同 —— 这里**不改任何颜色**，
+  只让「改色」有单一入口。图表色由 utils/chartTheme.js 读取同名令牌，避免 CSS/JS 两套色值漂移。 */
   --link: #2b6cb0;                 /* 链接色（DictionaryImport 原 var(--link, #2b6cb0) 的兜底值） */
   --danger-border-soft: #e3c3bb;   /* 警示浅边框（NlpExtract / Records / ReviewDetailPanel / StructuredDataCard 共 5 处；与 --el-color-danger-light-3 #d8a99f 不同，故不合并） */
   --ochre-ink: #6b5a44;            /* 赭系次要文字（AuthShell / LlmConfigDialog） */
@@ -86,7 +86,7 @@
   /* ===== 字号阶梯（28.11 度量收敛时整体上移一档）=====
      目标：全站**只有 5 档字号**，且最低档不低于 13px。
      28.11 收敛时把 11.5 / 12 / 12.5 / 13 / 13.5 五档压到 12px，副作用是一半文本
-     落到最低档（实测 12px 占全站可见文本 52.7%，且「越需要细读的界面小字越多」——
+     落到最低档（12px 占全站可见文本 52.7%，且「越需要细读的界面小字越多」——
      弹窗最高 75.5%）。本轮整体上移一档，让最低档回到 13px：
         13px 辅助（表内单位、角标、标签、次要说明）
         15px 正文基准（医疗长阅读场景 14→15 负担改善明显）
@@ -106,7 +106,7 @@
        24px 表格行内与次级按钮（small）
        32px 工具条、筛选、普通表单（default）
        40px 病历录入等需要宽松命中区的主表单（large）
-     table 操作列的 link 按钮此前命中区只有 16~18px（已在 16.3 用 min-height:24px 修正），
+     table 操作列的 link 按钮命中区只有 16~18px（16.3 已用 min-height:24px 修正），
      现由下面三条 EP 变量统一收口，页面里不再单独写控件高度。 */
   --ctl-h-sm: 24px;
   --ctl-h-md: 32px;
@@ -120,24 +120,24 @@
      两档都用墨绿的透明投影而非中性黑，落在宣纸底上不发灰。 */
   --shadow-pop: 0 2px 8px rgba(47, 70, 57, 0.12);
   --shadow-dialog: 0 8px 28px rgba(47, 70, 57, 0.18);
-  /* 2026-11-17 UI 精修：hover 档阴影此前在 4 个组件里各写了一套近似值
+  /* 2026-11-17 UI 精修：hover 档阴影在 4 个组件里各写了一套近似值
      （0.08 / 0.06 / 0.1 / rgb(0 0 0 / 6%)），观感几乎无差却让「卡片被选中」的
      反馈强度随页面漂移。收敛成两档（正向 / 底部锚定面板向上），组件一律引用。 */
   --shadow-hover: 0 2px 8px rgba(47, 70, 57, 0.08);
   --shadow-hover-up: 0 -2px 8px rgba(47, 70, 57, 0.08);
 
   /* ===== 圆角阶梯（2026-11-17 UI 精修）=====
-     全站此前并存 2 / 3 / 4 / 6 / 8px 五档（99 处），层级关系靠记忆维持。
+     全站并存 2 / 3 / 4 / 6 / 8px 五档（99 处）时，层级关系只能靠记忆维持。
      定三档：小控件/标签 2、内嵌块与骨架/滚动条 4、卡片与弹窗 6（8px 并入 6）。 */
   --radius-xs: 2px;
   --radius-sm: 4px;
   --radius-md: 6px;
-  /* hover 时卡片边框需比常态 --line 更深才看得出「被指向」（StatCard 原先引用了更浅的
+  /* hover 时卡片边框需比常态 --line 更深才看得出「被指向」（StatCard 引用更浅的
      --line-soft，方向反了）；这里补一档暗于 --line 的描边色 */
   --line-strong: #cfc7b6;
 
   /* ===== 动效令牌（切换过渡统一收口）=====
-     此前全站动效「各自为政」：7 处 `0.15s ease` 字面量、2 个各写各的具名过渡
+     全站动效「各自为政」时：7 处 `0.15s ease` 字面量、2 个各写各的具名过渡
      （aii-fade / step-fade），时长与曲线互不相干；而路由切换、页内状态切换、
      页签切换则完全没有过渡，内容「啪」地跳出来。这里收敛成 3 档时长 + 2 条曲线，
      任何过渡都必须引用它们，不再出现时长字面量。
@@ -180,7 +180,7 @@
   --ease-spring: cubic-bezier(0.22, 0.8, 0.2, 1);
 
   /* 标题竖条（「▍标题」左侧那道绿条）的统一取值。
-     此前四处各写一套：面板标题 14px 高、分组标题 12px 高且用 top:4px 硬编码 ——
+     四处各写一套时：面板标题 14px 高、分组标题 12px 高且用 top:4px 硬编码 ——
      分组标题的行盒 19.5px，13px 的字身从 7px 才开始，竖条却从 4px 起，
      于是条子浮在字的上半截外面（用户反馈「位置不对、不好看」）。
      现在统一宽高与圆角，垂直方向一律以行盒中线居中，与文字间距 8px。 */
@@ -194,13 +194,13 @@
   --hd-bar-nudge: 1px;
 }
 
-/* ===== 字重基线（批次 11）=====
+/* ===== 字重基线=====
    默认正常：标题与 <b>/<strong> 一律不加粗。
    本项目把 <b> 当「加重语义」的标记用（LlmConfigDialog 的注释写明「只用来加重语义，不加粗，
    避免整段显得嘈杂」），正文里遍地都是；标题按设计也是正常字重（见 AuthShell 的品牌名与表单标题）。
    需要粗的地方显式写 font-weight —— 全仓 60+ 处（如 .panel-hd、.el-table th、各页 .st-k），
    类选择器优先级高于本规则的元素选择器，不受影响。
-   ⚠️ 改这条之前先想清楚：原先靠浏览器默认粗体显示、又没有显式规则的元素，会一起变细。 */
+   ⚠️ 改这条之前先想清楚：靠浏览器默认粗体显示、没有显式规则的元素，会一起变细。 */
 h1, h2, h3, h4, h5, h6, b, strong {
   font-weight: normal;
 }
@@ -232,9 +232,9 @@ h1, h2, h3, h4, h5, h6, b, strong {
   --el-color-success-light-8: #d9e3dc;
   --el-color-success-light-9: #f2f6f3;
   --el-color-success-dark-2: var(--ink);
-  /* 赭石/危险两族此前只改了基色、没改派生档（审查报告 C4/C6 同一根因：
+  /* 赭石/危险两族只改基色、不改派生档会残留（C4/C6 同一个成因：
      「同一色相族的浅色档整段缺失」）—— warning/danger 的 light-3~9 仍是 EP 默认
-     （橙系 / 粉系 #fab6b6），禁用态白字压粉底实测 1.69:1，是全站最差对比度。
+     （橙系 / 粉系 #fab6b6），禁用态白字压粉底只有 1.69:1，是全站最差对比度。
      这里按新基色整套补齐（同色相降明度），并补 dark-2（否则 active 态回落到
      EP 默认的橙 #b88230 / 红 #c45656，点击瞬间露馅）。 */
   --el-color-warning: #846440;      /* = --ochre-text：warning 令牌与文字用法一起换 */
@@ -267,9 +267,9 @@ h1, h2, h3, h4, h5, h6, b, strong {
   /* 28.9③：Element Plus 默认 --el-text-color-placeholder:#a8abb2 对白底仅 2.30:1，不过 AA。
      前文只覆盖了 regular/secondary，漏了 placeholder（disabled 文字引用它，一并对齐）。 */
   --el-text-color-placeholder: var(--text-sub);
-  /* 字号与左侧 --fs-* 五档一一同步（审查报告 §三：EP 变量不跟，F2 的一半白改）。
+  /* 字号与左侧 --fs-* 五档一一同步（§三：EP 变量不跟，F2 就白改一半）。
      extra-small 直接决定 size="small" 表格的正文字号 —— 主数据表（病历数据/质控校验/
-     人工复核/清洗导出）此前被 EP 压在 12px，是「表格正文最小」的根因。 */
+     人工复核/清洗导出）被 EP 压在 12px，是「表格正文最小」的成因。 */
   --el-font-size-extra-small: 13px;
   --el-font-size-small: 14px;
   --el-font-size-base: 15px;
@@ -287,8 +287,8 @@ body {
   background: var(--paper);
 }
 
-/* ===== 次级说明文字 .tip（批次 26.15）=====
-   各页共用的「说明/提示」文字。此前 8 个组件各自复制
+/* ===== 次级说明文字 .tip=====
+   各页共用的「说明/提示」文字。8 个组件各自复制会走样，故抽成一处：
    `font-size: var(--fs-xs); color: var(--text-sub-strong);`（内容完全一致），
    收敛为全局基类；各页只保留自己的间距 / 行高 / 布局增量。 */
 .tip {
@@ -296,16 +296,16 @@ body {
   color: var(--text-sub-strong);
 }
 
-/* ===== 页面级范围查询条 .scope-bar（P0-1）=====
+/* ===== 页面级范围查询条 .scope-bar=====
    每页内容区**最顶部**的一条筛选/范围区：全宽、紧贴第一个面板之前，六页同一形态。
-   此前同样的东西有四种实现、四种间距与宽度：Qc 自己的 .scope-bar + .filter-bar、
+   同样的东西有四种实现、四种间距与宽度时：Qc 自己的 .scope-bar + .filter-bar、
    Governance 的 .scope-bar、Review 的 .rv-tools、Dashboard 的 StatsFilter 自带卡片。
    这里收敛为全局基类，页面统一用 <ScopeBar> 组件（components/ScopeBar.vue）承载；
    行内排布 = **中线对齐**（2026-12-03 用户：「y 轴没对齐，应该取每个组件和文字的 y 轴中点
    对齐」），窄屏自动换行。
-   原来是 align-items:flex-end（控件底对齐）—— 那是控件统一 32px 时代的口径；输入族抬到
+   align-items:flex-end（控件底对齐）是控件统一 32px 时代的口径；输入族抬到
    40px 后同排出现三种高度（RangeFilter 40 / 圆形按钮 32 / 说明文字 21），底对齐会让三者
-   的中线依次落低：实测首页看板条内中点为 35 / 39 / 39 / 44.3，最大差 9.3px，读作「没对齐」。
+   的中线依次落低：首页看板条内中点为 35 / 39 / 39 / 44.3，最大差 9.3px，读作「没对齐」。
    改中线对齐后四种中点为同一条 35。 */
 .scope-bar {
   display: flex;
@@ -319,7 +319,7 @@ body {
   margin-bottom: var(--sp-3);
 }
 /* 条内说明文字：**不**强制独占一行。
-   1680 档实测：强制换行（flex: 1 1 100%）时「重置」会单独占第二行、说明占第三行，
+   1680 档：强制换行（flex: 1 1 100%）时「重置」会单独占第二行、说明占第三行，
    整条 172px；让它跟着换行的控件同处一行则为 124px（省 48px 纵向空间）。 */
 .scope-bar > .tip {
   margin-left: var(--sp-1);
@@ -338,10 +338,10 @@ body {
 /* ===== 表格（原型表格风格） =====
    ⚠️ 选择器必须带 `:root:root` 提特异性（同前文 EP 变量覆盖的坑）：
    Element Plus 的组件样式由 unplugin 按需注入、**晚于本文件**，同为单类 (0,1,0)
-   时 EP 胜出 —— 此前这 4 条表头色/底色/hover 底色实际**全部失效**，表头渲染成
-   EP 默认灰字白底（审查报告 F3：「表格看起来脏、没质感」的隐性根因）。
+   时 EP 胜出 —— 这 4 条表头色/底色/hover 底色就**全部失效**，表头渲染成
+   EP 默认灰字白底（F3：「表格看起来脏、没质感」的隐性成因）。
    行 hover 底色改为 --ink-light（对白 1.19:1），原 #f7f5ee 对白仅 1.06:1，
-   长表格里几乎无法用 hover 定位当前行（审查报告 I2）。 */
+   长表格里几乎无法用 hover 定位当前行（I2）。 */
 :root:root .el-table {
   --el-table-border-color: #eee9dd;
   --el-table-header-bg-color: #fbfaf6;
@@ -354,7 +354,7 @@ body {
   font-size: var(--fs-xs);
 }
 
-/* ===== Element Plus 横向滚动条（审查报告 L3/V3 全局一处修）=====
+/* ===== Element Plus 横向滚动条（L3/V3 全局一处修）=====
    EP 的滚动条条体是 thumb 组件的根节点，用 **v-show** 控制显隐 —— v-show 写的是
    **内联 style="display:none"**，只有鼠标在其容器上移动（mousemove → visible=true）
    才临时显示。后果：表格列超出容器时「有滚动能力，但静止状态下滚动条看不见也拖不到」
@@ -396,7 +396,7 @@ body {
    而各列表页又在其上写了 inline 的 justify-content:flex-end —— 两者相遇时内容宽于容器
    不会换行，且溢出方向由 flex-end 决定为**朝左**，于是「共 N 条」与「每页条数」被推出
    容器左边界之外。
-   实测（结构化解析页右栏）：分页内容需约 726px，而右栏容器仅 506px（1600 视口）/
+   结构化解析页右栏：分页内容需约 726px，而右栏容器仅 506px（1600 视口）/
    458px（1366 视口），首个元素向左溢出 181px / 229px —— 表现为「共 500 条」整块被推出
    可视区、「10条/页」只剩一个空框。
    补 flex-wrap 让页码折到下一行；row-gap 补换行后的行距（EP 的水平间距是各子项
@@ -405,7 +405,7 @@ body {
 .el-pagination {
   flex-wrap: wrap;
   row-gap: var(--sp-2);
-  /* 2026-11-17：表格与分页之间此前是零距离 —— 表格最后一行（含「载入」按钮）直接咬在页码行上沿。
+  /* 2026-11-17：表格与分页之间必须留间距 —— 零距离时表格最后一行（含「载入」按钮）直接咬在页码行上沿。
      六处分页（结构化解析 / 病历数据 / 质控校验 / 人工复核 / 术语词典 / 日志审计）全都跟在
      表格后面，一律在这里留一档，不再各页各写。 */
   margin-top: var(--sp-3);
@@ -431,15 +431,15 @@ body {
      动效规范：只过渡这五个具体属性。写成 .el-button.el-button 是为了压过
      EP 组件样式（按需注入，顺序在 theme.css 之后）。 */
   transition-property: color, background-color, border-color, box-shadow, transform;
-  /* 2026-12-02 批 2：原来这里是 --dur-1（0.18s），比 --t-tap 慢一档，
-     全站按钮就成了「唯一一个走 180ms 的部件」（工单 §八 实测 0.18s 就是它）。
+  /* 用 --t-tap，不用 --dur-1（0.18s）——
+     慢一档会让全站按钮成了「唯一一个走 180ms 的部件」。
      收进令牌，与 .el-tag / 输入框 / 分页 / 表头 同一节奏。 */
   transition-duration: var(--t-tap);
   transition-timing-function: var(--ease-out);
 }
 
 /* ===== 按钮形体打磨（2026-12-01）=====
-   此前按钮只有「EP 默认长方形 + 2px 圆角」，与 6px 的卡片、6px 的输入框不是一套；
+   按钮若只有「EP 默认长方形 + 2px 圆角」，与 6px 的卡片、6px 的输入框不是一套；
    主/次/危险三种按钮的层级只靠颜色区分，悬停与点击也几乎没有形体反馈。
    本轮只动**外观**：圆角、字重、内外阴影、悬停位移与阴影，不动尺寸与布局。
    位移只给非 link/text 按钮；两者与正文同基线，位移会让整行文字抖（与下方 :active 同口径）。 */
@@ -473,7 +473,7 @@ body {
 .el-button > .app-icon {
   margin-right: 6px;
 }
-/* 2026-12-02（用户：所有查询/重置按钮大小与样式要一样）：圆形图标按钮里没有文案，
+/* 2026-12-02 所有查询/重置按钮大小与样式要一样：圆形图标按钮里没有文案，
    上面那 6px 会让图标整体偏左、看着像「没对齐」。圆形按钮一律归零，
    再用 min-width 锁死等比 —— 全站的筛查询/重置/导出都是这一个圆形规格。 */
 :root:root .el-button.is-circle {
@@ -482,9 +482,9 @@ body {
 :root:root .el-button.is-circle > .app-icon {
   margin-right: 0;
 }
-/* 2026-12-04（用户：所有查询按钮的加载动画都不好看，动画没在按钮中央）：
+/* 2026-12-04 所有查询按钮的加载动画都不好看，动画没在按钮中央：
    loading 时 Element Plus 把 spinner 以 <i class="el-icon is-loading"> 插在原图标**前面**，
-   两者按 flex 并排 —— 32px 的圆里实测 spinner 在 −11px、原搜索图标在 +10.5px，
+   两者按 flex 并排 —— 32px 的圆里 spinner 在 −11px、搜索图标在 +10.5px，
    谁都不在圆心。这里让 spinner 独占圆心、原图标让位：
    · 居中用 inset:0 + margin:auto，**不用 transform** —— 那条 transform 归 rotating 关键帧，
      写了就把转圈压掉；
@@ -548,7 +548,7 @@ body {
 }
 
 /* 按钮在筛选/操作行里不允许被压缩：弹性的输入框会抢走宽度，按钮一旦 flex-shrink
-   就会把「查 询」裁成「询」（2026-12-01 实测）。按钮永远保持自身宽度 + 不折行。 */
+   就会把「查 询」裁成「询」（2026-12-01）。按钮永远保持自身宽度 + 不折行。 */
 .scope-bar .el-button,
 .filter-row .el-button,
 .actions .el-button,
@@ -597,7 +597,7 @@ body {
 
 /* ===== 筛选控件宽度自适应（2026-12-01）=====
    Element Plus 的 daterange 把宽度写死 350px（.el-date-editor--daterange），
-   在 1366 屏上直接溢出到右侧「查 询」按钮上（实测遮掉半个字）。
+   在 1366 屏上直接溢出到右侧「查 询」按钮上（遮掉半个字）。
    组件的 scoped 样式打不到 EP 子组件根节点，所以统一在这里收口：
    宽度一律跟随容器，最小 0，允许父级 flex 决定实际宽度。 */
 .range-filter .el-select,
@@ -610,10 +610,10 @@ body {
   min-width: 0;
   max-width: 100%;
 }
-/* 2026-12-03（用户：科室和分级的宽度调为一致，不要太长，项目所有都要对应修改）：
+/* 2026-12-03 科室和分级的宽度调为一致，不要太长，项目所有都要对应修改：
    这两个下拉不吃上面的 100%，统一到 --rf-select-w（值在 RangeFilter.vue 里声明）。
    必须带 !important —— 上面那条本身就是 !important，同权重下只有再标一次才压得住
-   （实测：不带时连行内 width:160px 都被夹回 76px）。
+   （不带时连行内 width:160px 都被夹回 76px）。
    max-width 同时放开：项宽是 auto（按内容收缩），100% 会按收缩后的项宽反过来夹控件。 */
 .range-filter .rf-item--dept .el-select,
 .range-filter .rf-item--grade .el-select {
@@ -641,8 +641,8 @@ body {
   border-radius: var(--radius-md);
 }
 
-/* ===== 按钮非默认态：禁用态与 hover（审查报告 C4/C5/I1/I5）=====
-   四条共同的根因：**默认态全部达标，问题集中在状态切换与派生色档** ——
+/* ===== 按钮非默认态：禁用态与 hover（C4/C5/I1/I5）=====
+四条共同的成因：**默认态全部达标，问题集中在状态切换与派生色档** ——
    EP 的禁用态结构是「浅底 + 白字」，浅色档换成我们的派生色后白字对比度崩掉；
    hover 态同理（把文字变淡而不是变明确，反馈方向是反的）。
    一律「同色相调明度、不换色相」，且全部用 :root:root 提特异性压过 EP 后注入的同名规则。 */
@@ -692,7 +692,7 @@ body {
   color: var(--el-color-warning-dark-2);
 }
 
-/* ===== 表格操作列：把「链接式」按钮的命中区补到 ≥28px（批次 16 · 16.3，视觉审查 I4 提档）=====
+/* ===== 表格操作列：把「链接式」按钮的命中区补到 ≥28px=====
     各列表页的操作列普遍是 <el-button link size="small">：纯文字、没有内边距。
     视觉上轻是想要的，但命中区只有文字本身高（约 16~18px），触控板与手指都容易点空。
     这里**只加纵向内边距**把命中区抬到 28px 以上，字号与颜色一律不动 ——
@@ -730,7 +730,7 @@ body {
   padding: 0 var(--sp-5) var(--sp-4);
 }
 
-/* 2026-12-02（用户：病历详情弹窗有点偏下）：整窗高度锁进视口 —— 顶距 24px（组件里 top="24px"），
+/* 2026-12-02 病历详情弹窗有点偏下：整窗高度锁进视口 —— 顶距 24px（组件里 top="24px"），
    上下各留 24px，内容超出由正文内滚，不再出现「下沿越过屏幕 28px、整块往下坠」。
    弹窗根节点由 el-dialog 的 teleport 生成、拿不到组件 scope 属性，所以这两条只能写全局；
    组件内部的高度链（tabs → pane → 两栏）在 RecordDetailDialog.vue 里。 */
@@ -792,19 +792,19 @@ body {
 }
 
 /* ===== 紧凑表单 =====
-   目标从「一屏填完」调整为「录入不难受」：实测 24px 控件 + 1px 内边距太窄，
+   目标是「录入不难受」：24px 控件 + 1px 内边距太窄，
    光标命中率低、误触相邻字段，21 个字段的手工录入代价被放大。
-   现在改为：
+   做法：
    ① 控件高度 32px（等效 default 尺寸，仍比 large 小，比原 small 舒适）；
    ② 标签仍左置、一字段一行、文本域随输入自增 —— 纵向密度基本没丢；
    ③ 行间距从 6px 放到 10px，给红字留位置。
-   宽度仍靠 3 列栅格压缩，所以整体高度只比原来增加约 25%。 */
+   宽度仍靠 3 列栅格压缩，所以整体高度只增加约 25%。 */
 /* ===== 录入表单 =====
    ⚠️ 控件高度与字号**不再由本类控制**，改由 el-form 的 size="large" 统一决定
    （Element 大号：控件 40px、字号 14px）。
 
-   此前这里写死 min-height:32px 却仍配 size="small"：只放大了高度、字号还是 12px，
-   实测仍然「太小」——手写病历时按空格键的误触率才是真问题，
+   写死 min-height:32px 却仍配 size="small" 时：只放大了高度、字号还是 12px，
+   仍然「太小」——手写病历时按空格键的误触率才是真问题，
    光把框拉高而字不变等于没解决。
 
    本类现在只负责**纵向密度与标签排布**：
@@ -821,14 +821,14 @@ body {
   padding-bottom: 2px;
 }
 /* 文本域只调行高。高度（含「一行起步」时的最小 40px）统一由 v-autoheight 指令写行内
-   height 处理 —— 试过在这里写 min-height: var(--ctl-h-lg)，实测计算值仍是 22px（被
+   height 处理 —— 在这里写 min-height: var(--ctl-h-lg) 时计算值仍是 22px（被
    EP textarea 自身的尺寸链路盖过），既没生效又容易让人误以为兜住了，故不在此处设。 */
 .compact-form .el-textarea__inner {
   line-height: 1.6;
-  /* 2026-12-03（用户：「怎么这么细啊输入框」，截图里整列框只剩一条发丝）：
+ /* 2026-12-03 「怎么这么细啊输入框」，截图里整列框只剩一条发丝：
      高度仍由 v-autoheight 写行内 height，但**再给一道地板**：任何情况下不低于一行 32px。
-     原先这里不敢写 min-height（当时写 --ctl-h-lg 实测没生效，计算值还是 22px），
-     现在用 compact-form 这层选择器压过 EP 自己的 `.el-textarea__inner`，实测生效。
+     直接写 min-height 不生效（--ctl-h-lg 算出来还是 22px），
+     改用 compact-form 这层选择器压过 EP 自己的 `.el-textarea__inner` 才生效。
      这样即使某次测量发生在隐藏的页签里、把 0px 写进了行内样式，框也不会塌成一条线 */
   min-height: 32px;
 }
@@ -858,16 +858,16 @@ body {
   /* 过渡必须写在这里（带 :root:root 提高权重），不能只留在下面那条全局兜底里：
      EP 的组件 CSS 是运行期按需注入的，注入顺序在 theme.css 之后，
      它自己的 `.el-input__wrapper { transition: box-shadow .2s }` 会反压过来 ——
-     实测日期选择器就是 0.2s，hover 换成半墨描边却按 200ms 走。 */
+     日期选择器本身就是 0.2s，hover 换成半墨描边要按 200ms 走。 */
   transition: background-color var(--t-tap) var(--ease-out),
     border-color var(--t-tap) var(--ease-out),
     color var(--t-tap) var(--ease-out),
     box-shadow var(--t-tap) var(--ease-out);
 }
-/* 2026-12-02（工单 3.16①）：原来 hover 只是 1px --line-strong（#ddd7c9→#cfc7b6，
-   Δ12/255），实测读不出来，等于没做。这里不是补 hover，是**提高对比**：
+/* 2026-12-02（工单 3.16①）：hover 只给 1px --line-strong（#ddd7c9→#cfc7b6，
+Δ12/255）读不出来，等于没做。这里不是补 hover，是**提高对比**：
    hover 直接给半墨描边，focus 给双环（1px 墨 + 3px 光晕）。
-   ⚠️ 别再改回 --line-strong —— 那和原来的值一模一样，改动等于空操作。
+   ⚠️ 别再改回 --line-strong —— 那和常态边框一模一样，改动等于空操作。
    只动 box-shadow：不占布局、不改宽高、不触发重排。 */
 :root:root .el-input__wrapper:hover,
 :root:root .el-select__wrapper:hover,
@@ -885,27 +885,27 @@ body {
 :root:root .el-textarea__inner::placeholder {
   color: var(--text-sub);
 }
-/* 2026-11-17（用户：输入框不要能手动调整大小，只能根据文字自适应）：
+/* 2026-11-17 输入框不要能手动调整大小，只能根据文字自适应：
    多行输入框去掉右下角原生 resize 手柄。高度只由 utils/autoheight.js 按
    scrollHeight 写行内 height —— 手动拖高后高度脱离文本量，下一次输入时 fit()
    又会改回去，两套高度互相打架。 */
 :root:root .el-textarea__inner { resize: none; }
 /* 2026-12-02（用户批注：所有输入框的光标不在正中、偏上一点）：
-   根因是 EP 给 [type='number'] 单独写了 `line-height: 1`，光标只有一行字高、贴顶。
+   成因是 EP 给 [type='number'] 单独写了 `line-height: 1`，光标只有一行字高、贴顶。
    修正（用户：光标与文字还是偏高）：改成「与控件内高一致」只是把
    光标拉成整条框高（large 38px 的行高 = 一根贯穿全框的竖线，顶端贴着上边框，
    看着仍像偏高）。输入框的文字由浏览器在内容区垂直居中，行高只决定光标多高，
-   所以这里交回浏览器默认的字体行高（line-height:normal，YaHei 14px 实测 19px）：
+   所以这里交回浏览器默认的字体行高（line-height:normal，YaHei 14px 为 19px）：
    行盒高度＝字体升降之和，光标与字形同高、随字号自适应，文字正好落在内容区正中。
 
    修正（用户：光标还是偏上）—— 关键在这条：Chrome 给 input 画的
    插入光标**不从文字行盒取位置**，而是从内容区顶开始、高度＝line-height。所以
    文字居中、光标贴顶，两者差约 9px：40 档（内高 38）里字形墨迹落在 13~28，光标
    却占 1~20；改成 line-height＝内高 38 时它又从 1 拉满到 39（顶端仍贴上边框）——
-   这正是前两次「偏高 / 贯穿全框」两个反馈的同一个根因。
+   这正是「偏高 / 贯穿全框」两个反馈的共同成因。
    真正的杠杆是内容区（padding）而不是行高：给上下对称内边距，内容区顶就往下走。
    这里把内容区压到恰好一条行高（20px），光标于是占 10~30、正中在 20；文字由浏览器
-   在内容区居中，10~30 的中心还是 20，位置不变（实测墨迹仍是 13~28）。
+   在内容区居中，10~30 的中心还是 20，位置不变（墨迹仍是 13~28）。
    写成 calc 是因为内高随档位变：large 38 → 内边距 9；small 22 → 内边距 1；
    default 套了 40 档 → 9。不加 left/right，横向内边距仍归 .el-input__wrapper 管。 */
 :root:root .el-input__inner,
@@ -965,7 +965,7 @@ body {
   color: var(--text-sub);
 }
 
-/* ===== 短内容页撑满（审查报告 V6）=====
+/* ===== 短内容页撑满（V6）=====
    我的组织 / 组织管理 / 日志审计三页内容少，最后一个模块在 900px 高的视口里
    只占到 300~740px，下半屏裸露纸底 —— 观感像「没加载完」。
    根节点加 .page-fill：页面自身撑到主内容区底部，并让首块 PanelCard 随之拉伸，
@@ -975,10 +975,10 @@ body {
   display: flex;
   flex-direction: column;
   /* 这里**不能**用 100%：main 与页面根节点之间还有一层 Transition 包裹的无类名 div
-     （height:auto），百分比 min-height 解析到它身上 = 解析不到（实测 50% 不生效）。
-     改用视口推算。2026-12-04 校正：原来减 186 是旧版顶栏/内边距留下的数字，实测页面
+     （height:auto），百分比 min-height 解析到它身上 = 解析不到（50% 不生效）。
+     改用视口推算。2026-12-04 校正：减 186 是旧顶栏/内边距留下的数字，页面
      （组织管理 / 我的组织 / 日志审计）底部离内容区下沿还差 73px，看着「整体偏上」。
-     现在按实测拆开——顶栏 52 + main 上内边距 14 + 面包屑 21.44 + 面包屑下间距 10
+     按实际值拆开——顶栏 52 + main 上内边距 14 + 面包屑 21.44 + 面包屑下间距 10
      + main 下内边距 16 ≈ 113.44。再留 16（--sp-4）底部呼吸位，故减 130：
      贴近内容区下沿但不贴死，也不会顶出滚动条。 */
   min-height: calc(100vh - 130px);
@@ -1018,7 +1018,7 @@ body {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  /* 术语词典的 .el-tabs 自带 4px 下边距，留着会让面板底比其它页高 4px（实测 21 vs 17） */
+  /* 术语词典的 .el-tabs 自带 4px 下边距，留着会让面板底比其它页高 4px（21 vs 17） */
   margin-bottom: 0;
 }
 .flow-fill-tabs > .el-tabs > .el-tabs__content {
@@ -1040,11 +1040,11 @@ body {
   flex: none;
 }
 
-/* ===== EP small 档字号：写死的 12px 收口到 --fs-xs（审查报告 F1/F8 残留）=====
+/* ===== EP small 档字号：写死的 12px 收口到 --fs-xs（F1/F8 残留）=====
    Element Plus 把 size="small" 一族的字号**直接写死 12px**（.el-button--small /
    .el-select--small / .el-input--small / .el-form-item--small / 各 small label /
    .el-tag 的 --el-tag-font-size），根本不引用 --el-font-size-* 变量 —— 上面把
-   extra-small 提到 13px 对它们无效，实测全站残留的 ≤12px 文本节点几乎全部来自这里
+   extra-small 提到 13px 对它们无效，全站残留的 ≤12px 文本节点几乎全部来自这里
    （筛选条小按钮、小标签、单选组、字数计数）。统一改引 --fs-xs。 */
 :root:root .el-button--small,
 :root:root .el-select--small .el-select__wrapper,
@@ -1070,14 +1070,14 @@ body {
    `.el-descriptions--small` 与其 `__cell` 两处（后者比前者更具体），只覆盖容器无效。
    命中范围：病历详情弹窗（21 字段 × label/value）、治理详情弹窗、扣分明细弹窗、
    提案审核的「基础信息」块 —— 全是信息最密集、最需要看清的地方，
-   却成了全站唯一还在 12px 的区域（复核实测：这 3 个弹窗合计 96 个 12px 文本节点，
+   却成了全站唯一还在 12px 的区域（复核：这 3 个弹窗合计 96 个 12px 文本节点，
    其余 30 个界面已全部 ≥13px）。 */
 :root:root .el-descriptions--small,
 :root:root .el-descriptions--small .el-descriptions__body .el-descriptions__table .el-descriptions__cell {
   font-size: var(--fs-xs);
 }
 
-/* ===== 弹窗过渡 300ms → 200ms（审查报告第三轮 P1-1）=====
+/* ===== 弹窗过渡 300ms → 200ms=====
    EP 的 .dialog-fade-enter-active 用 `animation: … var(--el-transition-duration)`，
    该变量默认 **0.3s**，超出 B 端建议的 150~250ms —— 全站 9 个弹窗每次开关多等 50~100ms。
    这里只对弹窗覆盖层收口（不动 :root 上的全局变量，避免带偏其它 EP 组件动效）。 */
@@ -1094,7 +1094,7 @@ body {
   background-color: rgba(245, 243, 237, 0.72);
 }
 
-/* ===== 表格行选择复选框：命中区 12×12 → 24×24（审查报告第三轮 P2-2）=====
+/* ===== 表格行选择复选框：命中区 12×12 → 24×24=====
    .el-checkbox--small 视觉方块只有 12px，批量选择是质控第一步，点不准会选错病历。
    只加内边距扩命中区、不放大视觉方块（负 margin 抵消占位，视觉不变）。 */
 .el-table .el-checkbox {
@@ -1103,7 +1103,7 @@ body {
 }
 
 /* ===== 加载指示（v-loading）=====
-   全站 13 处 v-loading 此前一律吃 Element Plus 默认外观：纯白 0.9 遮罩 + 40px 灰圈，
+   全站 13 处 v-loading 若吃 Element Plus 默认外观：纯白 0.9 遮罩 + 40px 灰圈，
    落在宣纸底上发灰；而挂在**很小的容器**上时（如治理页那簇 30px 高的统计数字），
    圈和「正在…」文字会比容器还大、直接压住被加载的数字（用户反馈的「位置与其他内容重合」）。
    这里统一成主题语言：遮罩改宣纸底半透明（保留「内容正在被挡住」的语义，但不刺眼），
@@ -1151,8 +1151,8 @@ body {
   to { transform: rotate(360deg); }
 }
 
-/* ===== 共享骨架屏 .load-skel（P0-3，组件 components/LoadingSkeleton.vue）=====
-   为什么要有它：此前数据区一律挂 `v-loading` 遮罩 —— 遮罩压在容器上，
+/* ===== 共享骨架屏 .load-skel=====
+   为什么要有它：数据区挂 `v-loading` 遮罩时 —— 遮罩压在容器上，
    把**已经渲染出来的文字**（统计数字、表头、上一批结果）也盖住了，正是要避免的「重合」。
    骨架屏只占「还没有内容可看」的位置：有内容时不动它（刷新时用 .spin-inline 在角落转圈），
    没内容时用骨架条把将来的形状先占出来，读起来是「内容正在来」而不是「白屏 / 遮住」。
@@ -1160,7 +1160,7 @@ body {
    同口径：**纯色块 + 一道斜切白光扫过**，1.4s ease-out infinite。
    ⚠️ 项目硬规则：禁止渐变 —— 扫光是一块斜切白条（纯 rgba + skewX）平移，不是 linear-gradient。
    颜色只走既有令牌（--line-soft），不再引第三种骨架底色
-   （此前两处分别是 #e8e4da / #f0ede4，本组件起统一到令牌）。 */
+   （另两处是 #e8e4da / #f0ede4，本组件起统一到令牌）。 */
 .load-skel {
   display: flex;
   flex-direction: column;
@@ -1265,7 +1265,7 @@ aside :focus-visible,
      布局跳动（改宽度会让所有长页在显隐之间来回抖一列）；
    - 用 `*:hover::-webkit-scrollbar-thumb` 上色：`:hover` 沿祖先链传播，所以鼠标进入
      某个滚动容器时，它（以及它所在的页面容器）的滚动条才显形，移出即消失；
-   - 不写 Firefox 的 scrollbar-color：那边没有 hover 态，设成透明会变成「永远看不见的
+   - 不写 Firefox 的 scrollbar-color：那边没有 hover 态，设成透明就成了「永远看不见的
      滚动条」，反而更差，保持系统默认即可。 */
 ::-webkit-scrollbar {
   width: 7px;
@@ -1274,14 +1274,14 @@ aside :focus-visible,
 ::-webkit-scrollbar-thumb {
   background: transparent;
   border-radius: var(--radius-sm);
-  /* 2026-12-02：显隐之间加 160ms 过渡。原来是一进容器就「啪」地跳出来，
+  /* 2026-12-02：显隐之间加 160ms 过渡。不加时一进容器就「啪」地跳出来，
      在结构化解析这种右栏内滚的页面上很扎眼（用户反馈）。淡入淡出让它是「浮出来」的。 */
   transition: background-color 160ms var(--ease-out);
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
-/* 显形色比原先的 #c9c3b4 再淡一档：静止时它不该抢内容，只是提示「这里还能滚」 */
+/* 显形色比 #c9c3b4 再淡一档：静止时它不该抢内容，只是提示「这里还能滚」 */
 *:hover::-webkit-scrollbar-thumb {
   background: rgba(160, 154, 140, 0.55);
 }
@@ -1290,7 +1290,7 @@ aside :focus-visible,
   background: var(--line-strong, #b9b2a1);
 }
 
-/* 2026-12-02（用户：滚动条隐藏但还能滑动，必须出现的除外）
+/* 2026-12-02 滚动条隐藏但还能滑动，必须出现的除外
    分三类：能滑但不画 → 页面主滚动、侧栏、弹窗/抽屉正文；
            必须画     → 表格内滚（EP 自绘 .el-scrollbar__bar，静止隐形、悬停浮出，
                         见「.el-table .el-scrollbar__bar」那组规则）、文本域（长文能不能
@@ -1345,7 +1345,7 @@ aside::-webkit-scrollbar,
    移动 → hover 反复求值 → 包含块反复变化 → 弹层跳位）。
    这里的 transform 是**一次性、瞬态**的：入场动画结束即被移除，不会长期驻留，
    故不会出现「弹层被方框截断」。全站 el-dialog 又均为 v-if 守卫或关闭态隐藏。
-   已按此前提在真机复核（见验收记录）。 */
+   此点在真机复核通过（见验收记录）。 */
 .page-fade-enter-active {
   transition: opacity var(--dur-base) var(--ease-out),
     transform var(--dur-base) var(--ease-out);
@@ -1360,7 +1360,7 @@ aside::-webkit-scrollbar,
 /* ①b 页面切换入场（**内层路由切换实际在用的实现**）--------------------------
    为什么 MainLayout 的内层 router-view 不用上面的 <Transition mode="out-in">：
 
-   ⚠️ 实测结论（2026-10 真机复现，Vue 3.5.42 + vue-router 4.5）：
+   ⚠️ 结论（2026-10 真机复现，Vue 3.5.42 + vue-router 4.5）：
       `<router-view v-slot="{ Component }">` + `<Transition mode="out-in">`
       + `<component :is="Component" />` 这一形态**挂在 MainLayout 的 <main> 内**
       时会卡死 —— 切换后 main 里只剩面包屑与 h1，页面内容**永久空白**。
@@ -1373,12 +1373,12 @@ aside::-webkit-scrollbar,
       于是 `state.isLeaving` 恒为 true，渲染函数每次都走
       `if (state.isLeaving) return emptyPlaceholder(child)`。
 
-   排除项（都实测过，均与故障无关）：
+   排除项（都验证过，均与故障无关）：
      · 去掉 `:key` → 仍卡死；
      · 去掉顶层 App.vue 的 Transition（消除嵌套）→ 仍卡死。
    反例（说明不是「out-in 一律不能用」）：
      · App.vue 顶层同样写 out-in，登录/注册 ↔ 应用外壳切换**正常**，
-       实测有完整的淡出→淡入，故顶层保留 out-in（见 App.vue 注释）。
+       它有完整的淡出→淡入，故顶层保留 out-in（见 App.vue 注释）。
      · NlpExtract.vue 的「空态 ↔ 结果态」两分支是不同组件（StructuredDataCard /
        EmptyState）时也会卡死，改成同类型 div 包裹后恢复 —— 与本条同源。
 
@@ -1392,15 +1392,15 @@ aside::-webkit-scrollbar,
    表现：**纯淡入，不做位移**（页面根里挂着 el-dialog / el-select，transform 会劫持
      它们的 position:fixed 包含块 —— 本仓 PanelCard.vue 注释记录的既有故障）。
    时长：200ms（--dur-base），落在 B 端 150~250ms 的建议区间内。
-   ⚠️ 批 3 返工：这条 animation 已删。它是切页「闪一下」的第二个根因 ——
+   ⚠️ 批 3 返工：这条 animation 已删。它是切页「闪一下」的第二个成因 ——
       被 main.is-page-in > .page-enter { animation: none } 压住 240ms，
       类摘掉后整条从头重播，内容已完整却又掉回 0.25。
       页根上的 .page-enter 现在没有任何 CSS 规则（①c 展开线也已删除），纯历史遗留类名。
    ⚠️ 代价：没有「出场」动画（旧页瞬间卸载，新页子块逐块长出来）。换来的是绝不会卡死、
       也不多一层 DOM —— 对高频切页的医护场景，稳比花哨重要。 */
 /* ①b2 页面内容入场（2026-12-02 批 3 返工：切页「闪一下」）---------------------
-   现场实测（用户逐帧采的）：切页后 181ms 新页首帧 main=0.25 → 343ms 回到 1 →
-   511ms 页根又掉回 0.25 再淡一次。两个根因都在 CSS：
+   现场逐帧（用户采集）：切页后 181ms 新页首帧 main=0.25 → 343ms 回到 1 →
+   511ms 页根又掉回 0.25 再淡一次。两个成因都在 CSS：
      ① main.is-page-in 的 page-fade 从 0.25 起步，整页先压暗再亮；
      ② `main.is-page-in > .page-enter { animation: none }` 是陷阱 —— is-page-in
         在 240ms 后摘掉，选择器不再匹配，.page-enter 上那条 page-fade 从头重播。
@@ -1411,8 +1411,8 @@ aside::-webkit-scrollbar,
    ⚠️ 全仓只有这一套入场动画，别再往 main 或页根上加第二条。 */
 
 /* ①c 页面切换「展开线」—— **已整段删除**（2026-12-02 批 3 返工）
-   原来页面根顶部有一条 3px 的 page-line-open 展开线（200ms，左→右展开再淡出）。
-   用户逐帧实测：每次切页 y=97 处整条闪一下（284ms opacity .59，436ms 才归 0），
+   页面根顶部不放 3px 的 page-line-open 展开线（200ms，左→右展开再淡出）：
+   用户逐帧：每次切页 y=97 处整条闪一下（284ms opacity .59，436ms 才归 0），
    和顶栏那条 route-line 一样属于"给换页发个信号"的装饰，读起来就是闪。
    换页信号已由内容块自己的 .rv-in 承担，顶部不再放任何线。
    ⚠️ 不要改个颜色 / 改细一点再加回来：只要顶部还有东西出现，就会被读成闪。 */
@@ -1430,9 +1430,9 @@ aside::-webkit-scrollbar,
       入口现在只留整屏那一次，块级 stagger 只归应用内切页与 KeepAlive 切回。
    只动子块自身的 opacity / 4px 位移，容器不设 transform，避开 fixed 弹层包含块被劫持的坑。
    时长 200ms、单块 4px：位移只在子块这一层，才能既「长出来」又不叠加。
-   ⚠️ 选择器写成 .rv-in.rv-in.rv-in（三连）：批 6 之前看板那 5 张指标卡的父容器带 .stagger-in，
+   ⚠️ 选择器写成 .rv-in.rv-in.rv-in（三连）：看板那 5 张指标卡的父容器若带 .stagger-in，
       `.stagger-in > *`（0,1,0）会抢走 animation 简写，`.stagger-in > *:nth-child(n)`（0,2,0）
-      会抢走 animation-delay —— 实测被抢时卡的 delay 变成 0/24/48 且步进错位（与 --rv-d 无关）。
+      会抢走 animation-delay —— 被抢时卡的 delay 变成 0/24/48 且步进错位（与 --rv-d 无关）。
       .stagger-in 已删（见 ④），但三连保留：它把 .rv-in 的权重提到 (0,3,0)，任何后加的
       「容器 > 子元素」类动效都抢不走它（本仓对 EP 的 :root:root 是同一种提权手法）。 */
 .rv-in.rv-in.rv-in {
@@ -1470,7 +1470,7 @@ aside::-webkit-scrollbar,
    时长：280ms，比 ①② 慢一档 —— 空间位移要更长时间才显得从容。
    缓动用 --ease-in-out：位移的起步与收尾都要减速，两端才不突兀。
    📌 slide-x 属规范资产、当前暂未使用（全站侧向面板只有 AI 助手的 slide-y，
-   见审查报告第三轮 P2-7）—— 保留不与删除，将来做右侧抽屉时直接用。 */
+   见第三轮 P2-7）—— 保留不删，将来做右侧抽屉时直接用。 */
 .slide-x-enter-active,
 .slide-x-leave-active,
 .slide-y-enter-active,
@@ -1484,9 +1484,9 @@ aside::-webkit-scrollbar,
 .slide-y-leave-to { opacity: 0; transform: translateY(12px); }
 
 /* ④ .stagger-in —— **已整段删除**（2026-12-02 批 6）
-   原来给看板「5 张指标卡错峰浮现」用，与 ①b 的 .rv-in 抢同一批节点：
+   它给看板「5 张指标卡错峰浮现」用，与 ①b 的 .rv-in 抢同一批节点：
    .rv-in 播完被 reveal.js 摘掉 class 后，`.stagger-in > *` 立刻接管并从 opacity 0 重播，
-   实测第 3/4 张卡 opacity 0.81 → 0.18 → 1（先浮上来、又淡回去、再浮一次 = 用户说的「闪一下」），
+   第 3/4 张卡 opacity 0.81 → 0.18 → 1（先浮上来、又淡回去、再浮一次 = 用户说的「闪一下」），
    而且挂载时它先播一次、reveal 再重播一次。看板已去掉该类名，5 张卡改由 .rv-in 单独编号
    （.stats 是 grid 栅格条，reveal 的「栅格拆条」会拆开）。
    ⚠️ 不要再以任何形式加回来：全仓入场动画只能有一个来源（①b .rv-in）。 */
@@ -1503,8 +1503,8 @@ aside::-webkit-scrollbar,
      不能只写 `0fr` —— CSS 的 fr 等价于 `minmax(auto, 0fr)`，而 auto 下限取该项的
      min-content：裁剪盒带 `padding: 6px 10px` 时这一项的最小高度是 12px，于是「收起」
      实际停在 12px（元素 14px），动画变成 0 → 14px 瞬跳、再长到 93px；收起时先收到
-     14px 停住、再整体消失。实测就是这个 14px 台阶 + 末段空等，读作「卡顿」。
-     minmax(0, …) 把下限压到 0，0fr 才真的是 0（实测 12px → 0px）。
+     14px 停住、再整体消失。这个 14px 台阶 + 末段空等，读作「卡顿」。
+     minmax(0, …) 把下限压到 0，0fr 才真的是 0（12px → 0px）。
      同时把 margin-block 并进同一条曲线：元素带 10px 上下外边距时，挂上/摘掉的那一帧
      会把下面内容瞬移 20px，同样读作卡顿。
    ⚠️ 两种用法：
@@ -1589,7 +1589,7 @@ aside::-webkit-scrollbar,
    CSS 动画会重新开始播放，于是每次换页签都会重放一次淡入。
    只淡入、不位移：页签之间内容高度差异大，位移会让容器高度跳变。
 
-   根因不在这一条 —— 切页签只改 query.tab，MainLayout 的 playRouteIn 只在路径变时编号，
+   成因不在这一条 —— 切页签只改 query.tab，MainLayout 的 playRouteIn 只在路径变时编号，
    于是内容块根本不动（详见 MainLayout 的 watch 与 reveal.js 的兜底块）。
    这条只负责「页内 el-tabs 自带的一层淡入」，位移交给 .rv-in，避免同一件事做两遍。
    ⚠️ 不写 fill-mode：万一浏览器不重放动画，元素也会停在自身正常样式（opacity:1），
@@ -1630,7 +1630,7 @@ aside::-webkit-scrollbar,
 }
 
 /* ===== 三处「死交互」补齐（2026-12-02，工单 3.16②③）=====
-   交互态实测里，表头 th 与分页 .el-pager li 的 transitionDuration 都是 0s ——
+   交互态检查里，表头 th 与分页 .el-pager li 的 transitionDuration 都是 0s ——
    鼠标压上去毫无反应，而这两处是每个页面都要摸的。
    全部只动 background-color / opacity，不占布局、不改宽高、不触发重排。
    时长一律 --t-tap（160ms）：这两处属「触摸级」反馈，不是层级变化。 */
@@ -1653,7 +1653,7 @@ aside::-webkit-scrollbar,
 .el-table th.el-table__cell {
   transition: background-color var(--t-tap) var(--ease-out);
 }
-/* 底色 6%：4% 合成后 Δ≈8/255，和批 1 之前那个「读不出来的输入框」同一级别；
+/* 底色 6%：4% 合成后 Δ≈8/255，和那个「读不出来的输入框」同一级别；
    6% 与分页的 7% 对齐，悬停在整行表头上是一块看得出的浅墨，而不是「好像深了一点」。 */
 .el-table th.el-table__cell.is-sortable:hover {
   background: color-mix(in srgb, var(--ink) 6%, transparent);
@@ -1684,7 +1684,7 @@ aside::-webkit-scrollbar,
 }
 
 /* 动效退出开关（无障碍）
- * 之前全项目没有这一条：面板悬浮、按钮位移、列表淡入都会照常播放，
+ * 没有这一条时，面板悬浮、按钮位移、列表淡入都会照常播放，
  * 前庭敏感 / 眩晕症用户没有任何退出途径（系统「减弱动态效果」设置也读不到）。
  * 这里统一把动效压到 0.01ms 而不是 display:none —— 后者会让依赖
  * transitionend / animationend 的逻辑收不到事件。
@@ -1720,14 +1720,14 @@ aside::-webkit-scrollbar,
   .load-skel__row::after { animation-duration: 1.4s !important; }
 }
 
-/* P2-16（2026-10-05）：补「浅暖分隔线」token。
+/* 补「浅暖分隔线」token。
    依据：全前端硬编码色普查中 #ece8dc 出现 13 次（最大单点），
-   属反复使用的同一语义（表格/卡片的浅分隔线），此前无对应 token 可用。 */
+   属反复使用的同一语义（表格/卡片的浅分隔线），需要一条对应 token。 */
 :root {
   --line-soft: #ece8dc;
 }
 
-/* P2-16（2026-10-05）：调色板缺档登记 —— 这些颜色在页面里被反复硬编码，
+/* 调色板缺档登记 —— 这些颜色在页面里被反复硬编码，
    但项目调色板里没有等值 token，因此无法做「精确等值替换」（只做等值替换是为了
    避免主观判断导致的视觉回退：曾把饱和的 --el-color-danger 当作浅底用过）。
 
@@ -1750,7 +1750,7 @@ aside::-webkit-scrollbar,
 
 /* 原 28.18 的 @media print 全局打印样式已删（2026-10-07）：全站唯一的打印入口
    「打印 / 另存 PDF」（标准化质量报告页）已按需求移除，window.print 再无调用方，
-   这块 CSS 随之成为死代码。将来若恢复打印再按当时的口径重建。 */
+   这块 CSS 随之成为死代码。若恢复打印，再按打印口径重建。 */
 
 /* ===== 投影可读性增强（2026-11-25）=====
    答辩投屏时 13/15px 正文字号偏小、标题层级偏轻。

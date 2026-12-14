@@ -20,9 +20,9 @@
 
     <!-- 范围查询（整页口径 · 共享）：一次「查询」同时刷新下方「本范围扣分构成」与
          「AI 预检列表 / 扣分明细」两块数据。
-         此前它被并进「本范围扣分构成」卡内当工具条（审查报告 L2 为省掉一张 137px 高的空卡
-         所改）。但那两张卡吃的都是这一个范围 —— 挂在其中一张卡里，会被读成
-         「只作用于那张卡」。这里保留「不占一张空卡」的结论，只把它放回两张卡的共同上方：
+         它不并进「本范围扣分构成」卡内当工具条（L2：那样会多一张 137px 高的空卡）。
+         两张卡吃的都是这一个范围 —— 挂在其中一张卡里，会被读成
+         「只作用于那张卡」。所以放在两张卡的共同上方：
          去卡壳的细工具栏，形态与语义对齐「清洗与导出」页的 .scope-bar。
          P0-1：壳子改用共享 ScopeBar 组件（外形与位置全站一份定义）。 -->
     <ScopeBar class="qc-scope">
@@ -68,7 +68,7 @@
     </ScopeBar>
 
          <!-- 动作反馈：进度条 / 失败清单紧跟在条内「质控评分计算」之后。
-         I7：批量重算此前只有按钮文案（「重算中 1234/40000…」），看不出推进快慢；
+         I7：只有按钮文案（「重算中 1234/40000…」）时看不出推进快慢；
          数据早已在 recomputeProgress 里，补一条进度条：只在任务运行时渲染，
          终态由 v-if 自动移除，不留占位 -->
     <el-progress
@@ -127,7 +127,7 @@
         :data-run-beam="isActiveTask(recomputeProgress) ? 'true' : 'false'"
       >
         <div ref="dedBodyRef">
-          <!-- P0-3：原 v-loading 整块遮罩会把卡内已有文字（数字、表头）一起盖住 ——
+ <!-- 原 v-loading 整块遮罩会把卡内已有文字（数字、表头）一起盖住 ——
                改为「还没有聚合结果时用骨架占位、已有结果时保持可见」，不再挂遮罩。
                刷新时的动效由页首「查 询」按钮的 loading 圈承担（它才是触发者）。 -->
           <LoadingSkeleton v-if="dedLoading && !dedStats" variant="chart" :rows="5" label="正在统计扣分分布…" />
@@ -145,16 +145,16 @@
             <!-- 扣分项明细：受影响病历数 + 合计扣分，用于定位主要扣分来源 -->
             <template v-if="dedStats.byItem.length">
               <div class="sub-hd">Top 扣分项</div>
-              <!-- P0-2：撑满卡内剩余高度改由 CSS 决定（.fill-table 吃满弹性空间、
+ <!-- 撑满卡内剩余高度改由 CSS 决定（.fill-table 吃满弹性空间、
                     表格自身 height:100%），不再用 JS 量卡片像素反算 —— 见本文件样式段 -->
               <div class="fill-table fill-table--left">
-                     <!-- （用户：默认会把最后一行字遮挡，参考「最近重算任务」的做法）：
+ <!-- 默认会把最后一行字遮挡，参考「最近重算任务」的做法：
                      height="100%" 是定高 —— 表体可视高不是行高整数倍时，最后一行只剩半截。
                      改成 max-height：内容不满则整表显示，超出则表体内滚，最后一行可滚到。 -->
                 <el-table :data="dedStats.byItem" border size="small" max-height="300">
                        <!-- 用户指令：「Top 项 4 列要直接自适应所在 div 宽度」——
-                       原 4 列写死 130/110/110/100（合计 450），卡片变宽时右侧留白。
-                       实测：写 min-width 也会被 EP 当固定列宽（总 350 vs 容器 983，右侧留白 633）。
+                       4 列若写死 130/110/110/100（合计 450），卡片变宽时右侧留白。
+                       写 min-width 也会被 EP 当固定列宽（总 350 vs 容器 983，右侧留白 633）。
                        故 4 列一律不设 width/min-width，交给 el-table 的 fit（默认 true）
                        按容器宽度平均撑满 —— 卡片多宽、4 列就各占四分之一。 -->
                   <el-table-column prop="type" label="类型" />
@@ -183,8 +183,8 @@
       </PanelCard>
 
       <!-- AI 预检列表：与「病历数据」共用同一套 searchRecords 查询，扣分范围沿用页首筛选。
-            与左侧「本范围扣分构成」并排（grid-2）：原来 4 张卡纵向堆到 1235px，
-            第 4 块整块在屏外，先用并排把上半页收成一行 -->
+            与左侧「本范围扣分构成」并排（grid-2）：4 张卡纵向堆到 1235px，
+            第 4 块整块在屏外，并排把上半页收成一行 -->
       <PanelCard title="AI 预检列表 / 扣分明细">
         <!-- M20：原「点击行查看…」提示条独占一行（约 40px）。并进卡头后，
              首条扣分明细在 1366×768 下从 y=776 提前到屏内（标题行本来就有 48px 高） -->
@@ -197,7 +197,7 @@
              theme.css 已放开 EP 横向滚动条，滚动是可达的；操作列仍 fixed 在右侧。
              P0-2：高度改由 CSS 决定（外层 .fill-table 吃满卡内剩余高度、表格 height:100%），
              左栏扣分构成高时右栏跟着长、左栏矮时右栏也不再缩在卡顶，两栏底边始终齐平；
-             min-height 420 与改造前写死的档位一致，不会比那时更矮 -->
+             min-height 420 与固定档位一致，不会更矮 -->
         <div class="fill-table fill-table--right">
           <RecordTable
               ref="precheckTableRef"
@@ -235,11 +235,11 @@
       </PanelCard>
     </div>
 
-    <!-- T1：最近重算任务清单。此前刷新/切页返回只能接上「正在跑」的那条，
-         已结束的任务详情无处可看；这里补上与 NLP 批量面板同口径的清单，
-         点「查看」拉详情（含失败明细）。截断标记由后端下发，不足上限时不出现。
-         它是**任务监控**、不是哪张结果卡的内容 —— 所以拿出来单独成卡（原挂在
-         「本范围扣分构成」卡尾，会把该卡撑到比右栏高出一截），且放在结果区之后。 -->
+    <!-- T1：最近重算任务清单。只接「正在跑」的那条时，
+    已结束的任务详情无处可看；这里补上与 NLP 批量面板同口径的清单，
+    点「查看」拉详情（含失败明细）。截断标记由后端下发，不足上限时不出现。
+    它是**任务监控**、不是哪张结果卡的内容 —— 所以拿出来单独成卡（挂在
+    「本范围扣分构成」卡尾会把该卡撑到比右栏高出一截），且放在结果区之后。 -->
     <!-- 用户指令：最近重算任务 与 质控评分标准 由上下排列改为左右同一行 -->
     <div class="task-std-row" :class="{ 'task-std-row--taskless': !taskList.length }">
     <PanelCard
@@ -248,7 +248,7 @@
       class="task-std-row__task"
       :data-run-beam="anyTaskActive ? 'true' : 'false'"
     >
-           <!-- （用户：合并成一行）：条数口径与「只看有失败的」原本单独占正文首行，
+ <!-- 合并成一行：条数口径与「只看有失败的」若单独占正文首行，
            和卡头各占一行、一共吃掉 73px。移到卡头右侧——同一行说完，正文只剩表格。 -->
       <template #header>
         <span>最近重算任务</span>
@@ -257,11 +257,11 @@
           <el-checkbox v-model="onlyFailedTasks" size="small">只看有失败的</el-checkbox>
         </span>
       </template>
-           <!-- 用户指令：最多50条也要内滚，固定高度、超出表体内滚、不再随条数无限撑长。
-           原先靠模板里的
-           `max-height: clamp(120px, calc(100vh - 834px), 224px)` 给表格封顶，
+           <!-- 用户指令：最多50条也要内滚，固定高度、超出表体内滚、不随条数无限撑长。
+           模板里给表格封顶写的是
+           `max-height: clamp(120px, calc(100vh - 834px), 224px)`，
            而卡高是 clamp(240, 100vh - 752, 320) —— 卡 320 时正文约 280、表格却只到 224，
-           底部空出 56px。改成与其他页同一套等高链：.fill-table 吃满正文剩余高度、
+           底部空出 56px。所以改用与其他页同一套等高链：.fill-table 吃满正文剩余高度、
            表格 height="100%"（数据不满时空白落在表体内，行多时表体内滚）。 -->
       <div class="fill-table fill-table--task">
         <el-table
@@ -272,8 +272,8 @@
         >
                <!-- 与 Top 表同改法 —— 移除 6 列固定 width（原 170/150/90/90/90/90），
                列宽交给样式段里按容器比例的 colgroup 规则，否则 EP 会把固定宽写进 th、CSS 白改 -->
-               <!-- （用户：优化排版，表格没撑满）：上面那组固定 width 只够内容、
-               不参与分配，表体右侧永远剩一截空，且 15px 字号下日期实测 147.8px + 12 内边距
+ <!-- 优化排版，表格没撑满：上面那组固定 width 只够内容、
+               不参与分配，表体右侧永远剩一截空，且 15px 字号下日期 147.8px + 12 内边距
                = 160 刚好卡在 160 的列上 → 逼出省略号（首行渲染成截断时间）。
                改 min-width：内容够用，多出来的宽度由 el-table 按比例摊给各列，表体左右都贴边。
                左卡在 1440 档只有 488（表体 458），
@@ -300,13 +300,13 @@
     </PanelCard>
 
          <!-- 质控评分标准（M20 复测 低频阅读内容 → 移到结果区之后并默认收起）。
-         此前它占首屏 332px（y282~614），把承载结论的「AI 预检列表 / 扣分明细」推到 y≈989、
+         它若占首屏 332px（y282~614），会把承载结论的「AI 预检列表 / 扣分明细」推到 y≈989、
          首条扣分 y≈1095（1366×768 视口只有 716px）。收起时摘要行保留关键口径，
          规则配置入口仍在卡头，不因收起而找不到。 -->
     <PanelCard title="质控评分标准" class="task-std-row__std">
       <template #header>
         <span>质控评分标准</span>
-             <!-- （用户：内容显示不完全）：卡底「查看完整规则说明」常驻折叠条高 49，
+ <!-- 内容显示不完全：卡底「查看完整规则说明」常驻折叠条高 49，
              245 的卡里正文只有 195，塞不下。改到卡头一个链接，点开是只读弹窗，原文一条不少 -->
         <el-button link type="primary" class="hd-action" @click="stdInfoVisible = true">口径说明</el-button>
         <!-- 无写权限时不隐藏按钮，而是禁用并常驻写明原因：
@@ -315,7 +315,7 @@
         <span v-if="!canWriteRules" class="tip">需本组组长才能改规则</span>
       </template>
            <!-- 用户指令「不需要收起功能」：评分标准常开。
-           正文原来要 292px（摘要行 29 + 字段 190 + 折叠条 49），
+           正文完整要 292px（摘要行 29 + 字段 190 + 折叠条 49），
            卡里只有 195。三刀下去压到 154：
              ① 删摘要行 —— 「合格≥80／无效<60」「病历应包含6项」与下面 分级 / 病历应包含 两行重复；
              ② 两列（.std-col）用 display:contents 拆开，8 项直接流进 2 列网格：
@@ -383,15 +383,51 @@
     </PanelCard>
     </div>
 
+    <!-- 历史任务详情：点「查看」只把结果塞回 recomputeProgress 时，卡片里所有渲染块
+    都挂在「任务正在跑」或「有失败明细」上 —— 已完成且 0 失败的任务取回后页面纹丝不动，
+    看起来像点了没反应。所以终态任务用独立弹窗，把这条任务的完整结论一次说清。 -->
+    <el-dialog v-model="taskDetailVisible" title="重算任务详情" width="600px" append-to-body>
+      <template v-if="taskDetail">
+        <div class="task-detail">
+          <div class="td-row"><span class="td-k">任务ID</span><span class="td-v mono">{{ taskDetail.id }}</span></div>
+          <div class="td-row"><span class="td-k">提交时间</span><span class="td-v">{{ fmtDateTime(taskDetail.createTime) }}</span></div>
+          <div class="td-row"><span class="td-k">开始／结束</span>
+            <span class="td-v">{{ fmtDateTime(taskDetail.startedAt) }} → {{ fmtDateTime(taskDetail.finishedAt) || '—' }}</span>
+          </div>
+          <div class="td-row"><span class="td-k">状态</span><span class="td-v">{{ taskStatusText(taskDetail) }}</span></div>
+          <div class="td-row"><span class="td-k">处理条数</span>
+            <span class="td-v">{{ num(taskDetail.total) }} 条 · 成功 {{ num(taskDetail.success) }} · 失败 {{ num(taskDetail.failed) }}</span>
+          </div>
+          <div class="td-row"><span class="td-k">分级结果</span>
+            <span class="td-v">合格 {{ num(taskDetail.qualified) }} · 待复核 {{ num(taskDetail.pendingReview) }} · 无效 {{ num(taskDetail.invalid) }}</span>
+          </div>
+        </div>
+        <div v-if="taskDetail.failures && taskDetail.failures.length" class="task-fail">
+          <div class="rf-hd">
+            失败清单（{{ taskDetail.failures.length }} 条{{ taskDetail.failureTruncated ? '，仅显示前 500 条' : '' }}）
+          </div>
+          <el-table :data="taskDetail.failures" border size="small" max-height="220">
+            <el-table-column prop="recordId" label="病历ID" width="290" show-overflow-tooltip />
+            <el-table-column prop="reason" label="失败原因" show-overflow-tooltip />
+          </el-table>
+        </div>
+        <div v-else class="task-ok">这条任务没有失败记录</div>
+      </template>
+      <template #footer>
+        <el-button type="primary" @click="taskDetailVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
+
     <QcDeductionDialog
       v-model="detailVisible"
       :detail="detail"
       :structured-data="detailStructured"
+      :stored="detailStored"
       :qualified="qualified"
     />
 
-    <!-- 评分口径（只读）：原先是评分标准卡底的「查看完整规则说明」折叠条，
-         245 高的卡塞不下，改为卡头链接 + 弹窗；不受「规则配置」的写权限限制，谁都能看 -->
+    <!-- 评分口径（只读）：装在评分标准卡底的「查看完整规则说明」折叠条里时，
+    245 高的卡塞不下，所以改成卡头链接 + 弹窗；不受「规则配置」的写权限限制，谁都能看 -->
     <el-dialog v-model="stdInfoVisible" title="评分口径说明" width="640px" append-to-body>
       <div v-for="(l, i) in descriptions" :key="i" class="std-desc">· {{ l }}</div>
       <div v-if="!descriptions.length" class="std-desc">标准加载中…</div>
@@ -492,8 +528,8 @@ const sampleNote = computed(() => {
 })
 
 // ===== 并排两栏的等高 =====
-// P0-2：不再在前端按卡片实测高度反算表格像素（那套 JS 量取依赖 DOM 时机，
-// 换档/数据变化就要重量，漏一次就塌）；改为纯布局：
+// 不在前端按卡片高度反算表格像素（那套 JS 量取依赖 DOM 时机，
+// 换档/数据变化就要重量，漏一次就塌）；纯布局：
 //   · 两卡等高 —— .grid-2 是 grid，行内两项默认 stretch，天然齐平；
 //   · 卡内表格吃满剩余高度 —— .fill-table（flex:1）+ 表格 height:100%，
 //     高度链全部由 CSS 定（见样式段），无需 JS 参与。
@@ -551,8 +587,8 @@ const loadDedStats = async () => {
   }
 }
 
-// 最大扣分点数：原先在 barWidth 里每次调用都 Math.max 一遍，
-// 而 barWidth 在模板里每行调一次 —— 渲染 N 行就是 N 次全量扫描。
+// 最大扣分点数：在 barWidth 里每次调用都 Math.max 一遍时，
+// barWidth 又在模板里每行调一次 —— 渲染 N 行就是 N 次全量扫描。
 const maxDeductPoints = computed(
   () => Math.max(1, ...(dedStats.value?.byType || []).map((t) => t.points))
 )
@@ -670,6 +706,9 @@ const cancelling = ref(false)
 const retrying = ref(false)
 // 当前任务进度：{ done, total, status, ... }，用于按钮上的进度文案
 const recomputeProgress = ref(null)
+// 历史任务详情弹窗（终态任务点「查看」时用，见 viewTask 注释）
+const taskDetail = ref(null)
+const taskDetailVisible = ref(false)
 // 轮询句柄；null 表示当前没有在轮询
 let pollTimer = null
 
@@ -766,7 +805,7 @@ const pollTask = async (id) => {
 const handleRecompute = async () => {
   // 1. 确认框的条数要现取：precheckTotal 是「预检列表上一次查询」的 total，而筛选条上的
   //    「今天」只填时间、不触发查询（全站约定），用户填完直接点重算时它还是旧范围的数字 ——
-  //    实测选「导入今天」后确认框写 34184 条、实际只重算 2 条。与清洗页同一做法：
+  //    选「导入今天」后确认框写 34184 条、实际只重算 2 条。与清洗页同一做法：
   //    确认前用 /records/count 按 filters 现数一遍；数不到就退回列表 total，不阻塞提交。
   const affected = await countRecords({ ...filters })
     .then((res) => (Number.isFinite(Number(res.data)) ? Number(res.data) : precheckTotal.value))
@@ -783,7 +822,7 @@ const handleRecompute = async () => {
   stopPoll()
   try {
     // 3. 按当前范围提交重算（只拿 taskId，不等结果）
-    //    批次5：带幂等键 —— 一次用户动作一个键；网关/代理重放同一请求时键相同，
+ // 带幂等键 —— 一次用户动作一个键；网关/代理重放同一请求时键相同，
     //    服务端会返回同一条任务，不会又建一条。用户再点一次是新意图，故每次执行都新生成。
     const res = await recomputeQc({ filters: { ...filters }, requestKey: crypto.randomUUID() })
     const t = res.data || {}
@@ -851,7 +890,7 @@ const retryFailed = async (taskId) => {
 }
 
 // ===== 最近重算任务清单（T1）=====
-// 此前页面只表达「当前/最近一次」任务：刷新或切页返回能接上在跑的那条，
+// 页面只表达「当前/最近一次」任务时：刷新或切页返回能接上在跑的那条，
 // 但已结束的任务详情无处可看。后端列表接口回包是 { tasks, truncated, limit }（不是裸数组），
 // 截断标记要显式说出来 —— 页面不能自己写死「最多 50 条」，不足 50 条时那句话本身就是错的。
 const taskList = ref([])
@@ -893,12 +932,21 @@ const taskStatusText = (t) => {
 const viewTask = async (id) => {
   try {
     const res = await getQcBatch(id)
-    recomputeProgress.value = res.data || null
-    if (isActiveTask(recomputeProgress.value)) {
+    const t = res.data || null
+    recomputeProgress.value = t
+    if (isActiveTask(t)) {
+      // 还在跑：接上轮询，进度条与失败计数就在页面上，不需要弹窗
       pollTask(id)
-    } else {
-      stopPoll()
+      return
     }
+    stopPoll()
+    if (!t) {
+      ElMessage.warning('该任务已不存在或已被清理')
+      return
+    }
+    // 终态：弹窗给出这条任务的完整结论（含 0 失败的正常任务）
+    taskDetail.value = t
+    taskDetailVisible.value = true
   } catch {
     // 拦截器已提示
   }
@@ -930,10 +978,15 @@ const detailVisible = ref(false)
 // 该病历的结构化数据（供弹窗列出「未命中标准词典」的具体词）。拿不到就保持 null，
 // 弹窗退化为只显示原因行 —— 列表是增强，不能因为取数失败挡住弹窗本身。
 const detailStructured = ref(null)
+// 该病历**库里已落库**的评分（null = 尚未评分；undefined 不用，取数失败时保持 null 不提示）
+// 用途：未评分的病历点「扣分明细」，弹窗里显示的是现算预检分，与列表「—/—」看着矛盾，
+// 弹窗据此补一行说明。取数失败时不提示，避免误报。
+const detailStored = ref(null)
 
 // 打开扣分明细：按病历 ID 单独取一次评分结果；评分与结构化数据并行拉取
 const openDetail = async (recordId) => {
   detailStructured.value = null
+  detailStored.value = null
   try {
     // 1. 按病历 ID 单独取一次评分结果
     const res = await qcScore({ recordId })
@@ -943,6 +996,11 @@ const openDetail = async (recordId) => {
     getRawRecord(recordId)
       .then((r) => {
         detailStructured.value = r?.data?.structuredData ?? null
+        // 5. 记下库里已落库的评分：null 表示这条病历还没评分（弹窗要说明本单是预检）
+        detailStored.value = {
+          score: r?.data?.score ?? null,
+          grade: r?.data?.grade ?? null
+        }
       })
       // 吞掉失败：结构化数据只是弹窗里的补充展示，接口报错时保持「未解析」形态即可，弹窗照常打开
       .catch(() => {})
@@ -978,8 +1036,8 @@ onMounted(() => {
   gap: var(--sp-3);
   flex-wrap: wrap;
 }
-/* 整条强制一行 —— 说明文字可收窄省略，筛选与右侧动作按钮不再折行。
-   原先「质控评分计算」会被挤到第二行右端，读起来像另一组的操作。 */
+/* 整条强制一行 —— 说明文字可收窄省略，筛选与右侧动作按钮不折行。
+「质控评分计算」若被挤到第二行右端，读起来像另一组的操作。 */
 .qc-scope {
   flex-wrap: nowrap;
   gap: var(--sp-2);
@@ -1016,6 +1074,46 @@ onMounted(() => {
 .recompute-failures .rf-actions {
   margin-top: var(--sp-2);
 }
+/* 历史任务详情弹窗：键值成对排布，长值（任务ID/时间区间）自动换行不撑破弹窗 */
+.task-detail {
+  display: grid;
+  gap: var(--sp-2);
+}
+.task-detail .td-row {
+  display: flex;
+  gap: var(--sp-3);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+}
+.task-detail .td-k {
+  flex: 0 0 88px;
+  color: var(--text-sub);
+}
+.task-detail .td-v {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-main);
+  word-break: break-all;
+}
+.task-detail .td-v.mono {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--fs-xs);
+}
+.task-fail {
+  margin-top: var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: 1px dashed var(--line-soft);
+}
+.task-fail .rf-hd {
+  font-size: var(--fs-xs);
+  color: var(--text-sub-strong);
+  margin-bottom: var(--sp-2);
+}
+.task-ok {
+  margin-top: var(--sp-3);
+  font-size: var(--fs-xs);
+  color: var(--text-sub);
+}
 /* 最近重算任务清单（T1）：用户指令「最近任务用滑动条、不要无限增加长度」——
    表体固定高度，超出内滚，不再随任务条数撑高到页面底部。
    这组「最多 N 条 / 只看有失败的」从正文首行挪进卡头右侧，
@@ -1042,19 +1140,19 @@ onMounted(() => {
   margin-left: var(--sp-2);
   color: var(--ochre-text);
 }
-/* 扣分构成与 AI 预检左右并排（写法照抄 Dashboard 的 .grid-2）：
-   四张卡纵向堆到 1235px、第 4 块落在屏外（审查报告 L2）。
+/* 扣分构成与 AI 预检左右并排（写法与 Dashboard 的 .grid-2 一致）：
+四张卡纵向堆到 1235px、第 4 块落在屏外（L2）。
    面板自带 var(--sp-3) 下边距，网格内改由 gap 供间距（:deep 置 0），避免双重留白；
    容器自己补 14px，与卡间节奏一致 */
 .grid-2 {
   display: grid;
   /* ⚠️ 列必须用 minmax(0, …)：右栏 AI 预检表列宽合计 ~936px，其 min-content 会把
      默认的 1fr（= minmax(auto,1fr)）撑破 —— 整行越出 main 右缘、页面出现横向滚动条
-     （1366/1600 两档实测踩到）。minmax(0,…) 允许列收缩，表内容由表格自身的横向滚动
+     （1366/1600 两档会踩到）。minmax(0,…) 允许列收缩，表内容由表格自身的横向滚动
      承接（滚动条已全局放开，可见可拖）。
 
 
-     左列比例与下方 .task-std-row 统一成 1.15 : 1.6。原来是 1 : 1.9 ——
+     左列比例与下方 .task-std-row 统一成 1.15 : 1.6。1 : 1.9 时 ——
      本卡左栏 490、任务卡左栏 594（上一轮为把 6 列表格撑开改的），两行左缘不齐。
      现在两行同一比例，1695 视口左栏都 594；代价是右栏 AI 预检表从 931 收到 836，
      横向滚动量多 95px（该表本来就按「横向滚动可达」设计，见上方注释）。 */
@@ -1066,20 +1164,20 @@ onMounted(() => {
   margin-bottom: 0;
   display: flex;
   flex-direction: column;
- /* （用户：「空页面的话内容什么都显示不出来，要设置一个最小值能把空列表状态显示完全」）：
+ /* 「空页面的话内容什么都显示不出来，要设置一个最小值能把空列表状态显示完全」：
      右表是 contain:size 的（高度不吃内容影响），空范围时整行高度由左卡那句「本范围内没有扣分项」
      决定，只有 210px —— 表体只剩 60px，`筛选范围内没有病历` 那张 el-empty 有 267px，
      于是整块画在表体外面、什么都看不见。这里给每张卡一个 430px 的下限：
      49 卡头 + 14 内边距 + 310 表（33 表头 + 267 空态 + 余量）+ 10 + 32 分页 + 14 ≈ 430。
      有数据时行高 521 > 430，照旧由内容决定，一点都不动。 */
   min-height: 430px;
- /* 三轮（用户：表格默认长度会把最后一行字遮挡）：
+ /* 表格默认长度会把最后一行字遮挡：
      上一轮为「调小」给两卡压了固定 520 高，但定高模式下表体可视高不是行高的整数倍，
      最后一行就永远只露半截。改回「高度由内容决定、表格只在超过上限后内滚」，
      这样内容不满时整表完整显示，内容超出时滚动条可滚到最后一行 —— 与下方
      「最近重算任务」的 max-height 口径一致。两卡仍由 grid 默认 stretch 拉成等高。 */
 }
-/* （用户：「这种边框也要对齐」）：左卡内 Top 扣分项表格到卡片中部就截断，
+/* 「这种边框也要对齐」：左卡内 Top 扣分项表格到卡片中部就截断，
    下面到「分级分布」之间空出 300+px，表格边框与右侧 AI 预检表的边框完全错位。
    原因是 .panel-bd 与它的内层 div 一直是普通 block，.fill-table--left 的 flex:1
    没处生效，表格只按内容高排。
@@ -1103,9 +1201,9 @@ onMounted(() => {
    与同一个 gap，两行卡才会逐像素对齐。 */
 .task-std-row {
   display: grid;
- /* （用户：表格没撑满）：原来是 1 : 1.9 —— 左卡只有 490 宽，
+ /* 表格没撑满：1 : 1.9 时左卡只有 490 宽，
      6 列表格挤到日期列出省略号，而右卡 931 里「口径说明/规则配置」只用掉一半。
-     改成 1.15 : 1.6（1695 视口实测 583 : 836）：表格拿到 555 的内容宽，
+     1.15 : 1.6（1695 视口 583 : 836）：表格拿到 555 的内容宽，
      右卡仍够两列 label/value 平铺。 */
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.6fr);
   gap: var(--sp-3);
@@ -1125,8 +1223,8 @@ onMounted(() => {
    右卡会被内容（尤其是折叠区展开后）顶高，行高跟着变，两卡就不等长了。 */
 .task-std-row__task,
 .task-std-row__std {
- /* （用户：下面两个列表相对上面两张卡调小）：457 → 245（1884×997 实测），
-     约为上排 521 的一半；同档实测主区滚动量 212 → 0，整页正好一屏（下沿 971，余 10px）。
+ /* 下面两个列表相对上面两张卡调小：457 → 245（1884×997），
+ 约为上排 521 的一半；同档主区滚动量 212 → 0，整页正好一屏（下沿 971，余 10px）。
      三段 clamp 的作用：
        - 下限 240：窗口再矮也不至于把「最近重算任务」压成两三行；
        - 中间 100vh-752：跟随窗口收缩/放大，与上排保持同一比例关系；
@@ -1142,7 +1240,7 @@ onMounted(() => {
   min-height: 0;
   overflow-y: auto;
 }
-/* （用户：表单没有撑满列表容器）：左卡正文改成纵向弹性容器，
+/* 表单没有撑满列表容器：左卡正文改成纵向弹性容器，
    给 .fill-table--task 一个「确定高度」——等高链上任一环没有 flex/高度，
    百分比高度就会静默退化成 auto，表格缩回内容高、卡底再空一块（同 .grid-2 那条注释）。 */
 .task-std-row__task :deep(.panel-bd) {
@@ -1156,12 +1254,12 @@ onMounted(() => {
 .task-std-row__task .fill-table--task {
   /* 吃满卡内剩余高度；表格自身 height="100%"，数据不满时空白落在表体内、行多时表体内滚。
      ⚠️ flex-basis 必须是 0，不能是 auto：auto 时这个 div 的高度由内容（26 行的表格 1099px）
-     决定，`height:100%` 就没有可解析的确定高度，实测退化成内容高、整张表撑出卡外
-     （gap 为 -916）。写成 1 1 0 后实测表格 169 = 正文内容区高，底部 0 留白。 */
+     决定，`height:100%` 就没有可解析的确定高度，会退化成内容高、整张表撑出卡外
+     （gap 为 -916）。写成 1 1 0 后表格 169 = 正文内容区高，底部 0 留白。 */
   flex: 1 1 0;
   min-height: 0;
 }
-/* 右卡正文层改成纵向 flex：滚动容器里百分比高度不可靠（实测 details 只到 355px，
+/* 右卡正文层改成纵向 flex：滚动容器里百分比高度不可靠（details 只到 355px，
    下部仍空 120px），改用「父 flex + 子 flex:1」把 details 拉到正文层高度 */
 .task-std-row__std :deep(.panel-bd) {
   display: flex;
@@ -1212,7 +1310,7 @@ onMounted(() => {
   align-items: flex-start;
   min-height: 26px;
 }
-/* ===== P0-2：两卡等高 + 卡内表格吃满剩余高度，全部交给布局本身 =====
+/* 两卡等高 + 卡内表格吃满剩余高度，全部交给布局本身 =====
    等高：.grid-2 是 grid，行内两项默认 align-items: stretch，行高取两者较大的
         内容高，矮的那张被拉平 —— 不需要任何 JS 参与。
    吃满：① 两张卡都改成纵列弹性容器（.panel 本身是块状、正文高度由内容决定，
@@ -1233,7 +1331,7 @@ onMounted(() => {
 }
 /* 左卡正文（v-loading 包装层）：内容居中，保证「本范围内没有扣分项 / 暂无可统计的
    评分结果」这类空态落在卡片中间，而不是顶在卡头下面把下面四百多像素全空着
-   （1366/1680 两档实测 450px+）；safe center 让内容超出时退回顶部、不被推出可视区。
+   （1366/1680 两档 450px+）；safe center 让内容超出时退回顶部、不被推出可视区。
    有数据时 .fill-table 靠 flex:1 吃满剩余高度，居中自然无效、不影响常态。 */
 .grid-2 > :deep(.panel:first-child) .panel-bd > * {
   flex: 1 1 auto;
@@ -1251,7 +1349,7 @@ onMounted(() => {
   flex: 1 1 auto;
 }
 /* 卡内「吃满剩余高度」的表格容器：flex 吃掉卡内剩余空间，表格自身 height="100%"。
-   min-height 与改造前写死的档位一致（左 200 / 右 420），保证单列（<1600px，卡片高度
+   min-height 与固定档位一致（左 200 / 右 420），保证单列（<1600px，卡片高度
    由内容决定、百分比退化为 auto）时不会比那时更矮。 */
 .fill-table {
   flex: 0 0 auto;
@@ -1263,7 +1361,7 @@ onMounted(() => {
   min-height: 0;
 }
 /* 用户指令：「Top 项 4 列要直接自适应所在 div 宽度」。
-   EP 对「不设 width」的列一律按默认 80px 排布、不随容器拉伸（实测 4 列合计 320 /
+   EP 对「不设 width」的列一律按默认 80px 排布、不随容器拉伸（4 列合计 320 /
    容器 983，右侧空出 663），min-width 也被当成固定列宽。这里直接改 colgroup 的列宽为
    25%：header 与 body 两段 colgroup 同步，4 列随卡片宽度等比伸缩，永远撑满正文区。 */
 .fill-table--left :deep(.el-table colgroup col) {
@@ -1273,16 +1371,16 @@ onMounted(() => {
  /* 改回吃满卡内剩余高度 —— 定 max-height 时表格在分页上方留一大块空白，
      与左卡内容底边对不齐（用户截图指出）。表格 height="100%"、分页贴卡底。
      contain:size 让这张表不再参与「卡该多高」的计算，卡片高度由左卡内容决定，
-     否则 height:100% 会与网格自动行高互相撑高（实测整行涨到 966）。 */
+     否则 height:100% 会与网格自动行高互相撑高（整行涨到 966）。 */
   flex: 1 1 auto;
   min-height: 0;
   contain: size;
 }
-/* （用户：「表格的外边距太大了导致，还是没解决」——他在 DevTools 里选中
-   右表的 ::after 右边框线，发现那条线只有 790px 高、比卡片短一截）。
-   根因不在 padding：右表原来写死 height=790，而卡片被左侧内容拉高后，表格下方空出
+/* 右表外边距过大：在 DevTools 里选中右表的 ::after 右边框线，能看到那条线只有
+   比卡片短一截。
+   成因不在 padding：右表写死 height=790，卡片被左侧内容拉高后，表格下方空出
    一段，看上去就是「表格没撑满、外面留白」。
-   三轮修正方向：留白与「最后一行只露半截」是同一个定高问题的两面 ——
+   留白与「最后一行只露半截」是同一个定高问题的两面 ——
    现在右表改为 max-height（内容不满则整表显示，超出则内滚），不再撑满卡片。 */
 .grid-2 > :deep(.panel:last-child) :deep(.panel-bd) {
   flex: 1 1 auto;
@@ -1290,19 +1388,19 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
 }
-/* 三轮（用户：右表也要解决「最后一行只露半截」）：
-   右卡原先为「撑满卡片」补了一串 min-height（根 360 / inner-wrapper 360 / empty-block 328 定高），
+/* 右表同样要解决「最后一行只露半截」：
+   右卡为「撑满卡片」用一串 min-height（根 360 / inner-wrapper 360 / empty-block 328 定高），
    那是为定高模式服务的；现在右表已改成 max-height（见模板 :max-height="360"），
    这些撑高下限全部撤掉，表格按内容排、超出 360 就内滚。
    空态由 el-table 自己的 empty-block 承接（不再定高 328，避免空态又和整行对齐打架）。 */
 .grid-2 > :deep(.panel:last-child) .el-table {
- /* （用户：右表上边框要与左侧第一行「核心字段缺失」同线）：
-     顶边距原来写在 RecordTable 的行内 style 上（12px），那是给「表格上方还有
+ /* 右表上边框要与左侧第一行「核心字段缺失」同线：
+     顶边距若写在 RecordTable 的行内 style 上（12px），那适用于「表格上方还有
      筛选行」的页面准备的；本卡上方只有卡头，多出的 12px 会把表头整体压低一格。
      现在由 RecordTable 的 flush prop 统一管（模板传 flush），这里不再需要 !important。 */
 }
-/* 空态左卡：显示「本范围内没有扣分项」(.ok) 时，紧随其后的「分级分布」标题(.sub-hd)原本
-   悬在卡中部（.grade-chips 为空 h=0）。用 margin-top:auto 把它连同空 chips 一起推到卡底，
+/* 空态左卡：显示「本范围内没有扣分项」(.ok) 时，紧随其后的「分级分布」标题(.sub-hd)
+会悬在卡中部（.grade-chips 为空 h=0）。用 margin-top:auto 把它连同空 chips 一起推到卡底，
    形成顶部「无扣分项」+ 底部「分级分布」的沉底分布，与右栏空态对称；有数据时 .ok 不存在、
    此规则不命中，不回归。 */
 .grid-2 > :deep(.panel:first-child) .panel-bd > div .ok + .sub-hd {
@@ -1344,7 +1442,7 @@ onMounted(() => {
   font-size: var(--fs-xs);
 }
 /* 面板内二级标题（左竖线）：竖条改走伪元素，取值与面板标题同源（--hd-bar-*）。
-   原来用 border-left，高度跟着整行撑满，比面板标题那道 14px 短条长一截，同页并排时高低不齐 */
+   用 border-left 时高度跟着整行撑满，比面板标题那道 14px 短条长一截，同页并排时高低不齐 */
 .sub-hd {
   position: relative;
   margin: var(--sp-4) 0 var(--sp-2);
@@ -1367,7 +1465,7 @@ onMounted(() => {
 
 /* ===== 评分标准面板===== */
 /* 以下 .std-title / .std-body / .std-cols / .std-col / .std-dim / .std-grade / .rule-card
-   为旧版标准面板样式；当前模板已改用 .std-grid / .st / .chip，这些类暂无引用（保留待清理） */
+   为旧标准面板样式；模板已改用 .std-grid / .st / .chip，这些类暂无引用（保留待清理） */
 .std-title {
   font-size: var(--fs-base);
   font-weight: bold;
@@ -1505,7 +1603,7 @@ onMounted(() => {
    原 flex-direction:column 每项独占一行，7 项 + 说明折叠区把展开态撑出一屏 */
 .std-grid {
   display: grid;
- /* （用户：内容显示不完全）：改成 2 列 × 4 行的紧凑网格 ——
+ /* 内容显示不完全：改成 2 列 × 4 行的紧凑网格 ——
      短值成对（病历应包含｜缺失扣分 / 格式｜一致性 / 重复｜分级），
      两段长文（术语归一、术语标准化）各占通栏。行高合计约 154，正文 163 装得下。
      列用 minmax(0,1fr)：右列长句允许折行，不许把网格撑宽。 */
@@ -1513,7 +1611,7 @@ onMounted(() => {
   align-items: start;
   gap: 6px var(--sp-5);
 }
-/* 原来左短值 / 右长文两个 .std-col 包着；display:contents 让 8 个 .st 直接成为网格项，
+/* 左短值 / 右长文不各用 .std-col 包着；display:contents 让 8 个 .st 直接成为网格项，
    顺序不变，只是不再各占一整列（这是取消「竖着排 6 行」的唯一改动，DOM 不动） */
 .std-col {
   display: contents;
@@ -1526,7 +1624,7 @@ onMounted(() => {
   gap: 10px;
 }
 .st--block .st-k { flex: none; }
-/* 一行：标签固定宽 + 值自适应。顶对齐（原来 baseline，长文本把标签吊在半空） */
+/* 一行：标签固定宽 + 值自适应。顶对齐（baseline 时，长文本把标签吊在半空） */
 .st {
   display: flex;
   align-items: flex-start;

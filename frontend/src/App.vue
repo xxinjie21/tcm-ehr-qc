@@ -14,9 +14,9 @@
 
          这里用 <Transition mode="out-in"> 是**经过真机验证**的：
          登录/注册 ↔ 外壳是「整屏换屏」，必须先进后出（out-in），否则新旧两屏
-         会在同一帧叠在一起；实测确有淡出 120ms（--dur-fast）→ 淡入 200ms
+         会在同一帧叠在一起；淡出 120ms（--dur-fast）→ 淡入 200ms
          （--dur-base）的完整过程，且**没有**出现内层那种卡死。
-         内层 router-view 为什么不能用 out-in，见 theme.css ①b 的实测记录。 -->
+         内层 router-view 为什么不能用 out-in，见 theme.css ①b 的记录。 -->
     <router-view v-slot="{ Component, route }">
       <Transition name="page-fade" mode="out-in">
         <component :is="Component" :key="route.matched[0]?.path || route.path" />

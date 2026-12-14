@@ -21,7 +21,7 @@
    300–800ms，观感是「点了没反应 → 突然整页换掉」）。下面这两组 ::view-transition-*
    因此处于**休眠状态**：不装 View Transition 时浏览器根本不会产生这两张快照。
    保留不删，是因为工单 3.11 的 A 方案（共享元素，只捕获小区域）将来要用同一套规则；
-   到时由 RecordDetailDialog 自己发起转场，不再是全局包装。
+   到时由 RecordDetailDialog 自己发起转场，不是全局包装。
    现行切页：main 不做任何透明度动画，内容子块走 reveal.js 的 staggerReveal
    （.rv-in：4px + 淡入 200ms，步进 24ms、最多 96ms）+ 顶栏进程线。
    首屏：不再单独播块级 stagger（2026-12-03：与顶层整屏 page-fade 叠加 = 用户说的
@@ -96,7 +96,7 @@
 /* ===== 2 表单控件：校验失败抖动 =====
    手册 26（错误反馈 shake）。
    聚焦态已整段移交给 theme.css 的「三处死交互补齐 ①」（2026-12-02 工单 3.16①）：
-   原来这里还有一条 `.is-focus { box-shadow: 0 0 0 3px rgba(61,90,76,.12), inset 0 0 0 1px ink-mid }`，
+   别再补 `.is-focus { box-shadow: 0 0 0 3px rgba(61,90,76,.12), inset 0 0 0 1px ink-mid }` 这条，
    与 theme.css 那条 `:root:root` 同权、且本文件后加载 → 两套双环叠着生效，颜色互相盖。
    同一个控件只留一处定义，焦点环现在只有 theme.css 那一条（1px 墨 + 3px 9% 光晕）。 */
 /* 校验失败：字段抖两下再停（手册 shake 的 4/2px 改成 3/1.5px，
@@ -116,7 +116,7 @@
 /* ===== 3 开关 / 复选 / 单选：切换的手感 =====
    手册 42（拟物开关：滑块按下时变宽再回弹）。
    批 4-2：滑块只往「离开的那一边」的反方向长，锚点跟着 checked 换边；
-   1.12 在 16px 的 knob 上只有 1px，实测看不出来，放大到 1.28（约 4.5px）。 */
+   1.12 在 16px 的 knob 上只有 1px，看不出来，故取 1.28（约 4.5px）。 */
 :root:root .el-switch__action {
   transition: transform var(--dur-base) var(--ease-spring),
     left var(--dur-base) var(--ease-spring),
@@ -207,8 +207,8 @@
 }
 
 /* ===== 6 表格与分页：点得动的反馈 ===== */
-/* 行底色与首列竖条一起过渡：原先竖条是瞬现的，扫视长表时会「跳」。
-   批 3：实测行过渡落在 **td** 上，不是 tr —— 真凶是 EP 自带的
+/* 行底色与首列竖条一起过渡：竖条瞬现时，扫视长表会「跳」。
+批 3：行过渡落在 **td** 上，不是 tr —— EP 自带的
    `.el-table--enable-row-transition .el-table__body td.el-table__cell{transition:background-color .25s 1ms}`
    （0.25s + 1ms 延迟，权重 0,4,0）。下面两条：tr 管首列 inset 竖条，td 压掉 EP 的 0.25s。 */
 .el-table__row {
@@ -343,7 +343,7 @@ main .el-button.is-link:not(.is-disabled):hover::after {
 /* ===== 13 边框流光：一道光沿卡片边缘跑圈（进行中状态用）=====
    ；
    批 4-3（用户：流光换 SVG）：
-   原来让一个同尺寸的 ::after 沿 offset-path: rect 巡边，offset-distance 的百分比
+   让一个同尺寸的 ::after 沿 offset-path: rect 巡边时，offset-distance 的百分比
    不按真实路程算 —— 圆角处走得快、四条边按边长分摊，右侧与底部会比左边慢半拍。
    现在整段 @supports(offset-path) 删除，改成组件 components/RunBeam.vue 里的一条
    <rect pathLength="100">：周长归一成 100，stroke-dashoffset 100→0 匀速跑一圈。
@@ -351,13 +351,13 @@ main .el-button.is-link:not(.is-disabled):hover::after {
 [data-run-beam='true'] {
   position: relative;
 }
-/* 2026-12-03（用户：切到质控页顶栏上方冒出一条棕色条）：
+/* 2026-12-03 切到质控页顶栏上方冒出一条棕色条：
    这里必须 !important —— 光带的「关」是开关语义，不是普通外观规则。
-   原来只写 display:none，被 Qc 的 scoped 规则 `.grid-2 > .panel:first-child .panel-bd > *`
+   只写 display:none 时，被 Qc 的 scoped 规则 `.grid-2 > .panel:first-child .panel-bd > *`
    （0,4,0 且带 display:flex）压过：那道光带在卡片里没被隐藏，而卡片此刻是
    position: static，SVG 的 inset:0 就落到**视口**上，于是沿整个窗口描边 ——
    顶部那条 2px 赭色线段就是它。除了显示，动画也一并摘掉，
-   否则 document.getAnimations() 会一直留一条（实测 /qc-check 静止态）。 */
+   否则 document.getAnimations() 会一直留一条（/qc-check 静止态）。 */
 [data-run-beam='false'] .run-beam {
   display: none !important;
 }
@@ -368,7 +368,7 @@ main .el-button.is-link:not(.is-disabled):hover::after {
 /* ===== 14 弹窗：后面变暗又变模糊 =====
 
    Esc 与点遮罩关闭是 Element 自己的行为，这里只补「幕布」这一层。
-   theme.css 早先把遮罩改成宣纸半透明白（去黑化），这里按用户新口径压回暖墨色，
+   theme.css 的遮罩是宣纸半透明白（去黑化），这里按用户新口径压回暖墨色，
    并加一层 2px 模糊 —— 保持纸感，不回到纯黑。 */
 :root:root .el-overlay.el-modal-dialog,
 :root:root .el-overlay-dialog {
@@ -487,7 +487,7 @@ main .el-button.is-link:not(.is-disabled):hover::after {
   height: 24px;
   padding: 0 11px;
   /* 文字必须盒内居中：Element 的 inner 是 inline-block + line-height:1em（13px），
-     在 24px 高的格子里字会贴住上沿（实测字形顶比格子顶还高 2.7px）。改成 flex 居中，
+     在 24px 高的格子里字会贴住上沿（字形顶比格子顶还高 2.7px）。用 flex 居中，
      行高归 1，汉字上下各留 5~6px，看起来才在一格里。 */
   display: flex;
   align-items: center;
@@ -495,7 +495,7 @@ main .el-button.is-link:not(.is-disabled):hover::after {
   line-height: 1;
   border: 0 !important;
   border-radius: 7px !important;
-  /* theme.css 给 radio-button 描了一圈 outline 当边框，分段控件里会变成一格一格的方框，抹掉；
+  /* theme.css 给 radio-button 描了一圈 outline 当边框，在分段控件里会成一格一格的方框，抹掉；
      键盘聚焦时再用 outline 补回来（可访问性不能丢） */
   outline: 0 !important;
   background: transparent !important;
@@ -503,9 +503,9 @@ main .el-button.is-link:not(.is-disabled):hover::after {
   font-size: var(--fs-xs);
   /* Element 的选中态把字设成白色（配它自己的主色底）；这里底换成了纸色，字必须改回墨色 */
   color: var(--ink-mid) !important;
-  /* 2026-12-03（用户：切换时不要影响页面其他内容的尺寸大小）：
-     原先只有选中项 600、未选中 500，切一次字重一换，那一格的宽度就跟着变
-     （实测 GOVERNANCE 的 CSV 47.85 ↔ 46.97、JSON 55.79 ↔ 57.57），整组分段控件
+ /* 2026-12-03 切换时不要影响页面其他内容的尺寸大小：
+     只有选中项 600、未选中 500 时，切一次字重一换，那一格的宽度就跟着变
+     （GOVERNANCE 的 CSV 47.85 ↔ 46.97、JSON 55.79 ↔ 57.57），整组分段控件
      111.62 → 112.52，右边「科室 / 就诊时间 / 导入时间 / 预览 / 下载」全部跟着平移 0.9px；
      某些宽度下这 0.9px 还会把末尾按钮挤到下一行。
      这里把字重固定成 600（选中与否都不改字重，只改颜色），宽度从此不随状态变化。 */
@@ -570,8 +570,8 @@ main .el-button.is-link:not(.is-disabled):hover::after {
 }
 
 /* ===== 21 换页：顶栏不再有任何"进程线"（2026-12-02 批 3 返工 · 整段删除）=====
-   沿革：整块幕布（560ms）→ 换成顶栏底边 2px 赭色线（route-line 400ms）。
-   用户逐帧实测：这条线每次切页都在 y=52 整宽闪一道，80ms opacity .95、
+   形态：顶栏底边 2px 赭色线（route-line 400ms），不整块幕布（560ms）。
+   用户逐帧测量：这条线每次切页都在 y=52 整宽闪一道，80ms opacity .95、
    487ms 才归 0；和「幕布」是同一类"给换页发个信号"的做法。
    换页的信号已经由内容块自己的 .rv-in（4px 上浮）承担，顶部不需要再加一条线，
    故 .topbar::before / .topbar.is-routing::before / @keyframes route-line 全部删除，
@@ -580,7 +580,7 @@ main .el-button.is-link:not(.is-disabled):hover::after {
    顶栏自身留下的只有 §8 的滚动进度线（.topbar::after，宽度跟 --scroll-p，不参与换页）。 */
 
 /* ===== 22 共享元素转场 —— **已整段删除**（2026-12-02 批 4-1）=====
-   原来这里只有一条 `.record-detail-dialog.is-fly { animation: none !important }`，
+   这里只有一条 `.record-detail-dialog.is-fly { animation: none !important }` 时，
    配合 RecordDetailDialog 的 WAAPI 飞行入场：从点击行的位置飞 330–340ms、起手 opacity .3、
    translate(91.5px,-182px)、缩放恒 1，起飞点随行位置变。
    现在飞行整段删掉，入场完全交回 mo-dialog（220ms / translateY(10px) / scale(.985)），
@@ -657,7 +657,7 @@ main .el-button.is-link:not(.is-disabled):hover::after {
     transform: none !important;
   }
   /* 外壳入场：theme.css 只把时长压到 0.01ms，animation 还在，fill:both 会让它
-     永远挂在 document.getAnimations() 里（实测顶栏 + 侧栏常驻 2 条）。整段撤掉。 */
+     永远挂在 document.getAnimations() 里（顶栏 + 侧栏常驻 2 条）。整段撤掉。 */
   .rise-1,
   .rise-2,
   .rise-3,

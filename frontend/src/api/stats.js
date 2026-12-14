@@ -28,7 +28,7 @@ export function getExtraStats(params) {
   return request.get('/stats/extra', { params })
 }
 
-// 标准化质量报告（批次 24）：甲类=标准符合度（目标口径），乙类=数据集覆盖度（仅下限验证）
+// 标准化质量报告：甲类=标准符合度（目标口径），乙类=数据集覆盖度（仅下限验证）
 // params 可传 { department, start, end, importStart, importEnd }：
 // 接诊时间（start/end）与导入时间（importStart/importEnd）是两个独立维度，
 // 各自两端齐全才生效，可同时生效取交集；页面默认 importStart=importEnd=今天（不分科室）。

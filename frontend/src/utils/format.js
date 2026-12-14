@@ -2,7 +2,7 @@
  * 日期时间格式化。
  *
  * 后端 LocalDateTime 没有配置 Jackson 格式，按默认 ISO 输出（带 T，秒级）。
- * 此前各处都靠内联的 `String(t).replace('T', ' ').substring(0, n)` 处理，
+ * 各处都靠内联的 `String(t).replace('T', ' ').substring(0, n)` 处理时，
  * 精度是散落在各文件里的魔法数字，看不出是有意还是随手写的。
  *
  * 这里把「精度」做成显式参数，让每处调用都写明自己要哪一种 ——

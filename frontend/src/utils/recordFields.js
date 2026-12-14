@@ -1,8 +1,8 @@
 /**
  * 病历 21 原始字段的唯一权威定义（P3.5）。
  *
- * 此前 Records.vue（录入表单）/ Review.vue（复核列表）/ RecordDetailDialog.vue
- * （详情弹窗）各有一份 FIELDS，字段名、标签与顺序靠手工同步，已出现过
+ * Records.vue（录入表单）/ Review.vue（复核列表）/ RecordDetailDialog.vue
+ * （详情弹窗）各有一份 FIELDS 时，字段名、标签与顺序靠手工同步，出现过
  * 「自述 / 自诉」这类标签漂移。这里收敛为一份：
  *
  * - 键、标签、顺序只此一处；标签以 database-init.sql 的列注释为准（如 self_report → 自诉）
@@ -21,7 +21,7 @@
  * 撑到几千像素，后面字段全被推走，反而更难填。30 行约等于一整页病史的常见长度。</p>
  *
  * <p>注意高度只由这个值决定 —— Element Plus 的 autosize 会写<b>行内</b>
- * {@code style="height:…px"}，所以在 CSS 里写 min-height 会被它压掉（此前白写过）。</p>
+ * {@code style="height:…px"}，所以在 CSS 里写 min-height 会被它压掉（写了也不生效）。</p>
  */
 export const MULTI_AUTOSIZE = { minRows: 1, maxRows: 30 }
 

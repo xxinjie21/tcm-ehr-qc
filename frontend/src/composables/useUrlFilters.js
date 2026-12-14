@@ -13,7 +13,7 @@ import { useRoute, useRouter } from 'vue-router'
  * <li><b>用 replace 而不是 push</b>：每改一个筛选就压一条历史，会让浏览器「后退」变成
  *     在筛选之间反复横跳，回不到上一页。分享/刷新只需要 URL 里有参数，不需要历史记录。</li>
  * <li><b>只写非默认值</b>：默认值不落 URL，否则链接又长又难读，而且以后改默认值会让
- *     旧链接把用户钉在上一版默认上。</li>
+ *     旧链接把用户钉在已经不存在的默认值上。</li>
  * <li><b>还原时做类型兜底</b>：URL 是用户可编辑的（字符串），page 必须是正整数、
  *     dateRange 这类数组要能识别，坏值一律退回默认而不是把坏值发到后端。</li>
  * </ol>
@@ -33,9 +33,9 @@ export function useUrlFilters(state, page, pageSize, options = {}) {
   const route = useRoute()
   const router = useRouter()
   const omit = new Set(options.omit || [])
-  // 这里原先漏了 defaults 的取值，defaultOf 里引用到一个不存在的变量，
-  // 于是每次 write() 都抛 ReferenceError（被 router.replace 的 catch 外层吞了一半），
-  // 结果是**全站筛选都不再写回 URL**：链接刷新/分享回到默认视图。补上并给布尔量默认 false
+  // defaults 的取值必须传进来；defaultOf 里引用不存在的变量时，
+  // 每次 write() 都会抛 ReferenceError（被 router.replace 的 catch 外层吞了一半），
+  // 结果**全站筛选都不写回 URL**：链接刷新/分享回到默认视图。布尔量默认给 false
   // （否则 false 会被当成「非默认」写进链接，URL 里永远挂着一串 =false）。
   const defaults = options.defaults || {}
   // keep：URL 里这些键不归本组合式管，写回时原样带着走。

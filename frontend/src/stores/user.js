@@ -38,9 +38,9 @@ export const useUserStore = defineStore('user', {
      *   <li>{@code org}（组内词典，本组业务词表）→ 只认本组组长。</li>
      * </ul>
      *
-     * 原写法把「管理员」与「组长」并成一个 canManageDictionary，
-     * 于是一个在自己不是组长的组织里切换过去的管理员也照样看到编辑/删除按钮，
-     * 而后端已收紧为 403 —— 前端必须按目标层分开判断，不能再用一个布尔糊过去。
+     * 合成一个 canManageDictionary 时，在自己不是组长的组织里切换过去的管理员
+     * 也照样看到编辑/删除按钮，而后端会回 403 —— 前端必须按目标层分开判断，
+     * 不能用一个布尔糊过去。
      */
     canWriteBaseDict: (s) => s.role === '管理员',
     canWriteOrgDict: (s) => s.orgRole === 'owner',
@@ -91,7 +91,7 @@ export const useUserStore = defineStore('user', {
       localStorage.setItem('orgId', this.orgId)
       localStorage.setItem('orgRole', this.orgRole)
       localStorage.setItem('status', this.status)
-      // 旧版本写入过这两个键，清掉避免长期残留在用户浏览器里
+      // 清掉历史遗留的这两个键，避免长期残留在用户浏览器里
       localStorage.removeItem('canWriteDictionary')
       localStorage.removeItem('canWriteQcRules')
     },

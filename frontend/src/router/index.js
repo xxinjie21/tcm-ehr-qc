@@ -8,7 +8,7 @@ import { useUserStore } from '@/stores/user'
 // （种子 SQL 写的是「用户」，线上被写成了「审核员」），属数据异常而非合法角色。
 // 这里**不能**为它扩白名单（否则等于把异常当成设计）；正确的修法是对齐
 // users.role / 种子，而不是给白名单加角色。漂移账号登录会在 beforeEach 被显式
-// 拦截并提示（原先静默踢回登录页，用户只会以为密码错了，见审查报告 I8）。
+// 拦截并提示（静默踢回登录页时，用户只会以为密码错了，见 I8）。
 const KNOWN_ROLES = ['管理员', '用户']
 
 const routes = [
@@ -41,7 +41,7 @@ const routes = [
     ]
   },
   // 兜底：任何未匹配的路径（手输错地址、旧收藏夹、少了个短横线的 /qc 之类）回落地页。
-  // 原来没有这一条时，vue-router 匹配不到任何路由 → 应用什么都不渲染，整页白屏、无提示。
+  // 没有这一条时，vue-router 匹配不到任何路由 → 应用什么都不渲染，整页白屏、无提示。
   // 放在数组最后且指向 /dashboard：未登录时还会被 beforeEach 接着拦到 /login。
   { path: '/:pathMatch(.*)*', redirect: '/dashboard' }
 ]
@@ -75,7 +75,7 @@ router.beforeEach((to) => {
     return true
   }
   // 登录态存在但角色缺失或非法（localStorage 被清、旧版本残留）→ 强制重新登录。
-  // 原来是静默 return '/login'：密码明明校验通过，页面却"刷新"回登录页，
+  // 静默 return '/login' 时：密码明明校验通过，页面却"刷新"回登录页，
   // 用户只当自己密码输错（I8）。先弹一条显式提示，再跳走。
   if (!KNOWN_ROLES.includes(userStore.role)) {
     ElMessage.error('当前账号角色「' + userStore.role + '」不受支持，请联系管理员')

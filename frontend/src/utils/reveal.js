@@ -6,7 +6,7 @@
 //   ① 从主区开始，凡是「只有一个可见子元素」的壳层（页面根 div、el-tabs、tab-pane…）
 //      一直往下钻，钻到出现平级内容为止 —— 页面组件的多层包裹不参与编号；
 //   ② 从那里起按文档顺序取两层块：第一层（筛选条 / 卡片 / 分栏…）+ 它们的一级子块；
-//   ③ 表格、分页、弹层内部一律不拆（行数太多会变成几百个动画，滚动发涩）。
+//   ③ 表格、分页、弹层内部一律不拆（行数太多会有几百个动画，滚动发涩）。
 // 编号即出场顺序，越靠下的块越晚出现。
 //
 // 为什么在 JS 里编号：① 子块数量受数据和 v-if 影响，nth-child 会错位；
@@ -61,10 +61,10 @@ export function staggerReveal(container, { step = STEP_MS, maxDelay = MAX_DELAY_
 
   const root = unwrap(container)
 
-  // 只收一层：此前把 l1 和 l1 的子元素都收进来，父子各挂一次 .rv-in，
+  // 只收一层：把 l1 和 l1 的子元素都收进来时，父子各挂一次 .rv-in，
   // 子块实际爬了 12px（父 6 + 子 6）且两者延迟差 18ms —— 观感是「往上爬两步、中间顿一下」，
-  // 这是切页抖的主因。工单原稿里那句 `blocks.some(b => b.contains(l1))` 是空操作
-  // （l1 之间互不包含，永远命不中），照抄旧句等于没改；真正的改法就是不收第二层。
+  // 这是切页抖的主因。`blocks.some(b => b.contains(l1))` 这种判重是空操作
+  // （l1 之间互不包含，永远命不中），真正的改法就是不收第二层。
   const blocks = visibleChildren(root)
 
   // 「换层」—— 三条规则，缺一条就回到叠加抖动：
@@ -72,7 +72,7 @@ export function staggerReveal(container, { step = STEP_MS, maxDelay = MAX_DELAY_
   //      父块不参与动画 —— 任何时刻只有一层在位移；
   //   ② 替换后最多 4 个，总数不超过 6（MAX_BLOCKS），超出截断，其余共用最后一档延迟；
   //   ③ 只下钻一层、不递归；表格 / 分页 / 弹层永远不拆（visibleChildren 已用 SKIP_INNER 排除）。
-  // 实测：页根顶层常只有 2–3 块（一块 815px 的容器里塞着 5 张卡），整块淡入既看不出「长出来」，
+  // 页根顶层常只有 2–3 块（一块 815px 的容器里塞着 5 张卡），整块淡入既看不出「长出来」，
   // .rv-in 数量又低到 2。换层后看板 3 → 6；表格页主体是 el-table，不拆。
   const expanded = []
   for (const b of blocks) {
@@ -125,7 +125,7 @@ export function staggerReveal(container, { step = STEP_MS, maxDelay = MAX_DELAY_
   })
 
   // 播完摘掉：留着 animation 会常驻合成层，表格滚动会发涩。
-  // 收尾 = 最后一个块的延时 + 单块时长 + 40ms 余量（原来留 120ms，实测切页 360ms 时类还挂着，
+  // 收尾 = 最后一个块的延时 + 单块时长 + 40ms 余量（留 120ms 时切页 360ms 就让类还挂着，
   // 与「360ms 后归 0」不符；40ms ≈ 2.5 帧，够覆盖样式应用的那一两帧抖动，又不会提前切断动画）。
   const total = Math.min((finalBlocks.length - 1) * step, maxDelay) + DURATION_MS + 40
   container.__rvTimer = window.setTimeout(() => {
@@ -139,8 +139,8 @@ export function staggerReveal(container, { step = STEP_MS, maxDelay = MAX_DELAY_
 /**
  * ⚠️ 删除 `staggerRevealWhenSettled`（等数据安静再演首屏分层）。
  *
- * <p>原因（用户：首页页面登录进来的时候会闪烁两次）：进外壳时 App.vue 的 page-fade
- * 已经把整屏从 0 淡到 1（实测 359ms → 566ms），它再在 559ms 把 10 个内容块压回 0
+ * <p>首页登录进来会闪烁两次，原因：进外壳时 App.vue 的 page-fade
+ * 已经把整屏从 0 淡到 1（359ms → 566ms），它再在 559ms 把 10 个内容块压回 0
  * 重新淡一遍（到 720ms）—— 同一片区域两层透明度动画，读起来就是闪两次。
  * 入口现在只留整屏那一次淡入；块级 stagger 只给应用内切页（MainLayout 的 playRouteIn）。</p>
  */

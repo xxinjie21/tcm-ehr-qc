@@ -4,18 +4,18 @@
     <PanelCard>
       <!-- 按身份切三种视图：所有者（成员管理）/ 成员（组织信息）/ 未加入组织（引导） -->
       <!-- 加载遮罩：容器常驻、遮罩只进出（与 Dashboard / Governance / Qc / Review 一致）。
-           原写法是 <div v-if="loading" v-loading="loading"> —— 用 v-if 承载 v-loading，
+           不用 <div v-if="loading" v-loading="loading"> —— 用 v-if 承载 v-loading 时，
            元素与遮罩同生同灭，遮罩移除与下一块内容挂载不同步，就会闪一下；
-           而且没给 element-loading-text，会显示 Element Plus 默认的英文 Loading...。
+           而且不给 element-loading-text 会显示 Element Plus 默认的英文 Loading...。
            最小高度只在加载时给（.is-loading），避免不加载时一直占 160px。 -->
       <div class="my-org-wrap">
-        <!-- 加载态：骨架占位（P0-3），不挂 v-loading 遮罩 —— 遮罩会把容器盖住；内容到达后替换 -->
+ <!-- 加载态：骨架占位，不挂 v-loading 遮罩 —— 遮罩会把容器盖住；内容到达后替换 -->
         <LoadingSkeleton v-if="loading" variant="form" :rows="4" label="正在读取我的组织…" />
 
-      <!-- 未加入组织：批次 6 起可自助创建；无「待加入池」也不再有「审批中」 -->
+ <!-- 未加入组织：可自助创建；无「待加入池」也不再有「审批中」 -->
       <div v-if="!loading && !data.org" class="my-org-empty">
         <!-- 复用共享空态组件（Dashboard / Records / Qc / NlpExtract 都用它）：
-             原来这里是裸 el-empty，接口失败时与「真的没加入组织」显示成同一画面，
+             这里若是裸 el-empty，接口失败时与「真的没加入组织」显示成同一画面，
              用户会以为自己没有组织。EmptyState 区分 failed 并给「重试」出口。 -->
         <EmptyState v-if="orgFailed" failed
                     text="组织信息加载失败，请重试" @retry="loadMyOrg" />
@@ -114,7 +114,7 @@
 
       <!-- 按用户名拉人 -->
       <el-dialog v-if="addDialog" v-model="addDialog" title="按用户名拉人" width="min(480px, 94vw)" top="6vh" :close-on-click-modal="false">
-        <!-- ⚠️ 原来用的是 #append：Element Plus 的 append 插槽把内容渲染在输入框
+        <!-- ⚠️ 不用 #append：Element Plus 的 append 插槽把内容渲染在输入框
              **外面**（两个相邻的盒子），不是框内的按钮；而且它带 :loading 的
              el-button 会在搜索时重排，导致输入框宽度/边框跳一下（看着像闪屏）。
              改用 #suffix —— 框内右侧，和普通搜索框一致。 -->
@@ -157,7 +157,7 @@
  */
 
 // 我的组织：所有者管理成员（按用户名搜索拉人 / 授权 / 移除 / 转让）、成员看组织信息、
-// 未加入组织可自助创建。批次 6 起无审批、无「待加入池」。
+// 未加入组织可自助创建。无审批、无「待加入池」。
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -203,8 +203,8 @@ const loadMyOrg = async () => {
   try {
     const res = await getMyOrg()
     data.value = res.data || {}
-    // ⚠️ 原来只有「刷新成员」按钮会拉成员 —— onMounted 只调 loadMyOrg，
-    // 于是进页面成员表是空的，得手动点一次才出数据。这里跟着拉一次。
+    // ⚠️ 只有「刷新成员」按钮会拉成员时，onMounted 只调 loadMyOrg，
+    // 进页面成员表就是空的，得手动点一次才出数据。这里跟着拉一次。
     // 成员名单已对本组成员只读开放（后端 @RequireOrgRole({"owner","member"})），
     // 所以所有者与普通成员进来都拉，页面按 myRole 只决定要不要显示管理按钮。
     if (data.value.org) {
@@ -222,7 +222,7 @@ const loadMyOrg = async () => {
  * 组织变更后同步顶栏与菜单用的登录态快照。
  *
  * <p>store 里的 orgId/orgRole 是登录时的快照（存在 localStorage），
- * 建组 / 被转让 / 被移除后本机不会自己变：实测建组后顶栏仍写「未加入组织」、
+ * 建组 / 被转让 / 被移除后本机不会自己变：建组后顶栏仍写「未加入组织」、
  * 转让后仍写「所有者」，要整页刷新才对。这里按变更点各调一次。</p>
  */
 const refreshContext = async () => {
@@ -370,7 +370,7 @@ onMounted(() => {
 </script>
 
 <style scoped>
-/* 加载态由 LoadingSkeleton 占位（P0-3），不再需要遮罩最小高度 */
+/* 加载态由 LoadingSkeleton 占位，不再需要遮罩最小高度 */
 
 /* ===== 留白·对称专项（范本 Qc.vue .grid-2 等高链）=====
    单卡被 .page-fill 拉满整屏高，卡内 .my-org-wrap 拿到确定高度后纵列分布：

@@ -11,6 +11,12 @@
     <!-- 弹窗内容单栏：评分 / 分级 → 评分构成瀑布 → 扣分明细表 -->
     <div v-if="detail">
       <div class="ded-col">
+        <!-- 未落库评分：列表里「评分 / 分级」是「—」，弹窗里却有分有级 ——
+             同一份数据两种呈现，用户会以为列表坏了。这里说明本单是现算预检、按过不写库。 -->
+        <div v-if="stored && stored.score == null" class="preview-note">
+          该病历尚未落库评分（列表显示「—」）；本单为现算预检结果，未写入库内。
+          需要写库请用页首「质控评分计算」或复核页提交。
+        </div>
         <el-descriptions :column="2" border size="small">
           <el-descriptions-item label="评分">{{ detail.score }}</el-descriptions-item>
           <el-descriptions-item label="分级">{{ detail.grade }}</el-descriptions-item>
@@ -96,6 +102,8 @@ const props = defineProps({
   detail: { type: Object, default: null },
   /** 该病历的 structuredData：供「未命中标准词典」列出具体词；null 则只显示原因行 */
   structuredData: { type: Object, default: null },
+  /** 库里已落库的评分 { score, grade }：score 为 null 表示未评分，用于说明本单是预检 */
+  stored: { type: Object, default: null },
   qualified: { type: Number, default: null }
 })
 const emit = defineEmits(['update:modelValue'])
@@ -155,6 +163,17 @@ const missedCount = computed(() =>
   padding: var(--sp-2);
   color: var(--ink-mid);
   font-size: var(--fs-xs);
+}
+/* 未落库评分的说明条：淡底色、贴在评分表上方，不与扣分项抢视觉重量 */
+.preview-note {
+  margin-bottom: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  color: var(--text-sub-strong);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
 }
 /* ===== 评分构成瀑布 ===== */
 .wf {

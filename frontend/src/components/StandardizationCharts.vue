@@ -1,6 +1,6 @@
 <template>
   <!-- 28.22：质量报告配套图表。
-       原先「各类术语归一情况」「未归一实体 TOP」只有 el-table，业务用户要一行行读
+       「各类术语归一情况」「未归一实体 TOP」只有 el-table 时，业务用户要一行行读
        才能看出哪一类是短板、哪几个词最该补。这里把同一份数据画成两张横向条形图，
        放在第一屏（KPI 卡下方），不改动任何数值口径 —— 数据全部由父页传入。
 
@@ -16,14 +16,14 @@
     <template #header>
       本期图景
       <span v-if="rangeLabel" class="tip">{{ rangeLabel }}</span>
-           <!-- （用户：要能收起）：整卡可折叠，收起时卡头保留。
+ <!-- 要能收起：整卡可折叠，收起时卡头保留。
            默认值改成收起，且不再从 localStorage 读旧状态 -->
       <button type="button" class="sc-toggle" :aria-expanded="!collapsed" @click="toggle">
         {{ collapsed ? '展开' : '收起' }}
         <span class="sc-caret" :class="{ 'is-collapsed': collapsed }">▾</span>
       </button>
     </template>
-         <!-- （用户：所有能展开收起的组件都要有动效）：v-show 的硬切换成
+ <!-- 所有能展开收起的组件都要有动效：v-show 的硬切换成
          本站 ⑤ .collapse（高度 0fr↔1fr + 淡入）。
          图表在收起态就由空闲预热画好（.sc-chart 高度固定
          320px，不随裁剪盒变），展开只剩纯 CSS 揭示，动画里没有任何 init/resize/重绘。 -->
@@ -34,7 +34,7 @@
         <div class="sc-hd">
           各类术语归一率
                <!-- ⚠️ 修正：原文「条长 = 归一率，越短越该先补」会误导 ——
-               归一率低不等于该补词表：实测症状归一率最低（约 55%），但其未归一实体里
+               归一率低不等于该补词表：症状归一率最低（约 55%），但其未归一实体里
                约 85% 是**抽取错位的噪声**（脉诊手法/舌象碎片/病程描述），补进词典属错映射。
                该补哪类，应看下方「未归一实体 TOP」里的具体词，而非只看条长。 -->
           <span v-if="!loading && !error && covBars.length" class="sc-sub">条长 = 归一率；低的原因需看下方未归一明细（可能是词表缺口，也可能是抽取错位）</span>
@@ -57,7 +57,7 @@
       <div class="sc-cell">
         <div class="sc-hd">
           未归一高频词
-          <!-- P2-4：空态不再渲染「TOP0」 -->
+ <!-- 空态不再渲染「TOP0」 -->
           <span v-if="!loading && !error && topBars.length" class="sc-sub">TOP{{ topBars.length }}（按出现次数）· 需研判</span>
         </div>
         <div v-if="loading" class="sc-skel" aria-label="图表加载中" />
@@ -108,9 +108,9 @@ const props = defineProps({
   coverage: { type: Array, default: () => [] },
   /** 后端 unmatched 口径：{ total, dictionaryGap, top: { 词: 次数 } } */
   unmatched: { type: Object, default: () => ({}) },
-  /** P0-4：父页数据加载中（此时不得渲染空态文案） */
+ /** 父页数据加载中（此时不得渲染空态文案） */
   loading: { type: Boolean, default: false },
-  /** P0-4：父页接口失败（与 loading、空数据互斥） */
+ /** 父页接口失败（与 loading、空数据互斥） */
   error: { type: Boolean, default: false },
  /** 范围口径标签（父页传入，如「导入 」）：空串时不渲染 */
   rangeLabel: { type: String, default: '' }
@@ -119,10 +119,10 @@ const props = defineProps({
 const emit = defineEmits(['retry'])
 
 // ---- 折叠----
-// （用户：本期图景默认要收起，进入页面就应该默认收起）：
-// **默认收起，且不再读 localStorage** —— 原来把状态存在 tcm.dash.charts.collapsed 里，
-// 老用户存过 '0'（展开）就会一直是展开的，与「进页面就收起」相悖。
-// 现在每次挂载都是收起态，展开只是本次会话里的临时动作，刷新/切回首页即回到收起。
+// 本期图景默认要收起，进入页面就应该默认收起：
+// **默认收起，且不读 localStorage** —— 把状态存在 tcm.dash.charts.collapsed 里时，
+// 存过 '0'（展开）就会一直是展开的，与「进页面就收起」相悖。
+// 所以每次挂载都是收起态，展开只是本次会话里的临时动作，刷新/切回首页即回到收起。
 // 收起时容器高度被压到 0，ECharts 拿不到可用高度 —— 所以 renderAll 在收起态直接返回，
 // 展开时先 nextTick 重排、等高度动效跑完（transitionend）再 resize 一次（见 onBodyShown）。
 const collapsed = ref(true)
@@ -146,21 +146,21 @@ const toggle = () => {
   })
 }
 // 高度动效跑完**不重画**：图表高度是 CSS 固定 320px，裁剪盒改行高不会改画布尺寸，
-// 动画尾巴上再 resize() 等于让两块 canvas 各全量重绘一次（4x 降速实测 79ms 长任务，
+// 动画尾巴上再 resize() 等于让两块 canvas 各全量重绘一次（4x 降速下 79ms 长任务，
 // 正好落在收到位的那一刻，读作「收尾卡一下」）。真正需要重算的场景只有窗口尺寸变化。
 const syncSize = () => {
   if (covChart) covChart.resize({ animation: { duration: 0 } })
   if (topChart) topChart.resize({ animation: { duration: 0 } })
 }
 
-// ---- 共享图表基线（P0-2）----
+// ---- 共享图表基线----
 // 两图并排同尺寸呈现，grid / 字号 / 浮层必须同源，否则像两张不同规格的图。
 // grid.left 取 104：按最长标签（8~9 字）可用 92px + 12px 呼吸位算出，
 // 左图标签虽短也用同一个值 —— A3 要求两图 x=0 起点完全对齐。
 // grid.bottom 预留 x 轴名称（nameGap 30，名称上下再留余量）。
 const CHART_BASE = {
   // bottom 72：x 轴名称 nameGap=30（名称到轴的距离）+ 轴标签约 20px +
-  // 名称文字 13px + 呼吸位。原先 40 不够，底部「归一率（%）」「出现次数（次）」会被裁掉。
+  // 名称文字 13px + 呼吸位。取 40 不够，底部「归一率（%）」「出现次数（次）」会被裁掉。
   grid: { left: 104, right: 56, top: 10, bottom: 72, containLabel: false },
   axisFontSize: 13,
   labelColor: CHART.labelStrong,
@@ -182,13 +182,13 @@ const rowBarWidth = (chart, rowCount) => {
 }
 
 // 归一率统一格式化：保留 1 位小数。
-// 原先用 Math.round(rate*100) —— 99.7% 会被四舍五入成「100%」，
+// 用 Math.round(rate*100) 时 99.7% 会被四舍五入成「100%」，
 // 与后端实际值不符，看起来像这一类已完全归一。中药 99.7%、脉象 96.9%
 // 这类接近满值但有缺口的情况尤其容易误导。
 // 100% 只在真正 100.0 时出现（如病因 26666/26666）。
 const fmtRate = (rate) => `${(rate * 100).toFixed(1)}%`
 
-// ---- 图一：各类型归一率（P0-1 方案A：单一百分比条） ----
+// ---- 图一：各类型归一率 ----
 // 只画抽到过实体的类型（total > 0）：方剂这类样本极少的类型画出来只占位，
 // 且样本为 1 时归一率恒 0%，会被误读成「这一类全错了」。
 const covBars = computed(() =>
@@ -240,10 +240,10 @@ const renderCov = () => {
   }
   const rows = covBars.value
   covChart.setOption({
-    // （用户：展开卡顿）：关掉默认 1000ms 的柱身生长。
+ // 展开卡顿：关掉默认 1000ms 的柱身生长。
     // 高度动效已经在演「内容长出来」，再叠一层 bar 补间就变成「点完还在慢慢长」。
     animation: false,
-    // 两图 tooltip 结构对齐（P1-3）：词 / 值 两段 + marker + 13px（与看板模块同号）
+ // 两图 tooltip 结构对齐：词 / 值 两段 + marker + 13px（与看板模块同号）
     tooltip: {
       trigger: 'axis',
       axisPointer: { type: 'shadow' },
@@ -253,7 +253,7 @@ const renderCov = () => {
         const r = rows[ps[0].dataIndex]
         const miss = r.total - r.normalized
         // 与右图默认浮层同为「词 / 值」两段结构；抽取、已归一、未归一的绝对数
-        // 从图上移入这里 —— 条长只编码归一率（P0-1），口径一个字没改
+ // 从图上移入这里 —— 条长只编码归一率，口径一个字没改
         return `${r.label}<br/>${ps[0].marker}归一率 ${fmtRate(r.rate)}`
           + `（已归一 ${r.normalized} / 抽取 ${r.total}，未归一 ${miss}）`
       }
@@ -264,7 +264,7 @@ const renderCov = () => {
       // 110 而非 100：数据标签 position:'right' 画在柱尾外侧，
       // max=100 时 100% 那根柱（如病因）的标签会被右边距裁掉。
       max: 110,
-      // P0-1：两图都显式给出 x 轴名称与单位
+ // 两图都显式给出 x 轴名称与单位
       name: '归一率（%）',
       nameLocation: 'middle',
       nameGap: 30,
@@ -281,11 +281,11 @@ const renderCov = () => {
     },
     series: [
       {
-        // P0-1 方案A：条长 = 归一率（0~100%）。某类词表未建全时会出现接近 0% 的短条，
+ // 条长 = 归一率（0~100%）。某类词表未建全时会出现接近 0% 的短条，
         // 图形结论与事实一致；绝对条数只在 tooltip 与下方明细表出现。
         name: '归一率', type: 'bar', barWidth: rowBarWidth(covChart, rows.length),
         itemStyle: { color: CHART.seriesInk },
-        // P1-1：与右图同一套数据标签规则（right / --text-sub-strong / 13px / 恒显示）
+ // 与右图同一套数据标签规则（right / --text-sub-strong / 13px / 恒显示）
         label: {
           show: true, position: 'right', color: CHART_BASE.labelColor,
           fontSize: CHART_BASE.labelFontSize, fontWeight: 600,
@@ -308,7 +308,7 @@ const renderTop = () => {
   const rows = topBars.value
   topChart.setOption({
     animation: false,
-    // 与图一同一套浮层基线（P1-3）：结构、字号、投影全部同源
+ // 与图一同一套浮层基线：结构、字号、投影全部同源
     tooltip: {
       trigger: 'axis',
       axisPointer: { type: 'shadow' },
@@ -332,7 +332,7 @@ const renderTop = () => {
       type: 'category',
       data: rows.map((r) => r.word),
       axisLine: { lineStyle: { color: CHART.axisLine } },
-      // P0-3：grid.left=104 只容得下约 7 个汉字，长词按 92px 截断出省略号，
+ // grid.left=104 只容得下约 7 个汉字，长词按 92px 截断出省略号，
       // 完整词看悬浮（tooltip 头行 = 类目全名）。interval:0 保证每行都画。
       axisLabel: {
         color: CHART.axisLabel, fontSize: CHART_BASE.axisFontSize, interval: 0,
@@ -342,7 +342,7 @@ const renderTop = () => {
     series: [{
       name: '出现次数', type: 'bar', barWidth: rowBarWidth(topChart, rows.length),
       itemStyle: { color: CHART.ochre, borderRadius: [0, 3, 3, 0] },
-      // P1-1：与左图同一套数据标签规则
+ // 与左图同一套数据标签规则
       label: {
         show: true, position: 'right', color: CHART_BASE.labelColor,
         fontSize: CHART_BASE.labelFontSize, fontWeight: 600
@@ -391,7 +391,7 @@ onMounted(() => {
   window.addEventListener('resize', handleResize)
 })
 // KeepAlive 复原时重画两张图（容器被移出又插回 DOM）；数据未变，用现有 props 重绘即可。
-// （用户：进入页面就应该默认收起）：切回本页也要回到收起态 ——
+// 进入页面就应该默认收起：切回本页也要回到收起态 ——
 // 组件实例被 KeepAlive 缓存，展开动作会跟着回来，所以激活时程序化复位一次（不带动效）。
 onActivated(() => {
   resetCollapsed()
@@ -454,7 +454,7 @@ onBeforeUnmount(() => {
 /* 高度固定 + 不参与 flex 收缩：收起时裁剪盒是 0 高，若允许收缩，画布会被压成 0，
    空闲预热就白画了。flex 0 0 auto 保证收起态也拿得到 320px 的真实画布尺寸。 */
 .sc-chart { width: 100%; height: 320px; flex: 0 0 auto; margin-top: var(--sp-2); }
-/* P0-6：加载态与图表同高同框，数据到达后不产生布局跳动 */
+/* 加载态与图表同高同框，数据到达后不产生布局跳动 */
 .sc-skel {
   width: 100%;
   height: 320px;
@@ -463,7 +463,7 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-md);
   background: var(--surface-sub);
 }
-/* P0-4：失败态与空态文案彻底分开，且自带重试出口 */
+/* 失败态与空态文案彻底分开，且自带重试出口 */
 .sc-fail {
   display: flex;
   gap: var(--sp-3);
@@ -495,7 +495,7 @@ onBeforeUnmount(() => {
   color: var(--text-sub-strong);
 }
 .sc-note b { color: var(--ink); }
-/* P2-7：窄视口（≤1100px）图表塌为单列后，降高防止页面纵向溢出过长 */
+/* 窄视口（≤1100px）图表塌为单列后，降高防止页面纵向溢出过长 */
 @media (max-width: 1100px) {
   .sc-chart, .sc-skel, .sc-fail { height: 280px; }
 }
