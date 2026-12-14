@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.util.ArrayList;
 
 /**
- * 导出替换的安全性（E1~E4）。全部用例取自 2026-10-18 导出件里被改坏的原文与应有的结果。
+ * 导出替换的安全性（E1~E4）。全部用例取自导出件里被改坏的原文与应有的结果。
  */
 @DisplayName("导出标准化：替换必须限定长度、位置与语境")
 class GovernanceExportReplaceSafetyTest {
@@ -55,7 +55,7 @@ class GovernanceExportReplaceSafetyTest {
 
     @Test
     void negationDoesNotBleedAcrossClauses() {
-        // 2026-10-18 的坏例：上句「血行不畅」的「不」把本句「湿热下注」误判成否定 → 漏替换
+        // 坏例：上句「血行不畅」的「不」把本句「湿热下注」误判成否定 → 漏替换
         assertEquals("湿热下注证，血行不畅；湿热下注证，血行不畅；湿热下注证，血行不畅",
                 standardize("湿热下注，血行不畅；湿热下注，血行不畅；湿热下注，血行不畅",
                         Map.of("湿热下注", "湿热下注证")),

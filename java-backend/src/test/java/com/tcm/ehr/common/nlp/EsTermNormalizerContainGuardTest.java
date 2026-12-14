@@ -17,7 +17,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * 判定护栏（R1~R4 + R6 + R7）。反例取自 2026-10-18 全流程导出件，一半以上会**污染导出文本**。
+ * 判定护栏（R1~R4 + R6 + R7）。反例取自全流程导出件，一半以上会**污染导出文本**。
  *
  * <p>为什么阈值判据要写死在这里：《干脚气》与《广藿香》都是「标准词比输入长」，形态上
  * 无法区分谁该认谁不该认 —— 所以标准词方向的包含一律不认（R2），语义等价改由别名表登记。
@@ -106,7 +106,7 @@ class EsTermNormalizerContainGuardTest {
 
     @Test
     void fuzzyLevelRejectsPolarityDiff() throws IOException {
-        // 2026-10-19 的对照：咽不痛→咽痛、大便成形→便溏、食欲欠佳→能食，全部语义相反
+        // 对照：咽不痛→咽痛、大便成形→便溏、食欲欠佳→能食，全部语义相反
         recalls(entry("咽痛", List.of("咽喉疼痛")));
         assertEquals(EsTermNormalizer.LEVEL_NONE, normalizer.normalize("symptom", "咽不痛").level(),
                 "「咽不痛」与「咽痛」仅差一个否定字，模糊级不得命中");
@@ -132,7 +132,7 @@ class EsTermNormalizerContainGuardTest {
 
     @Test
     void singleCharAliasNeverContains() throws IOException {
-        // R8（2026-10-19）：单字别名只用于召回/精确命中。差额阈值是 ≤1，
+        // R8：单字别名只用于召回/精确命中。差额阈值是 ≤1，
         // 1 字别名放进包含判定必然吃掉任何含该字的 2 字串。
         recalls(entry("脉软", List.of("软")));
         assertEquals(EsTermNormalizer.LEVEL_NONE, normalizer.normalize("pulse", "质软").level(),

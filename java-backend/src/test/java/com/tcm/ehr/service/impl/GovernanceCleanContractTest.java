@@ -105,7 +105,7 @@ class GovernanceCleanContractTest {
     /**
      * 导入时间必须跟着清洗范围一起走。
      *
-     * <p>2026-12-03 全链路实操：页面选「导入今天」时确认框按 2 条算，实际清了全库未清洗的 25 条 ——
+     * <p>全链路实操：页面选「导入今天」时确认框按 2 条算，实际清了全库未清洗的 25 条 ——
      * {@code qualifiedScope} 逐项搬条件时漏了 {@code importRange}。这条用例钉住它：
      * 只要入参带导入时间，清洗的 WHERE 里就必须出现 create_time。</p>
      */

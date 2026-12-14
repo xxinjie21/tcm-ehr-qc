@@ -138,7 +138,7 @@ CREATE TABLE IF NOT EXISTS review_tasks (
   issue_type varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '问题类型（缺失字段/逻辑冲突/评分不达标）',
   score int DEFAULT NULL COMMENT '当前评分',
   create_time datetime DEFAULT CURRENT_TIMESTAMP,
-  deadline_time datetime DEFAULT NULL COMMENT '复核截止时间（创建时间+7个自然日 —— 原写「工作日」有误，2026-10-05 校正；实现按自然日算）',
+  deadline_time datetime DEFAULT NULL COMMENT '复核截止时间（创建时间 + 7 个自然日）',
   reviewed_by varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '复核人用户名',
   completed_time datetime DEFAULT NULL COMMENT '复核完成时间',
   is_obsolete tinyint NOT NULL DEFAULT '0' COMMENT '作废标记：病历重新评分后不再是待复核则置1（查询/统计/看板统一过滤 is_obsolete=0）',
@@ -247,7 +247,7 @@ CREATE TABLE IF NOT EXISTS qc_task (
   KEY idx_qc_task_org (org_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='质控批量重算任务表';
 
--- 数据清洗任务表（2026-10-20）：清洗由「同步接口」改「异步任务」，支持进度查询与取消。
+-- 数据清洗任务表：清洗由「同步接口」改「异步任务」，支持进度查询与取消。
 -- 结构与 qc_task / nlp_task 同构（复用 AbstractBatchTask 的状态机与进度字段）。
 CREATE TABLE IF NOT EXISTS clean_task (
   id varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '任务ID(UUID)',

@@ -207,7 +207,7 @@ def check_dict_quality(dicts):
 
         # 同一文件内标准术语重复：会撞 dictionary_terms 的 uk_org_type_term 唯一键，
         # 播种整批失败且只在启动日志里报 SQLIntegrityConstraintViolation，
-        # 现场极难定位（2026-10-04 舌象词典就是这样整本没灌进去的）。
+        # 现场极难定位（舌象词典就是这样整本没灌进去的）。
         # 所以在质量体检里当硬缺陷报出来。
         names = [e['standardTerm'] for e in entries]
         dups = sorted({n for n in names if names.count(n) > 1})

@@ -23,7 +23,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * 清洗侧兜底归一的三个口径：以 sourceText 为输入（幂等）、否定不归一、命中即写 normLevel。
- * 三个反例取自 2026-10-18 的存量数据（心慌→心悸手抖 / 无黄汗→黄汗 / 词形相同不写 normLevel）。
+ * 三个反例取自存量数据（心慌→心悸手抖 / 无黄汗→黄汗 / 词形相同不写 normLevel）。
  */
 class GovernanceCleanIdempotentTest {
 

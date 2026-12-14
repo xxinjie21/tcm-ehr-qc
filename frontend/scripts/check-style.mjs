@@ -40,7 +40,8 @@ const FORBIDDEN_COMMENT = [
   { re: /批次\s*\d|批\s*\d+(?:-\d+)?\s*(?:[：:·]|起)|P[0-9]-[0-9]|方案\s*[A-Da-d]|第[一二三四五六七八九十0-9]+轮|\bV\d+：/, why: '注释不要写工单号 / 批次号 / 版本标签 / 方案代号 / 轮次' },
   { re: /工单|需求单/, why: '注释不要写工单口吻' },
   { re: /[（(]\s*用户[：批反截要指「）]|[（(]\s*用户\s*[）)]|[（(]\s*用户已|[（(]\s*用户要求|[（(]\s*用户指出/, why: '注释不要保留用户批注' },
-  { re: /已整段删除|整段删掉/, why: '注释不要写「删掉」这类变更史' }
+  { re: /已整段删除|整段删掉/, why: '注释不要写「删掉」这类变更史' },
+  { re: /20\d\d-\d{2}-\d{2}/, why: '注释不要写日期，只描述代码现在做什么' }
 ]
 
 /** Java 里出现这些全限定名前缀视为内联（import 行除外） */
@@ -64,7 +65,7 @@ function isCommentLine(line, isPy) {
  * 块注释的续行不一定以 * 开头（CSS 里常见顶格写文字），只看行首会漏检，
  * 所以要按 `/* … *\/` 与 `<!-- … -->` 的开合状态判断。
  */
-function markCommentLines(lines, isPy) {
+function markCommentLines(lines, isPy, isSql) {
   let inBlock = false
   let inHtml = false
   return lines.map((line) => {
@@ -81,6 +82,8 @@ function markCommentLines(lines, isPy) {
       return true
     }
     if (isPy) return t.startsWith('#')
+    // SQL 的整行注释只有 `--` 与 `#`：行内的 `/*` 不算开块（种子 INSERT 里的路径、注释字面量常见）
+    if (isSql && (t.startsWith('--') || t.startsWith('#'))) return true
     if (isLineComment) return true
     const openC = line.indexOf('/*')
     const openH = line.indexOf('<!--')
@@ -118,7 +121,7 @@ for (const file of FILES) {
   const isJava = file.endsWith('.java')
   const isPy = file.endsWith('.py')
   const lines = readFileSync(file, 'utf8').split(/\r?\n/)
-  const commentFlags = markCommentLines(lines, isPy)
+  const commentFlags = markCommentLines(lines, isPy, file.endsWith('.sql'))
   lines.forEach((line, i) => {
     if (line.includes('style-allow')) return
     // 1. 注释纪律（只查注释行，代码里的同名字符串不算）

@@ -21,11 +21,11 @@ import static org.mockito.Mockito.when;
 import java.util.Set;
 
 /**
- * 归一器的行为测试。**2026-09-23 起 ES 是唯一权威**：内存兜底已删除，
- * 所以这里不再有「ES 漏召回 → 内存接住」的用例，取而代之的是
+ * 归一器的行为测试。**ES 是唯一权威**：没有内存兜底，
+ * 所以这里没有「ES 漏召回 → 内存接住」的用例，取而代之的是
  * 「ES 漏召回 → 就是未命中」「ES 抛异常 → 抛 TermIndexUnavailableException」。
  *
- * <p>夹具不再用 DictionaryStore（已删除），改为直接桩住 ES 的 {@code search} 返回值 ——
+ * <p>夹具不用 DictionaryStore，改为直接桩住 ES 的 {@code search} 返回值 ——
  * 这正是「召回结果喂给三级判定」这条真实路径，与生产一致。</p>
  */
 class EsTermNormalizerTest {

@@ -20,7 +20,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
 /**
- * 组合短语拆解的守护测试（2026-10-19）。
+ * 组合短语拆解的守护测试。
  *
  * <p>口径：脉象「左关偏浮」= 脉位 + 脉质；舌象「舌淡苔薄」= 舌质 + 苔质。
  * 只有整串被词典项完整覆盖才拆，任何无落点字（含否定 / 关系字）都整体放弃。

@@ -143,7 +143,7 @@ class StandardizationUnmatchedTopTest {
         assertEquals(2, top.size(), "top 应只剩两条真实症状缺口");
         assertEquals(2, top.get("上下楼梯特别疼"), "真实症状缺口应进 top 且保留次数");
         assertTrue(top.containsKey("膝盖酸酸的没力气"), "低频真实症状缺口也应可见");
-        // ③ 分项计数（2026-10-21 口径变更）：问诊整句不再计入 dictionaryGap，
+        // ③ 分项计数：问诊整句不再计入 dictionaryGap，
         //    而是单列到 inquiryFragment —— 让「词表缺口」只含真正该补的词，
         //    否则报告会声称「词表缺 N 条」，而补词表根本解决不了问诊那批。
         //    本用例 5 个问诊词共 12+10+9+8+7 = 46 条，2 个真症状缺口 2+1 = 3 条。

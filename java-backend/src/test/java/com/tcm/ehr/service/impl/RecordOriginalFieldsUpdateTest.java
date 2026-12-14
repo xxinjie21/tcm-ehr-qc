@@ -33,7 +33,7 @@ import static org.mockito.Mockito.when;
 /**
  * 修改接口的字段白名单守护（原 RecordOriginalFieldsReadOnlyTest 的继任者）。
  *
- * 约定（2026-12-02）：原文可改。病例数据页要能修正脏数据，所以口径是
+ * 约定：原文可改。病例数据页要能修正脏数据，所以口径是
  * 「21 个原始字段 + structuredData 可改，其余键一律 400」。可改不等于随便改：
  * ① orgId / score / grade 这类派生或权限列提交即拒；
  * ② 改原文必须重算 text_hash（它参与去重唯一键），且不得顺手写结构化数据；

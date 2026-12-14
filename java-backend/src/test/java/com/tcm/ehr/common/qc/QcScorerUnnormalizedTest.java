@@ -47,7 +47,7 @@ class QcScorerUnnormalizedTest {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("symptoms", List.of(ent("腰酸痛", null)));
         data.put("herbs", List.of(ent("细胞角蛋白", null)));
-        // 2026-12-02 起 reason 里带具体词名（只写「症状 1」时复核员还得回原文翻是哪个词），
+        // reason 里带具体词名（只写「症状 1」时复核员还得回原文翻是哪个词），
         // 每类最多列 6 个、超出用「等」收尾。这里断言完整句式，是把「哪一类几条、分别是哪些词」
         // 这个口径钉死 —— 改格式必须同步改这条测试，不能悄悄漂。
         assertEquals("有 2 个实体未命中标准词典（症状 1：腰酸痛 / 中药 1：细胞角蛋白）",

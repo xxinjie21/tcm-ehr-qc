@@ -79,7 +79,7 @@ class ReviewServiceTest {
         reviewTaskMapper = Mockito.mock(ReviewTaskMapper.class);
         // QcRuleStore 的 init() 是 @PostConstruct，测试里不调用 → get() 返回 null
         // → QcScorer 落回内置默认规则（正是要测的口径）。
-        // 但出厂默认自 2026-10-19 起已无一致性规则，故显式注入一条最小规则集，
+        // 但出厂默认已无一致性规则，故显式注入一条最小规则集，
         // 让「逻辑冲突 → 待复核」的用例不依赖默认清单。
         // 复核提交修正前会跑一遍归一（否则人工新输入的词没有 normLevel，
         // 会被 QcScorer 当成未标准化而扣分）。mock 的 EsTermNormalizer 必须

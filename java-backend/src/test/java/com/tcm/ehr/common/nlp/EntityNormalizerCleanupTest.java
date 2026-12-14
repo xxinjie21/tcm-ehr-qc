@@ -21,7 +21,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
 /**
- * 归一链路的清理与原文口径（2026-10-19）。
+ * 归一链路的清理与原文口径。
  *
  * <p>两件事：① 噪声碎片（单维描述 / 裸部位 / 残词）在归一失败时整条丢弃；
  * ② 归一以 {@code sourceText}（抽取原文）为准，而不是 {@code content} —— 后者可能是上一轮归一

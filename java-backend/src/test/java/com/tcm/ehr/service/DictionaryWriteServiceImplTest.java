@@ -29,7 +29,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * 词典写入编排的服务层契约（2026-12-04 从 Controller 下沉后补的锁）。
+ * 词典写入编排的服务层契约（写路径须加锁）。
  *
  * <p>锁三件「搬错位置就会静默出错」的事：</p>
  * <ol>

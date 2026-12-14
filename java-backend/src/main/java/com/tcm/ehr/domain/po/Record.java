@@ -84,7 +84,7 @@ public class Record {
      * 是否人工修改过结构化数据（列表标记 / 清洗跳过判据）。
      *
      * 数据库 STORED 生成列：值由 structured_data._meta.manuallyEdited 派生
-     * （见 {@code data/-add-records-manually-edited.sql}），应用侧只读不写 ——
+     * （见 {@code data/add-records-manually-edited.sql}），应用侧只读不写 ——
      * insertStrategy/updateStrategy 都设为 NEVER，避免 MyBatis-Plus 把
      * 它写进 INSERT/UPDATE（MySQL 对生成列赋值会直接报 3105）。
      *

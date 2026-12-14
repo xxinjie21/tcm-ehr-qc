@@ -27,7 +27,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * AI 任务提交的校验顺序（2026-12-04 从 Controller 下沉后补的锁）。
+ * AI 任务提交的校验顺序（写路径须加锁）。
  *
  * <p>锁的是「哪个先发生」：动作非法 → 必填缺失 → 限流 → 提交。
  * 顺序错了会出现「打错字也扣额度」或「参数非法却先占了并发槽位」这类用户可感知的问题。</p>

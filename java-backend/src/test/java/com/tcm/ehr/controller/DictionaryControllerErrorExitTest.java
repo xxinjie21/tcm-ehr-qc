@@ -30,7 +30,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.tcm.ehr.common.api.BusinessException;
 
 /**
- * 词典接口的错误出口契约（2026-12-03 收口回归）。
+ * 词典接口的错误出口契约（收口回归）。
  *
  * <p>控制器把错误码收敛到一处：不手拼 {@code ResponseEntity.badRequest().body(Result.error(...))}，
  * 错误码与 HTTP 状态的对应关系只在这一处定义。所有错误一律抛

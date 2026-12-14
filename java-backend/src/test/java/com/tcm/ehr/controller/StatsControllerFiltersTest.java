@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
- * 报告 / 看板的缓存 key 口径（2026-10-28）。
+ * 报告 / 看板的缓存 key 口径。
  *
  * <p>要钉住的是：前端把筛选清空后发的是 {@code department=&start=&end=}（空串），
  * 而预热用的是空 {@link FiltersDTO}（null）。缓存 key 是 DTO 的 JSON 摘要，

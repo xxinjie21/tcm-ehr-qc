@@ -34,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class RecordColumnNameGuardTest {
 
-    /** tcm_ehr.records 的真实列清单（SHOW COLUMNS 采集，2026-10-08；V11 补 reviewed） */
+    /** tcm_ehr.records 的真实列清单（SHOW COLUMNS 采集） */
     private static final Set<String> RECORDS_COLUMNS = new HashSet<>(Arrays.asList(
             "id", "registration_no", "outpatient_no", "gender", "age", "visit_count",
             "western_diagnosis", "tcm_diagnosis", "present_illness", "chief_complaint",

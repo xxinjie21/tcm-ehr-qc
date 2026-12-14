@@ -30,7 +30,7 @@ import static org.mockito.Mockito.when;
  * 更糟的是 {@code QcScorer.countUnnormalized} 把「无 normLevel」算未标准化，
  * 所以否证句被误归一会**倒加分**：否证越多的病历反而显得越规范。</p>
  *
- * <p><b>规模</b>（2026-10-15，35352 条真实病历）：补 109 个规范症状词后，
+ * <p><b>规模</b>（35352 条真实病历）：补 109 个规范症状词后，
  * 若不拦截会有 4867 条否证/已愈句被误归一；拦截后干净命中 18874 条不受影响。</p>
  *
  * <p>三条断言对应三种情形：丢（否证句）· 不丢（干净包含）· 不丢（精确命中）。</p>
@@ -81,7 +81,7 @@ class EntityNormalizerNegationGuardTest {
         en.normalize(vo, ORG);
 
         // 违反会怎样：① 归成症状 ⇒ 语义反转 + 质控倒加分；② 保留为「未归一实体」⇒
-        // 把一个不存在的症状记进结构化数据，还拉低归一率（2026-10-19 起改为整条丢弃）。
+        // 把一个不存在的症状记进结构化数据，还拉低归一率，故整条丢弃。
         assertTrue(vo.getSymptoms().isEmpty(), "否证句不入库");
         assertTrue(en.drainNegatedSkip() > 0, "否证句必须计入 negatedSkip，否则报表无法对账");
     }

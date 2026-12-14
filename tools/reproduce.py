@@ -37,7 +37,7 @@ def count_tests(root):
     files, methods = 0, 0
     for dirpath, _, names in os.walk(base):
         for n in names:
-            if n.endswith('.java'):
+            if n.endswith('Test.java'):
                 files += 1
                 if n.endswith('IT.java'):
                     continue
@@ -128,7 +128,7 @@ def main():
     n500 = count_lines(os.path.join(root, 'python-nlp', 'tests', 'fixtures', 'eval_real500.jsonl'))
 
     rows = [
-        ('后端测试类', '109', str(files), 'java-backend/src/test'),
+        ('后端测试类', '108', str(files), 'java-backend/src/test'),
         ('后端测试方法', '665', str(methods), '按 @Test 计数，不含 *IT 类'),
         ('建库表', '18', str(tables), 'database-init.sql'),
         ('接口路径', '91', str(paths), 'docs/*openapi*.yaml'),

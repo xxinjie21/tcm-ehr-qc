@@ -93,7 +93,7 @@ class StandardizationReportServiceImplTest {
         r.setScore(95);
         r.setStructuredData(structuredData);
         r.setQcResults("{\"score\":95,\"deductions\":[{\"type\":\"术语未标准化\",\"points\":5}]}");
-        // 归一率类统计只看质控合格病历（2026-10-21 口径修正），测试数据须显式标合格
+        // 归一率类统计只看质控合格病历，测试数据须显式标合格
         r.setGrade("合格");
         r.setChiefComplaint("失眠3月");
         r.setSelfReport("我这两天睡不着，浑身没力气");
@@ -200,8 +200,8 @@ class StandardizationReportServiceImplTest {
     @Test
     @DisplayName("可归一实体归一率：排除抽取缺陷，词表缺口算失败")
     void normalizableRateExcludesExtractionDefectsOnly() {
-        // 2026-10-21 口径修正：原断言「词表里没有的不进分母」会让分子恒等于分母（恒 100%），
-        // 该指标失去意义。现改为「只排除抽取缺陷」—— 词表缺口是最该被看到的失败，须留在分母。
+        // 分母口径：只排除抽取缺陷。若把「词表里没有」也从分母剔掉，分子恒等于分母（恒 100%），
+        // 指标就失去意义 —— 词表缺口是最该被看到的失败，须留在分母。
         givenRecords("{\"symptoms\":["
                 + entity("发热", "发热", true) + ","                    // 已归一
                 + entity("神疲乏力", "神疲乏力", false) + ","           // 未归一（词表缺口）
@@ -250,8 +250,8 @@ class StandardizationReportServiceImplTest {
      *
      * <p>mock 的 selectList 不做真实过滤，所以 Java 侧筛没筛只能靠 wrapper 判断 ——
      * 这正是要断言的：importRange 必须落在 create_time 条件上（与病历列表 / Qc 页同口径），
-     * 而不是被 withoutVisitRange 之类的手段悄悄丢掉（2026-10-17 之前正是如此：
-     * 接口接了参数、DTO 有字段，但报告这条路径从没透传）。</p>
+     * 而不是被 withoutVisitRange 之类的手段悄悄丢掉 ——
+     * 接口接了参数、DTO 有字段，报告这条路径必须一路透传到 SQL。</p>
      */
     private String capturedSql() {
         ArgumentCaptor<QueryWrapper<Record>> captor = ArgumentCaptor.forClass(QueryWrapper.class);
@@ -259,7 +259,7 @@ class StandardizationReportServiceImplTest {
         return captor.getValue().getCustomSqlSegment();
     }
 
-    // ------------------------------------------------------------ 预热（2026-10-28）
+    // ------------------------------------------------------------ 预热
 
     /**
      * 预热跑在后台线程：那里没有 RequestContextHolder。这条断言守住两件事 ——
@@ -444,7 +444,7 @@ class StandardizationReportServiceImplTest {
     // ------------------------------------------------------------ 解析成行（并行）
 
     /**
-     * 2026-10-28：{@code toRows} 在 ≥512 行时改走并行解析，此行数门槛的意义是
+     * {@code toRows} 在 ≥512 行时改走并行解析，此行数门槛的意义是
      * 「大表收益、小表不做无谓调度」。
      *
      * <p>并行最怕的不是慢，而是<b>错位</b>：行序一旦和入参不一致，rangeOf 取的首末接诊时间、

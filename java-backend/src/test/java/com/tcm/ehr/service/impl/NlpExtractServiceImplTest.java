@@ -18,7 +18,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * 单条抽取的降级口径（2026-12-04 从 Controller 下沉后补的锁）。
+ * 单条抽取的降级口径（写路径须加锁）。
  *
  * <p>锁的是「三种降级原因不能混」：前端横幅文案按原因分三种，
  * 混成一种就会出现「服务没开」被显示成「模型加载失败」这类误导。

@@ -19,7 +19,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 /**
- * 报告预热的触发路径（2026-10-28）。
+ * 报告预热的触发路径。
  *
  * <p>要守住的是「预热挂在失效这一个口子上」这条结构：任何写操作都经由
  * {@link StatsCacheInvalidator#invalidateStats()} 失效，预热必须是它的副作用，
