@@ -21,3 +21,6 @@
 *.bin binary
 *.onnx binary
 *.pyc binary
+
+# 提交材料是打包产物（含源码包本身），不进任何 git archive，免得源码包把自己再装一遍
+提交材料/ export-ignore
