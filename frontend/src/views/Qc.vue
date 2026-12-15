@@ -29,7 +29,7 @@
       <RangeFilter v-model="filters" />
       <!-- F7：与同排 RangeFilter 的输入框同一中线，按钮 default 档；
            中线对齐后不会再出现 24px 与 32px 混排 -->
-      <el-button type="primary" circle size="default" :loading="queryLoading"
+      <el-button class="qc-search-btn" type="primary" circle size="default" :loading="queryLoading"
         title="查 询（范围对下方「扣分构成」与「AI 预检列表」同时生效）" aria-label="查 询" @click="applyFilters">
         <AppIcon name="search" />
       </el-button>
@@ -1067,14 +1067,17 @@ onMounted(() => {
   gap: var(--sp-3);
   flex-wrap: wrap;
 }
-/* 整条强制一行 —— 说明文字可收窄省略，筛选与右侧动作按钮不折行。
-「质控评分计算」若被挤到第二行右端，读起来像另一组的操作。 */
+/* 筛选与右侧动作同排；一排放不下时整条按行折，动作组落到第二行右端，
+   不把筛选控件挤到彼此重叠（筛选项不参与收缩，硬压只会溢出到按钮下面）。 */
 .qc-scope {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: var(--sp-2);
+  row-gap: var(--sp-3);
 }
+/* 筛选条按内容宽度排布，剩余空间由右侧动作组的 margin-left:auto 吸收，
+   这样动作组始终贴条右端，筛选项也不会被压窄 */
 .qc-scope .range-filter {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
 }
 /* 筛选控件不参与收缩：宁可整条留白变窄，也不把日期框压成一个图标 */
@@ -1085,6 +1088,13 @@ onMounted(() => {
 .qc-scope .bar-actions {
   flex: none;
   margin-left: auto;
+}
+/* 窄屏筛选折行后，「查 询 / 重置」跟条右端的动作组一起靠右，
+   第二行不再从左边空白处起步 */
+@media (max-width: 1439px) {
+  .qc-scope .qc-search-btn {
+    margin-left: auto;
+  }
 }
 /* 重算进度条：贴在按钮行下方，限宽避免横贯整块面板 */
 .recompute-progress {
