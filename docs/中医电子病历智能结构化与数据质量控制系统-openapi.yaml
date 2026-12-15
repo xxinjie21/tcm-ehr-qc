@@ -226,7 +226,7 @@ components:
           description: 乙类·质控分数分布与封顶率
           properties:
             total: { type: integer }
-            capped: { type: integer, description: 术语未标准化扣满 5 分的病历数 }
+            capped: { type: integer, description: 术语未标准化扣满 5 分的病历数；该类型出厂不计分，未开启时为 0 }
             min: { type: integer }
             max: { type: integer }
             avg: { type: number, format: double }
