@@ -175,6 +175,37 @@
               <span v-for="(v, k) in dedStats.gradeDist" :key="k" class="gc">{{ k }} {{ num(v) }}</span>
             </div>
             <div v-if="dedStats.truncated" class="trunc-hint">超出扫描上限，仅统计前 {{ num(dedStats.scanned) }} 份</div>
+
+            <!-- 复核闭环：整改后是否真的变好。没有复核样本时整行不出现，
+                 而不是显示「0 份 · 0%」——0% 会被读成「复核后全不合格」。 -->
+            <div v-if="dedStats.closure && dedStats.closure.reviewed" class="closure">
+              复核闭环 {{ num(dedStats.closure.reviewed) }} 份 · 达标
+              <b>{{ num(dedStats.closure.qualified) }}（{{ dedStats.closure.rate }}%）</b>
+              · 已复核均分 {{ num(dedStats.closure.avgReviewed) }} 分，本范围 {{ num(dedStats.closure.avgRange) }} 分
+            </div>
+
+            <!-- 典型错漏案例：服务端每类取扣分最高的一条，点击复用「按 ID 取评分」弹窗，
+                 看到的是这份病历完整的扣分明细，与列表里点行一致，不另开一套详情 -->
+            <template v-if="dedStats.samples && dedStats.samples.length">
+              <div class="case-hd">
+                典型错漏案例<span class="case-tip">每类取扣分最高的一条，点击查看完整扣分明细</span>
+              </div>
+              <div class="case-list">
+                <button
+                  v-for="c in dedStats.samples"
+                  :key="c.type"
+                  type="button"
+                  class="case"
+                  @click="openDetail(c.recordId)"
+                >
+                  <span class="case-type">{{ c.type }}</span>
+                  <span class="case-item">{{ c.item }}</span>
+                  <span class="case-pts">-{{ c.points }}</span>
+                  <span class="case-reason" :title="c.reason">{{ c.reason || '—' }}</span>
+                  <span class="case-no">{{ c.registrationNo || '—' }} · {{ c.grade }}</span>
+                </button>
+              </div>
+            </template>
           </template>
           <EmptyState v-else text="当前范围暂无可统计的评分结果" :image-size="70" />
         </div>
@@ -1586,6 +1617,79 @@ onMounted(() => {
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   color: var(--ink);
+}
+
+/* 复核闭环一行：与分级分布同档字号，不加边框，避免把整张卡再切成块 */
+.closure {
+  margin-top: var(--sp-2);
+  font-size: var(--fs-xs);
+  color: var(--text-sub-strong);
+}
+.closure b {
+  color: var(--ink);
+}
+
+/* 典型错漏案例：一条一行。类型/项/扣分/登记号固定宽，原因占满剩余宽度并省略 ——
+   原因是长文本（含未命中词、冲突描述），整句撑开会把卡片拉得很高 */
+.case-hd {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  margin: var(--sp-4) 0 var(--sp-2);
+  font-size: var(--fs-base);
+  font-weight: bold;
+  color: var(--ink);
+}
+.case-tip {
+  font-weight: normal;
+  font-size: var(--fs-xs);
+  color: var(--text-sub-strong);
+}
+.case-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+.case {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  padding: 5px var(--sp-2);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  font-size: var(--fs-xs);
+  text-align: left;
+  cursor: pointer;
+}
+.case:hover {
+  border-color: var(--ochre);
+}
+.case-type {
+  flex: 0 0 auto;
+  color: var(--ochre-strong);
+}
+.case-item {
+  flex: 0 0 auto;
+  color: var(--ink);
+}
+.case-pts {
+  flex: 0 0 auto;
+  color: var(--danger);
+  font-weight: bold;
+}
+.case-reason {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-sub-strong);
+}
+.case-no {
+  flex: 0 0 auto;
+  color: var(--text-sub-strong);
 }
 
 /* ===== 规则配置弹窗 ===== */

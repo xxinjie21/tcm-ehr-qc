@@ -34,6 +34,8 @@ import org.springframework.stereotype.Service;
 import java.time.DayOfWeek;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -229,6 +231,8 @@ public class QcServiceImpl extends ServiceImpl<RecordMapper, Record> implements 
         Map<String, int[]> byType = new LinkedHashMap<>();
         Map<String, int[]> byItem = new LinkedHashMap<>();
         Map<String, Integer> gradeDist = new LinkedHashMap<>();
+        // 2. 案例取样容器：维度 → 该维度扣分最高的一条病历
+        Map<String, DeductionStatsVO.Sample> bestByType = new LinkedHashMap<>();
         // 2. 慢路径待回查的 id：库内没有可用的 qc_results
         List<String> fallbackIds = new ArrayList<>();
         int scanned = 0;
@@ -274,6 +278,7 @@ public class QcServiceImpl extends ServiceImpl<RecordMapper, Record> implements 
                 ScoreResultVO sr = readStoredScore(r);
                 if (sr != null) {
                     totalPoints += accumulate(sr, byType, byItem);
+                    collectSample(r, sr, bestByType);
                 } else {
                     // 10. 慢路径：记下 id，等主扫描结束后回查整行再算
                     fallbackIds.add(r.getId());
@@ -296,6 +301,7 @@ public class QcServiceImpl extends ServiceImpl<RecordMapper, Record> implements 
                 ScoreResultVO sr = scoreOf(r);
                 if (sr != null && sr.getDeductions() != null) {
                     totalPoints += accumulate(sr, byType, byItem);
+                    collectSample(r, sr, bestByType);
                 }
             }
         }
@@ -313,6 +319,8 @@ public class QcServiceImpl extends ServiceImpl<RecordMapper, Record> implements 
         vo.setByItem(new ArrayList<>(items.subList(0, Math.min(20, items.size()))));
         // 15. P5.2：明细被截断时告知前端，避免“为什么只看到 20 条”的隔屏疑问
         vo.setItemsTruncated(items.size() > 20);
+        // 16. 典型案例：每维度一条，登记号打码后随统计一起下发
+        vo.setSamples(withMaskedRegistrationNo(bestByType.values()));
         // 16. 回填扫描条数、总分与等级分布
         vo.setScanned(scanned);
         // 17. 范围内总数：与扫描同一筛选约定，只做一次 count（不走 ORDER BY），
@@ -321,7 +329,106 @@ public class QcServiceImpl extends ServiceImpl<RecordMapper, Record> implements 
         vo.setRangeTotal(rangeTotal);;
         vo.setTotalPoints(totalPoints);
         vo.setGradeDist(gradeDist);
+        // 17. 复核闭环：整改后是否真的变好，由「已复核病历的达标率与均分」给出
+        vo.setClosure(closureOf(filters));
         return vo;
+    }
+
+    /**
+     * 每维度留一条扣分最高的病历，作为该维度的代表案例。
+     *
+     * <p>比较的是单条明细的分值，不是整份病历的总扣分：案例要说明「这一类的错有多重」，
+     * 拿总分会被其他维度的扣分带偏。</p>
+     */
+    private void collectSample(Record r, ScoreResultVO sr,
+                               Map<String, DeductionStatsVO.Sample> best) {
+        if (sr.getDeductions() == null) {
+            return;
+        }
+        // 1. 逐条比较：同维度内只留分更高的那条，分相同保留先扫到的（顺序稳定）
+        for (ScoreResultVO.Deduction d : sr.getDeductions()) {
+            DeductionStatsVO.Sample cur = best.get(d.getType());
+            if (cur != null && d.getPoints() <= cur.getPoints()) {
+                continue;
+            }
+            DeductionStatsVO.Sample s = new DeductionStatsVO.Sample();
+            s.setType(d.getType());
+            s.setItem(d.getItem());
+            s.setPoints(d.getPoints());
+            s.setReason(d.getReason());
+            s.setRecordId(r.getId());
+            s.setGrade(sr.getGrade());
+            best.put(d.getType(), s);
+        }
+    }
+
+    /** 案例补登记号：一次小查询取回，打码后下发，不把完整编号摊在统计页。 */
+    private List<DeductionStatsVO.Sample> withMaskedRegistrationNo(
+            Collection<DeductionStatsVO.Sample> samples) {
+        List<DeductionStatsVO.Sample> out = new ArrayList<>(samples);
+        if (out.isEmpty()) {
+            return out;
+        }
+        // 1. 只取 id 与登记号两列：案例最多几条，读完整行没有意义
+        List<String> ids = new ArrayList<>();
+        for (DeductionStatsVO.Sample s : out) {
+            ids.add(s.getRecordId());
+        }
+        Map<String, String> noById = new HashMap<>();
+        for (Record r : baseMapper.selectList(new QueryWrapper<Record>()
+                .select("id", "registration_no").in("id", ids))) {
+            noById.put(r.getId(), r.getRegistrationNo());
+        }
+        // 2. 打码后按扣分降序排，界面从上到下就是「错得最重的排最前」
+        for (DeductionStatsVO.Sample s : out) {
+            s.setRegistrationNo(maskRegistrationNo(noById.get(s.getRecordId())));
+        }
+        out.sort((a, b) -> Integer.compare(b.getPoints(), a.getPoints()));
+        return out;
+    }
+
+    /** 登记号打码：保留前 4 位与后 4 位，中间固定 ****。 */
+    private String maskRegistrationNo(String no) {
+        if (no == null || no.isBlank()) {
+            return "";
+        }
+        String v = no.trim();
+        // 太短的编号打码后几乎没有信息量，整段隐去
+        if (v.length() <= 8) {
+            return "****";
+        }
+        return v.substring(0, 4) + "****" + v.substring(v.length() - 4);
+    }
+
+    /** 复核闭环：本范围内已复核病历的达标率与均分。 */
+    private DeductionStatsVO.Closure closureOf(FiltersDTO filters) {
+        DeductionStatsVO.Closure c = new DeductionStatsVO.Closure();
+        // 1. 已复核份数与其中达标份数：两次 count，不载入任何行
+        QueryWrapper<Record> reviewed = RecordFilter.build(RequestUtils.currentOrgId(), filters);
+        reviewed.eq("reviewed", 1);
+        c.setReviewed(baseMapper.selectCount(reviewed));
+        QueryWrapper<Record> qualified = RecordFilter.build(RequestUtils.currentOrgId(), filters);
+        qualified.eq("reviewed", 1).eq("grade", QcScorer.GRADE_QUALIFIED);
+        c.setQualified(baseMapper.selectCount(qualified));
+        // 2. 达标率：没有复核样本时给 0，界面据此隐藏百分比而不是显示 0%
+        c.setRate(c.getReviewed() == 0 ? 0
+                : (int) Math.round(c.getQualified() * 100.0 / c.getReviewed()));
+        // 3. 均分对比：已复核病历 vs 本范围，说明整改后的水位
+        c.setAvgReviewed(avgScore(filters, true));
+        c.setAvgRange(avgScore(filters, false));
+        return c;
+    }
+
+    /** 平均分；reviewedOnly=true 时只算已人工复核的病历。 */
+    private int avgScore(FiltersDTO filters, boolean reviewedOnly) {
+        QueryWrapper<Record> w = RecordFilter.build(RequestUtils.currentOrgId(), filters);
+        if (reviewedOnly) {
+            w.eq("reviewed", 1);
+        }
+        w.select("ROUND(AVG(score))");
+        List<Object> v = baseMapper.selectObjs(w);
+        // 无数据时 AVG 返回 null；未评分的行 score 为 NULL，AVG 会自动跳过
+        return v.isEmpty() || v.get(0) == null ? 0 : ((Number) v.get(0)).intValue();
     }
 
     /** 按「类型」与「类型|条目」两级累计扣分次数与分值。 */

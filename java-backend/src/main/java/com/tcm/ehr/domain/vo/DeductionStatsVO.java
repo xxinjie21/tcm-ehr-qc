@@ -42,6 +42,15 @@ public class DeductionStatsVO {
     private boolean itemsTruncated;
     /** 分级分布 */
     private Map<String, Integer> gradeDist = new LinkedHashMap<>();
+    /**
+     * 典型错漏案例：每类扣分只留一条扣分最高的病历。
+     *
+     * <p>取样口径固定在服务端：同一维度内取单条扣分最大的明细，扣分相同则保留先扫到的一条
+     * （游标顺序稳定，同一范围重复查询给同一批例子）。界面不自行挑案例。</p>
+     */
+    private List<Sample> samples = new ArrayList<>();
+    /** 复核闭环：本范围内已人工复核的病历达标情况与均分 */
+    private Closure closure = new Closure();
 
     @Data
     public static class ByType {
@@ -69,5 +78,44 @@ public class DeductionStatsVO {
             this.count = count;
             this.points = points;
         }
+    }
+
+    /**
+     * 一条典型错漏案例：扣分证据 + 可点开的病历。
+     *
+     * <p>证据直接取该条扣分的原因文案（要素名、冲突描述、未命中的具体词、非法值），
+     * 所以案例讲的是「这份病历哪处错、扣几分」，不需要另存原文片段。</p>
+     */
+    @Data
+    public static class Sample {
+        /** 扣分维度：核心字段缺失 / 逻辑冲突 / 格式错误 / 术语未标准化 / 重复数据 */
+        private String type;
+        /** 维度下的具体项：要素名、规则名或字段名 */
+        private String item;
+        /** 该条明细扣分 */
+        private int points;
+        /** 扣分原因，即案例证据 */
+        private String reason;
+        /** 病历 ID：界面按它打开扣分明细 */
+        private String recordId;
+        /** 登记号打码（保留前 4 位与后 4 位），不把完整编号摊在统计页 */
+        private String registrationNo;
+        /** 该病历当前分级 */
+        private String grade;
+    }
+
+    /** 复核闭环：用「复核过的病历里多少份达标」说明整改效果。 */
+    @Data
+    public static class Closure {
+        /** 本范围内已人工复核的病历份数 */
+        private long reviewed;
+        /** 其中当前分级为合格的份数 */
+        private long qualified;
+        /** 达标率（百分比取整；无复核样本时为 0） */
+        private int rate;
+        /** 已复核病历的平均分 */
+        private int avgReviewed;
+        /** 本范围平均分：与已复核均分并排看，判断两条水位差多少 */
+        private int avgRange;
     }
 }
