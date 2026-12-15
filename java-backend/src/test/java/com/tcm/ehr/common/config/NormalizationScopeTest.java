@@ -76,6 +76,8 @@ class NormalizationScopeTest {
     @DisplayName("未归一扣分只算「质控勾选 ∩ 归一勾选」：归一范围外的类型不计")
     void qcCountsOnlyTypesInNormalizationScope() {
         QcRuleSet r = QcRuleSet.defaults();
+        // 本用例测「计分范围取交集」，先把标准化打开（出厂不计分）
+        r.getStandardization().setEnabled(true);
         // 归一范围里移除病因（模拟用户取消勾选），此时即便质控勾了病因也不计分
         r.getNormalization().setElementTypes(new ArrayList<>(
                 List.of("disease", "pattern", "symptom", "herb", "formula", "tongue", "pulse")));

@@ -278,7 +278,10 @@ public class QcRuleSet {
      */
     static Standardization defaultStandardization() {
         Standardization s = new Standardization();
-        s.setEnabled(true);
+        // 出厂不计分：未命中词典反映的是词表覆盖与匹配参数的松紧，不是书写质量。
+        // 症状写法是长尾（同义写法、带时间与频次修饰的短语），词表覆盖不到时不该扣医生的分；
+        // 归一情况由首页看板的术语归一率体现。勾上即计分，是否计分以规则配置为准。
+        s.setEnabled(false);
         s.setElementTypes(new ArrayList<>(
                 List.of("disease", "pattern", "symptom", "herb", "formula")));
         s.setWeightEach(1);

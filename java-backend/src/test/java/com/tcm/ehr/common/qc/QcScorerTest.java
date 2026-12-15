@@ -21,7 +21,7 @@ import java.util.ArrayList;
 /**
  * QcScorer 三层扣分与分级路由（批B·2.3；批M/批Q/批S 之后按现行口径重写）。
  *
- * <p>计价口径全部来自 {@link QcRuleSet#defaults()}，测试只构造输入、不改规则：</p>
+ * <p>计价口径全部来自 {@link QcRuleSet#defaults()}。术语标准化出厂不计分，只在测该项算法时由\n * {@link #scoredRules()} 显式开启，其余用例一律用出厂口径：</p>
  * <ul>
  *   <li><b>完整性</b>：6 要素（症状/疾病/证候/舌象/脉象/中药）两档 —— 结构化为空且原始列也空
  *       = 真缺失 -12，原始列有 = 漏抽 -6。<b>治法与方剂已不是完整性要素</b>，缺它们不扣分
@@ -211,16 +211,27 @@ class QcScorerTest {
         assertEquals("待复核", vo.getGrade());
     }
 
-    /** 未命中词典的实体每个扣 1 分，5 类词典实体全未命中时恰好触到 -5 的上限 */
+    /**
+     * 未命中词典的实体在开启该项时按 -1/个计分、5 类全未命中恰好触到 -5 上限；
+     * 用出厂规则（不计分）跑同一份病历则是满分、无该类型扣分。
+     *
+     * <p>后半段把口径钉在默认规则上：若谁把 {@code defaultStandardization().enabled}
+     * 改回 true，分数会静默整体下滑，这里先失败。</p>
+     */
     @Test
     void unnormalizedEntitiesDeductUpToCap() {
-        ScoreResultVO vo = QcScorer.score(unnormalizedFullData(), raw(), false, QcRuleSet.defaults());
+        ScoreResultVO vo = QcScorer.score(unnormalizedFullData(), raw(), false, scoredRules());
 
         assertEquals(95, vo.getScore());
         assertEquals("合格", vo.getGrade());
         assertTrue(vo.getDeductions().stream()
                         .anyMatch(d -> "术语未标准化".equals(d.getType()) && d.getPoints() == 5),
                 () -> "应有 5 分的术语未标准化扣分：" + vo.getDeductions());
+
+        ScoreResultVO plain = QcScorer.score(unnormalizedFullData(), raw(), false, QcRuleSet.defaults());
+        assertEquals(100, plain.getScore());
+        assertTrue(plain.getDeductions().stream().noneMatch(d -> "术语未标准化".equals(d.getType())),
+                () -> "出厂口径不应产生术语未标准化扣分：" + plain.getDeductions());
     }
 
     /**
@@ -249,6 +260,13 @@ class QcScorerTest {
         assertEquals(itemsWithPoints(vo, 6), new HashSet<>(miss.partial()), "漏抽应两侧一致");
     }
 
+    /** 开启术语标准化计分的规则：出厂默认不计分，测该项算法时显式打开 */
+    private static QcRuleSet scoredRules() {
+        QcRuleSet r = QcRuleSet.defaults();
+        r.getStandardization().setEnabled(true);
+        return r;
+    }
+
     /** 核心字段缺失里扣指定分值（12 = 真缺失 / 6 = 漏抽）的要素名 */
     private static Set<String> itemsWithPoints(ScoreResultVO vo, int points) {
         return vo.getDeductions().stream()
@@ -274,8 +292,8 @@ class QcScorerTest {
         Map<String, Object> ten = new HashMap<>(fullData());
         ten.put("symptoms", unmatchedSymptoms(10));
 
-        int s5 = QcScorer.score(five, raw(), false, QcRuleSet.defaults()).getScore();
-        int s10 = QcScorer.score(ten, raw(), false, QcRuleSet.defaults()).getScore();
+        int s5 = QcScorer.score(five, raw(), false, scoredRules()).getScore();
+        int s10 = QcScorer.score(ten, raw(), false, scoredRules()).getScore();
 
         assertEquals(1, s5 - s10,
                 "未归一条数超过 cap 后应每满一档多扣一档：否则大量未归一时扣分触顶、分数没有区分度");

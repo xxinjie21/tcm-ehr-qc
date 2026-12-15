@@ -402,7 +402,7 @@
                  + '；未命中词典每个 -' + rules.standardization.weightEach
                  + '；满 ' + rules.standardization.cap + ' 个升一档（分段扣分）'
                  + (excludedTypeNames.length ? '；未开归一不计分：' + excludedTypeNames.join('、') : ''))
-              : '已关闭' }}</span>
+              : '默认不计分 · 未命中只提示，归一情况看首页看板的术语归一率' }}</span>
           </div>
         </div>
       </div>

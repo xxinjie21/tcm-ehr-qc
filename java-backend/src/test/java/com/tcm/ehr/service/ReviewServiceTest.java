@@ -186,8 +186,8 @@ class ReviewServiceTest {
 
         assertNotNull(vo);
         assertEquals("待复核", vo.getStatus());
-        // 100 - 逻辑冲突 10 - 术语未标准化 4（4 个实体无 normLevel）= 86
-        assertEquals(86, vo.getScore());
+        // 100 - 逻辑冲突 10 = 90；术语标准化出厂不计分，未命中实体不再折分
+        assertEquals(90, vo.getScore());
         assertEquals("pending", t.getStatus());
         assertTrue(vo.getErrors().stream().anyMatch(e -> "逻辑冲突".equals(e.getType())));
     }
