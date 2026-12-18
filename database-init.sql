@@ -5,7 +5,7 @@
 --   mysql -u root -p --default-character-set=utf8mb4 < database-init.sql
 --   文件首部的 SET NAMES utf8mb4 保证客户端未指定字符集时中文也不乱码。
 --
--- 【本文件即 Flyway V2~V12 全部迁移后的终态】，逐项对应：
+-- 【本文件即 Flyway V2~V13 全部迁移后的终态】，逐项对应：
 --   V2 nlp_task.mode / nlp_task.failed_ids / qc_task.failed_ids
 --   V3 user_llm_config.interpret_enabled / review_enabled / term_suggest_enabled
 --      （同批加入的 chat_enabled 已被 V6 删除，本文件不含该列，不是遗漏）
@@ -16,6 +16,7 @@
 --   V10 dict_archive_version.archived_count（区分「空词典快照」与「快照已被清理」）
 --   V11 records.reviewed（是否经过人工复核：复核提交 / 不通过置 1，自动判定不置位）
 --   V12 clean_task.cleared（空值规整数：异步任务的统计结果补上「空值规整」这一格）
+--   V13 qc_rules 存量行的 standardization.enabled 置 false（术语标准化默认不计分；本文件不种 qc_rules 行，应用回退默认 false）
 --
 -- 【数据范围】建表 + 演示种子：4 个账号、默认组织与 4 个成员、词典归档 4 版
 --   （基础层 1 版 1,303 条病名快照 + 演示组 0/3/6 条三版）。
@@ -30,7 +31,7 @@
 --   列（类型/可空/默认值/字符集/注释）、索引（含 DESC 与列序）、表选项与约束（376 行指纹）。
 --
 -- 【应用启动】spring.flyway baseline-version=1，以本文件建的库为基线接管；
---   V2~V12 都是幂等的（V9 用 CREATE TABLE IF NOT EXISTS，其余用 information_schema 守卫），
+--   V2~V13 都是幂等的（V9 用 CREATE TABLE IF NOT EXISTS，V13 是幂等 UPDATE，其余用 information_schema 守卫），
 --   新库上空操作，不会重复改表。
 --
 -- 【旧库升级】CREATE TABLE IF NOT EXISTS 不变更已存在的表结构，
