@@ -1,7 +1,7 @@
 # python-nlp —— 中医病历 NLP 结构化抽取服务（成员B）
 
 FastAPI 服务，加载开源中医 NER 模型 `Monor/hwtcmner`（RoBERTa，13 标签 BIO）做实体识别，
-叠加规则兜底（舌象 / 脉象 / 病因）与中药剂量正则，输出 9 类结构化结果，
+叠加规则兜底（舌象 / 脉象 / 病因）与中药剂量正则，输出 8 类实体 + `inquiry` 问诊字段（共 9 个字段），
 供 Java 后端 `PythonNlpClient` 经 `POST /api/nlp/extract` 转发调用（端口 **8001**）。
 
 ## 0. 代码结构
@@ -24,7 +24,7 @@ python-nlp/
 │   └── services/
 │       ├── filters.py       产物级过滤 F1–F7（单字残词 / 假药名 / 否定 / 症状噪声）
 │       ├── ner.py           模型加载 + NER 管线（唯一涉及 torch）
-│       └── rules/           规则兜底，六文件按执行顺序
+│       └── rules/           规则兜底（5 个模块，按执行顺序）
 │           ├── patterns.py    正则、形态锚、黑名单、词典路径（只放常量）
 │           ├── matching.py    截断、词典读取与最长匹配
 │           ├── segment.py     从标点段里切脉象 / 舌象候选
@@ -44,7 +44,7 @@ python-nlp/
 
 | 会问到的点 | 直接翻这里 |
 | --- | --- |
-| 一条病历从进来到出 9 类走了哪几步 | `app/api/routes/extract.py` → `extract()`，五步顺序写在函数体注释 |
+| 一条病历从进来到出 9 个字段走了哪几步 | `app/api/routes/extract.py` → `extract()`，五步顺序写在函数体注释 |
 | 文本超过 510 token 怎么办 | `app/services/ner.py` → `_ner_windows`（窗口 510 / 重叠 24 / 按标点切） |
 | 脉象凭什么抽得出来 | `app/services/rules/segment.py` → `_pulse_candidate`（正则优先 → 词典兜底 → 黑名单前置） |
 | 舌象 1284 条写法怎么落地 | `app/services/rules/segment.py` → `_tongue_split`，数据在 `java-backend/.../dictionaries/tongues.json` |
@@ -86,13 +86,13 @@ uvicorn app.main:app --host 127.0.0.1 --port 8001
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | GET | `/health` | 健康检查：`{status, modelAvailable}` |
-| POST | `/api/nlp/extract` | 入参 `{text}`；出参 9 类（`diseases/symptoms/tongueList/pulseList/patternList/causeList/formulaList/herbs/inquiry`）+ `modelAvailable` |
+| POST | `/api/nlp/extract` | 入参 `{text}`；出参 9 个字段（8 类实体 + `inquiry` 兼容字段：`diseases/symptoms/tongueList/pulseList/patternList/causeList/formulaList/herbs/inquiry`）+ `modelAvailable` |
 
-- NER 6 类标签：来源 / 方剂 / 证型 / 病名 / 症状 / 本草（**「来源」不映射 9 类**）；
+- NER 6 类标签：来源 / 方剂 / 证型 / 病名 / 症状 / 本草（**「来源」不映射到 8 类实体**）；
 - 实体带 `confidence` 与 `source`（`model` / `rule`）；中药 `herbs` 含 `dosage`；
 - **降级**：`model/` 缺失时服务仍启动，`modelAvailable=false`，仅返回规则兜底 4 类。
 
 ## 5. 与 Java 的约定
 
 - Java `application.yml`：`nlp.enabled`（总开关）、`nlp.service-url: http://localhost:8001`；
-- Java `nlp.enabled=false` 或本服务未启动 → Java 侧返回空 9 类 + `modelAvailable=false`（不做 Java 规则兜底）。
+- Java `nlp.enabled=false` 或本服务未启动 → Java 侧返回 9 个空字段 + `modelAvailable=false`（不做 Java 规则兜底）。

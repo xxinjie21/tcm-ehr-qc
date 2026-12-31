@@ -21,7 +21,7 @@ Excel 导入（去重、格式规整）
 | Maven | 3.9+ |
 | Node.js | 18+ |
 | Python | 3.11+（依赖见 `python-nlp/requirements.txt`） |
-| MySQL | 8.x（库名 `tcm_ehr`） |
+| MySQL | 8.x+（本机 9.7.2，库名 `tcm_ehr`） |
 | Redis | 5+（本项目用 db1） |
 | Elasticsearch | 7.17.x + IK 分词插件 |
 
@@ -81,14 +81,14 @@ cd frontend && node node_modules/vite/bin/vite.js build
 python-nlp/.venv/Scripts/python.exe python-nlp/scripts/run_tests.py
 ```
 
-### 7. 一键入口（所有校验脚本共用一个面板）
+### 7. 一键入口（所有校验脚本共用一份体检报告）
 
 ```bash
-tools\一键体检.bat                 # 双击出菜单：1 日常体检 / 2 材料数字复现 / 3 全量
+tools\一键体检.bat                 # 双击直接跑日常体检并打开 体检报告.html
 pwsh -File tools\run-all.ps1 -Pick 1   # 等价命令行；-Pick 3 加后端测试与前端构建
 ```
 
-服务没起时不会硬跑：MySQL（3306）、后端（8080）、ES（9200）哪个不通，对应项直接标「跳过」并写明原因。8080 上若是别的程序（同一台机器常并存其他项目），面板会标出「被占用（非本项目：路径）」并跳过归一链路验收 —— 端口通不等于服务是本项目的。结果写进 `体检报告.html`，每项保留最后 30 行输出；材料数字另出 `复现结果.html`。仓库不落运行日志。词典体检脚本的依赖 `pymysql` 装在 `python-nlp\.venv` 里（`pip install pymysql`）。
+服务没起时不会硬跑：MySQL（3306）、后端（8080）、ES（9200）哪个不通，对应项直接标「跳过」并写明原因。8080 上若是别的程序（同一台机器常并存其他项目），报告会标出「被占用（非本项目：路径）」并跳过归一链路验收 —— 端口通不等于服务是本项目的。结果统一写进 `体检报告.html`，每项保留最后 30 行输出。仓库不落运行日志。词典体检脚本的依赖 `pymysql` 装在 `python-nlp\.venv` 里（`pip install pymysql`）。
 
 ## 目录结构
 

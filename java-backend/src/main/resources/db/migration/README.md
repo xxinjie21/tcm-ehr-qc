@@ -60,6 +60,6 @@ Spring Boot 4 把各家技术栈的**自动配置拆成了独立模块**，Flywa
 另外 Flyway 10+ 把各数据库支持拆成独立模块，MySQL 需额外加
 `org.flywaydb:flyway-mysql`（它传递 `flyway-core`）。
 
-当前目录里的增量脚本是 `V2` ~ `V12`，启动日志会逐条打印
+当前目录里的增量脚本是 `V2` ~ `V13`，启动日志会逐条打印
 `Migrating schema \`tcm_ehr\` to version X`，已全部执行过的库只打印
 `Schema \`tcm_ehr\` is up to date. No migration necessary.`。
