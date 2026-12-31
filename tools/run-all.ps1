@@ -1,19 +1,22 @@
-# 一键入口：所有校验脚本共用这一个面板，跑完汇总成 体检报告.html
+﻿# 一键入口：所有校验脚本共用这一个入口，跑完汇总成唯一的 体检报告.html
 #
-#   双击 tools\一键体检.bat            # 出菜单，选 1 / 2 / 3
+#   双击 tools\一键体检.bat            # 直接跑体检，自动打开 体检报告.html
 #   pwsh -File tools\run-all.ps1 -Pick 1     # 日常体检（静态项，十几秒）
-#   pwsh -File tools\run-all.ps1 -Pick 2     # 材料数字复现（生成 复现结果.html）
 #   pwsh -File tools\run-all.ps1 -Pick 3     # 全量：加后端测试与前端构建
 #   加 -NoOpen 不自动开浏览器
 
 param(
-    [ValidateSet('0', '1', '2', '3')][string]$Pick = '',
+    [ValidateSet('1', '3')][string]$Pick = '1',
     [switch]$Full,
     [switch]$NoOpen
 )
 
 $ErrorActionPreference = 'Continue'
+# 统一 UTF-8，避免 Windows PowerShell 5.1 把 Python 输出按 GBK 解码成乱码
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
+try { $OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
+$env:PYTHONUTF8 = '1'
+$env:PYTHONIOENCODING = 'utf-8'
 
 $root = Split-Path -Parent $PSScriptRoot
 $reportPath = Join-Path $root '体检报告.html'
@@ -62,20 +65,6 @@ function Get-BackendOwner {
     return [pscustomobject]@{ Pid = $listener; Own = [bool]$own; Other = $other }
 }
 
-if (-not $Pick -and -not $Full) {
-    Write-Host ''
-    Write-Host '  tcm-ehr-qc 一键面板' -ForegroundColor Cyan
-    Write-Host '  ----------------------------------------'
-    Write-Host '   1  日常体检        静态核对 + 已起服务的校验，十几秒'
-    Write-Host '   2  材料数字复现    重算提交材料里的数字，出复现结果'
-    Write-Host '   3  全量            再加后端测试与前端构建，几分钟'
-    Write-Host '   0  退出'
-    Write-Host ''
-    $Pick = Read-Host '  选择'
-}
-if ($Pick -eq '0') { exit 0 }
-if (-not $Pick) { $Pick = '3' }
-
 $py = Resolve-Python
 if (-not $py) { Write-Host '  未找到 Python，无法运行校验脚本' -ForegroundColor Red; exit 2 }
 
@@ -99,24 +88,11 @@ $envLine = ('MySQL {0} · 后端 {1} · ES {2} · Maven {3} · npm {4}' -f `
     $(if ($hasMvn) { '可用' } else { '缺' }), `
     $(if ($hasNpm) { '可用' } else { '缺' }))
 
-# ---------- 材料数字复现 ----------
-if ($Pick -eq '2') {
-    Write-Host ''
-    Write-Host '  材料数字复现' -ForegroundColor Cyan
-    Write-Host ('  环境：' + $envLine)
-    Write-Host ''
-    & $py $reproducePath --no-open
-    $code = $LASTEXITCODE
-    $html = Join-Path $root '复现结果.html'
-    if (-not $NoOpen -and (Test-Path $html)) { Start-Process $html }
-    exit $code
-}
-
 # ---------- 体检 ----------
 $steps = @()
 
-$steps += @{ Name = '材料数字核对'; Skip = $null; Run = {
-        param($p) & $p $reproducePath --no-open 2>&1 | Out-String
+$steps += @{ Name = '材料数字复现'; Skip = $null; Run = {
+        param($p) & $p $reproducePath 2>&1 | Out-String
     } }
 
 $steps += @{ Name = '权限三方一致性'; Skip = $null; Run = {

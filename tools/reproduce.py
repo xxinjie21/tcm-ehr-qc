@@ -11,18 +11,16 @@
 重算要检出旧实现重放；脚本只把它标成人工复核项，并指向 tools/suspect_mapping.sql
 这份候选清单（长度判据能筛出样本，但筛不出谁对谁错）。
 
-结果打印在窗口里，同时写一份 复现结果.html 并自动打开。
+结果打印到窗口，由 tools\run-all.ps1 汇总进唯一的 体检报告.html。
 """
 import argparse
 import datetime
-import html
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
-import webbrowser
 
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
@@ -111,10 +109,13 @@ def run_labeled(root):
     if not (os.path.exists(tool) and os.path.exists(data_file)):
         return None, '缺少 eval_labeled.py 或评测语料'
     try:
+        env = os.environ.copy()
+        env['PYTHONUTF8'] = '1'
+        env['PYTHONIOENCODING'] = 'utf-8'
         out = subprocess.run(
             [find_python(root), tool, '--root', os.path.join(root, 'python-nlp'),
              '--data', data_file],
-            capture_output=True, text=True, timeout=900, encoding='utf-8', errors='replace')
+            capture_output=True, text=True, timeout=900, encoding='utf-8', errors='replace', env=env)
     except Exception as e:
         return None, f'运行失败：{e.__class__.__name__}'
     if out.returncode != 0:
@@ -163,7 +164,6 @@ def pad(s, n):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--root', default=None)
-    ap.add_argument('--no-open', action='store_true')
     args = ap.parse_args()
 
     root = args.root or find_root(os.path.dirname(os.path.abspath(__file__)))
@@ -232,45 +232,12 @@ def main():
         mark = 'OK' if got == expect else ('跳过' if got == '跳过' else '不一致')
         print('  ' + pad(name, 18) + pad(expect, 10) + pad(got, 10) + mark + '  ' + src)
     print('  ' + '-' * 74)
-    print(f'  一致 {ok_count} / {len(rows)} 项' + (f'，不一致 {bad_count} 项' if bad_count else ''))
     print('')
     print('  归一护栏：可疑映射（人工复核项）')
     print('  · ' + pad(guard[0], 16) + pad('材料 ' + guard[1], 12) + guard[2])
     print('    ' + guard[3])
-
-    report = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '复现结果.html')
-    report = os.path.abspath(report)
-    tr = ''.join(
-        '<tr class="%s"><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>' % (
-            'ok' if g == e else ('skip' if g == '跳过' else 'bad'),
-            html.escape(n), html.escape(e), html.escape(g), html.escape(s))
-        for n, e, g, s in rows)
-    tr_guard = '<tr class="todo"><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>' % (
-        html.escape(guard[0]), html.escape(guard[1]), html.escape(guard[2]), html.escape(guard[3]))
-    doc = f"""<!doctype html><meta charset="utf-8"><title>数据复现结果</title>
-<style>
-body{{font-family:"Microsoft YaHei",sans-serif;margin:40px;color:#222}}
-h1{{font-size:20px}} h2{{font-size:15px;margin-top:28px}} p{{color:#555;font-size:13px}}
-table{{border-collapse:collapse;margin-top:12px;font-size:13px}}
-th,td{{border:1px solid #ccc;padding:6px 12px;text-align:left}}
-th{{background:#f5f5f5}} tr.ok td:nth-child(3){{color:#1a7f37;font-weight:600}}
-tr.bad td:nth-child(3){{color:#c62828;font-weight:600}}
-tr.skip td:nth-child(3){{color:#8a6d3b}} tr.todo td:nth-child(3){{color:#555}}
-code{{font-family:Consolas,monospace;font-size:12px}}
-</style>
-<h1>数据复现结果</h1>
-<p>运行时间：{datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}　项目根目录：{html.escape(root)}</p>
-<p>一致 {ok_count} / {len(rows)} 项。抽取指标由 python-nlp/tools/eval_labeled.py 在本机现跑；口径与边界见 tools/reproduce.py 顶部说明与项目文档。</p>
-<table><tr><th>指标</th><th>材料值</th><th>实测值</th><th>出处 / 说明</th></tr>{tr}</table>
-<h2>归一护栏：可疑映射（人工复核项）</h2>
-<p>材料里「可疑映射 19 条」是护栏改造后人工逐条复核的残留，脚本不复算：旧判据已被替换，重算要检出旧实现重放。同表给出 <code>tools/suspect_mapping.sql</code> 的候选清单入口，行数是候选样本数，不是错映射数。</p>
-<table><tr><th>指标</th><th>材料值</th><th>复现方式</th><th>说明</th></tr>{tr_guard}</table>
-"""
-    with open(report, 'w', encoding='utf-8', newline='\n') as f:
-        f.write(doc)
-    print('  报告已写入：' + report)
-    if not args.no_open:
-        webbrowser.open('file:///' + report.replace('\\', '/'))
+    print('')
+    print(f'  一致 {ok_count} / {len(rows)} 项' + (f'，不一致 {bad_count} 项' if bad_count else '') + '；人工复核项 1 项')
     return 0 if bad_count == 0 else 1
 
 
